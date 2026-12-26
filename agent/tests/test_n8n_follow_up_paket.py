@@ -365,6 +365,7 @@ def test_new_nodes_do_not_name_fields_missing_in_airtable(src: str) -> None:
         ("sent", "2026-12-02T10:00:00.000Z", 0),
         ("accepted", "2026-12-02T10:00:00.000Z", 0),
         ("paid", "2026-12-02T10:00:00.000Z", 0),
+        ("rejected", "2026-12-02T10:00:00.000Z", 0),  # weckt das ältere nicht wieder auf
         ("sent", "2026-11-30T10:00:00.000Z", 1),  # älter
     ],
 )
@@ -375,7 +376,5 @@ def test_follow_up_only_for_the_newest_offer(
     other = {"id": "recO2", "Lead": ["recL"], "Status": status, "Gesendet am": sent_at}
     out = _plan(src, {}, more_offers=(other,))
     assert len(out) == count and all(o["angebot_id"] == "recO" for o in out)
-    block = src[src.index("name: 'Find sent offers'") :].split("\n});")[0]
-    assert all(
-        f"{{Status}}='{s}'" in block for s in ("sent", "accepted", "payment_pending", "paid")
-    )
+    # alle verschickten Angebote, gleich welcher Status: auch ein abgelehntes überholt das ältere
+    assert 'filterByFormula: "{Gesendet am}!=BLANK()"' in _node_block(src, "Find sent offers")

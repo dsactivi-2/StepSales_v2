@@ -140,8 +140,8 @@ _RULES = [
     # „Ich möchte nichts mehr von Ihnen hören“, „Wir wünschen keinen weiteren Kontakt“
     _Rule(
         _r(
-            rf"{_WANT}\s+(von\s+ihnen\s+(nichts\s+mehr|nie\s+(mehr|wieder)\s+(et)?was)"
-            r"|(nichts\s+mehr|nie\s+(mehr|wieder)\s+(et)?was)\s+von\s+ihnen)\s+hören\b"
+            rf"{_WANT}\s+(von\s+ihnen\s+(nichts\s+mehr|nie\s+(mehr|wieder)(\s+(et)?was)?)"
+            r"|(nichts\s+mehr|nie\s+(mehr|wieder)(\s+(et)?was)?)\s+von\s+ihnen)\s+hören\b"
         )
     ),
     _Rule(

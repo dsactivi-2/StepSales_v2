@@ -152,6 +152,21 @@ async def test_failed_save_is_reported_again_at_the_end() -> None:
     assert client.calls[-1][1]["human_requested"] is True
 
 
+@pytest.mark.parametrize("callback", [None, "2026-12-09T14:30:00+01:00"])
+async def test_failed_dnc_save_is_reported_again_at_the_end(callback: str | None) -> None:
+    """Nur das Modell hat den Sperrwunsch erkannt, das Speichern scheitert, die Person legt auf."""
+    client = FakeClient({"log_call_outcome": ToolsUnavailable("timeout")})
+    agent, state = _agent(client)
+    state.confirmed_callback_iso = callback
+    with pytest.raises(ToolError):
+        await agent.log_call_outcome(None, outcome="dnc_requested", summary="x")
+    client.responses = {}
+    technical = {"outcome": "failed", "reason": "x", "hung_up": "true"}
+    await _report_technical_outcome(client, state, *fallback_outcome(technical, state))  # type: ignore[arg-type]
+    assert client.calls[-1][1]["outcome"] == "dnc_requested"
+    assert technical["dnc_detected"] == "true"  # DncMarker: zweiter Weg über den Raum (#532)
+
+
 # ---------- n8n ----------
 
 SRC = load_src("agent-tools.ts")

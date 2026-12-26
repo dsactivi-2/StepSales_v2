@@ -220,6 +220,9 @@ def fallback_outcome(technical: dict[str, str], state: CallState) -> tuple[str, 
     """Ergebnis, wenn das Modell keins gespeichert hat: Sperrwunsch, dann Zusagen, dann Technik."""
     if technical.get("human_requested"):
         state.human_requested = True  # geht unten in _report_technical_outcome mit (#637)
+    if state.dnc_requested and state.outcome != "dnc_requested":
+        # gemeldet, aber nicht gespeichert: auch als Merkmal am Raum (DncMarker, #532)
+        technical["dnc_detected"] = "true"
     if technical.get("dnc_detected"):
         return "dnc_requested", DNC_FALLBACK_REASON
     note = "Gespräch ohne gespeichertes Ergebnis beendet, vom Code ergänzt: "

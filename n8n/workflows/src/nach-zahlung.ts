@@ -440,6 +440,27 @@ return [{ json: { sub: { id: b.sub_id, 'Antworten': text.slice(0, 95000), 'Statu
   output: [{ json: { sub: { id: 'recEINR0000000001', Antworten: 'Stellentitel:\nX', Status: 'eingereicht' }, files: [], text: 'Stellentitel:\nX' } }]
 });
 
+// Der Status wurde beim Öffnen geprüft, das kann lange her sein: Ein zweiter Tab würde Antworten und Status überschreiben.
+// shortcut: Zwischen Lesen und Schreiben bleibt weniger als eine Sekunde offen, Airtable kennt keine Sperre.
+const formRecheck = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: { name: 'Form: recheck submission', executeOnce: true, alwaysOutputData: true, parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_EINR, returnAll: true, filterByFormula: expr("{Token}='{{ String($('Form start').first().json.token || '').replace(/[^a-f0-9]/g, '').slice(0, 64) || 'none' }}'"), options: { fields: ['Status'] } }, credentials: AT },
+  output: [{ json: { id: 'recEINR0000000001', Status: 'offen' } }]
+});
+
+const stillOpen = ifElse({
+  version: 2.2,
+  config: { name: 'Still open?', parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr("{{ ($json.fields || $json).Status === 'offen' }}"), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } } }
+});
+
+const alreadySubmitted = node({
+  type: 'n8n-nodes-base.form',
+  version: 2.5,
+  config: { name: 'Form: already submitted', parameters: { operation: 'completion', respondWith: 'text', completionTitle: 'Hinweis', completionMessage: 'Diese Eingabe wurde nicht gespeichert, weil das Formular schon abgeschlossen ist. Möchten Sie etwas ändern, antworten Sie bitte auf unsere E-Mail.' } },
+  output: [{ json: {} }]
+});
+
 const subSave = node({
   type: 'n8n-nodes-base.code',
   version: 2,
@@ -589,8 +610,10 @@ export default workflow('stepsales-nach-zahlung', 'StepSales – Nach Zahlung')
     .onFalse(mailStage))))))))))
   .add(formStart)
   .to(formConfig.to(formSub.to(formQuestions.to(buildForm.to(isValid
-    .onTrue(formPage.to(collect.to(subSave.to(saveSub.to(filePayload.to(hasFiles
-      .onTrue(uploadFile.to(afterSave))
-      .onFalse(afterSave)))))))
+    .onTrue(formPage.to(collect.to(formRecheck.to(stillOpen
+      .onTrue(subSave.to(saveSub.to(filePayload.to(hasFiles
+        .onTrue(uploadFile.to(afterSave))
+        .onFalse(afterSave)))))
+      .onFalse(alreadySubmitted)))))
     .onFalse(invalid))))))
   .add(note);

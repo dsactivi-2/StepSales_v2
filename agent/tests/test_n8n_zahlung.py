@@ -4,20 +4,16 @@ from __future__ import annotations
 
 import json
 import re
-import subprocess
-from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs
 
 import pytest
 from n8n_code import (
-    N8N_DIR,
-    SRC_DIR,
     config_rows,
-    ensure_luxon,
     extract_js,
     first_json,
     load_src,
+    read_edges,
     run_node,
 )
 
@@ -128,7 +124,7 @@ def test_paid_offer_with_pending_payment_counts_as_paid(src: str) -> None:
         ({"Status": "sent", "Gesendet am": "2026-11-26T08:00:00.000Z"}, True),
         ({"Status": "accepted", "Gesendet am": "2026-11-26T08:00:00.000Z"}, True),
         ({"Status": "sent", "Gesendet am": "2026-11-24T08:00:00.000Z"}, False),  # älter
-        ({"Status": "rejected", "Gesendet am": "2026-11-26T08:00:00.000Z"}, False),
+        ({"Status": "rejected", "Gesendet am": "2026-11-26T08:00:00.000Z"}, True),
         ({"Status": "draft"}, False),  # nie verschickt
     ],
 )
@@ -142,9 +138,30 @@ def test_invoice_only_for_the_newest_offer(src: str, other: dict[str, Any], bloc
         Invoice_find_payment=[dict(PAY, Zahlungslink="https://invoice.stripe.com/i/test")],
     )
     if blocked:
-        assert out["response"]["error"]["code"] == "offer_superseded"
+        error = out["response"]["error"]
+        assert error["code"] == "offer_superseded"
+        # Die Meldung führt zum gewollten Angebot, nicht zur Rechnung über das neuere
+        assert "send_followup" in error["message"] and "Kunden fragen" in error["message"]
     else:
         assert out["response"]["data"]["existing"] is True
+
+
+def test_newer_offers_are_read_before_the_invoice(
+    src: str, edges: dict[tuple[str, int], str]
+) -> None:
+    """Fehlt der Node oder nennt der Filter ein falsches Feld, fände die Sperre nie ein Angebot."""
+    assert edges["Invoice: get lead", 0] == "Invoice: find lead offers"
+    assert edges["Invoice: find lead offers", 0] == "Invoice: prepare"
+    block = src[src.index("name: 'Invoice: find lead offers'") :]
+    match = re.search(r'filterByFormula: expr\("(.*?)"\), options', block)
+    assert match
+    before, code, after = re.split(r"\{\{|\}\}", match[1].replace('\\"', '"'))
+    lead = {**LEAD, "Angebote": ["recA", "recB"]}
+    for row in (lead, {"id": LEAD["id"], "fields": lead}):
+        out = run_node(f"return [{{ json: {{ f: {code} }} }}];", nodes={"Invoice: get lead": [row]})
+        assert before + first_json(out)["f"] + after == (
+            "OR(FALSE(), RECORD_ID()='recA', RECORD_ID()='recB')"
+        )
 
 
 def test_invoice_reuses_open_payment_link(src: str) -> None:
@@ -635,29 +652,7 @@ UPDATES = {
 
 @pytest.fixture(scope="module")
 def edges(tmp_path_factory: pytest.TempPathFactory) -> dict[tuple[str, int], str]:
-    """Verbindungen aus dem Quelltext, gelesen mit compare_export.mjs gegen einen leeren Export."""
-    ensure_luxon()
-    export = tmp_path_factory.mktemp("zahlung") / "export.json"
-    dummy = {"name": "Dummy", "type": "n8n-nodes-base.noOp", "typeVersion": 1, "parameters": {}}
-    export.write_text(json.dumps({"nodes": [dummy], "connections": {}}), encoding="utf-8")
-    script: Path = N8N_DIR / "scripts" / "compare_export.mjs"
-    source = SRC_DIR / "zahlung.ts"
-    proc = subprocess.run(
-        ["node", str(script), "--export", str(export), "--source", str(source), "--json"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert proc.returncode == 1, proc.stderr
-    pattern = re.compile(r"nur im Quelltext: (.+) \[main (\d+)\] → (.+) \[main 0\]")
-    found: dict[tuple[str, int], str] = {}
-    for finding in json.loads(proc.stdout)["findings"]:
-        match = pattern.fullmatch(finding["text"])
-        if match:
-            key = (match[1], int(match[2]))
-            assert key not in found, f"{key} verzweigt parallel"
-            found[key] = match[3]
-    return found
+    return read_edges("zahlung.ts", tmp_path_factory.mktemp("zahlung"))
 
 
 def _state() -> dict[str, Any]:

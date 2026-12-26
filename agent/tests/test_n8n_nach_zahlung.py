@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import base64
 import json
+import re
+from pathlib import Path
 from typing import Any
 
 import pytest
-from n8n_code import config_rows, extract_js, first_json, load_src, run_node
+from n8n_code import config_rows, extract_js, first_json, load_src, read_edges, run_node
 
 NOW = "2026-12-10T10:00:00+01:00"
 LEAD = {
@@ -255,6 +257,37 @@ def test_collect_answers_text_and_files(src: str) -> None:
         "Rechte:\nJa, ich bestätige das.",
     ]
     assert out["sub"]["Status"] == "eingereicht" and out["sub"]["id"] == "recSUB"
+
+
+def test_form_is_saved_only_while_the_submission_is_open(src: str, tmp_path: Path) -> None:
+    """Zwei offene Tabs: Das zweite Absenden darf Antworten und Status nicht überschreiben."""
+    edges = read_edges("nach-zahlung.ts", tmp_path)
+    assert edges["Collect answers", 0] == "Form: recheck submission"
+    assert edges["Form: recheck submission", 0] == "Still open?"
+    assert edges["Still open?", 0] == "Save payload"
+    assert edges["Still open?", 1] == "Form: already submitted"
+
+    def block(name: str) -> str:
+        return src[src.index(f"name: '{name}'") :].split("\n});")[0]
+
+    formula = re.compile(r"filterByFormula: expr\((.*?)\), options")
+    first, again = (
+        formula.search(block(n)) for n in ("Form: find submission", "Form: recheck submission")
+    )
+    assert first and again and first[1] == again[1]
+    match = re.search(r"leftValue: expr\(\"\{\{ (.*?) \}\}\"\)", block("Still open?"))
+    assert match
+    for row, is_open in (
+        ({"Status": "offen"}, True),
+        ({"fields": {"Status": "offen"}}, True),
+        ({"Status": "eingereicht"}, False),
+        ({"Status": "veröffentlicht"}, False),
+        ({"Status": "abgebrochen"}, False),
+        ({}, False),  # Einreichung gelöscht
+    ):
+        code = f"const $json = $input.first().json; return [{{ json: {{ open: {match[1]} }} }}];"
+        out = run_node(code, nodes={"Form: recheck submission": [row]}, input_json=row)
+        assert first_json(out)["open"] is is_open, row
 
 
 def test_submission_without_token_is_ignored(src: str) -> None:
