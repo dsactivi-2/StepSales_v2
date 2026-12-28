@@ -292,14 +292,16 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
     // Monatsspeicher (#838): archivierte Monate, deren Live-Daten fehlen, als Vergleich heranziehen; danach
     // live gerechnete Monate fortschreiben (späte Zahlungen/Erstattungen berichtigen den gespeicherten Monat).
     let stored: Record<string, EvaluationMonthSnapshot> = {};
+    let archiveReadable = true;
     try {
       stored = await loadEvaluationMonths(env.WATCH_STATE, months);
     } catch {
-      stored = {}; // Lesefehler schon geloggt: Seite mit Live-Stand zeigen, nichts überschreiben.
+      archiveReadable = false; // Lesefehler schon geloggt: Seite mit Live-Stand zeigen, Archiv nicht überschreiben.
     }
     const page = Object.keys(stored).length ? buildEvaluation(raw, extra.data, month, now, stored) : livePage;
-    // Nur frische, vollständige Daten schreiben: ein gekürzter oder veralteter Stand darf den Archivmonat nicht verkleinern.
-    if (!base.error.code && !extra.error.code) await syncEvaluationMonths(env.WATCH_STATE, raw, extra.data, months, now);
+    // Nur frische, vollständige Daten schreiben: ein gekürzter, veralteter oder nicht lesbarer Stand darf den
+    // Archivmonat nicht verkleinern.
+    if (archiveReadable && !base.error.code && !extra.error.code) await syncEvaluationMonths(env.WATCH_STATE, raw, extra.data, months, now);
     return done(page, extra.error);
   }
   if (name === 'schedule') {

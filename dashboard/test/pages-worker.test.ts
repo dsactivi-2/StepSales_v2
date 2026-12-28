@@ -1012,3 +1012,30 @@ test('Monatsspeicher (#838): die Auswertung legt nur Summen im KV ab, ohne Perso
   assert.deepEqual([again.current.calls, again.current.paid.count], [1, 1]);
   assert.equal(t.tables().length, keys);
 });
+
+test('Monatsspeicher: KV-Lesefehler verhindert jeden Schreibzugriff, die Seite bleibt mit Live-Zahlen lesbar', async () => {
+  const puts: string[] = [];
+  const brokenStore = {
+    get: async () => { throw new Error('KV nicht erreichbar'); },
+    put: async (key: string) => { puts.push(key); },
+    delete: async () => {},
+    list: async () => ({ keys: [], list_complete: true }),
+  };
+  const callId = 'recREALCALL000001';
+  const offerId = 'recREALOFFER00001';
+  const paymentId = 'recREALPAY0000001';
+  const t = setup({ WATCH_STATE: brokenStore }, (fixtures) => {
+    fixtures[TABLES.calls] = [[{ id: callId, fields: { Start: '2026-11-15T10:00:00.000Z', Agent: 'stepsales-gptlive', Typ: 'erstgespraech', Testdaten: false } }]];
+    fixtures[TABLES.offers] = [[{ id: offerId, fields: { Status: 'paid', Endpreis: 1000, Testdaten: false, Anruf: [callId] } }]];
+    fixtures[TABLES.payments] = [[{ id: paymentId, fields: { Status: 'paid', 'Betrag erhalten': 1000, 'Betrag erwartet': 1000, 'Bezahlt am': '2026-11-20T10:00:00.000Z', Testdaten: false, Angebot: [offerId] } }]];
+  });
+  const original = console.error;
+  console.error = () => {};
+  try {
+    const body = await t.body('/api/evaluation?month=2026-11');
+    assert.deepEqual([body.current.calls, body.current.paid.count, body.source.stale], [1, 1, false]);
+    assert.deepEqual(puts, []);
+  } finally {
+    console.error = original;
+  }
+});

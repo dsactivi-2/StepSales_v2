@@ -628,11 +628,14 @@ export function buildEvaluationMonthSnapshot(raw: Raw, extra: EvaluationExtra, m
 }
 
 /** Mehrere Monatssummen mit einem gemeinsamen Kontext (eine Kette je Zahlung, nicht je Monat). */
-export function buildEvaluationMonthSnapshots(raw: Raw, extra: EvaluationExtra, months: string[], now: Date): Record<string, EvaluationMonthSnapshot> {
-  const ctx = evaluationContext(raw, extra, now);
+function snapshotsFromContext(ctx: EvaluationContext, months: string[]): Record<string, EvaluationMonthSnapshot> {
   const out: Record<string, EvaluationMonthSnapshot> = {};
   for (const month of [...new Set(months)]) out[month] = snapshotFromContext(ctx, month);
   return out;
+}
+
+export function buildEvaluationMonthSnapshots(raw: Raw, extra: EvaluationExtra, months: string[], now: Date): Record<string, EvaluationMonthSnapshot> {
+  return snapshotsFromContext(evaluationContext(raw, extra, now), months);
 }
 
 const moneyHas = (money: EvaluationMoney): boolean => money.count !== 0 || money.amount !== 0 || money.missing !== 0;
@@ -725,9 +728,9 @@ export function buildEvaluation(
   const ctx = evaluationContext(raw, extra, now);
   const previousMonth = shiftMonth(month, -1);
   const trendMonths = Array.from({ length: EVALUATION_TREND_MONTHS }, (_, index) => shiftMonth(ctx.currentMonth, -index));
-  // Einen gemeinsamen Kontext für alle Monate bauen (statt je Monat alle Zahlungen und Anrufe neu zu scannen).
-  const liveSnapshots = buildEvaluationMonthSnapshots(raw, extra, [month, previousMonth, ...trendMonths], now);
-  const liveSnapshot = (m: string): EvaluationMonthSnapshot => liveSnapshots[m] ?? buildEvaluationMonthSnapshot(raw, extra, m, now);
+  // Denselben Kontext für alle Monate nutzen (nicht je Monat alle Zahlungen und Anrufe neu scannen).
+  const liveSnapshots = snapshotsFromContext(ctx, [month, previousMonth, ...trendMonths]);
+  const liveSnapshot = (m: string): EvaluationMonthSnapshot => liveSnapshots[m];
   // Gekürzte Live-Daten (Anrufe, Angebote oder Zahlungen) sind unvollständig: Wo ein Archivstand existiert, gilt er.
   const liveIncomplete = extra.truncated.length > 0 || raw.truncated.some((label) => label === 'Angebote' || label === 'Zahlungen');
   const snapshotOf = (m: string): EvaluationMonthSnapshot => {
