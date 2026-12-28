@@ -834,6 +834,8 @@ async function sendTextAction(body, question) {
       : body.action === 'text_restore' ? (result.changed ? 'texts.restored' : 'texts.unchanged') : (result.changed ? 'texts.saved' : 'texts.unchanged');
     view.textsMessage = { key };
     view.textsFormKey = '';
+    view.textsFormFields = null;
+    view.textsFormVersion = '';
     if (result.changed && view.page === 'texts') load();
     else if (view.data.texts) renderTexts(view.data.texts);
     return;

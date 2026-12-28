@@ -37,6 +37,12 @@
   // Speicher beim ersten Mal selbst an und verbindet ihn danach weiter.
   "triggers": { "crons": ["*/5 * * * *"] },
   "kv_namespaces": [{ "binding": "WATCH_STATE" }],
+  // Texte (#839): eine Durable-Object-Instanz je Textzeile serialisiert Speichern und Wiederherstellen über alle
+  // Worker-Instanzen. Die Migration legt die Klasse beim nächsten Deploy an; sie ist nicht rücknehmbar.
+  "durable_objects": {
+    "bindings": [{ "name": "TEXT_LOCK", "class_name": "TextLock" }],
+  },
+  "migrations": [{ "tag": "v1-text-lock", "new_sqlite_classes": ["TextLock"] }],
   // Werte setzt der Owner beim Deploy mit `wrangler secret put` (docs/runbooks/dashboard.md).
   "secrets": {
     "required": ["AIRTABLE_TOKEN", "TEAM_DOMAIN", "POLICY_AUD", "ALLOWED_EMAILS"]

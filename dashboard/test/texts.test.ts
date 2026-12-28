@@ -4,13 +4,15 @@ import { test } from 'node:test';
 
 import { TABLES, textVersion } from '../src/airtable.ts';
 import {
-  buildTextsPage, missingPlaceholders, parseTextAction, previewText, renderPlaceholders, runTextAction, TEXT_EXAMPLES,
-  textHistoryPrefix, type TextActionRequest, type TextEnv,
+  buildTextsPage, missingPlaceholders, parseTextAction, previewText, renderPlaceholders, runTextAction, runTextActionDirect, TEXT_EXAMPLES,
+  textHistoryPrefix, type TextActionResult, type TextActionRequest, type TextEnv, type TextLockNamespace,
 } from '../src/texts.ts';
+import { TextLock } from '../src/text-lock.ts';
 import type { TextsExtra, WatchStore } from '../src/types.ts';
 
 const NOW = new Date('2026-12-15T12:00:00.000Z');
 const NOW2 = new Date('2026-12-15T12:01:00.000Z');
+const NOW3 = new Date('2026-12-15T12:02:00.000Z');
 const MAIL_ID = 'recMAILVORLAGE001';
 
 function memoryStore(): { store: WatchStore; data: Record<string, string>; puts: string[] } {
@@ -69,7 +71,28 @@ function mockAirtable(
 
 const mailSeed = [{ table: TABLES.mailTemplates, id: MAIL_ID, fields: { 'Vorlagen-ID': 'offer_v1', Zweck: 'offer', Betreff: 'Alt {{firma}}', Text: 'Alt {{ansprechpartner}}', Aktiv: true } }];
 const OLD_MAIL = { betreff: 'Alt {{firma}}', text: 'Alt {{ansprechpartner}}' };
-const envWith = (store?: WatchStore): TextEnv => ({ AIRTABLE_WRITE_TOKEN: 'x', AIRTABLE_BASE_ID: 'appTEST', AIRTABLE_API_URL: 'https://airtable.test', ...(store ? { WATCH_STATE: store } : {}) });
+interface LockBody { req: TextActionRequest; viewer: string; now: string }
+/** Nachbau des Durable Objects: eine Warteschlange je Zeile, gemeinsam für alle aufrufenden Worker-Instanzen. */
+function makeLock(execute: (body: LockBody) => Promise<TextActionResult>): TextLockNamespace {
+  const queues = new Map<string, Promise<unknown>>();
+  return {
+    idFromName: (name: string) => name,
+    get: (id: unknown) => ({
+      fetch: async (_input: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as LockBody;
+        const key = String(id);
+        const run = (queues.get(key) ?? Promise.resolve()).then(() => execute(body));
+        queues.set(key, run.then(() => undefined, () => undefined));
+        return Response.json(await run);
+      },
+    }),
+  };
+}
+function envWith(store: WatchStore | undefined, doFetch: typeof fetch): TextEnv {
+  const env: TextEnv = { AIRTABLE_WRITE_TOKEN: 'x', AIRTABLE_BASE_ID: 'appTEST', AIRTABLE_API_URL: 'https://airtable.test', ...(store ? { WATCH_STATE: store } : {}) };
+  env.TEXT_LOCK = makeLock((body) => runTextActionDirect(body.req, env, body.viewer, new Date(body.now), doFetch));
+  return env;
+}
 const mailVersion = (mock: ReturnType<typeof mockAirtable>): string => {
   const f = mock.rows.get(`${TABLES.mailTemplates}:${MAIL_ID}`)!.fields as Record<string, unknown>;
   return textVersion({ betreff: String(f.Betreff ?? ''), text: String(f.Text ?? '') });
@@ -103,7 +126,7 @@ test('Vorschau setzt bekannte Platzhalter mit Beispieldaten ein und nennt unbeka
 
   const memory = memoryStore();
   const mock = mockAirtable(mailSeed);
-  const result = await runTextAction(saveReq(base, { betreff: 'Neu {{firma}}', text: 'Hallo {{unbekannt}}' }), envWith(memory.store), 'denis@example.com', NOW, mock.fetchImpl);
+  const result = await runTextAction(saveReq(base, { betreff: 'Neu {{firma}}', text: 'Hallo {{unbekannt}}' }), envWith(memory.store, mock.fetchImpl), 'denis@example.com', NOW, mock.fetchImpl);
   assert.deepEqual(result, { ok: false, status: 422, code: 'placeholder_missing', missing: ['unbekannt'] });
   assert.deepEqual(mock.calls.map((c) => c.method), ['GET']); // kein Protokoll, kein Schreiben
 });
@@ -112,7 +135,7 @@ test('Speichern protokolliert zuerst, prüft vor dem Patch erneut, schreibt nur 
   const memory = memoryStore();
   const mock = mockAirtable(mailSeed);
   const base = textVersion(OLD_MAIL);
-  const env = envWith(memory.store);
+  const env = envWith(memory.store, mock.fetchImpl);
   const result = await runTextAction(saveReq(base, { betreff: 'Neu {{firma}}' }), env, 'denis@example.com', NOW, mock.fetchImpl);
   assert.deepEqual(result, { ok: true, changed: true, values: { betreff: 'Neu {{firma}}', text: 'Alt {{ansprechpartner}}' }, historySaved: true });
   assert.deepEqual(mock.calls.map((c) => `${c.method} ${c.table}`), [`GET ${TABLES.mailTemplates}`, `POST ${TABLES.errors}`, `GET ${TABLES.mailTemplates}`, `PATCH ${TABLES.mailTemplates}`]);
@@ -150,7 +173,7 @@ test('Veralteter Stand wird mit 409 conflict abgelehnt; gleichzeitige Speicherun
       row.fields = { ...row.fields, Betreff: 'Fremd {{firma}}' };
     },
   });
-  const env = envWith(memory.store);
+  const env = envWith(memory.store, mock.fetchImpl);
   const base = textVersion(OLD_MAIL);
   const result = await runTextAction(saveReq(base, { betreff: 'Meins {{firma}}' }), env, 'denis@example.com', NOW, mock.fetchImpl);
   assert.deepEqual(result, { ok: false, status: 409, code: 'conflict' });
@@ -162,10 +185,12 @@ test('Veralteter Stand wird mit 409 conflict abgelehnt; gleichzeitige Speicherun
   // Zwei gleichzeitige Speicherungen mit demselben Ausgangsstand: genau eine gewinnt, die andere bekommt conflict.
   const memory2 = memoryStore();
   const mock2 = mockAirtable(mailSeed);
-  const env2 = envWith(memory2.store);
+  const env2 = envWith(memory2.store, mock2.fetchImpl);
+  // Zwei getrennte Worker-Instanzen (verschiedene env-Objekte) mit derselben TEXT_LOCK-Bindung.
+  const env2Other = { ...env2 };
   const [a, b] = await Promise.all([
     runTextAction(saveReq(base, { betreff: 'A {{firma}}' }), env2, 'a@example.com', NOW, mock2.fetchImpl),
-    runTextAction(saveReq(base, { betreff: 'B {{firma}}' }), env2, 'b@example.com', NOW, mock2.fetchImpl),
+    runTextAction(saveReq(base, { betreff: 'B {{firma}}' }), env2Other, 'b@example.com', NOW, mock2.fetchImpl),
   ]);
   const outcomes = [a, b];
   assert.equal(outcomes.filter((o) => o.ok).length, 1);
@@ -174,10 +199,10 @@ test('Veralteter Stand wird mit 409 conflict abgelehnt; gleichzeitige Speicherun
   assert.equal(Object.keys(memory2.data).filter((key) => key.startsWith(textHistoryPrefix('mail', MAIL_ID))).length, 1);
 });
 
-test('Der vorige Stand lässt sich schrittweise wiederherstellen; ohne Verlauf oder ohne KV gibt es eine klare Meldung', async () => {
+test('Der vorige Stand lässt sich wiederherstellen und die Wiederherstellung wieder rückgängig machen', async () => {
   const memory = memoryStore();
   const mock = mockAirtable(mailSeed);
-  const env = envWith(memory.store);
+  const env = envWith(memory.store, mock.fetchImpl);
   const save = (betreff: string, text: string, now: Date) => runTextAction(
     saveReq(mailVersion(mock), { betreff, text }), env, 'denis@example.com', now, mock.fetchImpl,
   );
@@ -186,24 +211,31 @@ test('Der vorige Stand lässt sich schrittweise wiederherstellen; ohne Verlauf o
   assert.equal(Object.keys(memory.data).filter((key) => key.startsWith(textHistoryPrefix('mail', MAIL_ID))).length, 2);
 
   const restore = (now: Date) => runTextAction(restoreReq(mailVersion(mock)), env, 'denis@example.com', now, mock.fetchImpl);
-  const first = await restore(NOW2);
+  const first = await restore(NOW3);
   assert.deepEqual(first, { ok: true, changed: true, values: { betreff: 'Stand 1 {{firma}}', text: 'Text 1 {{ansprechpartner}}' } });
   assert.deepEqual((mock.rows.get(`${TABLES.mailTemplates}:${MAIL_ID}`)!.fields as any).Betreff, 'Stand 1 {{firma}}');
   assert.ok(mock.calls.some((c) => c.method === 'POST' && String((c.fields as any)?.Kurztext).includes('wiederhergestellt')));
-  assert.equal(Object.keys(memory.data).filter((key) => key.startsWith(textHistoryPrefix('mail', MAIL_ID))).length, 1);
-  const second = await restore(NOW2);
-  assert.deepEqual(second, { ok: true, changed: true, values: OLD_MAIL });
-  assert.equal(Object.keys(memory.data).filter((key) => key.startsWith(textHistoryPrefix('mail', MAIL_ID))).length, 0);
-  assert.deepEqual(await restore(NOW2), { ok: false, status: 409, code: 'no_history' });
+  assert.equal(Object.keys(memory.data).filter((key) => key.startsWith(textHistoryPrefix('mail', MAIL_ID))).length, 2); // alter Stand + ersetzter Stand
+  // Der ersetzte Stand (Stand 2) wurde in den Verlauf geschrieben; die Wiederherstellung lässt sich rückgängig machen.
+  const second = await restore(NOW3);
+  assert.deepEqual(second, { ok: true, changed: true, values: { betreff: 'Stand 2 {{firma}}', text: 'Text 2 {{ansprechpartner}}' } });
+  const third = await restore(NOW3);
+  assert.deepEqual(third, { ok: true, changed: true, values: { betreff: 'Stand 1 {{firma}}', text: 'Text 1 {{ansprechpartner}}' } });
+  assert.equal(Object.keys(memory.data).filter((key) => key.startsWith(textHistoryPrefix('mail', MAIL_ID))).length, 2);
 
-  // Ohne KV: Speichern geht, Wiederherstellen meldet not_configured; ohne Schreib-Token: not_configured.
-  const noKv = await runTextAction(restoreReq(mailVersion(mock)), envWith(), 'x', NOW, mock.fetchImpl);
+  // Ohne Verlauf: no_history; ohne KV, ohne Schreib-Token oder ohne TEXT_LOCK: not_configured.
+  const fresh = mockAirtable(mailSeed);
+  const freshEnv = envWith(memoryStore().store, fresh.fetchImpl);
+  assert.deepEqual(await runTextAction(restoreReq(mailVersion(fresh)), freshEnv, 'x', NOW, fresh.fetchImpl), { ok: false, status: 409, code: 'no_history' });
+  const noKv = await runTextAction(restoreReq(mailVersion(mock)), envWith(undefined, mock.fetchImpl), 'x', NOW, mock.fetchImpl);
   assert.deepEqual(noKv, { ok: false, status: 503, code: 'not_configured' });
   const noToken = await runTextAction(restoreReq(mailVersion(mock)), { ...env, AIRTABLE_WRITE_TOKEN: undefined }, 'x', NOW, mock.fetchImpl);
   assert.deepEqual(noToken, { ok: false, status: 503, code: 'not_configured' });
+  const noLock = await runTextAction(restoreReq(mailVersion(mock)), { ...env, TEXT_LOCK: undefined }, 'x', NOW, mock.fetchImpl);
+  assert.deepEqual(noLock, { ok: false, status: 503, code: 'not_configured' });
 });
 
-test('Scheitert das Aufräumen nach dem Wiederherstellen, überspringt der nächste Aufruf den gleichen Stand und holt den davor', async () => {
+test('Scheitert das Aufräumen nach dem Wiederherstellen, warnt die Antwort; der nächste Aufruf macht die Wiederherstellung rückgängig', async () => {
   const inner = memoryStore();
   let failDeletes = 2; // erster Aufruf: beide Versuche scheitern; danach klappt das Löschen
   const store: WatchStore = {
@@ -214,16 +246,13 @@ test('Scheitert das Aufräumen nach dem Wiederherstellen, überspringt der näch
     },
   };
   const mock = mockAirtable(mailSeed);
-  const env = envWith(store);
+  const env = envWith(store, mock.fetchImpl);
   await runTextAction(saveReq(mailVersion(mock), { betreff: 'Stand 1 {{firma}}', text: 'Text 1' }), env, 'x', NOW, mock.fetchImpl);
   await runTextAction(saveReq(mailVersion(mock), { betreff: 'Stand 2 {{firma}}', text: 'Text 2' }), env, 'x', NOW2, mock.fetchImpl);
-  const first = await runTextAction(restoreReq(mailVersion(mock)), env, 'x', NOW2, mock.fetchImpl);
-  assert.deepEqual(first, { ok: true, changed: true, values: { betreff: 'Stand 1 {{firma}}', text: 'Text 1' }, historyCleanupFailed: true });
-  // Der stehengebliebene Stand ist gleich dem aktuellen Text; der nächste Aufruf wendet ihn nicht erneut an,
-  // sondern räumt ihn auf und stellt den davor liegenden Stand her.
-  const second = await runTextAction(restoreReq(mailVersion(mock)), env, 'x', NOW2, mock.fetchImpl);
-  assert.deepEqual(second, { ok: true, changed: true, values: OLD_MAIL });
-  assert.equal(Object.keys(inner.data).filter((key) => key.startsWith(textHistoryPrefix('mail', MAIL_ID))).length, 0);
+  const first = await runTextAction(restoreReq(mailVersion(mock)), env, 'x', NOW3, mock.fetchImpl);
+  assert.deepEqual(first, { ok: true, changed: true, values: { betreff: 'Stand 1 {{firma}}', text: 'Text 1' }, historySaved: true, historyCleanupFailed: true });
+  const second = await runTextAction(restoreReq(mailVersion(mock)), env, 'x', NOW3, mock.fetchImpl);
+  assert.deepEqual(second, { ok: true, changed: true, values: { betreff: 'Stand 2 {{firma}}', text: 'Text 2' } });
 });
 
 test('Fehler: Protokoll scheitert vor der Änderung; Schreibfehler wird nachprotokolliert und ändert keinen Verlauf', async () => {
@@ -231,13 +260,14 @@ test('Fehler: Protokoll scheitert vor der Änderung; Schreibfehler wird nachprot
   const base = textVersion(OLD_MAIL);
   const req = saveReq(base, { betreff: 'Neu', text: 'Text' });
   const failingLog = mockAirtable(mailSeed, { failLog: true });
-  const env = envWith(memory.store);
-  assert.deepEqual(await runTextAction(req, env, 'x', NOW, failingLog.fetchImpl), { ok: false, status: 502, code: 'log_failed' });
+  const envLog = envWith(memory.store, failingLog.fetchImpl);
+  assert.deepEqual(await runTextAction(req, envLog, 'x', NOW, failingLog.fetchImpl), { ok: false, status: 502, code: 'log_failed' });
   assert.ok(!failingLog.calls.some((c) => c.method === 'PATCH'));
   assert.equal(Object.keys(memory.data).length, 0);
 
   const failingPatch = mockAirtable(mailSeed, { failPatch: true });
-  assert.deepEqual(await runTextAction(req, env, 'x', NOW, failingPatch.fetchImpl), { ok: false, status: 502, code: 'write_failed' });
+  const envPatch = envWith(memory.store, failingPatch.fetchImpl);
+  assert.deepEqual(await runTextAction(req, envPatch, 'x', NOW, failingPatch.fetchImpl), { ok: false, status: 502, code: 'write_failed' });
   assert.equal(failingPatch.calls.filter((c) => c.method === 'POST').length, 2); // Protokoll + Fehlerprotokoll
   assert.equal(Object.keys(memory.data).length, 0);
   assert.equal((failingPatch.rows.get(`${TABLES.mailTemplates}:${MAIL_ID}`)!.fields as any).Betreff, 'Alt {{firma}}');
@@ -258,4 +288,31 @@ test('Seitendaten der Texte enthalten Einträge mit Version, Beispieldaten und P
   assert.equal(page.examples.firma, 'TEST Musterbau GmbH');
   assert.ok(page.placeholders.includes('ansprechpartner'));
   assert.equal(page.timezone, 'Europe/Berlin');
+});
+
+
+test('TextLock (Durable Object) führt zwei gleichzeitige Speicherungen nacheinander aus; die zweite bekommt conflict', async () => {
+  const memory = memoryStore();
+  const mock = mockAirtable(mailSeed);
+  const env = envWith(memory.store, mock.fetchImpl);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = mock.fetchImpl;
+  try {
+    const lock = new TextLock({}, env);
+    const make = (values: Record<string, string>) => new Request('https://text-lock/run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ req: saveReq(textVersion(OLD_MAIL), values), viewer: 'x', now: NOW.toISOString() }),
+    });
+    const [ra, rb] = await Promise.all([
+      lock.fetch(make({ betreff: 'A {{firma}}' })).then((r) => r.json()),
+      lock.fetch(make({ betreff: 'B {{firma}}' })).then((r) => r.json()),
+    ]);
+    assert.equal([ra, rb].filter((r) => r.ok).length, 1);
+    assert.deepEqual([ra, rb].find((r) => !r.ok), { ok: false, status: 409, code: 'conflict' });
+    assert.equal(mock.calls.filter((c) => c.method === 'PATCH').length, 1);
+    const bad = await lock.fetch(new Request('https://text-lock/run', { method: 'POST', body: 'kein json' })).then((r) => r.json());
+    assert.deepEqual(bad, { ok: false, status: 400, code: 'bad_lock_request' });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

@@ -523,6 +523,20 @@ test('Texte: beim ersten Öffnen ist eine Art gewählt und der erste Eintrag sic
   assert.deepEqual(ui.errors, []);
 });
 
+test('Texte: offenes Formular behält Vergleichsstand und Version, auch wenn die Seitendaten neu geladen werden', async () => {
+  const ui = boot({ hash: '#texts', respond: textsRespond });
+  await ui.settled();
+  assert.equal(ui.run('view.textsFormVersion'), '0123456789abcdef');
+  assert.equal(ui.run('view.textsFormFields.ziel'), 'TEST Ziel');
+  // Ein Neuladen liefert einen geänderten Eintrag, das offene Formular bleibt aber auf seinem Stand.
+  ui.run("view.data.texts.entries[0].fields.ziel = 'FREMD'; view.data.texts.entries[0].version = 'ffffffffffffffff'; renderTexts(view.data.texts);");
+  assert.equal(ui.run('view.textsFormVersion'), '0123456789abcdef');
+  assert.equal(ui.run('view.textsFormFields.ziel'), 'TEST Ziel');
+  assert.equal(JSON.stringify(ui.run("changedTextValuesFor('mail', { betreff: 'NEU', text: 'ALT' }, { betreff: 'ALT', text: 'ALT' })")), JSON.stringify({ betreff: 'NEU' }));
+  assert.equal(JSON.stringify(ui.run("changedTextValuesFor('mail', { betreff: 'ALT', text: 'ALT' }, { betreff: 'ALT', text: 'ALT' })")), '{}');
+  assert.deepEqual(ui.errors, []);
+});
+
 test('Texte: Konflikt und abgelaufene Anmeldung zeigen verständliche Hinweise statt roher Codes', async () => {
   const ui = boot({ hash: '#texts', respond: textsRespond });
   await ui.settled();

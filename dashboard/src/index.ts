@@ -17,6 +17,9 @@ import { parseScheduleAction, runScheduleAction } from './schedule.ts';
 import { parseTextAction, runTextAction, type TextEnv } from './texts.ts';
 import { INFLIGHT_WAIT_MS, shareInflight } from './inflight.ts';
 
+// Durable Object für die Serialisierung von Textaktionen (#839); Cloudflare verlangt den Export aus dem Einstieg.
+export { TextLock } from './text-lock.ts';
+
 type KeyResolver = Parameters<typeof authenticate>[2];
 
 export interface Deps {

@@ -204,7 +204,7 @@ Unter **Auswertung** (`#evaluation`) steht ein Monat zur Wahl (Vorgabe: laufende
 
 ## Seite „Texte“ (#839)
 
-Unter **Einstellungen → Texte** lassen sich Leitfäden, Mail-Vorlagen und Marketing-Aussagen lesen und mit Vorschau bearbeiten. Die Vorschau der Mail-Vorlagen setzt bekannte Platzhalter mit fiktiven Beispieldaten ein; unbekannte Platzhalter werden genannt und verhindern das Speichern. Jede Änderung wird zuerst im Fehler-Log protokolliert und dann in Airtable geschrieben. Den vorigen Stand holt „Vorigen Stand wiederherstellen“ zurück; weitere Klicks gehen im Verlauf bis zu 20 Schritte zurück. Der Wortlaut bleibt deine Entscheidung; die Seite schreibt nur, was du bestätigst. Filter und Sprache ändern an den Texten nichts.
+Unter **Einstellungen → Texte** lassen sich Leitfäden, Mail-Vorlagen und Marketing-Aussagen lesen und mit Vorschau bearbeiten. Die Vorschau der Mail-Vorlagen setzt bekannte Platzhalter mit fiktiven Beispieldaten ein; unbekannte Platzhalter werden genannt und verhindern das Speichern. Jede Änderung wird zuerst im Fehler-Log protokolliert und dann in Airtable geschrieben. Den vorigen Stand holt „Vorigen Stand wiederherstellen“ zurück; ein weiterer Klick macht diese Wiederherstellung rückgängig (wechselt also zum vorher ersetzten Text). Hat jemand anderes den Text inzwischen geändert, wird dein Speichern abgelehnt und du lädst die Seite neu. Der Wortlaut bleibt deine Entscheidung; die Seite schreibt nur, was du bestätigst. Filter und Sprache ändern an den Texten nichts.
 
 ## Was Voice Control nicht kann
 

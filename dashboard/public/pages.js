@@ -28,7 +28,7 @@ const view = {
   // Auswertung (#837): Anrufliste hinter einer Zahl und geöffneter Anruf (Details).
   evaluationDrill: null, evaluationDrillKey: '', evaluationCallId: '', evaluationCall: null, evaluationCallError: '',
   // Texte (#839): gewählte Art und Zeile, gemerktes Formular, Meldung und Sperre während einer Änderung.
-  textsKind: 'leitfaden', textsId: '', textsFormKey: '', textsMessage: null, textsBusy: false,
+  textsKind: 'leitfaden', textsId: '', textsFormKey: '', textsFormFields: null, textsFormVersion: '', textsMessage: null, textsBusy: false,
 };
 /** Kennzeichen, mit dem die Warteschlange load() in app.js wirklich laufen lässt. */
 const LOAD_NOW = Symbol('load-now');
@@ -1278,14 +1278,18 @@ function readTextValues(kind) {
   return values;
 }
 
-/** Nur Felder, die sich gegenüber dem geladenen Stand geändert haben; unberührte Felder überschreiben nichts. */
-function changedTextValues(kind, entry) {
+/** Reine Hilfe: Felder, die sich gegenüber dem Stand beim Aufbau des Formulars geändert haben. */
+function changedTextValuesFor(kind, current, base) {
   const values = {};
-  const all = readTextValues(kind);
   for (const key of TEXT_FIELD_KEYS[kind] || []) {
-    if ((all[key] ?? '') !== (entry.fields[key] ?? '')) values[key] = all[key] ?? '';
+    if ((current[key] ?? '') !== (base[key] ?? '')) values[key] = current[key] ?? '';
   }
   return values;
+}
+
+/** Nur Felder, die sich seit dem Aufbau des Formulars geändert haben; unberührte Felder überschreiben nichts. */
+function changedTextValues(kind, baseFields) {
+  return changedTextValuesFor(kind, readTextValues(kind), baseFields);
 }
 
 function textPreview(kind, values, examples) {
@@ -1344,8 +1348,14 @@ function renderTexts(d) {
   if (fields && view.textsFormKey !== formKey) {
     view.textsFormKey = formKey;
     if (!entry) {
+      view.textsFormFields = null;
+      view.textsFormVersion = '';
       fields.replaceChildren(el('p', { class: 'note', text: t('texts.none') }));
     } else {
+      // Vergleichsstand und Version des Formulars festhalten; ein Neuladen bei gleichem Eintrag lässt das offene
+      // Formular unangetastet, damit unberührte Felder nicht als Änderung gelten und der alte Stand als base gilt.
+      view.textsFormFields = { ...entry.fields };
+      view.textsFormVersion = entry.version;
       fields.replaceChildren(...(TEXT_FIELD_KEYS[view.textsKind] || []).map((key) => {
         const area = el('textarea', { id: `texts-field-${key}` });
         area.value = entry.fields[key] || '';
@@ -1363,6 +1373,8 @@ function initTexts() {
     view.textsKind = kindSelect.value;
     view.textsId = '';
     view.textsFormKey = '';
+    view.textsFormFields = null;
+    view.textsFormVersion = '';
     view.textsMessage = null;
     if (view.data.texts) renderTexts(view.data.texts);
   });
@@ -1370,6 +1382,8 @@ function initTexts() {
   if (entrySelect) entrySelect.addEventListener('change', () => {
     view.textsId = entrySelect.value;
     view.textsFormKey = '';
+    view.textsFormFields = null;
+    view.textsFormVersion = '';
     view.textsMessage = null;
     if (view.data.texts) renderTexts(view.data.texts);
   });
@@ -1377,19 +1391,22 @@ function initTexts() {
   if (save) save.addEventListener('click', () => {
     const entry = view.data.texts ? textEntry(view.data.texts) : null;
     if (!entry) return;
-    const values = changedTextValues(entry.kind, entry);
+    const baseFields = view.textsFormFields || entry.fields;
+    const values = changedTextValues(entry.kind, baseFields);
     if (Object.keys(values).length === 0) {
       view.textsMessage = { key: 'texts.unchanged' };
       if (view.data.texts) renderTexts(view.data.texts);
       return;
     }
-    sendTextAction({ action: 'text_save', kind: entry.kind, id: entry.id, base: entry.version, values }, t('texts.confirmSave'));
+    const base = view.textsFormVersion || entry.version;
+    // Passt die Version nicht mehr zum Formular, lehnt der Worker mit conflict ab.
+    sendTextAction({ action: 'text_save', kind: entry.kind, id: entry.id, base, values }, t('texts.confirmSave'));
   });
   const restore = $('texts-restore');
   if (restore) restore.addEventListener('click', () => {
     const entry = view.data.texts ? textEntry(view.data.texts) : null;
     if (!entry) return;
-    sendTextAction({ action: 'text_restore', kind: entry.kind, id: entry.id, base: entry.version }, t('texts.confirmRestore'));
+    sendTextAction({ action: 'text_restore', kind: entry.kind, id: entry.id, base: view.textsFormVersion || entry.version }, t('texts.confirmRestore'));
   });
 }
 

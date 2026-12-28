@@ -142,8 +142,18 @@ export type TextActionResult =
   | { ok: true; changed: boolean; values?: Record<string, string>; historySaved?: boolean; historyCleanupFailed?: boolean }
   | { ok: false; status: number; code: string; missing?: string[] };
 
+export interface TextLockStub {
+  fetch(input: string, init?: RequestInit): Promise<Response>;
+}
+/** Durable-Object-Bindung `TEXT_LOCK`: serialisiert Textaktionen je Zeile über alle Worker-Instanzen. */
+export interface TextLockNamespace {
+  idFromName(name: string): unknown;
+  get(id: unknown): TextLockStub;
+}
+
 export interface TextEnv extends ControlEnv {
   WATCH_STATE?: WatchStore;
+  TEXT_LOCK?: TextLockNamespace;
 }
 
 /** Prüft den Rumpf einer Textaktion. `confirm: true` wie bei den Schaltern; nur erlaubte Felder und Längen. */
@@ -174,7 +184,12 @@ interface HistoryEntry { at: string; by: string; fields: Record<string, string> 
 /** Schlüsselpräfix des Verlaufs einer Zeile; jeder Stand hat einen eigenen Schlüssel, damit gleichzeitige Speicherungen sich nicht überschreiben. */
 export const textHistoryPrefix = (kind: TextKind, id: string): string => `${TEXT_HISTORY_PREFIX}${kind}:${id}:`;
 const nonce = (): string => `${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`.replace(/[^a-z0-9]/gi, '').slice(0, 16).padEnd(16, '0');
-const historyKey = (kind: TextKind, id: string, now: Date): string => `${textHistoryPrefix(kind, id)}${String(now.getTime()).padStart(15, '0')}:${nonce()}`;
+const historyKey = (kind: TextKind, id: string, timeMs: number): string => `${textHistoryPrefix(kind, id)}${String(timeMs).padStart(15, '0')}:${nonce()}`;
+const historyTimeOf = (prefix: string, key: string): number => {
+  const first = key.slice(prefix.length).split(':')[0];
+  const value = Number(first);
+  return Number.isFinite(value) ? value : 0;
+};
 
 function normalizeFields(kind: TextKind, values: unknown): Record<string, string> {
   const source = values && typeof values === 'object' ? values as Record<string, unknown> : {};
@@ -226,23 +241,6 @@ async function pruneHistory(store: WatchStore, kind: TextKind, id: string): Prom
   if (excess > 0) await deleteHistoryKeys(store, keys.slice(0, excess));
 }
 
-/** Serialisiert Textaktionen je Zeile innerhalb dieser Worker-Instanz; zusätzlich schützt `base` vor veralteten Ständen. */
-const textLocks = new Map<string, Promise<void>>();
-async function withTextLock<T>(key: string, job: () => Promise<T>): Promise<T> {
-  const previous = textLocks.get(key) ?? Promise.resolve();
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => { release = resolve; });
-  const tail = previous.then(() => gate);
-  textLocks.set(key, tail);
-  await previous;
-  try {
-    return await job();
-  } finally {
-    release();
-    if (textLocks.get(key) === tail) textLocks.delete(key);
-  }
-}
-
 function fieldsOf(kind: TextKind, record: Record<string, unknown>): Record<string, string> {
   const out: Record<string, string> = {};
   for (const spec of TEXT_KINDS[kind].fields) out[spec.key] = typeof record[spec.field] === 'string' ? (record[spec.field] as string) : '';
@@ -261,7 +259,39 @@ function sameValues(kind: TextKind, a: Record<string, string>, b: Record<string,
   return TEXT_KINDS[kind].fields.every((spec) => (a[spec.key] ?? '') === (b[spec.key] ?? ''));
 }
 
+/**
+ * Öffentlicher Einstieg: schickt die Aktion an das Durable Object `TEXT_LOCK` (eine Instanz je Zeile). Das DO führt
+ * die Aktion nacheinander aus, auch wenn mehrere Worker-Instanzen gleichzeitig speichern. Ohne Bindung wird nicht
+ * geschrieben (fail-closed), damit kein ungeschützter Nebenweg entsteht.
+ */
 export async function runTextAction(
+  req: TextActionRequest, env: TextEnv, viewer: string, now: Date, _doFetch: typeof fetch = fetch,
+): Promise<TextActionResult> {
+  if (!env.AIRTABLE_WRITE_TOKEN || !env.AIRTABLE_BASE_ID || !env.AIRTABLE_API_URL) return { ok: false, status: 503, code: 'not_configured' };
+  if (req.action === 'text_restore' && !env.WATCH_STATE) return { ok: false, status: 503, code: 'not_configured' };
+  if (!env.TEXT_LOCK) return { ok: false, status: 503, code: 'not_configured' };
+  let response: Response;
+  try {
+    const id = env.TEXT_LOCK.idFromName(`${req.kind}:${req.id}`);
+    response = await env.TEXT_LOCK.get(id).fetch('https://text-lock/run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ req, viewer, now: now.toISOString() }),
+    });
+  } catch {
+    return { ok: false, status: 502, code: 'lock_failed' };
+  }
+  if (!response.ok) return { ok: false, status: 502, code: 'lock_failed' };
+  try {
+    const result = await response.json() as TextActionResult;
+    if (!result || typeof result !== 'object' || typeof (result as { ok?: unknown }).ok !== 'boolean') return { ok: false, status: 502, code: 'lock_failed' };
+    return result;
+  } catch {
+    return { ok: false, status: 502, code: 'lock_failed' };
+  }
+}
+
+/** Nur im Durable Object (oder in Tests mit gleichwertiger Sperre) aufrufen; schreibt ohne eigene Quersperre. */
+export async function runTextActionDirect(
   req: TextActionRequest, env: TextEnv, viewer: string, now: Date, doFetch: typeof fetch = fetch,
 ): Promise<TextActionResult> {
   if (!env.AIRTABLE_WRITE_TOKEN || !env.AIRTABLE_BASE_ID || !env.AIRTABLE_API_URL) return { ok: false, status: 503, code: 'not_configured' };
@@ -283,8 +313,7 @@ export async function runTextAction(
     }
   };
 
-  return withTextLock(`${req.kind}:${req.id}`, async () => {
-    const first = await readCurrent();
+  const first = await readCurrent();
     if (!first.ok) return first.result;
     const current = first.fields;
     if (textVersion(current) !== req.base) return { ok: false, status: 409, code: 'conflict' };
@@ -322,7 +351,7 @@ export async function runTextAction(
       let historySaved = false;
       if (env.WATCH_STATE) {
         try {
-          await env.WATCH_STATE.put(historyKey(req.kind, req.id, now), JSON.stringify({ at, by: viewer, fields: current }));
+          await env.WATCH_STATE.put(historyKey(req.kind, req.id, now.getTime()), JSON.stringify({ at, by: viewer, fields: current }));
           historySaved = true;
           try { await pruneHistory(env.WATCH_STATE, req.kind, req.id); } catch { /* alte Stände bleiben dann länger liegen */ }
         } catch (error) {
@@ -399,11 +428,22 @@ export async function runTextAction(
       try { await w.log(protocol(`Voice Control: Wiederherstellen nicht ausgeführt · ${req.kind} · ${req.id}`, { was: `${req.kind}:${req.id}`, alt: current, neu: restored, ausgefuehrt: false })); } catch { /* bleibt Fehler */ }
       return { ok: false, status: 502, code: 'write_failed' };
     }
+    // Den ersetzten Stand sichern, damit sich auch die Wiederherstellung wieder rückgängig machen lässt.
+    let savedCurrent = false;
+    try {
+      const latestTime = keys.reduce((max, key) => Math.max(max, historyTimeOf(prefix, key)), 0);
+      const putAt = Math.max(now.getTime(), latestTime + 1);
+      await store.put(historyKey(req.kind, req.id, putAt), JSON.stringify({ at, by: viewer, fields: current }));
+      savedCurrent = true;
+      try { await pruneHistory(store, req.kind, req.id); } catch { /* alte Stände bleiben dann länger liegen */ }
+    } catch (error) {
+      console.error(JSON.stringify({ message: 'text_history_write', ok: false, error: error instanceof Error ? error.name : 'unknown' }));
+    }
     // Verbrauchten Stand und übersprungene gleiche Stände entfernen; scheitert das, überspringt der nächste Aufruf
     // den gleichen Stand ohnehin (siehe oben) und räumt ihn dann auf.
     const cleaned = await deleteHistoryKeys(store, [previousKey, ...staleKeys]);
-    return cleaned ? { ok: true, changed: true, values: restored } : { ok: true, changed: true, values: restored, historyCleanupFailed: true };
-  });
+    if (savedCurrent && cleaned) return { ok: true, changed: true, values: restored };
+    return { ok: true, changed: true, values: restored, historySaved: savedCurrent, historyCleanupFailed: true };
 }
 
 // Kleine Hilfe für Tests und Aufrufer: Einträge einer Art nach Titel sortiert, ohne Personendaten.
