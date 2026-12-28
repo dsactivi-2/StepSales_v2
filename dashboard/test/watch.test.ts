@@ -308,10 +308,13 @@ test('Alarmzentrale: Aktion während des Wächterlaufs geht nicht verloren; zwei
     await gate;
   };
   const watcher = run(); // 11:10 hängt in der Live-Abfrage, bevor er Einträge liest/schreibt
-  await new Promise((resolve) => setTimeout(resolve, 10));
-  await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'assign', value: 'adel@example.com' }, env.WATCH_STATE, 'denis@example.com', new Date(START + 10 * 60_000));
-  release();
-  await watcher;
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'assign', value: 'adel@example.com' }, env.WATCH_STATE, 'denis@example.com', new Date(START + 10 * 60_000));
+  } finally {
+    release();
+    await watcher;
+  }
   await Promise.all([
     runWatchAction({ action: 'watch_incident', id: incident.id, op: 'note', value: 'gleichzeitig gespeichert' }, env.WATCH_STATE, 'denis@example.com', new Date(START + 10 * 60_000)),
     runWatchAction({ action: 'watch_incident', id: incident.id, op: 'resolve' }, env.WATCH_STATE, 'adel@example.com', new Date(START + 10 * 60_000)),
@@ -321,6 +324,37 @@ test('Alarmzentrale: Aktion während des Wächterlaufs geht nicht verloren; zwei
   assert.equal(saved.note, 'gleichzeitig gespeichert');
   assert.ok(saved.resolvedAt);
   assert.deepEqual(saved.history.map((entry: any) => entry.action).slice(1), ['notified', 'assigned', 'note', 'resolved']);
+});
+
+test('Alarmzentrale: wiederhergestellter Eintrag trägt die ursprüngliche Störung', async () => {
+  const { env, world, run, watchData } = setup();
+  await env.WATCH_STATE.put('state', JSON.stringify({ down: { n8n: { since: '2026-12-04T09:50:00.000Z', sent: true, problem: 'antwortet mit Fehler (502)' } }, crashes: [] }));
+  world.n8n = 200;
+  await run();
+  const [incident] = await watchData();
+  assert.equal(incident.problem, 'antwortet mit Fehler (502)');
+  assert.equal(incident.end, '2026-12-04T10:00:00.000Z');
+});
+
+test('Alarmzentrale: Fehler beim Tagesbericht wiederholt keine gesendete Telegram-Meldung', async () => {
+  const { world, env, run } = setup();
+  const store = env.WATCH_STATE;
+  const originalPut = store.put.bind(store);
+  let failReports = false;
+  store.put = async (key, value) => {
+    if (key === 'reports' && failReports) {
+      failReports = false;
+      throw new Error('Berichtsspeicher nicht erreichbar');
+    }
+    await originalPut(key, value);
+  };
+  world.n8n = 502;
+  await run(); // 11:00 entdeckt
+  failReports = true;
+  await assert.rejects(run(), /Berichtsspeicher/); // 11:05 Telegram klappt, Eintrag und Zustand stehen, Bericht scheitert
+  assert.equal(world.messages.length, 1);
+  await run();
+  assert.equal(world.messages.length, 1);
 });
 
 test('Alarmzentrale: Aktion wird wie die Schalter geprüft', () => {

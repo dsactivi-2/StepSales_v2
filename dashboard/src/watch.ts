@@ -20,7 +20,7 @@ export interface WatchEnv extends LiveEnv, ControlEnv {
 
 interface State {
   /** Laufende Störungen; sent: gemeldet. Gemeldet wird erst, was zwei Läufe hintereinander gestört ist. */
-  down: Record<string, { since: string; sent: boolean }>;
+  down: Record<string, { since: string; sent: boolean; problem?: string }>;
   /** Schon ins Fehler-Log geschriebene Abstürze (Kurztext). */
   crashes: string[];
 }
@@ -238,16 +238,17 @@ export async function runWatch(env: WatchEnv, doFetch: typeof fetch, now: Date):
       if (known?.sent) {
         const link = incidentLink(incidentId(name, known.since));
         news.push(`✅ ${name}: wieder in Ordnung (gestört seit ${clock(known.since)})\n${link}`);
-        recoveredSent.push({ name, problem: 'wieder in Ordnung', since: known.since });
+        recoveredSent.push({ name, problem: known.problem ?? 'Störung gemeldet', since: known.since });
       }
       delete down[name];
-    } else if (!known) down[name] = { since: at, sent: false };
+    } else if (!known) down[name] = { since: at, sent: false, problem };
     else if (!known.sent) {
       due.push({ name, problem, since: known.since });
       news.push(`🔴 ${name}: ${problem} (seit ${clock(known.since)})\n${incidentLink(incidentId(name, known.since))}`);
-      down[name] = { ...known, sent: true };
+      down[name] = { ...known, sent: true, problem };
     } else {
       ongoing.push({ name, problem, since: known.since });
+      down[name] = { ...known, problem };
     }
   }
   const delivered = !news.length || (await sendTelegram(env, `StepSales Wächter\n\n${news.join('\n')}\n\nDashboard: ${DASHBOARD_URL}`, doFetch));
@@ -329,11 +330,12 @@ export async function runWatch(env: WatchEnv, doFetch: typeof fetch, now: Date):
 
     const capped = capIncidents(incidents);
     const incidentText = JSON.stringify(capped);
-    // Erst die Einträge, dann den Tagesbericht, zuletzt den Wächterzustand: Scheitert etwas, wird es wiederholt,
-    // statt einen Alert als gesendet zu merken, dessen Eintrag fehlt.
+    // Erst die Einträge, dann den Wächterzustand, zuletzt den Tagesbericht: Scheitert der Bericht, wird keine
+    // bereits zugestellte Telegram-Meldung wiederholt; scheitert der Zustand, wird der Eintrag beim nächsten
+    // Lauf wiedergefunden, statt einen Alert als gesendet zu merken, dessen Eintrag fehlt.
     if ((rawIncidents ?? '[]') !== incidentText) await env.WATCH_STATE.put(INCIDENTS_KEY, incidentText);
-    await updateReport(env.WATCH_STATE, capped, now, at);
     if (after !== before) await env.WATCH_STATE.put('state', after);
+    await updateReport(env.WATCH_STATE, capped, now, at);
     console.log(JSON.stringify({ message: 'watch', down: Object.keys(state.down), crashes: state.crashes.length, incidents: incidentsChanged ? capped.length : 0 }));
   });
 }

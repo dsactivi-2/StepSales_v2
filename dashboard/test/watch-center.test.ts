@@ -74,9 +74,12 @@ test('Oberfläche: Treffer aus Telegram wird sichtbar gescrollt und nur einmal; 
   const pages = readFileSync(new URL('../public/pages.js', import.meta.url), 'utf8');
   assert.ok(pages.indexOf("pageView(page).hidden = false;") < pages.indexOf('row.scrollIntoView({ block: \'center\' })'));
   assert.ok(pages.includes('if (view.focusedEntry !== entry)'));
+  assert.ok(pages.includes("!location.hash.includes('entry=')"));
+  assert.ok(pages.includes("incident.end === null && !incident.resolvedAt"));
   assert.ok(pages.includes("watch.storeFailed"));
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
   assert.ok(app.includes("message.key === 'control.done' || message.key === 'control.doneNoLog' || message.key === 'control.unchanged'"));
+  assert.ok(app.includes('finally {\n    state.watchBusy = false;\n  }'));
 });
 
 test('Aktion über /api/control: erledigt, zuweist und Notiz mit Person im Protokoll', async () => {

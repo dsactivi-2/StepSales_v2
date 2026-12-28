@@ -713,12 +713,13 @@ function renderWatch(d) {
   const incidents = watch.incidents || [];
   const reports = watch.reports || [];
   const open = incidents.filter((incident) => !incident.resolvedAt).length;
-  const ongoing = incidents.filter((incident) => incident.end === null).length;
+  const ongoing = incidents.filter((incident) => incident.end === null && !incident.resolvedAt).length;
+  const ended = incidents.filter((incident) => incident.end !== null).length;
   const errorText = d.watchError ? t('watch.storeFailed') : '';
   fill('watch-tiles', [
     tile(t('watch.openIncidents'), errorText ? '–' : int.format(open), errorText || t('watch.openIncidentsNote')),
     tile(t('watch.ongoing'), errorText ? '–' : int.format(ongoing), errorText || t('watch.ongoingNote')),
-    tile(t('watch.ended'), errorText ? '–' : int.format(incidents.length - ongoing), errorText || t('watch.endedNote')),
+    tile(t('watch.ended'), errorText ? '–' : int.format(ended), errorText || t('watch.endedNote')),
   ]);
   fill('watch-incidents', incidents.length ? incidents.map(watchIncidentRow) : [emptyRow(7, errorText || t('watch.none'))]);
   const message = state.watchMessage;
@@ -915,7 +916,7 @@ function afterLang() {
 /** Stellt die Seite aus der Adresse (#campaigns …) dar und lädt ihre Daten. */
 function showPage() {
   const nextPage = pageFromHash();
-  if (nextPage !== view.page) view.focusedEntry = '';
+  if (nextPage !== view.page || !location.hash.includes('entry=')) view.focusedEntry = '';
   view.page = nextPage;
   view.problem = null; // die Meldung gehört zur vorigen Seite
   const data = pageData(view.page);
