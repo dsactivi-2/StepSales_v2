@@ -2,10 +2,10 @@ name: Live-Status
 
 # Aktualisiert das feste GitHub-Issue „Live-Status“ mit dem Stand aus Voice Control (#794).
 # Knopf: Actions → Live-Status → Run workflow; Befehl: gh workflow run live-status.yml
-# Täglich 06:00 UTC. Kein Schreibzugriff auf n8n, Airtable, LiveKit oder Stripe.
+# Alle 8 Stunden (00:00, 08:00, 16:00 UTC). Kein Schreibzugriff auf n8n, Airtable, LiveKit oder Stripe.
 'on':
   schedule:
-    - cron: '0 6 * * *'
+    - cron: '0 */8 * * *'
   workflow_dispatch:
 
 permissions: {}
