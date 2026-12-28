@@ -66,6 +66,8 @@ test("app.js: scheitert der Aufbau der Bewegung, bleibt nichts versteckt (Klasse
   const classes = new Set(["js"]);
   const classList = { remove: (c) => classes.delete(c), toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)) };
   const cleared = [];
+  let aborted = false;
+  class Off extends AbortController { abort() { aborted = true; super.abort(); } }
   const gsap = {
     registerPlugin() {},
     matchMedia: () => ({ add: (_, setup) => setup({ conditions: { motion: true, wide: true, mouse: false } }) }),
@@ -76,7 +78,8 @@ test("app.js: scheitert der Aufbau der Bewegung, bleibt nichts versteckt (Klasse
   };
   const window = { gsap, ScrollTrigger: { getAll: () => [], refresh() {} } };
   const document = { documentElement: { classList }, querySelector: () => ({ childNodes: [] }), querySelectorAll: () => [] };
-  vm.runInNewContext(read("app.js"), { window, document, console: { error() {} }, AbortController });
+  vm.runInNewContext(read("app.js"), { window, document, console: { error() {} }, AbortController: Off });
+  assert.ok(aborted, "Listener des abgebrochenen Aufbaus bleiben hängen");
   assert.equal(classes.has("js"), false);
   assert.equal(JSON.stringify(cleared.at(-1)), JSON.stringify(["*", { clearProps: "all" }])); // Objekt stammt aus dem vm-Kontext
 });

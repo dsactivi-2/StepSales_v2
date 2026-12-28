@@ -39,10 +39,12 @@
   document.fonts?.ready.then(() => ScrollTrigger.refresh());
 
   // Scheitert der Aufbau der Bewegung, darf nichts versteckt bleiben: alles zurücksetzen und die Seite ohne Bewegung zeigen.
+  let off; // Listener des laufenden Aufbaus
   const safely = (setup) => (ctx) => {
     try {
       return setup(ctx);
     } catch (err) {
+      off?.abort();
       ScrollTrigger.getAll().forEach((t) => t.kill(true));
       gsap.globalTimeline.clear();
       gsap.set("*", { clearProps: "all" });
@@ -58,7 +60,7 @@
       root.classList.toggle("js", motion);
       if (!motion) return;
 
-      const off = new AbortController();
+      off = new AbortController();
       const on = (el, type, fn) => el.addEventListener(type, fn, { signal: off.signal, passive: type !== "click" });
       const show = { autoAlpha: 1, x: 0, y: 0, scale: 1 };
 
