@@ -34,6 +34,10 @@ run-name: "OpenCode #${{ github.event.issue.number || inputs.pr || inputs.issue 
 
 permissions: {}
 
+concurrency:
+  group: opencode-${{ github.event.issue.number || inputs.pr || inputs.issue }}
+  cancel-in-progress: false
+
 jobs:
   # Läuft ohne Modell und ohne Schlüssel: darf dieses Issue jetzt starten?
   pruefen:

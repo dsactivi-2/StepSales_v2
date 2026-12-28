@@ -20,3 +20,8 @@ ccd00856247cc1a14e92295ba5c272dafffa130f:dashboard/src/live.ts:generic-api-key:8
 # Schlüssel: der Wert ist „transkripte/v1/<Call-ID>.json“. Im Folgecommit in file_name umbenannt,
 # hier nur der erste Commit.
 940bd6019ade83a58086f6afb7aa7c90c3a1cfaa:n8n/workflows/src/transkript-ablegen.ts:generic-api-key:122
+
+# Plattformname „LinkedIn Jobs" in der MCP-Recherche-Doku, kein Schlüssel. Die Regel
+# linkedin-client-id schlägt auf eine Zeichenfolge an, die wie eine Client-ID aussieht;
+# die Datei enthält nur recherchierte Plattformnamen und Preise, keine Zugangsdaten.
+31f10061e49e09da6cf1148293c579e6ccd78dcc:docs/lead-intelligence/MCP_RESEARCH.md:linkedin-client-id:16
