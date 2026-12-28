@@ -9,7 +9,9 @@
     "mock": "node dev/mock-airtable.mjs",
     "test": "node --test \"test/*.test.ts\"",
     "typecheck": "wrangler types && tsc --noEmit",
-    "check": "npm run typecheck && npm test"
+    "generate:schema": "node scripts/generate-schema.mjs",
+    "check:schema": "node scripts/generate-schema.mjs --check",
+    "check": "npm run typecheck && npm run check:schema && npm test"
   },
   "dependencies": {
     "jose": "6.3.1"

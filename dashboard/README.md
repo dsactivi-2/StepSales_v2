@@ -10,6 +10,26 @@ Gemeinsame Sicht für Denis und Adel auf den Betrieb, mit fünf Schaltern. „Vo
 
 Dazu kommen die Seiten je Bereich (#222, Abschnitt „Seiten“). Betrieb, Secrets und Kontrolle aller Stufen stehen im Runbook [`docs/runbooks/dashboard.md`](../docs/runbooks/dashboard.md); dieses README beschreibt den Quelltext.
 
+## Generator: Typen, Feldlisten und einfache Formulare (#828)
+
+`scripts/generate-schema.mjs` liest [`airtable/schema.json`](../airtable/schema.json) und erzeugt zwei Dateien, die nicht von Hand geändert werden:
+
+- `src/generated/airtable-schema.ts`: Feldlisten (`SCHEMA_FIELDS`) und ein TypeScript-Interface je Tabelle (`SchemaRecord<'Leads'>` …).
+- `public/generated/schema-forms.js`: `STEPSALES_SCHEMA_FORMS` mit einfachen Formularfeldern (Name, Eingabeart, Auswahlwerte) je harmloser Tabelle.
+
+Ablauf im Ordner `dashboard`:
+
+```bash
+npm run generate:schema   # nach einer Schemaänderung neu schreiben
+npm run check:schema      # prüft nur; CI wird rot, wenn die Dateien nicht zum Schema passen
+```
+
+`npm run check` führt `check:schema` mit aus; `test/schema-generator.test.ts` prüft zusätzlich eine geänderte Schema-Kopie, die Freigaben und die Formulargrenzen.
+
+**Personen-, Schlüssel- und Gesprächsfelder** (E-Mail, Telefon, Ansprechpartner, Empfänger, Rechnungsanschrift, Tokens, Schlüssel, Session-IDs, Zusammenfassungen, Anrufhistorie und Ähnliches; Muster in `SENSITIVE_PATTERNS`) kommen ohne ausdrückliche Freigabe weder in die Typen noch in die Feldlisten oder Formulare. Freigegeben wird nur in [`schema-generator.json`](schema-generator.json) mit einem Eintrag `{ "table", "field", "approvedBy", "date", "reason" }` in `approvedSensitiveFields`; der Generator prüft Pflichtfelder, Datum (`JJJJ-MM-TT`), Begründung (mindestens 10 Zeichen), unbekannte Felder und Doppeleinträge.
+
+**Einfache Formulare** entstehen nur für Tabellen in `SIMPLE_FORM_TABLES` (`Abfrageliste`, `Berufsgruppen-Berichte`, `Firmen`, `Fehler-Log`, `Mail-Vorlagen`, `Marketing-Aussagen`, `Suchbegriff-Vorschläge`, `Termine`). Alles, was Anrufe auslöst, Geld kostet oder Live-Systeme ändert (u. a. Config, Kanäle, Kampagnen, Leitfäden, Lead-Regeln, Aktionen, Anrufe, Angebote, Zahlungen, Quell-Läufe, Leads), bleibt Handarbeit. Berechnete Felder (Formel, Rollup, Lookup, `createdTime`, `lastModified*`) und Verknüpfungen/Anhänge stehen nicht im einfachen Formular.
+
 ## Oberfläche und Navigation (#826)
 
 Die Oberfläche ist nach Bereichen geordnet: **Start** (`#overview`), **Verkauf** (Kampagnen, Leads), **Gespräche** und **Technik** (Lead-Suche, Fehler und Alerts, Berufsgruppen). Auswertung und Einstellungen erscheinen erst, wenn ihre Funktionen umgesetzt sind. Am Rechner steht die Navigation in der Seitenleiste; bis 900 px liegt sie fest unten, mit Unterpunkten für Verkauf und Technik.
