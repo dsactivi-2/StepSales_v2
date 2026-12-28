@@ -1483,10 +1483,14 @@ const OBJ = ['price', 'timing', 'trust', 'authority', 'existing_provider', 'no_n
 const summary = [String(a.summary || '').trim(), a.next_step ? 'Nächster Schritt: ' + String(a.next_step).trim() : ''].filter(Boolean).join('\\n').slice(0, 2000);
 // Die Rückrufzeit steht auch am Anruf: Scheitert das Lead-Update, holt eine spätere Meldung ohne diese Zeit es nach.
 const CALLBACK = 'Rückruf vereinbart: ';
+const TIME = /^[0-9TWZ:.+-]{8,40}$/;
 const askedAt = String(a.callback_iso || '').trim();
-const savedAt = repairLead ? (String(call['Zusammenfassung'] || '').split('\\n').find((l) => l.startsWith(CALLBACK)) || '').slice(CALLBACK.length) : '';
+// Von hinten suchen: Die angehängte Zeit steht in der letzten Zeile, auch wenn die Modell-Zusammenfassung
+// selbst mit „Rückruf vereinbart: …“ beginnt.
+const storedLine = repairLead ? String(call['Zusammenfassung'] || '').split('\\n').reverse().find((l) => l.startsWith(CALLBACK) && TIME.test(l.slice(CALLBACK.length))) : '';
+const savedAt = storedLine ? storedLine.slice(CALLBACK.length) : '';
 const callbackAt = repairLead && a.outcome !== 'callback_agreed' ? savedAt : askedAt || savedAt;
-const callbackLine = outcome === 'callback_agreed' && /^[0-9TWZ:.+-]{8,40}$/.test(callbackAt) ? CALLBACK + callbackAt : '';
+const callbackLine = outcome === 'callback_agreed' && TIME.test(callbackAt) ? CALLBACK + callbackAt : '';
 const callRec = {
   'Call-ID': req.call_id,
   'Agent': req.agent,

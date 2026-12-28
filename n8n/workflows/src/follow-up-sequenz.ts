@@ -158,13 +158,23 @@ const offerName = (o) => {
 };
 const out = [];
 const offers = rows('Find sent offers');
+// Neuestes verschicktes Angebot je Lead einmal vorberechnen (Entscheidung Denis, 2026-12-26);
+// gleiche Sendezeit: Die höhere Datensatz-ID gewinnt, wie in „Zahlung“.
+const latestByLead = new Map();
+offers.forEach((x) => {
+  const sentAtMs = Date.parse(x['Gesendet am']);
+  if (Number.isNaN(sentAtMs)) return;
+  links(x['Lead']).forEach((lead) => {
+    const latest = latestByLead.get(lead);
+    if (!latest || sentAtMs > latest.sentAt || (sentAtMs === latest.sentAt && x.id > latest.id)) latestByLead.set(lead, { sentAt: sentAtMs, id: x.id });
+  });
+});
 offers.forEach((o) => {
   const lead = (o['Lead'] || [])[0];
   if (!lead || !open.has(lead) || o['Status'] !== 'sent') return;
-  // Nur das neueste Angebot des Leads zählt (Entscheidung Denis, 2026-12-26)
-  // Gleiche Sendezeit: Die höhere Datensatz-ID gewinnt, wie in „Zahlung“.
-  const later = (x) => Date.parse(x['Gesendet am']) - Date.parse(o['Gesendet am']);
-  if (offers.some((x) => links(x['Lead']).includes(lead) && (later(x) > 0 || (later(x) === 0 && x.id > o.id)))) return;
+  const sentAtMs = Date.parse(o['Gesendet am']);
+  const latest = latestByLead.get(lead);
+  if (!Number.isNaN(sentAtMs) && latest && latest.id !== o.id) return;
   const mine = fus.filter((f) => Array.isArray(f['Angebot']) && f['Angebot'].includes(o.id));
   const offerMail = mine.find((f) => f['Stufe'] === 'offer' && f['Status'] === 'sent' && f['Empfänger']);
   if (!offerMail) return;

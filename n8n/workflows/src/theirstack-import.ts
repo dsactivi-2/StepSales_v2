@@ -2767,13 +2767,14 @@ buffer.forEach((r) => {
   if (ev.type !== 'job.new') { result[r.event_id] = 'Art nicht verarbeitet: ' + String(ev.type).slice(0, 40); count.andere += 1; return; }
   count.neu += 1;
   if (!jid) { result[r.event_id] = 'Anzeige ohne id'; return; }
-  // Same ad twice (two webhooks or a retry with a new event id): one row; Anzeigen-Key does the rest.
-  if (seenJobs.has(jid)) { result[r.event_id] = 'Anzeige doppelt geliefert'; return; }
-  seenJobs.add(jid);
   // Schon im letzten Lauf gespeichert und gezählt, nur der Anhang fehlte: kein zweiter Credit.
+  // Vor der Dublettenprüfung, damit ein Retry-Lauf derselben Anzeige nicht als neuer Credit zählt.
   const again = String(r.result || '').startsWith('Anhang nicht hochgeladen');
   if (again) count.wiederholt += 1;
   if (again && now.diff(DateTime.fromISO(String(r.received_at || '')), 'hours').hours >= 24) giveUp.push(r.event_id);
+  // Same ad twice (two webhooks or a retry with a new event id): one row; Anzeigen-Key does the rest.
+  if (seenJobs.has(jid)) { result[r.event_id] = 'Anzeige doppelt geliefert'; return; }
+  seenJobs.add(jid);
   jobs.push({ event_id: r.event_id, job: p, again: again });
 });
 const runs = Object.create(null);

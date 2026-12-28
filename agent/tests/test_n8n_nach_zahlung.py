@@ -278,18 +278,25 @@ def test_form_is_saved_only_while_the_submission_is_open(src: str, tmp_path: Pat
     assert edges["Claim ours?", 0] == "Save payload"
     assert edges["Claim ours?", 1] == "Form: already submitted"
     assert edges["Still open?", 1] == "Form: already submitted"
+    assert edges["Save answers", 1] == "Form: save error read"
 
     def block(name: str) -> str:
         return src[src.index(f"name: '{name}'") :].split("\n});")[0]
 
     formula = re.compile(r"filterByFormula: expr\((.*?)\), options")
-    names = ("Form: find submission", "Form: recheck submission", "Form: read claim")
+    names = (
+        "Form: find submission",
+        "Form: recheck submission",
+        "Form: read claim",
+        "Form: save error read",
+    )
     found = [formula.search(block(n)) for n in names]
     assert len({m[1] for m in found if m}) == 1 and all(found)
     match = re.search(r"leftValue: expr\(\"\{\{ (.*?) \}\}\"\)", block("Still open?"))
     assert match
     for row, is_open in (
         ({"Status": "offen"}, True),
+        ({"Status": "offen", "Antworten": ""}, True),
         ({"fields": {"Status": "offen"}}, True),
         ({"Status": "eingereicht"}, False),
         ({"Status": "veröffentlicht"}, False),
@@ -330,6 +337,30 @@ def test_two_simultaneous_submissions_store_only_one(src: str) -> None:
     assert [wins(c, stands) for c in claims] == [False, True]
     assert wins(claims[1], {"fields": stands}) is True
     assert wins(claims[1], {**stands, "Status": "eingereicht"}) is False
+
+
+def test_failed_save_releases_the_claim_for_an_immediate_retry(src: str) -> None:
+    """Scheitert „Save answers“, muss die Vormerkung weg sein (sofortiger neuer Versuch)."""
+    save = src[src.index("name: 'Save answers'") :].split("\n});")[0]
+    assert "onError: 'continueErrorOutput'" in save and "retryOnFail: true" in save
+    assert "saveSub.onError(saveErrorRead" in src
+    block = src[src.index("name: 'Form: save error ours?'") :].split("\n});")[0]
+    match = re.search(r'leftValue: expr\("\{\{ (.*?) \}\}"\)', block)
+    assert match
+    ours = f"const $json = $input.first().json; return [{{ json: {{ ours: {match[1]} }} }}];"
+    claim = {"Antworten": _claim(5)}
+    nodes = {"Claim payload": [claim]}
+    held = {"Status": "offen", **claim}
+    stale = {"Status": "offen", "Antworten": _claim(300)}
+    assert first_json(run_node(ours, nodes=nodes, input_json=held))["ours"] is True
+    assert first_json(run_node(ours, nodes=nodes, input_json=stale))["ours"] is False
+    payload = first_json(
+        run_node(
+            extract_js(src, "Form: release claim payload"),
+            nodes={"Build form": [{"sub_id": "recSUB"}]},
+        )
+    )
+    assert payload == {"id": "recSUB", "Antworten": ""}
 
 
 def test_submission_without_token_is_ignored(src: str) -> None:

@@ -141,6 +141,21 @@ def test_repaired_callback_keeps_the_agreed_time(code: str, later: str) -> None:
     assert "Fehlernotiz" not in out["_lead"]
 
 
+def test_repaired_callback_ignores_a_summary_line_that_looks_like_the_marker(code: str) -> None:
+    """Die angehängte Zeit ist die gültige letzte Zeile, nicht ein gleichlautender Modelltext."""
+    agreed = "2026-11-27T10:00:00+01:00"
+    first = _decide(
+        code,
+        "callback_agreed",
+        {},
+        summary="Rückruf vereinbart: morgen früh",
+        callback_iso=agreed,
+    )
+    stored = {"Ergebnis": "callback_agreed", "Zusammenfassung": first["Zusammenfassung"]}
+    out = _decide(code, "no_interest", stored, HELD, technical=True)
+    assert out["_lead"]["Rückruf am"] == "2026-11-27T09:00:00.000Z"
+
+
 def test_retry_repairs_a_failed_lead_update_of_an_inbound_call(code: str) -> None:
     # Eingehend setzt n8n nur „Reserviert bis“; „Reservierung“ stammt vom letzten Anruf der Agentin.
     lead = {**HELD, "Reservierung": "call-ALT", "Letzter Versuch": "2026-11-20T09:00:00.000Z"}

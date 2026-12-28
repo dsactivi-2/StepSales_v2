@@ -721,6 +721,18 @@ PATHS: dict[str, dict[str, Route]] = {
             Http("Upload file", items="f"),
             "Form: write warning",
         ),
+        "form_save_failed": _p(
+            "Formular ausgefüllt, Speichern endgültig gescheitert",
+            "Form: load config",
+            "Form: find submission",
+            "Form: find questions",
+            "Form: recheck submission",
+            "Form: claim submission",
+            "Form: read claim",
+            "Save answers",
+            "Form: save error read",
+            "Form: release claim",
+        ),
     },
     "zahlung.ts": {
         "invoice": _p("Rechnung anlegen", *_INVOICE_DONE),

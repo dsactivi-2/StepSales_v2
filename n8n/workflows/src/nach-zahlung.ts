@@ -506,8 +506,42 @@ const subSave = node({
 const saveSub = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Save answers', retryOnFail: true, maxTries: 3, waitBetweenTries: 1000, parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_EINR, columns: BY_ID, options: { typecast: true } }, credentials: AT },
+  config: { name: 'Save answers', onError: 'continueErrorOutput', retryOnFail: true, maxTries: 3, waitBetweenTries: 1000, parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_EINR, columns: BY_ID, options: { typecast: true } }, credentials: AT },
   output: [{ json: { id: 'recEINR0000000001' } }]
+});
+
+// Scheitert das Speichern endgültig, darf die Vormerkung keinen sofortigen zweiten Versuch blockieren.
+const saveErrorRead = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: { name: 'Form: save error read', executeOnce: true, alwaysOutputData: true, parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_EINR, returnAll: true, filterByFormula: expr("{Token}='{{ String($('Form start').first().json.token || '').replace(/[^a-f0-9]/g, '').slice(0, 64) || 'none' }}'"), options: { fields: ['Status', 'Antworten'] } }, credentials: AT },
+  output: [{ json: { id: 'recEINR0000000001', Status: 'offen' } }]
+});
+
+const saveErrorOurs = ifElse({
+  version: 2.2,
+  config: { name: 'Form: save error ours?', parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr("{{ ($json.fields || $json).Status === 'offen' && ($json.fields || $json).Antworten === $('Claim payload').first().json.Antworten }}"), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } } }
+});
+
+const releaseClaimPayload = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: { name: 'Form: release claim payload', parameters: { mode: 'runOnceForAllItems', jsCode: `return [{ json: { id: $('Build form').first().json.sub_id, 'Antworten': '' } }];` } },
+  output: [{ json: { id: 'recEINR0000000001', Antworten: '' } }]
+});
+
+const releaseClaim = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: { name: 'Form: release claim', parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_EINR, columns: BY_ID, options: { typecast: true } }, credentials: AT },
+  output: [{ json: { id: 'recEINR0000000001' } }]
+});
+
+const saveFailed = node({
+  type: 'n8n-nodes-base.form',
+  version: 2.5,
+  config: { name: 'Form: save failed', parameters: { operation: 'completion', respondWith: 'text', completionTitle: 'Hinweis', completionMessage: 'Ihre Angaben konnten gerade nicht gespeichert werden. Bitte öffnen Sie den Link aus der E-Mail erneut und senden Sie das Formular noch einmal ab.' } },
+  output: [{ json: {} }]
 });
 
 const filePayload = node({
@@ -653,4 +687,7 @@ export default workflow('stepsales-nach-zahlung', 'StepSales – Nach Zahlung')
         .onFalse(alreadySubmitted))))))
       .onFalse(alreadySubmitted)))))
     .onFalse(invalid))))))
+  .add(saveSub.onError(saveErrorRead.to(saveErrorOurs
+    .onTrue(releaseClaimPayload.to(releaseClaim.to(saveFailed)))
+    .onFalse(alreadySubmitted))))
   .add(note);

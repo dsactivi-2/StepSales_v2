@@ -510,6 +510,18 @@ def test_runs_and_overview_count_the_same_credits() -> None:
     assert "Credits (gerechnet): 4 " in out["Meldung"]
 
 
+def test_duplicate_retry_of_the_same_ad_does_not_add_credit() -> None:
+    """Ein Retry desselben job.new in derselben Runde zählt keinen zweiten Credit."""
+    b = build(
+        [
+            event(90, "job.new", ts_item(id=190)),
+            event(91, "job.new", ts_item(id=190), result=RETRY),
+        ]
+    )
+    assert b["count"]["credits"] == 1
+    assert [r["result"] for r in b["results"]] == ["gespeichert", "Anzeige doppelt geliefert"]
+
+
 def test_overview_counts_credits_per_delivery() -> None:
     b = build(
         [
