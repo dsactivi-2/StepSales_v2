@@ -1,0 +1,114 @@
+name: Airtable-Schema-Drift
+
+# Wöchentlich Montag 06:30 UTC: Vergleicht airtable/schema.json mit der
+# echten Airtable-Base und meldet neue, fehlende oder umbenannte Felder.
+# Braucht: Secret AIRTABLE_TOKEN und Variable AIRTABLE_BASE_ID.
+
+'on':
+  schedule:
+    - cron: '30 6 * * 1'
+  workflow_dispatch: {}
+
+permissions: {}
+
+jobs:
+  schema-drift:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Schema vergleichen
+        env:
+          AIRTABLE_TOKEN: ${{ secrets.AIRTABLE_TOKEN }}
+          AIRTABLE_BASE_ID: ${{ vars.AIRTABLE_BASE_ID }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${AIRTABLE_TOKEN:-}" ] || [ -z "${AIRTABLE_BASE_ID:-}" ]; then
+            echo "SKIP=true" >> "$GITHUB_ENV"
+            echo "AIRTABLE_TOKEN oder AIRTABLE_BASE_ID nicht gesetzt."
+            exit 0
+          fi
+
+          curl -sf --max-time 30 \
+            -H "Authorization: Bearer $AIRTABLE_TOKEN" \
+            "https://api.airtable.com/v0/meta/bases/$AIRTABLE_BASE_ID/tables" \
+            > "$RUNNER_TEMP/live-schema.json"
+
+          echo "Live-Tabellen: $(jq '.tables | length' "$RUNNER_TEMP/live-schema.json")"
+
+          python3 -I - "$RUNNER_TEMP/live-schema.json" "airtable/schema.json" > "$RUNNER_TEMP/bericht.md" <<'PYEOF'
+          import json, sys, os
+          live_path = sys.argv[1]
+          lokal_path = sys.argv[2]
+          with open(live_path) as f:
+              live = json.load(f)
+          if not os.path.exists(lokal_path):
+              print("## Airtable-Schema-Drift")
+              print()
+              print("airtable/schema.json nicht gefunden. Drift-Check nicht moeglich.")
+              sys.exit(0)
+          with open(lokal_path) as f:
+              lokal = json.load(f)
+          live_tables = {}
+          for t in live.get("tables", []):
+              live_tables[t["name"]] = {ff["name"] for ff in t.get("fields", [])}
+          lokal_tables = {}
+          if isinstance(lokal, dict) and "tables" in lokal:
+              for t in lokal["tables"]:
+                  lokal_tables[t["name"]] = {ff["name"] for ff in t.get("fields", [])}
+          elif isinstance(lokal, list):
+              for t in lokal:
+                  lokal_tables[t.get("name", "?")] = {ff["name"] for ff in t.get("fields", [])}
+          abw = []
+          for name in sorted(set(live_tables) - set(lokal_tables)):
+              abw.append(f"| {name} | *(ganze Tabelle)* | **Neu in Airtable** |")
+          for name in sorted(set(lokal_tables) - set(live_tables)):
+              abw.append(f"| {name} | *(ganze Tabelle)* | **Nicht in Airtable** |")
+          for name in sorted(set(live_tables) & set(lokal_tables)):
+              for ff in sorted(live_tables[name] - lokal_tables[name]):
+                  abw.append(f"| {name} | {ff} | **Neues Feld** |")
+              for ff in sorted(lokal_tables[name] - live_tables[name]):
+                  abw.append(f"| {name} | {ff} | **Fehlt in Airtable** |")
+          print(f"## Airtable-Schema-Drift ({len(abw)} Abweichungen)")
+          print()
+          if abw:
+              print("| Tabelle | Feld | Problem |")
+              print("|---|---|---|")
+              for a in abw:
+                  print(a)
+          else:
+              print("Kein Drift. Schema und Airtable sind synchron.")
+              print(f"Tabellen geprueft: {len(live_tables)}")
+          PYEOF
+
+          cat "$RUNNER_TEMP/bericht.md"
+
+          if grep -q "Neues Feld\|Neu in Airtable\|Nicht in Airtable\|Fehlt in Airtable" "$RUNNER_TEMP/bericht.md"; then
+            echo "DRIFT=true" >> "$GITHUB_ENV"
+          fi
+
+      - name: Issue erstellen bei Drift
+        if: env.SKIP != 'true' && env.DRIFT == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LAUF: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          {
+            cat "$RUNNER_TEMP/bericht.md"
+            echo ""
+            echo "---"
+            echo "Bitte airtable/schema.md und airtable/schema.json aktualisieren."
+            echo "[Lauf ansehen]($LAUF)"
+          } > "$RUNNER_TEMP/issue.md"
+          gh issue create \
+            --title "chore: Airtable-Schema-Drift erkannt ($(date -u +%Y-%m-%d))" \
+            --body-file "$RUNNER_TEMP/issue.md" \
+            --label "type:chore,area:airtable,prio:p2"

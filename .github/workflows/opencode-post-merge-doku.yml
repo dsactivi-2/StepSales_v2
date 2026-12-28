@@ -1,0 +1,148 @@
+name: OpenCode – Post-Merge-Doku-Prüfung
+
+# Nach jedem Merge auf main: Prüft, ob Doku-Lücken geblieben sind,
+# die der PR-Review übersehen hat. Wenn ja, öffnet einen Follow-up-PR
+# mit den fehlenden Doku-Einträgen.
+# Sicherheit: OpenCode hat nur Lesezugriff und erzeugt nur Vorschläge.
+
+'on':
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: opencode-post-merge-doku
+  cancel-in-progress: false
+
+jobs:
+  doku-nachziehen:
+    # Nicht bei CHANGELOG- oder Doku-Follow-up-PRs (Endlosschleife verhindern)
+    if: >-
+      !startsWith(github.event.head_commit.message, 'chore(changelog)') &&
+      !startsWith(github.event.head_commit.message, 'docs(post-merge)')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Letzten Merge-Diff ermitteln
+        run: |
+          set -euo pipefail
+          git diff HEAD~1...HEAD --name-only > "$RUNNER_TEMP/changed-files.txt"
+          git diff HEAD~1...HEAD > "$RUNNER_TEMP/diff.patch"
+          echo "Geänderte Dateien:"
+          cat "$RUNNER_TEMP/changed-files.txt"
+          if [ ! -s "$RUNNER_TEMP/diff.patch" ]; then
+            echo "SKIP=true" >> "$GITHUB_ENV"
+          fi
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: env.SKIP != 'true'
+        with:
+          node-version: "22"
+
+      - name: OpenCode installieren
+        if: env.SKIP != 'true'
+        run: npm install --global opencode-ai@1.19.6
+
+      - name: Auftrag zusammenstellen
+        if: env.SKIP != 'true'
+        run: |
+          set -euo pipefail
+          {
+            cat <<'REGELN'
+          Du bist ein Doku-Prüfer für StepSales v2. Dieser Diff wurde gerade auf main
+          gemergt. Prüfe, ob die Doku-Pflichten aus AGENTS.md §6 eingehalten wurden.
+
+          Lies AGENTS.md §6, die Tabelle "Geändert / Auch aktualisieren".
+          Dann lies die geänderten Dateien und den Diff.
+
+          Für jede §6-Regel, die auf den Diff zutrifft:
+          - Prüfe, ob die dort genannte Doku-Datei ebenfalls im Diff geändert wurde.
+          - Wenn nein: Liste die fehlende Datei mit der genauen Regel auf.
+
+          Wenn ALLES vollständig ist, antworte NUR mit dem Wort: VOLLSTAENDIG
+          Wenn etwas fehlt, antworte mit einer Tabelle:
+
+          | §6-Regel | Fehlende Datei | Was fehlt |
+          |---|---|---|
+
+          Kein anderer Text. Nur VOLLSTAENDIG oder die Tabelle.
+          REGELN
+
+            echo ""
+            echo "# Geänderte Dateien"
+            cat "$RUNNER_TEMP/changed-files.txt"
+            echo ""
+            echo "# Diff"
+            echo '```diff'
+            head -c 100000 "$RUNNER_TEMP/diff.patch"
+            echo '```'
+          } > "$RUNNER_TEMP/auftrag.md"
+
+      - name: Read-only-Konfiguration bereitstellen
+        if: env.SKIP != 'true'
+        run: |
+          cat <<'EOF' > "$RUNNER_TEMP/opencode.json"
+          {"$schema":"https://opencode.ai/config.json","autoupdate":false,
+           "enabled_providers":["openrouter"],
+           "small_model":"openrouter/deepseek/deepseek-v4.1-flash-1214",
+           "provider":{"openrouter":{"models":{"deepseek/deepseek-v4.1-flash-1214":{"name":"DeepSeek V4.1 Flash 1214","tool_call":true,"limit":{"context":200000,"output":32000}}}}},
+           "agent":{"build":{"steps":30}},
+           "permission":{"*":"deny","read":{"*":"allow",".git/**":"deny"},"glob":"allow","grep":"allow","edit":"deny","write":"deny","bash":"deny","todowrite":"deny"}}
+          EOF
+
+      - name: OpenCode Post-Merge-Prüfung
+        if: env.SKIP != 'true'
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPEN_ROUTER_API_KEY }}
+          OPENCODE_CONFIG: ${{ runner.temp }}/opencode.json
+        run: |
+          set -uo pipefail
+          opencode run --format json \
+            --model "openrouter/deepseek/deepseek-v4.1-flash-1214" \
+            --variant high \
+            < "$RUNNER_TEMP/auftrag.md" > "$RUNNER_TEMP/lauf.jsonl"
+          jq -rs '(map(select(.type == "text")) | last | .part.text // "FEHLER")' \
+            "$RUNNER_TEMP/lauf.jsonl" > "$RUNNER_TEMP/ergebnis.md"
+          [ -s "$RUNNER_TEMP/ergebnis.md" ] || echo "**Fehler:** Kein Ergebnis." > "$RUNNER_TEMP/ergebnis.md"
+          if [ -n "$OPENROUTER_API_KEY" ] && grep -qF -- "$OPENROUTER_API_KEY" "$RUNNER_TEMP/ergebnis.md"; then
+            echo "**Fehler:** API-Schlüssel in der Ausgabe." > "$RUNNER_TEMP/ergebnis.md"
+          fi
+
+      - name: Bei Lücken Issue erstellen
+        if: env.SKIP != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          LAUF: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          ergebnis=$(cat "$RUNNER_TEMP/ergebnis.md")
+          if echo "$ergebnis" | grep -qi "VOLLSTAENDIG"; then
+            echo "Doku vollständig. Kein Issue nötig."
+            exit 0
+          fi
+          # Doku-Lücke gefunden: Issue erstellen
+          {
+            echo "## Doku-Lücken nach Merge $SHA"
+            echo ""
+            echo "Der Post-Merge-Doku-Check hat fehlende Dokumentation erkannt:"
+            echo ""
+            cat "$RUNNER_TEMP/ergebnis.md"
+            echo ""
+            echo "---"
+            echo "Bitte die fehlende Doku in einem Follow-up-PR nachliefern."
+            echo "[Lauf ansehen]($LAUF)"
+          } > "$RUNNER_TEMP/issue.md"
+          gh issue create \
+            --title "docs: Doku-Lücken nach Merge ${SHA:0:8}" \
+            --body-file "$RUNNER_TEMP/issue.md" \
+            --label "type:docs,area:docs,prio:p1,Jetzt dran"

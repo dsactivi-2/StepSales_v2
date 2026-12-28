@@ -1,0 +1,152 @@
+name: OpenCode – Issue-Triage
+
+# Liest jedes neue Issue des Owners und schlägt passende Labels vor:
+# area:*, type:*, prio:*, owner:*, Backlog-Stufe.
+# Der Owner bestätigt oder korrigiert per Kommentar.
+# Einrichten: Secret OPEN_ROUTER_API_KEY im Repo hinterlegen.
+
+'on':
+  issues:
+    types: [opened]
+
+permissions: {}
+
+jobs:
+  triage:
+    if: >-
+      github.event.issue.user.login == 'dsactivi-2' &&
+      github.event.issue.user.type == 'User' &&
+      github.event.issue.author_association == 'OWNER' &&
+      github.event.issue.pull_request == null
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            AGENTS.md
+
+      - name: Vorhandene Labels und offene Backlog-Stufen lesen
+        id: kontext
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh label list --repo "$GH_REPO" --limit 200 --json name --jq '.[].name' | sort > "$RUNNER_TEMP/labels.txt"
+          echo "Vorhandene Labels: $(wc -l < "$RUNNER_TEMP/labels.txt")"
+
+          # Höchste belegte Backlog-Stufe ermitteln
+          max_backlog=$(gh issue list --state open --limit 200 --json labels \
+            --jq '[.[].labels[].name | select(startswith("Backlog ")) | ltrimstr("Backlog ") | tonumber] | max // 0')
+          echo "max_backlog=$max_backlog" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      - name: OpenCode installieren
+        run: npm install --global opencode-ai@1.19.6
+
+      - name: Auftrag zusammenstellen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE_NR: ${{ github.event.issue.number }}
+          MAX_BACKLOG: ${{ steps.kontext.outputs.max_backlog }}
+        run: |
+          set -euo pipefail
+          {
+            cat <<REGELN
+          Du bist ein Issue-Triage-Assistent für StepSales v2. Lies das Issue und
+          schlage passende Labels vor. Du änderst nichts und setzt keine Labels.
+
+          Verfügbare Label-Familien (nur vorhandene Labels aus der Liste unten verwenden):
+          - **area:** Bereich (agent, n8n, dashboard, airtable, docs, compliance, telephony, zahlung)
+          - **type:** Art (feat, task, decision, bug, chore, refactor, test)
+          - **prio:** Priorität (p0 = brennt, p1 = wichtig, p2 = normal, p3 = irgendwann)
+          - **owner:** Wer umsetzt (denis, opencode, adel, haris)
+          - **stage:** Stufe (0-setup, 1-airtable, 2-agent, 3-n8n, 4-deploy, 5-test, 6-pilot)
+          - **Backlog N:** Reihenfolge im Backlog (höchste belegte Stufe aktuell: $MAX_BACKLOG)
+          - **blocked:** Wenn eine Abhängigkeit besteht (dann auch „Wartet auf: #N" vorschlagen)
+          - **security:** Bei Sicherheitsrelevanz
+
+          Regeln:
+          - Genau ein owner, genau ein type, genau ein prio, mindestens ein area.
+          - Wenn das Issue sofort starten soll (kein Backlog-Label), startet OpenCode automatisch.
+          - Wenn es warten soll: Backlog-Stufe vorschlagen (N+1 der höchsten oder passend einsortieren).
+          - owner:opencode für technische Aufgaben, owner:denis für Entscheidungen/Geschäftsregeln.
+          - Prompt-Wortlaut, Preise, Geschäftsregeln → owner:denis.
+
+          Antworte als kurze Tabelle:
+
+          | Label | Begründung |
+          |---|---|
+          | type:feat | Neue Funktion |
+          | ... | ... |
+
+          Wenn Labels bereits gesetzt sind, bestätige oder korrigiere sie.
+          Am Ende ein Satz: „Diese Labels setzen? Der Owner bestätigt oder korrigiert."
+          REGELN
+
+            echo ""
+            echo "# Issue #$ISSUE_NR"
+            gh api "repos/$GH_REPO/issues/$ISSUE_NR" --jq '"\(.title)\n\n\(.body // "")"'
+            echo ""
+            echo "# Bereits gesetzte Labels"
+            gh api "repos/$GH_REPO/issues/$ISSUE_NR" --jq '[.labels[].name] | if length == 0 then "Keine" else join(", ") end'
+            echo ""
+            echo "# Vorhandene Labels im Repo"
+            cat "$RUNNER_TEMP/labels.txt"
+          } > "$RUNNER_TEMP/auftrag.md"
+
+      - name: Read-only-Konfiguration bereitstellen
+        run: |
+          cat <<'EOF' > "$RUNNER_TEMP/opencode.json"
+          {"$schema":"https://opencode.ai/config.json","autoupdate":false,
+           "enabled_providers":["openrouter"],
+           "small_model":"openrouter/deepseek/deepseek-v4.1-flash-1214",
+           "provider":{"openrouter":{"models":{"deepseek/deepseek-v4.1-flash-1214":{"name":"DeepSeek V4.1 Flash 1214","tool_call":true,"limit":{"context":200000,"output":32000}}}}},
+           "agent":{"build":{"steps":30}},
+           "permission":{"*":"deny","read":{"*":"allow",".git/**":"deny"},"glob":"allow","grep":"allow","edit":"deny","write":"deny","bash":"deny","todowrite":"deny"}}
+          EOF
+
+      - name: OpenCode Triage
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPEN_ROUTER_API_KEY }}
+          OPENCODE_CONFIG: ${{ runner.temp }}/opencode.json
+        run: |
+          set -uo pipefail
+          opencode run --format json \
+            --model "openrouter/deepseek/deepseek-v4.1-flash-1214" \
+            --variant high \
+            < "$RUNNER_TEMP/auftrag.md" > "$RUNNER_TEMP/lauf.jsonl"
+          code=$?
+          jq -rs '(map(select(.type == "error") | "**Fehler:** " + (.error.data.message // .error.name)) | unique | .[]),
+            (map(select(.type == "text")) | last | .part.text // empty)' \
+            "$RUNNER_TEMP/lauf.jsonl" > "$RUNNER_TEMP/triage.md"
+          [ -s "$RUNNER_TEMP/triage.md" ] || echo "**Fehler:** Kein Ergebnis (Code $code)." > "$RUNNER_TEMP/triage.md"
+          if [ -n "$OPENROUTER_API_KEY" ] && grep -qF -- "$OPENROUTER_API_KEY" "$RUNNER_TEMP/triage.md"; then
+            echo "**Fehler:** API-Schlüssel in der Ausgabe." > "$RUNNER_TEMP/triage.md"
+          fi
+
+      - name: Vorschlag posten
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NR: ${{ github.event.issue.number }}
+          LAUF: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## Issue-Triage"
+            echo ""
+            jq -Rrs '.[0:60000]' "$RUNNER_TEMP/triage.md"
+            echo ""
+            echo "---"
+            echo "[Lauf ansehen]($LAUF)"
+          } > "$RUNNER_TEMP/kommentar.md"
+          gh issue comment "$ISSUE_NR" --body-file "$RUNNER_TEMP/kommentar.md"

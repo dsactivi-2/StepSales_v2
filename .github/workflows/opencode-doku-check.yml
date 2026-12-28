@@ -1,0 +1,161 @@
+name: OpenCode – Doku-Prüfung (§6)
+
+# Prüft bei jedem PR, ob die Doku-Pflichten aus AGENTS.md §6 eingehalten werden.
+# Die §6-Tabelle listet auf: "Wenn X geändert wird, muss auch Y aktualisiert werden."
+# Der Workflow liest den Diff, prüft gegen die Tabelle und meldet fehlende Doku.
+# Einrichten: Secret OPEN_ROUTER_API_KEY im Repo hinterlegen.
+
+'on':
+  pull_request:
+    types: [opened, synchronize]
+    paths:
+      - 'agent/**'
+      - 'n8n/**'
+      - 'dashboard/**'
+      - 'docs/**'
+      - 'airtable/**'
+      - '.claude/skills/**'
+      - 'AGENTS.md'
+      - 'SECURITY.md'
+      - 'CHANGELOG.md'
+      - 'website/**'
+
+permissions: {}
+
+concurrency:
+  group: opencode-doku-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  doku-pruefen:
+    if: >-
+      github.event.pull_request.draft != true &&
+      !github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Diff und geänderte Dateien ermitteln
+        run: |
+          set -euo pipefail
+          git fetch --quiet origin "${{ github.event.pull_request.base.ref }}"
+          git diff --name-only "origin/${{ github.event.pull_request.base.ref }}...HEAD" > "$RUNNER_TEMP/changed-files.txt"
+          git diff "origin/${{ github.event.pull_request.base.ref }}...HEAD" > "$RUNNER_TEMP/diff.patch"
+          echo "Geänderte Dateien: $(wc -l < "$RUNNER_TEMP/changed-files.txt")"
+          cat "$RUNNER_TEMP/changed-files.txt"
+          if [ ! -s "$RUNNER_TEMP/diff.patch" ]; then
+            echo "SKIP=true" >> "$GITHUB_ENV"
+          fi
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: env.SKIP != 'true'
+        with:
+          node-version: "22"
+
+      - name: OpenCode installieren
+        if: env.SKIP != 'true'
+        run: npm install --global opencode-ai@1.19.6
+
+      - name: Auftrag zusammenstellen
+        if: env.SKIP != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          {
+            cat <<'REGELN'
+          Du bist ein Doku-Prüfer für StepSales v2. Deine einzige Aufgabe: prüfen, ob
+          die Dokumentationspflichten aus AGENTS.md §6 eingehalten werden.
+
+          Lies zuerst AGENTS.md §6, die Tabelle „Geändert / Auch aktualisieren".
+          Dann lies die Liste der geänderten Dateien und den Diff.
+
+          Für jede Zeile der §6-Tabelle, die auf die Änderung zutrifft:
+          - Prüfe, ob die dort genannte Doku-Datei ebenfalls im Diff geändert wurde.
+          - Wenn ja: ✅ mit kurzem Hinweis, was aktualisiert wurde.
+          - Wenn nein: ❌ mit der genauen Regel und welche Datei fehlt.
+
+          Prüfe auch, ob der PR-Text einen Eintrag „Doku-Ausnahme: <regel-id> – <Begründung>"
+          enthält, der eine fehlende Doku begründet. Wenn ja, als ⚠️ markieren statt ❌.
+
+          Am Ende genau eine Bewertung:
+          - ✅ **Doku vollständig** – alle §6-Regeln eingehalten
+          - ⚠️ **Doku teilweise** – Ausnahmen begründet, aber prüfenswert
+          - ❌ **Doku fehlt** – mindestens eine Pflicht nicht erfüllt
+
+          Regeln, die nicht auf die Änderung zutreffen, nicht auflisten.
+          Sei kurz und konkret. Nenne die §6-Regel und die fehlende Datei.
+          Erfinde keine fehlende Doku. Wenn alles passt, sag das.
+          REGELN
+
+            echo ""
+            echo "# Pull Request #$PR_NR"
+            gh api "repos/$GH_REPO/pulls/$PR_NR" --jq '"\(.title)\n\n\(.body // "")"'
+            echo ""
+            echo "# Geänderte Dateien"
+            cat "$RUNNER_TEMP/changed-files.txt"
+            echo ""
+            echo "# Diff"
+            echo '```diff'
+            head -c 100000 "$RUNNER_TEMP/diff.patch"
+            echo '```'
+          } > "$RUNNER_TEMP/auftrag.md"
+
+      - name: Read-only-Konfiguration bereitstellen
+        if: env.SKIP != 'true'
+        run: |
+          cat <<'EOF' > "$RUNNER_TEMP/opencode.json"
+          {"$schema":"https://opencode.ai/config.json","autoupdate":false,
+           "enabled_providers":["openrouter"],
+           "small_model":"openrouter/deepseek/deepseek-v4.1-flash-1214",
+           "provider":{"openrouter":{"models":{"deepseek/deepseek-v4.1-flash-1214":{"name":"DeepSeek V4.1 Flash 1214","tool_call":true,"limit":{"context":200000,"output":32000}}}}},
+           "agent":{"build":{"steps":30}},
+           "permission":{"*":"deny","read":{"*":"allow",".git/**":"deny"},"glob":"allow","grep":"allow","edit":"deny","write":"deny","bash":"deny","todowrite":"deny"}}
+          EOF
+
+      - name: OpenCode Doku-Prüfung
+        if: env.SKIP != 'true'
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPEN_ROUTER_API_KEY }}
+          OPENCODE_CONFIG: ${{ runner.temp }}/opencode.json
+        run: |
+          set -uo pipefail
+          opencode run --format json \
+            --model "openrouter/deepseek/deepseek-v4.1-flash-1214" \
+            --variant high \
+            < "$RUNNER_TEMP/auftrag.md" > "$RUNNER_TEMP/lauf.jsonl"
+          code=$?
+          jq -rs '(map(select(.type == "error") | "**Fehler:** " + (.error.data.message // .error.name)) | unique | .[]),
+            (map(select(.type == "text")) | last | .part.text // empty)' \
+            "$RUNNER_TEMP/lauf.jsonl" > "$RUNNER_TEMP/doku.md"
+          [ -s "$RUNNER_TEMP/doku.md" ] || echo "**Fehler:** Kein Ergebnis (Code $code)." > "$RUNNER_TEMP/doku.md"
+          if [ -n "$OPENROUTER_API_KEY" ] && grep -qF -- "$OPENROUTER_API_KEY" "$RUNNER_TEMP/doku.md"; then
+            echo "**Fehler:** API-Schlüssel in der Ausgabe." > "$RUNNER_TEMP/doku.md"
+          fi
+
+      - name: Ergebnis posten
+        if: env.SKIP != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NR: ${{ github.event.pull_request.number }}
+          LAUF: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## Doku-Prüfung (AGENTS.md §6)"
+            echo ""
+            jq -Rrs '.[0:60000]' "$RUNNER_TEMP/doku.md"
+            echo ""
+            echo "---"
+            echo "[Lauf ansehen]($LAUF)"
+          } > "$RUNNER_TEMP/kommentar.md"
+          gh pr comment "$PR_NR" --body-file "$RUNNER_TEMP/kommentar.md"
