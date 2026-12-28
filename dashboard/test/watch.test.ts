@@ -27,6 +27,7 @@ function setup() {
     WATCH_STATE: {
       get: async (key) => stored[key] ?? null,
       put: async (key, value) => { stored[key] = value; world.puts += 1; },
+      delete: async (key) => { delete stored[key]; },
       list: async ({ prefix } = {}) => ({ keys: Object.keys(stored).filter((key) => !prefix || key.startsWith(prefix)).map((name) => ({ name })), list_complete: true }),
     },
   };
@@ -365,26 +366,6 @@ test('Alarmzentrale: Fehler beim Tagesbericht wiederholt keine gesendete Telegra
   assert.equal(world.messages.length, 1);
 });
 
-test('Alarmzentrale: ohne KV.list bleiben alle Änderungen im Protokoll', async () => {
-  const id = 'w-nolist-1';
-  const stored: Record<string, string> = {
-    incidents: JSON.stringify([{
-      id, name: 'n8n', problem: 'antwortet mit Fehler (502)', start: new Date(START).toISOString(), end: null, notifiedAt: new Date(START).toISOString(),
-      resolvedAt: null, resolvedBy: null, assignee: null, note: '', history: [{ at: new Date(START).toISOString(), by: 'Wächter', action: 'created' }], updatedAt: new Date(START).toISOString(),
-    }]),
-  };
-  const store = { get: async (key: string) => stored[key] ?? null, put: async (key: string, value: string) => { stored[key] = value; } };
-  const base = START + 60_000;
-  await runWatchAction({ action: 'watch_incident', id, op: 'assign', value: 'erste@example.com' }, store, 'a@example.com', new Date(base));
-  await runWatchAction({ action: 'watch_incident', id, op: 'assign', value: 'zweite@example.com' }, store, 'b@example.com', new Date(base + 1000));
-  await runWatchAction({ action: 'watch_incident', id, op: 'note', value: 'Notiz' }, store, 'a@example.com', new Date(base + 2000));
-  await runWatchAction({ action: 'watch_incident', id, op: 'resolve' }, store, 'b@example.com', new Date(base + 3000));
-  const [incident] = (await loadWatchData(store, new Date(base + 3000))).incidents;
-  assert.equal(incident.assignee, 'zweite@example.com');
-  assert.deepEqual(incident.history.map((entry) => entry.action), ['created', 'assigned', 'assigned', 'note', 'resolved']);
-  assert.deepEqual(incident.history.slice(1, 3).map((entry) => entry.detail), ['erste@example.com', 'zweite@example.com']);
-});
-
 test('Alarmzentrale: gescheiterte Aktion hinterlässt keinen Protokolleintrag und wird beim Wiederholen nur einmal protokolliert', async () => {
   const { world, run, env, watchData } = setup();
   world.n8n = 502;
@@ -395,13 +376,16 @@ test('Alarmzentrale: gescheiterte Aktion hinterlässt keinen Protokolleintrag un
   const originalPut = store.put.bind(store);
   let failNext = true;
   store.put = async (key, value) => {
-    if (key.startsWith('act:') && failNext) {
+    if (key.startsWith('ae:') && failNext) {
       failNext = false;
       throw new Error('KV nicht erreichbar');
     }
     await originalPut(key, value);
   };
-  await assert.rejects(runWatchAction({ action: 'watch_incident', id: incident.id, op: 'assign', value: 'adel@example.com' }, store, 'denis@example.com', new Date(START + 10 * 60_000)), /KV nicht erreichbar/);
+  assert.deepEqual(
+    await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'assign', value: 'adel@example.com' }, store, 'denis@example.com', new Date(START + 10 * 60_000)),
+    { ok: false, status: 502, code: 'storage' },
+  );
   let [updated] = await watchData();
   assert.equal(updated.assignee, null);
   assert.ok(!updated.history.some((entry) => entry.action === 'assigned'));

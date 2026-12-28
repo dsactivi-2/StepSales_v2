@@ -29,20 +29,25 @@ function setup(storeMode: 'ok' | 'missing' | 'throwing' = 'ok') {
     reports: JSON.stringify([{ date: '2026-12-04', generatedAt: START.toISOString(), started: 1, ended: 0, open: 1, text: 'Wächter-Bericht 2026-12-04: 1 begonnen, 0 beendet, 1 offen\n- 10:55–offen n8n: antwortet mit Fehler (502)' }]),
   };
   const kv = storeMode === 'throwing'
-    ? { get: async () => { throw new Error('KV nicht erreichbar'); }, put: async () => {} }
+    ? { get: async () => { throw new Error('KV nicht erreichbar'); }, put: async () => {}, delete: async () => {}, list: async () => ({ keys: [], list_complete: true }) }
     : {
         get: async (key: string) => stored[key] ?? null,
         put: async (key: string, value: string) => { stored[key] = value; },
+        delete: async (key: string) => { delete stored[key]; },
         list: async ({ prefix } = {}) => ({ keys: Object.keys(stored).filter((key) => !prefix || key.startsWith(prefix)).map((name) => ({ name })), list_complete: true }),
       };
   const airtable = mockAirtable(START);
   const { env } = makeEnv({ ...(storeMode === 'missing' ? {} : { WATCH_STATE: kv }) });
-  const deps = { now: () => START, fetchImpl: airtable.fetchImpl, sleep: async () => {}, keyResolver: keys.resolver };
+  let clock = START;
+  const deps = { now: () => clock, fetchImpl: airtable.fetchImpl, sleep: async () => {}, keyResolver: keys.resolver };
   const get = (path: string) => handle(new Request(`${ORIGIN}${path}`, { headers: { 'Cf-Access-Jwt-Assertion': token } }), env, deps);
-  const post = (body: unknown) =>
-    handle(new Request(`${ORIGIN}/api/control`, {
+  const post = async (body: unknown) => {
+    const response = await handle(new Request(`${ORIGIN}/api/control`, {
       method: 'POST', headers: { 'Cf-Access-Jwt-Assertion': token, Origin: ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     }), env, deps);
+    clock = new Date(clock.getTime() + 60_000);
+    return response;
+  };
   return { stored, kv, get, post };
 }
 

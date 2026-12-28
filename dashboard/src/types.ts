@@ -386,8 +386,9 @@ export interface AlertsExtra {
 export interface WatchStore {
   get(key: string): Promise<string | null>;
   put(key: string, value: string): Promise<void>;
-  /** Optional wie bei Cloudflare KV: Schlüssel nach Präfix auflisten (für Aktions- und Protokollschlüssel). */
-  list?(options?: { prefix?: string; cursor?: string }): Promise<{ keys: Array<{ name: string }>; list_complete?: boolean; cursor?: string }>;
+  delete(key: string): Promise<void>;
+  /** Wie Cloudflare KV: Schlüssel nach Präfix auflisten (für Aktionsereignisse). */
+  list(options?: { prefix?: string; cursor?: string }): Promise<{ keys: Array<{ name: string }>; list_complete?: boolean; cursor?: string }>;
 }
 
 export interface WatchHistoryEntry {

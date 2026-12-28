@@ -32,9 +32,8 @@ const LABELS = { n8n: 'n8n', livekit: 'LiveKit', stripe: 'Stripe', apify: 'Apify
 const REASONS: Record<string, string> = { auth: 'Zugriff abgelehnt', unreachable: 'nicht erreichbar', error: 'antwortet mit Fehler' };
 const INCIDENTS_KEY = 'incidents';
 const REPORTS_KEY = 'reports';
-const ACT_PREFIX = 'act:';
-const AH_PREFIX = 'ah:';
-const ACTION_HISTORY_LIMIT = 20;
+const EVENT_PREFIX = 'ae:';
+const ACTION_EVENT_LIMIT = 60;
 const MAX_INCIDENTS = 200;
 const MAX_REPORTS = 60;
 const MAX_HISTORY = 50;
@@ -80,36 +79,17 @@ export function incidentLink(id: string): string {
 const newestIncidents = (list: WatchIncident[]): WatchIncident[] =>
   [...list].sort((a, b) => Date.parse(b.start) - Date.parse(a.start) || a.id.localeCompare(b.id));
 
-interface ActionChange<T> {
-  at: string;
-  by: string;
-  value: T;
-}
-
-interface ActionAssign {
-  value: string | null;
-  at: string;
-  by: string;
-  changes?: ActionChange<string | null>[];
-}
-
-interface ActionNote {
-  value: string;
-  at: string;
-  by: string;
-  changes?: ActionChange<string>[];
-}
-
-interface ActionResolve {
-  resolved: boolean;
-  at: string;
-  by: string;
-  changes?: ActionChange<boolean>[];
-}
-
-interface StoredHistory {
-  incidentId: string;
-  entry: WatchIncident['history'][number];
+/** Listet Schlüssel eines Präfixes über alle Seiten. */
+async function listKeys(store: WatchStore, prefix: string, reverse = false): Promise<string[]> {
+  const names: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await store.list({ prefix, ...(cursor ? { cursor } : {}) });
+    for (const key of page.keys ?? []) names.push(key.name);
+    cursor = page.list_complete === false && page.cursor ? page.cursor : undefined;
+  } while (cursor);
+  names.sort();
+  return reverse ? names.reverse() : names;
 }
 
 function parseJson<T>(raw: string | null): T | null {
@@ -121,72 +101,73 @@ function parseJson<T>(raw: string | null): T | null {
   }
 }
 
-/** Listet Schlüssel eines Präfixes über alle Seiten; ohne KV.list bleibt die Liste leer. */
-async function listKeys(store: WatchStore, prefix: string): Promise<string[]> {
-  if (!store.list) return [];
-  const names: string[] = [];
-  let cursor: string | undefined;
-  do {
-    const page = await store.list({ prefix, ...(cursor ? { cursor } : {}) });
-    for (const key of page.keys ?? []) names.push(key.name);
-    cursor = page.list_complete === false && page.cursor ? page.cursor : undefined;
-  } while (cursor);
-  return names;
+interface ActionEvent {
+  incidentId: string;
+  at: string;
+  by: string;
+  op: 'assign' | 'note' | 'resolve' | 'reopen';
+  /** assign: Name oder null; note: Text; resolve/reopen: true/false. */
+  value: string | boolean | null;
+}
+
+function eventKey(incidentId: string, at: string): string {
+  // Feste Breite, damit die lexikografische Reihenfolge der Schlüssel der Zeitfolge entspricht.
+  const stamp = Date.parse(at).toString(36).padStart(10, '0');
+  return `${EVENT_PREFIX}${incidentId}:${stamp}:${crypto.randomUUID()}`;
+}
+
+function eventHistory(event: ActionEvent): WatchIncident['history'][number] {
+  if (event.op === 'assign') return { at: event.at, by: event.by, action: 'assigned', detail: typeof event.value === 'string' ? event.value : '–' };
+  if (event.op === 'note') return { at: event.at, by: event.by, action: 'note', detail: String(event.value ?? '').slice(0, 300) };
+  return { at: event.at, by: event.by, action: event.op === 'resolve' ? 'resolved' : 'reopened' };
 }
 
 /**
- * Mischt die getrennt gespeicherten menschlichen Änderungen (act:<id>:assign/note/resolve) und die zugehörigen
- * Protokolleinträge (ah:<id>:…) in die Wächter-Einträge. Der Wächter schreibt nur `incidents`; Aktionen schreiben
- * nur ihre eigenen act-/ah-Schlüssel, deshalb können sich Wächterlauf und Aktionen auch in verschiedenen
- * Worker-Isolates nicht überschreiben. Ohne KV.list wird das Protokoll aus den bounded changes im act-Schlüssel gebildet.
+ * Liest die Aktionsereignisse (ae:<id>:…) und faltet sie in die Wächter-Einträge. Jede Aktion ist ein einzelnes
+ * put auf einen eindeutigen Schlüssel; dadurch können Wächterlauf und gleichzeitige Aktionen auch in getrennten
+ * Worker-Isolates weder sich gegenseitig noch frühere Protokolleinträge überschreiben. Je Eintrag werden höchstens
+ * die neuesten ACTION_EVENT_LIMIT Ereignisse gelesen und beim Schreiben ältere Schlüssel aufgeräumt.
  */
 async function mergeIncidentActions(store: WatchStore, incidents: WatchIncident[]): Promise<WatchIncident[]> {
-  const copies = incidents.map((incident) => ({ ...incident, history: Array.isArray(incident.history) ? [...incident.history] : [] }));
-  const entries = new Map<string, string>();
-  const names = await listKeys(store, ACT_PREFIX);
-  await Promise.all(names.map(async (name) => {
-    const raw = await store.get(name);
-    if (raw !== null) entries.set(name, raw);
-  }));
-  if (!store.list) {
-    await Promise.all(copies.flatMap((incident) => ['assign', 'note', 'resolve'].map(async (op) => {
-      const name = `${ACT_PREFIX}${incident.id}:${op}`;
-      const raw = await store.get(name);
-      if (raw !== null) entries.set(name, raw);
-    })));
+  const names = await listKeys(store, EVENT_PREFIX);
+  const perIncident = new Map<string, string[]>();
+  for (const name of names) {
+    const rest = name.slice(EVENT_PREFIX.length);
+    const split = rest.indexOf(':');
+    if (split <= 0) continue;
+    const incidentId = rest.slice(0, split);
+    const list = perIncident.get(incidentId) ?? [];
+    list.push(name);
+    perIncident.set(incidentId, list);
   }
-  const recorded = new Map<string, WatchIncident['history']>();
-  if (store.list) {
-    const historyKeys = await listKeys(store, AH_PREFIX);
-    const items = await Promise.all(historyKeys.map(async (name) => parseJson<StoredHistory>(await store.get(name))));
-    for (const item of items) {
-      if (!item || typeof item.incidentId !== 'string' || !item.entry) continue;
-      const list = recorded.get(item.incidentId) ?? [];
-      list.push(item.entry);
-      recorded.set(item.incidentId, list);
-    }
+  const selected: string[] = [];
+  for (const list of perIncident.values()) selected.push(...list.slice(-ACTION_EVENT_LIMIT));
+  const pairs = await Promise.all(selected.map(async (name) => [name, parseJson<ActionEvent>(await store.get(name))] as const));
+  const eventsByIncident = new Map<string, { name: string; event: ActionEvent }[]>();
+  for (const [name, event] of pairs) {
+    if (!event || typeof event.incidentId !== 'string') continue;
+    const list = eventsByIncident.get(event.incidentId) ?? [];
+    list.push({ name, event });
+    eventsByIncident.set(event.incidentId, list);
   }
-  return copies.map((incident) => {
-    const assign = parseJson<ActionAssign>(entries.get(`${ACT_PREFIX}${incident.id}:assign`) ?? null);
-    const note = parseJson<ActionNote>(entries.get(`${ACT_PREFIX}${incident.id}:note`) ?? null);
-    const resolve = parseJson<ActionResolve>(entries.get(`${ACT_PREFIX}${incident.id}:resolve`) ?? null);
-    const history = [...incident.history];
-    if (store.list) {
-      history.push(...(recorded.get(incident.id) ?? []));
-    } else {
-      for (const change of assign?.changes ?? []) history.push({ at: change.at, by: change.by, action: 'assigned', detail: change.value ?? '–' });
-      for (const change of note?.changes ?? []) history.push({ at: change.at, by: change.by, action: 'note', detail: change.value.slice(0, 300) });
-      for (const change of resolve?.changes ?? []) history.push({ at: change.at, by: change.by, action: change.value ? 'resolved' : 'reopened' });
+  return incidents.map((incident) => {
+    const events = (eventsByIncident.get(incident.id) ?? []).sort((a, b) => a.name.localeCompare(b.name));
+    const copy: WatchIncident = { ...incident, history: Array.isArray(incident.history) ? [...incident.history] : [] };
+    for (const { event } of events) {
+      copy.history.push(eventHistory(event));
+      if (event.op === 'assign') copy.assignee = typeof event.value === 'string' ? event.value : null;
+      else if (event.op === 'note') copy.note = String(event.value ?? '');
+      else if (event.op === 'resolve') {
+        copy.resolvedAt = event.at;
+        copy.resolvedBy = event.by;
+      } else if (event.op === 'reopen') {
+        copy.resolvedAt = null;
+        copy.resolvedBy = null;
+      }
     }
-    history.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-    return {
-      ...incident,
-      assignee: assign ? assign.value : incident.assignee,
-      note: note ? note.value : incident.note,
-      resolvedAt: resolve ? (resolve.resolved ? resolve.at : null) : incident.resolvedAt,
-      resolvedBy: resolve ? (resolve.resolved ? resolve.by : null) : incident.resolvedBy,
-      history: history.slice(-MAX_HISTORY),
-    };
+    copy.history.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    copy.history = copy.history.slice(-MAX_HISTORY);
+    return copy;
   });
 }
 
@@ -489,7 +470,7 @@ export function parseWatchAction(body: unknown): WatchActionRequest | string {
   return { action: 'watch_incident', id: b.id, op: b.op };
 }
 
-/** Führt eine Aktion auf einem Wächter-Eintrag aus. Wert (act:) und Protokolleintrag (ah:) sind getrennte Schlüssel. */
+/** Führt eine Aktion auf einem Wächter-Eintrag aus: ein einzelnes, eindeutiges Ereignis in ae:<id>:… */
 export async function runWatchAction(
   req: WatchActionRequest,
   store: WatchStore | undefined,
@@ -497,59 +478,31 @@ export async function runWatchAction(
   now: Date,
 ): Promise<WatchActionResult> {
   if (!store) return { ok: false, status: 503, code: 'not_configured' };
-  const incidents = parseList<WatchIncident>(await store.get(INCIDENTS_KEY));
-  const incident = incidents.find((item) => item.id === req.id);
-  if (!incident) return { ok: false, status: 404, code: 'not_found' };
-  const at = now.toISOString();
-  let changed = false;
-  let actionKey = '';
-  let actionValue: unknown = null;
-  let entry: WatchIncident['history'][number] | null = null;
-
-  if (req.op === 'resolve' || req.op === 'reopen') {
-    actionKey = `${ACT_PREFIX}${req.id}:resolve`;
-    const previous = parseJson<ActionResolve>(await store.get(actionKey));
-    const resolved = req.op === 'resolve';
-    if ((previous?.resolved ?? false) !== resolved) {
-      const changes = [...(previous?.changes ?? []), { at, by: viewer, value: resolved }].slice(-ACTION_HISTORY_LIMIT);
-      actionValue = { resolved, at, by: viewer, changes } satisfies ActionResolve;
-      entry = { at, by: viewer, action: resolved ? 'resolved' : 'reopened' };
-      changed = true;
+  try {
+    const incidents = parseList<WatchIncident>(await store.get(INCIDENTS_KEY));
+    const incident = incidents.find((item) => item.id === req.id);
+    if (!incident) return { ok: false, status: 404, code: 'not_found' };
+    const [merged] = await mergeIncidentActions(store, [incident]);
+    const at = now.toISOString();
+    let event: ActionEvent | null = null;
+    if (req.op === 'resolve' || req.op === 'reopen') {
+      if (Boolean(merged.resolvedAt) !== (req.op === 'resolve')) event = { incidentId: req.id, at, by: viewer, op: req.op, value: req.op === 'resolve' };
+    } else if (req.op === 'assign') {
+      const next = req.value ? req.value : null;
+      if ((merged.assignee ?? null) !== next) event = { incidentId: req.id, at, by: viewer, op: 'assign', value: next };
+    } else if (req.op === 'note') {
+      const next = req.value ?? '';
+      if ((merged.note ?? '') !== next) event = { incidentId: req.id, at, by: viewer, op: 'note', value: next };
     }
-  } else if (req.op === 'assign') {
-    actionKey = `${ACT_PREFIX}${req.id}:assign`;
-    const previous = parseJson<ActionAssign>(await store.get(actionKey));
-    const current = previous ? previous.value : (incident.assignee ?? null);
-    const next = req.value ? req.value : null;
-    if (current !== next) {
-      const changes = [...(previous?.changes ?? []), { at, by: viewer, value: next }].slice(-ACTION_HISTORY_LIMIT);
-      actionValue = { value: next, at, by: viewer, changes } satisfies ActionAssign;
-      entry = { at, by: viewer, action: 'assigned', detail: next ?? '–' };
-      changed = true;
-    }
-  } else if (req.op === 'note') {
-    actionKey = `${ACT_PREFIX}${req.id}:note`;
-    const previous = parseJson<ActionNote>(await store.get(actionKey));
-    const current = previous ? previous.value : (incident.note ?? '');
-    const next = req.value ?? '';
-    if (current !== next) {
-      const changes = [...(previous?.changes ?? []), { at, by: viewer, value: next }].slice(-ACTION_HISTORY_LIMIT);
-      actionValue = { value: next, at, by: viewer, changes } satisfies ActionNote;
-      entry = { at, by: viewer, action: 'note', detail: next.slice(0, 300) };
-      changed = true;
-    }
+    if (!event) return { ok: true, changed: false };
+    const key = eventKey(req.id, at);
+    await store.put(key, JSON.stringify(event));
+    // Alte Ereignisse desselben Eintrags aufräumen, damit die Schlüssel nicht unbegrenzt wachsen.
+    const names = await listKeys(store, `${EVENT_PREFIX}${req.id}:`);
+    for (const old of names.slice(0, Math.max(0, names.length - ACTION_EVENT_LIMIT))) await store.delete(old);
+    return { ok: true, changed: true };
+  } catch (error) {
+    console.error(JSON.stringify({ message: 'watch_action_write', id: req.id, error: error instanceof Error ? error.message : String(error) }));
+    return { ok: false, status: 502, code: 'storage' };
   }
-  if (changed) {
-    // Erst den Stand, dann das Protokoll: Ein Fehler beim ersten Schreibvorgang hinterlässt keinen Eintrag im Protokoll.
-    await store.put(actionKey, JSON.stringify(actionValue));
-    if (entry) {
-      const historyKey = `${AH_PREFIX}${req.id}:${Date.parse(at).toString(36)}-${crypto.randomUUID()}`;
-      try {
-        await store.put(historyKey, JSON.stringify({ incidentId: req.id, entry } satisfies StoredHistory));
-      } catch (error) {
-        console.error(JSON.stringify({ message: 'watch_history_write', id: req.id, error: error instanceof Error ? error.message : String(error) }));
-      }
-    }
-  }
-  return { ok: true, changed };
 }
