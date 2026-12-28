@@ -563,6 +563,29 @@
           <p class="card-sub" data-i18n="alerts.sub">Offene Einträge im Fehler-Log und ihr Alert-Stand</p>
           <div class="tiles tiles-inner" id="alerts-tiles"></div>
         </section>
+        <section class="card" id="watch-center">
+          <h2 data-i18n="watch.title">Alarmzentrale</h2>
+          <p class="card-sub" data-i18n="watch.sub">Meldungen des Wächters mit Beginn, Dauer und Ende; Fehler hier erledigen, zuweisen und mit einer Notiz versehen.</p>
+          <div class="tiles tiles-inner" id="watch-tiles"></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr>
+                <th data-i18n="watch.col.start">Beginn</th>
+                <th data-i18n="watch.col.duration">Dauer</th>
+                <th data-i18n="watch.col.end">Ende</th>
+                <th data-i18n="watch.col.message">Meldung</th>
+                <th data-i18n="watch.col.state">Zustand</th>
+                <th data-i18n="watch.col.owner">Zuweisung, Notiz und Protokoll</th>
+                <th data-i18n="watch.col.actions">Aktionen</th>
+              </tr></thead>
+              <tbody id="watch-incidents"></tbody>
+            </table>
+          </div>
+          <p class="note" id="watch-status" aria-live="polite"></p>
+          <h2 data-i18n="watch.reportsTitle">Tagesberichte</h2>
+          <p class="card-sub" data-i18n="watch.reportsSub">Nachlesbar, neueste zuerst</p>
+          <div id="watch-reports"></div>
+        </section>
         <section class="grid-2">
           <article class="card">
             <h2 data-i18n="alerts.bySource">Offen nach Quelle</h2>

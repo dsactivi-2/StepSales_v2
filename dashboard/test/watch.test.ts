@@ -4,7 +4,7 @@ import { beforeEach, test } from 'node:test';
 
 import { TABLES } from '../src/airtable.ts';
 import { resetLiveForTests } from '../src/live.ts';
-import { runWatch, type WatchEnv } from '../src/watch.ts';
+import { loadWatchData, parseWatchAction, runWatch, runWatchAction, type WatchEnv } from '../src/watch.ts';
 
 const START = Date.parse('2026-12-04T10:00:00.000Z');
 const TOKEN = ['nur', 'fuer', 'tests'].join('-');
@@ -15,18 +15,26 @@ function setup() {
     n8n: 200, airtable: 200, telegram: 200, alertActive: true, alertAgeMin: 3,
     failed: [] as { id: string; workflowId: string; status: string; mode: string; startedAt: string }[],
     messages: [] as string[], logged: [] as Record<string, unknown>[], airtableCalls: 0, puts: 0,
+    telegramHook: null as (() => Promise<void>) | null,
+    liveHook: null as (() => Promise<void>) | null,
   };
   let now = START;
-  let stored: string | null = null;
+  const stored: Record<string, string> = {};
   const env: WatchEnv = {
     N8N_API_URL: 'https://n8n.test', N8N_API_KEY: 'x', N8N_NAME_PREFIX: 'StepSales',
     AIRTABLE_API_URL: 'https://airtable.test', AIRTABLE_BASE_ID: 'appTEST', AIRTABLE_WRITE_TOKEN: 'x',
     TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_CHAT_ID: '-1',
-    WATCH_STATE: { get: async () => stored, put: async (_key, value) => { stored = value; world.puts += 1; } },
+    WATCH_STATE: {
+      get: async (key) => stored[key] ?? null,
+      put: async (key, value) => { stored[key] = value; world.puts += 1; },
+      delete: async (key) => { delete stored[key]; },
+      list: async ({ prefix } = {}) => ({ keys: Object.keys(stored).filter((key) => !prefix || key.startsWith(prefix)).map((name) => ({ name })), list_complete: true }),
+    },
   };
   const fetchImpl = (async (raw: string, init: RequestInit = {}) => {
     const url = new URL(raw);
     if (url.host === 'api.telegram.org') {
+      if (world.telegramHook) await world.telegramHook();
       if (world.telegram === 200) world.messages.push(JSON.parse(String(init.body)).text);
       return new Response('{}', { status: world.telegram });
     }
@@ -36,6 +44,7 @@ function setup() {
       if (url.pathname.endsWith(TABLES.errors)) world.logged.push(JSON.parse(String(init.body)).records[0].fields);
       return Response.json({ records: [] });
     }
+    if (world.liveHook) await world.liveHook();
     if (world.n8n !== 200) return new Response('nein', { status: world.n8n });
     if (url.pathname.endsWith('/workflows')) {
       return Response.json({ data: [{ id: 'wA', name: 'StepSales – Alert', active: world.alertActive }, { id: 'wI', name: 'StepSales – Inbound', active: true }] });
@@ -43,16 +52,21 @@ function setup() {
     if (url.searchParams.get('workflowId') === 'wA') return Response.json({ data: [{ startedAt: new Date(now - world.alertAgeMin * 60_000).toISOString() }] });
     return Response.json({ data: world.failed.filter((e) => e.status === url.searchParams.get('status')) });
   }) as unknown as typeof fetch;
-  const run = async () => { await runWatch(env, fetchImpl, new Date(now)); now += 5 * 60_000; };
-  return { world, env, run };
+  const run = async () => { try { await runWatch(env, fetchImpl, new Date(now)); } finally { now += 5 * 60_000; } };
+  const advance = (ms: number) => { now += ms; };
+  const watchData = async () => (await loadWatchData(env.WATCH_STATE, new Date(now))).incidents as any[];
+  const reports = async () => JSON.parse((await env.WATCH_STATE.get('reports')) ?? '[]') as any[];
+  return { world, env, run, advance, watchData, reports };
 }
 
 beforeEach(() => resetLiveForTests());
 
 test('alles in Ordnung: keine Nachricht, keine Anfrage an Airtable, Speicher nur beim ersten Lauf', async () => {
-  const { world, run } = setup();
+  const { world, run, reports } = setup();
   for (let i = 0; i < 3; i += 1) await run();
-  assert.deepEqual([world.messages, world.airtableCalls, world.puts], [[], 0, 1]);
+  // Erster Lauf: Zustand und heutiger Tagesbericht; danach ändert sich nichts mehr.
+  assert.deepEqual([world.messages, world.airtableCalls, world.puts], [[], 0, 2]);
+  assert.equal((await reports()).length, 1);
 });
 
 test('n8n fällt aus: Meldung im zweiten Lauf, nur einmal, danach Entwarnung', async () => {
@@ -164,4 +178,303 @@ test('neue Störung im selben Lauf wie eine gescheiterte Meldung geht nicht verl
   await run(); // 11:10
   assert.match(world.messages[0], /n8n: .*seit 04\.12\., 11:00/);
   assert.match(world.messages[0], /Stripe: .*seit 04\.12\., 11:05/);
+});
+
+test('Alarmzentrale: jede Meldung hat einen Eintrag mit Beginn, Dauer und Ende; Telegram verlinkt darauf', async () => {
+  const { world, run, watchData } = setup();
+  world.n8n = 502;
+  await run(); // 11:00 entdeckt, noch keine Meldung
+  await run(); // 11:05 gemeldet
+  const [incident] = await watchData();
+  assert.equal(incident.name, 'n8n');
+  assert.equal(incident.problem, 'antwortet mit Fehler (502)');
+  assert.equal(incident.start, '2026-12-04T10:00:00.000Z');
+  assert.equal(incident.end, null);
+  assert.ok(incident.notifiedAt);
+  assert.ok(world.messages[0].includes(`https://vc.activi.io/#alerts?entry=${incident.id}`));
+  assert.equal(incident.history.at(-1).action, 'notified');
+
+  world.n8n = 200;
+  await run(); // 11:10 wieder in Ordnung
+  const [ended] = await watchData();
+  assert.equal(ended.id, incident.id);
+  assert.equal(ended.end, '2026-12-04T10:10:00.000Z');
+  assert.equal(ended.history.at(-1).action, 'ended');
+  assert.ok(world.messages[1].includes(`https://vc.activi.io/#alerts?entry=${incident.id}`));
+});
+
+test('Alarmzentrale: Tagesberichte bleiben nachlesbar, auch ältere Tage', async () => {
+  const { world, run, advance, reports } = setup();
+  world.n8n = 502;
+  await run();
+  await run();
+  world.n8n = 200;
+  await run();
+  let list = await reports();
+  assert.equal(list.length, 1);
+  assert.equal(list[0].date, '2026-12-04');
+  assert.match(list[0].text, /1 begonnen, 1 beendet, 0 offen/);
+  assert.match(list[0].text, /n8n: antwortet mit Fehler \(502\)/);
+
+  advance(24 * 60 * 60 * 1000);
+  await run();
+  list = await reports();
+  assert.deepEqual(list.map((report: any) => report.date), ['2026-12-05', '2026-12-04']);
+  assert.match(list[0].text, /0 begonnen, 0 beendet, 0 offen/);
+});
+
+test('Alarmzentrale: erledigen, zuweisen und Notiz speichern nennt die Person im Protokoll', async () => {
+  const { world, run, env, watchData } = setup();
+  world.n8n = 502;
+  await run();
+  await run();
+  const [incident] = await watchData();
+  const store = env.WATCH_STATE;
+  const who = 'denis@example.com';
+  const base = START + 10 * 60_000;
+  let result = await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'assign', value: 'adel@example.com' }, store, who, new Date(base));
+  assert.deepEqual(result, { ok: true, changed: true });
+  result = await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'note', value: 'Ursache geprüft, n8n neu gestartet.' }, store, who, new Date(base + 60_000));
+  assert.deepEqual(result, { ok: true, changed: true });
+  result = await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'resolve' }, store, who, new Date(base + 120_000));
+  assert.deepEqual(result, { ok: true, changed: true });
+  result = await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'resolve' }, store, who, new Date(base + 180_000));
+  assert.deepEqual(result, { ok: true, changed: false });
+  const [updated] = await watchData();
+  assert.equal(updated.assignee, 'adel@example.com');
+  assert.equal(updated.note, 'Ursache geprüft, n8n neu gestartet.');
+  assert.equal(updated.resolvedAt, new Date(base + 120_000).toISOString());
+  assert.equal(updated.resolvedBy, who);
+  const logged = updated.history.slice(-3);
+  assert.deepEqual(logged.map((entry: any) => [entry.by, entry.action]), [[who, 'assigned'], [who, 'note'], [who, 'resolved']]);
+  assert.equal(logged[0].detail, 'adel@example.com');
+  // Rücknahme und unbekannte ID
+  assert.deepEqual(await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'reopen' }, store, who, new Date(base + 240_000)), { ok: true, changed: true });
+  assert.deepEqual((await watchData())[0].resolvedAt, null);
+  assert.deepEqual(await runWatchAction({ action: 'watch_incident', id: 'w-gibtsnicht-1', op: 'resolve' }, store, who, new Date(START)), { ok: false, status: 404, code: 'not_found' });
+  assert.deepEqual(await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'resolve' }, undefined, who, new Date(START)), { ok: false, status: 503, code: 'not_configured' });
+});
+
+test('Alarmzentrale: gescheiterte rote Meldung bleibt nach Erholung nicht offen', async () => {
+  const { world, run, watchData } = setup();
+  world.n8n = 502;
+  world.telegram = 500;
+  await run(); // 11:00 entdeckt
+  await run(); // 11:05 Meldung scheitert, Eintrag entsteht ohne notifiedAt
+  let [incident] = await watchData();
+  assert.ok(incident);
+  assert.equal(incident.notifiedAt, null);
+  assert.equal(incident.end, null);
+  world.n8n = 200;
+  await run(); // 11:10 erholt, noch bevor eine rote Meldung rausging
+  [incident] = await watchData();
+  assert.equal(incident.end, '2026-12-04T10:10:00.000Z');
+  assert.equal(incident.history.at(-1).action, 'ended');
+  assert.deepEqual(world.messages, []);
+});
+
+test('Alarmzentrale: schon gemeldeter Ausfall ohne Eintrag wird wiederhergestellt', async () => {
+  const { env, world, run, watchData } = setup();
+  world.n8n = 502;
+  await env.WATCH_STATE.put('state', JSON.stringify({ down: { n8n: { since: '2026-12-04T09:50:00.000Z', sent: true } }, crashes: [] }));
+  await run();
+  const [incident] = await watchData();
+  assert.equal(incident.start, '2026-12-04T09:50:00.000Z');
+  assert.ok(incident.notifiedAt);
+  assert.equal(incident.end, null);
+});
+
+test('Alarmzentrale: offene Einträge bleiben beim Kürzen auf 30 erhalten', async () => {
+  const { env, run, watchData } = setup();
+  const closed = Array.from({ length: 200 }, (_, i) => ({
+    id: `w-alt-${i}`, name: 'Apify', problem: 'alt', start: new Date(START - (i + 1) * 60_000).toISOString(), end: new Date(START - (i + 1) * 60_000 + 30_000).toISOString(),
+    notifiedAt: null, resolvedAt: null, resolvedBy: null, assignee: null, note: '', history: [], updatedAt: new Date(START).toISOString(),
+  }));
+  const open = { ...closed[0], id: 'w-offen-1', name: 'Stripe', start: '2026-12-01T08:00:00.000Z', end: null };
+  await env.WATCH_STATE.put('incidents', JSON.stringify([...closed, open]));
+  await run();
+  const list = await watchData();
+  assert.equal(list.length, 30);
+  assert.ok(list.some((item: any) => item.id === 'w-offen-1'));
+});
+
+test('Alarmzentrale: Aktion während des Wächterlaufs geht nicht verloren; zwei Aktionen überschreiben sich nicht', async () => {
+  const { world, run, env, watchData } = setup();
+  world.n8n = 502;
+  await run(); // 11:00 entdeckt
+  await run(); // 11:05 gemeldet, Eintrag steht
+  const [incident] = await watchData();
+  assert.ok(incident);
+  let release!: () => void;
+  let enter!: () => void;
+  const entered = new Promise<void>((resolve) => { enter = resolve; });
+  let blocked = false;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  world.liveHook = async () => {
+    if (blocked) return;
+    blocked = true;
+    enter();
+    await gate;
+  };
+  const watcher = run(); // 11:10 hängt in der Live-Abfrage, bevor er Einträge liest/schreibt
+  try {
+    await entered;
+    await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'assign', value: 'adel@example.com' }, env.WATCH_STATE, 'denis@example.com', new Date(START + 10 * 60_000));
+  } finally {
+    release();
+    await watcher;
+  }
+  await Promise.all([
+    runWatchAction({ action: 'watch_incident', id: incident.id, op: 'note', value: 'gleichzeitig gespeichert' }, env.WATCH_STATE, 'denis@example.com', new Date(START + 10 * 60_000 + 1000)),
+    runWatchAction({ action: 'watch_incident', id: incident.id, op: 'resolve' }, env.WATCH_STATE, 'adel@example.com', new Date(START + 10 * 60_000 + 2000)),
+  ]);
+  const [saved] = await watchData();
+  assert.equal(saved.assignee, 'adel@example.com');
+  assert.equal(saved.note, 'gleichzeitig gespeichert');
+  assert.ok(saved.resolvedAt);
+  assert.deepEqual(saved.history.map((entry: any) => entry.action).slice(1), ['notified', 'assigned', 'note', 'resolved']);
+});
+
+test('Alarmzentrale: wiederhergestellter Eintrag trägt die ursprüngliche Störung', async () => {
+  const { env, world, run, watchData } = setup();
+  await env.WATCH_STATE.put('state', JSON.stringify({ down: { n8n: { since: '2026-12-04T09:50:00.000Z', sent: true, problem: 'antwortet mit Fehler (502)' } }, crashes: [] }));
+  world.n8n = 200;
+  await run();
+  const [incident] = await watchData();
+  assert.equal(incident.problem, 'antwortet mit Fehler (502)');
+  assert.equal(incident.end, '2026-12-04T10:00:00.000Z');
+});
+
+test('Alarmzentrale: Fehler beim Tagesbericht wiederholt keine gesendete Telegram-Meldung', async () => {
+  const { world, env, run } = setup();
+  const store = env.WATCH_STATE;
+  const originalPut = store.put.bind(store);
+  let failReports = false;
+  store.put = async (key, value) => {
+    if (key === 'reports' && failReports) {
+      failReports = false;
+      throw new Error('Berichtsspeicher nicht erreichbar');
+    }
+    await originalPut(key, value);
+  };
+  world.n8n = 502;
+  await run(); // 11:00 entdeckt
+  failReports = true;
+  await assert.rejects(run(), /Berichtsspeicher/); // 11:05 Telegram klappt, Eintrag und Zustand stehen, Bericht scheitert
+  assert.equal(world.messages.length, 1);
+  await run();
+  assert.equal(world.messages.length, 1);
+});
+
+test('Alarmzentrale: gescheiterte Aktion hinterlässt keinen Protokolleintrag und wird beim Wiederholen nur einmal protokolliert', async () => {
+  const { world, run, env, watchData } = setup();
+  world.n8n = 502;
+  await run();
+  await run();
+  const [incident] = await watchData();
+  const store = env.WATCH_STATE;
+  const originalPut = store.put.bind(store);
+  let failNext = true;
+  store.put = async (key, value) => {
+    if (key.startsWith('ae:') && failNext) {
+      failNext = false;
+      throw new Error('KV nicht erreichbar');
+    }
+    await originalPut(key, value);
+  };
+  assert.deepEqual(
+    await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'assign', value: 'adel@example.com' }, store, 'denis@example.com', new Date(START + 10 * 60_000)),
+    { ok: false, status: 502, code: 'storage' },
+  );
+  let [updated] = await watchData();
+  assert.equal(updated.assignee, null);
+  assert.ok(!updated.history.some((entry) => entry.action === 'assigned'));
+  assert.deepEqual(await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'assign', value: 'adel@example.com' }, store, 'denis@example.com', new Date(START + 11 * 60_000)), { ok: true, changed: true });
+  [updated] = await watchData();
+  assert.equal(updated.assignee, 'adel@example.com');
+  assert.equal(updated.history.filter((entry) => entry.action === 'assigned').length, 1);
+});
+
+test('Alarmzentrale: zwei gleichzeitige Änderungen an demselben Feld verlieren keinen Protokolleintrag', async () => {
+  const { world, run, env, watchData } = setup();
+  world.n8n = 502;
+  await run();
+  await run();
+  const [incident] = await watchData();
+  const base = START + 10 * 60_000;
+  const results = await Promise.all([
+    runWatchAction({ action: 'watch_incident', id: incident.id, op: 'assign', value: 'eins@example.com' }, env.WATCH_STATE, 'a@example.com', new Date(base)),
+    runWatchAction({ action: 'watch_incident', id: incident.id, op: 'assign', value: 'zwei@example.com' }, env.WATCH_STATE, 'b@example.com', new Date(base + 1000)),
+  ]);
+  assert.ok(results.every((result) => result.ok));
+  const [updated] = await watchData();
+  const assigned = updated.history.filter((entry) => entry.action === 'assigned');
+  assert.equal(assigned.length, 2);
+  assert.deepEqual(assigned.map((entry) => entry.detail).sort(), ['eins@example.com', 'zwei@example.com']);
+});
+
+test('Alarmzentrale: gleichzeitige Erledigt-Aktionen erzeugen nur einen Protokolleintrag', async () => {
+  const { world, run, env, watchData } = setup();
+  world.n8n = 502;
+  await run();
+  await run();
+  const [incident] = await watchData();
+  const base = START + 10 * 60_000;
+  const results = await Promise.all([
+    runWatchAction({ action: 'watch_incident', id: incident.id, op: 'resolve' }, env.WATCH_STATE, 'a@example.com', new Date(base)),
+    runWatchAction({ action: 'watch_incident', id: incident.id, op: 'resolve' }, env.WATCH_STATE, 'b@example.com', new Date(base + 1000)),
+  ]);
+  assert.ok(results.every((result) => result.ok));
+  const [updated] = await watchData();
+  assert.equal(updated.history.filter((entry) => entry.action === 'resolved').length, 1);
+  assert.ok(updated.resolvedAt);
+});
+
+test('Alarmzentrale: beim Aufräumen bleibt der letzte Stand je Feld erhalten', async () => {
+  const { world, run, env, watchData } = setup();
+  world.n8n = 502;
+  await run();
+  await run();
+  const [incident] = await watchData();
+  const base = START + 10 * 60_000;
+  await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'assign', value: 'chef@example.com' }, env.WATCH_STATE, 'a@example.com', new Date(base));
+  for (let i = 1; i <= 25; i += 1) {
+    await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'note', value: `Notiz ${i}` }, env.WATCH_STATE, 'a@example.com', new Date(base + i * 1000));
+  }
+  const [updated] = await watchData();
+  assert.equal(updated.assignee, 'chef@example.com');
+  assert.equal(updated.note, 'Notiz 25');
+  const events = await env.WATCH_STATE.list!({ prefix: `ae:${incident.id}:` });
+  assert.ok(events.keys.length <= 20, String(events.keys.length));
+});
+
+test('Alarmzentrale: Ereignisse weggekürzter Einträge werden gelöscht', async () => {
+  const { world, run, env, watchData } = setup();
+  const oldIncident = {
+    id: 'w-alt-0', name: 'Apify', problem: 'alt', start: new Date(START - 60_000_000).toISOString(), end: new Date(START - 50_000_000).toISOString(),
+    notifiedAt: null, resolvedAt: null, resolvedBy: null, assignee: null, note: '', history: [], updatedAt: new Date(START).toISOString(),
+  };
+  const others = Array.from({ length: 35 }, (_, i) => ({
+    ...oldIncident, id: `w-neu-${i}`, start: new Date(START - (i + 1) * 60_000).toISOString(), end: new Date(START - (i + 1) * 60_000 + 10_000).toISOString(),
+  }));
+  const keptIncident = others[0];
+  await env.WATCH_STATE.put('incidents', JSON.stringify([oldIncident, ...others]));
+  await env.WATCH_STATE.put(`ae:${oldIncident.id}:0000000001:note:x`, JSON.stringify({ incidentId: oldIncident.id, at: new Date(START).toISOString(), by: 'a@example.com', op: 'note', value: 'alt' }));
+  await env.WATCH_STATE.put(`ae:${keptIncident.id}:0000000002:note:y`, JSON.stringify({ incidentId: keptIncident.id, at: new Date(START).toISOString(), by: 'a@example.com', op: 'note', value: 'neu' }));
+  await run();
+  const list = await watchData();
+  assert.ok(!list.some((item) => item.id === oldIncident.id));
+  assert.equal(await env.WATCH_STATE.get(`ae:${oldIncident.id}:0000000001:note:x`), null);
+  assert.notEqual(await env.WATCH_STATE.get(`ae:${keptIncident.id}:0000000002:note:y`), null);
+});
+
+test('Alarmzentrale: Aktion wird wie die Schalter geprüft', () => {
+  assert.equal(parseWatchAction({ action: 'watch_incident', id: 'w-a-1', op: 'resolve' }), 'confirm_missing');
+  assert.equal(parseWatchAction({ action: 'watch_incident', id: 'falsch;drop', op: 'resolve', confirm: true }), 'bad_id');
+  assert.equal(parseWatchAction({ action: 'watch_incident', id: 'w-a-1', op: 'loeschen', confirm: true }), 'bad_op');
+  assert.equal(parseWatchAction({ action: 'watch_incident', id: 'w-a-1', op: 'note', value: 3, confirm: true }), 'bad_value');
+  assert.equal(parseWatchAction({ action: 'watch_incident', id: 'w-a-1', op: 'note', value: 'x'.repeat(1001), confirm: true }), 'too_long');
+  assert.deepEqual(parseWatchAction({ action: 'watch_incident', id: 'w-a-1', op: 'assign', value: '  denis@example.com  ', confirm: true }), {
+    action: 'watch_incident', id: 'w-a-1', op: 'assign', value: 'denis@example.com',
+  });
 });
