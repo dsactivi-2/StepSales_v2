@@ -93,6 +93,8 @@ export interface Offer {
   campaign: string | null;
   /** Record-ID aus Angebote.Lead. */
   lead: string | null;
+  /** Record-ID aus Angebote.Anruf (#834): der Anruf, aus dem das Angebot entstand. */
+  call: string | null;
   /** Endpreis steht in Airtable. Ist das Feld leer, bleibt finalPrice 0 (für Summen); die Historie zeigt dann einen Strich. */
   hasPrice: boolean;
 }
@@ -225,7 +227,7 @@ export interface Summary {
 // ---- Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222) ----
 
 /** Jede Antwort einer Seite nennt sich im Feld page; „lead“ ist die Historie eines Leads. */
-export type PageName = 'campaigns' | 'leads' | 'lead' | 'scraping' | 'alerts' | 'jobgroups' | 'calls' | 'transcript' | 'quality' | 'schedule';
+export type PageName = 'campaigns' | 'leads' | 'lead' | 'scraping' | 'alerts' | 'jobgroups' | 'calls' | 'transcript' | 'quality' | 'schedule' | 'evaluation';
 
 /**
  * Ein Anruf für die Zahlen je Kampagne und die Historie eines Leads: alle Anrufe bis zur Seitengrenze,
@@ -689,6 +691,99 @@ export interface SchedulePage extends PageBase {
   followups: ScheduleFollowUpRow[];
   /** Alle Leads für die Auswahl beim Anlegen, nur die sicheren Felder. */
   leads: { id: string; firma: string; dnc: boolean }[];
+}
+
+// ---- Seite Auswertung (#834): bezahlte Abschlüsse und Agentenvergleich ----
+
+export type EvaluationDirection = 'outbound' | 'inbound';
+
+/** Anruf, soweit die Auswertung ihn braucht: Zuordnung (Agent, Richtung) und Abschlussquote nach Anrufmonat. */
+export interface EvaluationCall {
+  id: string;
+  start: string | null;
+  agent: string;
+  type: string;
+  test: boolean;
+}
+
+export interface EvaluationExtra {
+  fetchedAt: string;
+  calls: EvaluationCall[];
+  truncated: string[];
+}
+
+/** Anzahl, Summe „Betrag erhalten“ und wie viele Beträge dafür in Airtable fehlen (zählen als 0, nie still). */
+export interface EvaluationMoney {
+  count: number;
+  amount: number;
+  missing: number;
+}
+
+export interface EvaluationDirectionSummary {
+  calls: number;
+  closed: number;
+  quota: number | null;
+  /** Zugeordnete bezahlte Zahlungen dieses Zeitraums (nach Zahlungsdatum). */
+  paid: EvaluationMoney;
+}
+
+export interface EvaluationPeriodSummary {
+  /** Alle bezahlten Zahlungen (Status `paid`) mit Zahlungsdatum im Monat; assigned + unassigned. */
+  paid: EvaluationMoney;
+  /** Davon mit Kette Zahlung → Angebot → Anruf → Agent. */
+  assigned: EvaluationMoney;
+  /** Davon ohne vollständige Kette; stehen sichtbar daneben und werden nie geraten. */
+  unassigned: EvaluationMoney;
+  /** Status `refunded`, getrennt nach Zahlungsdatum im Monat (nicht gegengerechnet). */
+  refunded: EvaluationMoney;
+  /** Status `amount_mismatch`, getrennt nach Zahlungsdatum im Monat (nicht gegengerechnet). */
+  mismatch: EvaluationMoney;
+  /** Anrufe (keine Testdaten) mit Start im Monat; Grundgesamtheit der Abschlussquote. */
+  calls: number;
+  /** Bezahlte Zahlungen, deren zugeordneter Anruf im Monat liegt (unabhängig vom Zahlungsdatum). */
+  closed: number;
+  /** closed / calls; null ohne Anrufe im Monat. */
+  quota: number | null;
+  /** Noch offen: Monat nicht beendet oder Monatsende weniger als 30 Tage her (Zahlungen können nachkommen). */
+  open: boolean;
+  byDirection: Record<EvaluationDirection, EvaluationDirectionSummary>;
+}
+
+export interface EvaluationAgentRow {
+  agent: string;
+  direction: EvaluationDirection;
+  calls: number;
+  closed: number;
+  quota: number | null;
+  paid: EvaluationMoney;
+  previous: { calls: number; closed: number; quota: number | null; paid: EvaluationMoney };
+  /** Platz innerhalb der Richtung, nur bei geschlossenem Monat und genug Anrufen je Agent; sonst null. */
+  rank: number | null;
+}
+
+export interface EvaluationTrendMonth {
+  month: string;
+  open: boolean;
+  outbound: { calls: number; closed: number; quota: number | null };
+  inbound: { calls: number; closed: number; quota: number | null };
+}
+
+export interface EvaluationPage extends PageBase {
+  page: 'evaluation';
+  /** Gewählter Kalendermonat JJJJ-MM in Config.timezone. */
+  month: string;
+  previousMonth: string;
+  today: string;
+  current: EvaluationPeriodSummary;
+  previous: EvaluationPeriodSummary;
+  agents: EvaluationAgentRow[];
+  canRank: Record<EvaluationDirection, boolean>;
+  minCalls: number;
+  openDays: number;
+  /** Zahlungen ohne Zahlungsdatum, gesamt und nicht in einem Monat (Status paid/refunded/amount_mismatch). */
+  undated: { paid: number; refunded: number; mismatch: number };
+  /** Letzte sechs Anrufmonate bis zum laufenden Monat, neueste zuerst. */
+  trend: EvaluationTrendMonth[];
 }
 
 // ---- Seite Berufsgruppen (#284, ADR-0031): nur Anzeige ----

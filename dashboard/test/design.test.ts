@@ -12,19 +12,19 @@ test('Navigation ist nach Bereichen geordnet; Bereiche ohne fertige Funktion ble
   const html = read('index.html');
   const nav = /<nav class="pages"[\s\S]*?<\/nav>/.exec(html)?.[0] ?? '';
   const groups = [...nav.matchAll(/data-i18n="nav\.group\.([a-z]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(groups, ['start', 'sales', 'talks', 'tech']);
-  assert.ok(!/nav\.group\.(reports|settings)/.test(html), 'Auswertung und Einstellungen erst mit fertiger Funktion');
-  for (const key of ['nav.group.start', 'nav.group.sales', 'nav.group.talks', 'nav.group.tech']) {
+  assert.deepEqual(groups, ['start', 'sales', 'talks', 'reports', 'tech']);
+  assert.ok(!/nav\.group\.settings/.test(html), 'Einstellungen erst mit fertiger Funktion');
+  for (const key of ['nav.group.start', 'nav.group.sales', 'nav.group.talks', 'nav.group.reports', 'nav.group.tech']) {
     for (const lang of ['de', 'en', 'bs']) assert.ok(I18N[lang][key], `${lang}:${key}`);
   }
-  // Am Handy: vier Bereiche unten, Unterpunkte für Verkauf und Technik darüber.
-  for (const area of ['start', 'sales', 'talks', 'tech']) assert.ok(html.includes(`data-area="${area}"`), area);
+  // Am Handy: fünf Bereiche unten, Unterpunkte für Verkauf und Technik darüber.
+  for (const area of ['start', 'sales', 'talks', 'reports', 'tech']) assert.ok(html.includes(`data-area="${area}"`), area);
   for (const page of ['campaigns', 'leads', 'schedule', 'scraping', 'alerts', 'jobgroups']) assert.ok(html.includes(`data-subpage="${page}"`), page);
-  for (const key of ['nav.start', 'nav.sales', 'nav.talks', 'nav.tech', 'nav.areas', 'nav.skip']) {
+  for (const key of ['nav.start', 'nav.sales', 'nav.talks', 'nav.reports', 'nav.tech', 'nav.areas', 'nav.skip']) {
     for (const lang of ['de', 'en', 'bs']) assert.ok(I18N[lang][key], `${lang}:${key}`);
   }
   const pages = read('pages.js');
-  assert.ok(pages.includes("const PAGE_AREA = { overview: 'start', campaigns: 'sales', leads: 'sales', schedule: 'sales', calls: 'talks', scraping: 'tech', alerts: 'tech', jobgroups: 'tech' };"));
+  assert.ok(pages.includes("const PAGE_AREA = { overview: 'start', campaigns: 'sales', leads: 'sales', schedule: 'sales', calls: 'talks', evaluation: 'reports', scraping: 'tech', alerts: 'tech', jobgroups: 'tech' };"));
   assert.ok(pages.includes('bottom-nav a') && pages.includes('subnav-sales') && pages.includes('subnav-tech'));
 });
 

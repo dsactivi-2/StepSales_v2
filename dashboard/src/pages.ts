@@ -17,7 +17,8 @@ import {
   byScope, callStats, campaignRunsOn, countBy, DEFAULT_TZ, formatter, LEAD_STATUS_ORDER, localTime, OFFER_OPEN, stuckAfter, time,
 } from './summary.ts';
 import type {
-  AlertsExtra, AlertsPage, Appointment, CallRow, CallsPage, Campaign, CampaignCall, CampaignExtra, CampaignPhase, CampaignRow, CampaignsPage, ErrorRow, FollowUp, JobGroupsExtra, JobGroupsPage, Lead,
+  AlertsExtra, AlertsPage, Appointment, CallRow, CallsPage, Campaign, CampaignCall, CampaignExtra, CampaignPhase, CampaignRow, CampaignsPage, ErrorRow, EvaluationAgentRow, EvaluationCall,
+  EvaluationDirection, EvaluationDirectionSummary, EvaluationExtra, EvaluationMoney, EvaluationPage, EvaluationPeriodSummary, FollowUp, JobGroupsExtra, JobGroupsPage, Lead,
   LeadDetail, LeadItem, LeadsPage, LeadsQuery, MoneyStats, Offer, PageBase, PageName, Payment, Proposal, ProposalRow, ProposalStatus, QualityCall,
   QualityPage, QualityRole, QualityRow, Raw, RunTotals, ScheduleExtra, SchedulePage, Scope, ScrapingExtra, ScrapingPage, SourceRun,
 } from './types.ts';
@@ -453,6 +454,310 @@ export function buildCallQuality(raw: Raw, extra: { fetchedAt: string; calls: Qu
     };
   });
   return { ...base('quality', raw, now, scope, extra), page: 'quality', today: day, windowFrom: from, readable: extra.readable !== false, rows };
+}
+
+// ---- Seite Auswertung (#834): bezahlte Abschlüsse und Agentenvergleich ----
+
+/** Ab so vielen Anrufen je Agent und Richtung gibt es eine Rangliste (Annahme, dokumentiert im README). */
+export const EVALUATION_MIN_CALLS = 30;
+/** Ein Anrufmonat gilt als „noch offen“, solange er läuft oder sein Ende weniger als 30 Tage her ist (Annahme). */
+export const EVALUATION_OPEN_DAYS = 30;
+/** Zahl der Anrufmonate im Verlauf, neueste zuerst. */
+export const EVALUATION_TREND_MONTHS = 6;
+
+const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/** `JJJJ-MM` plus/minus Monate. */
+function shiftMonth(month: string, delta: number): string {
+  const [y, m] = month.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1 + delta, 1)).toISOString().slice(0, 7);
+}
+
+/** Letzter Kalendertag eines Monats als `JJJJ-MM-TT`. */
+function monthEnd(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+}
+
+const roundMoney = (value: number): number => Math.round(value * 100) / 100;
+
+/** Kalendertage von `from` nach `to` (beide `JJJJ-MM-TT`). */
+function daysAfter(from: string, to: string): number {
+  const [ay, am, ad] = from.split('-').map(Number);
+  const [by, bm, bd] = to.split('-').map(Number);
+  return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / 86_400_000);
+}
+
+/** Monat eines Zeitstempels in Config.timezone; null, wenn das Feld leer oder kein Datum ist. */
+function monthOf(value: string | null, fmt: Intl.DateTimeFormat): string | null {
+  const ms = time(value);
+  return Number.isFinite(ms) ? localTime(fmt, new Date(ms)).date.slice(0, 7) : null;
+}
+
+/** Wie die Qualitätskachel (#313): eingehend an Agent stepsales-inbound oder Typ inbound, sonst ausgehend. */
+const callDirection = (c: Pick<EvaluationCall, 'agent' | 'type'>): EvaluationDirection =>
+  (c.agent === 'stepsales-inbound' || c.type === 'inbound' ? 'inbound' : 'outbound');
+
+/**
+ * Eingabe `month` aus der Adresse: leer = Vorgabemonat, sonst streng `JJJJ-MM`; ungültig = null (400).
+ * Es wird nie eine Airtable-Formel aus der Eingabe gebaut.
+ */
+export function parseEvaluationMonth(value: string | null, fallback: string): string | null {
+  const raw = (value ?? '').trim();
+  if (!raw) return fallback;
+  return MONTH_KEY.test(raw) ? raw : null;
+}
+
+const emptyMoney = (): EvaluationMoney => ({ count: 0, amount: 0, missing: 0 });
+
+function addPayment(target: EvaluationMoney, payment: Payment): void {
+  target.count += 1;
+  if (payment.hasReceived) target.amount = roundMoney(target.amount + payment.received);
+  else target.missing += 1;
+}
+
+interface PaymentChain {
+  payment: Payment;
+  paidMonth: string | null;
+  chain: { call: EvaluationCall; callMonth: string | null; agent: string; direction: EvaluationDirection } | null;
+}
+
+interface EvaluationContext {
+  fmt: Intl.DateTimeFormat;
+  today: string;
+  currentMonth: string;
+  payments: PaymentChain[];
+  calls: { call: EvaluationCall; month: string | null; direction: EvaluationDirection }[];
+}
+
+function evaluationContext(raw: Raw, extra: EvaluationExtra, now: Date): EvaluationContext {
+  const fmt = formatter(raw.config.timezone || DEFAULT_TZ);
+  const today = localTime(fmt, now).date;
+  // Testdaten bleiben draußen: Zahlungen, Angebote und Anrufe mit Testdaten werden vor der Zuordnung entfernt.
+  // Eine Zahlung, deren Angebot oder Anruf fehlt, gelöscht ist oder Testdaten trägt, bleibt ohne Zuordnung.
+  const calls = extra.calls.filter((c) => !c.test);
+  const callById = new Map(calls.map((c) => [c.id, c]));
+  const offers = new Map(raw.offers.filter((o) => !o.test).map((o) => [o.id, o]));
+  const payments = raw.payments.filter((p) => !p.test);
+  const paymentChains: PaymentChain[] = payments.map((payment) => {
+    const offer = payment.offer ? offers.get(payment.offer) : undefined;
+    const call = offer?.call ? callById.get(offer.call) : undefined;
+    const agent = call ? call.agent.trim() : '';
+    return {
+      payment,
+      paidMonth: monthOf(payment.paidAt, fmt),
+      chain: call && agent
+        ? { call, callMonth: monthOf(call.start, fmt), agent, direction: callDirection(call) }
+        : null,
+    };
+  });
+  return {
+    fmt,
+    today,
+    currentMonth: today.slice(0, 7),
+    payments: paymentChains,
+    calls: calls.map((call) => ({ call, month: monthOf(call.start, fmt), direction: callDirection(call) })),
+  };
+}
+
+const isOpenMonth = (month: string, today: string): boolean => {
+  const end = monthEnd(month);
+  return today <= end || daysAfter(end, today) < EVALUATION_OPEN_DAYS;
+};
+
+function summarizeMonth(ctx: EvaluationContext, month: string): EvaluationPeriodSummary {
+  const paid = emptyMoney();
+  const assigned = emptyMoney();
+  const unassigned = emptyMoney();
+  const refunded = emptyMoney();
+  const mismatch = emptyMoney();
+  const direction = (): EvaluationDirectionSummary => ({ calls: 0, closed: 0, quota: null, paid: emptyMoney() });
+  const byDirection: Record<EvaluationDirection, EvaluationDirectionSummary> = { outbound: direction(), inbound: direction() };
+  let calls = 0;
+  let closed = 0;
+
+  for (const entry of ctx.calls) {
+    if (entry.month !== month) continue;
+    calls += 1;
+    byDirection[entry.direction].calls += 1;
+  }
+  for (const { payment, paidMonth, chain } of ctx.payments) {
+    if (payment.status === 'paid') {
+      if (chain && chain.callMonth === month) {
+        closed += 1;
+        byDirection[chain.direction].closed += 1;
+      }
+      if (paidMonth === month) {
+        addPayment(paid, payment);
+        if (chain) {
+          addPayment(assigned, payment);
+          addPayment(byDirection[chain.direction].paid, payment);
+        } else {
+          addPayment(unassigned, payment);
+        }
+      }
+    } else if (payment.status === 'refunded' && paidMonth === month) {
+      addPayment(refunded, payment);
+    } else if (payment.status === 'amount_mismatch' && paidMonth === month) {
+      addPayment(mismatch, payment);
+    }
+  }
+  for (const dir of ['outbound', 'inbound'] as const) {
+    byDirection[dir].quota = byDirection[dir].calls ? byDirection[dir].closed / byDirection[dir].calls : null;
+  }
+  return {
+    paid,
+    assigned,
+    unassigned,
+    refunded,
+    mismatch,
+    calls,
+    closed,
+    quota: calls ? closed / calls : null,
+    open: isOpenMonth(month, ctx.today),
+    byDirection,
+  };
+}
+
+interface AgentBucket {
+  agent: string;
+  direction: EvaluationDirection;
+  calls: number;
+  closed: number;
+  paid: EvaluationMoney;
+}
+
+function agentBuckets(ctx: EvaluationContext, month: string): Map<string, AgentBucket> {
+  const buckets = new Map<string, AgentBucket>();
+  const bucket = (agent: string, direction: EvaluationDirection): AgentBucket => {
+    const key = `${direction}:${agent}`;
+    let found = buckets.get(key);
+    if (!found) {
+      found = { agent, direction, calls: 0, closed: 0, paid: emptyMoney() };
+      buckets.set(key, found);
+    }
+    return found;
+  };
+  for (const entry of ctx.calls) {
+    if (entry.month !== month) continue;
+    const agent = entry.call.agent.trim();
+    if (!agent) continue; // Anruf ohne Agent zählt zur Gesamtzahl, hat aber keine Agentenzeile
+    bucket(agent, entry.direction).calls += 1;
+  }
+  for (const { payment, paidMonth, chain } of ctx.payments) {
+    if (payment.status !== 'paid' || !chain) continue;
+    if (chain.callMonth === month) bucket(chain.agent, chain.direction).closed += 1;
+    if (paidMonth === month) addPayment(bucket(chain.agent, chain.direction).paid, payment);
+  }
+  return buckets;
+}
+
+const metric = (bucket: AgentBucket | undefined): { calls: number; closed: number; quota: number | null; paid: EvaluationMoney } => {
+  const calls = bucket?.calls ?? 0;
+  return {
+    calls,
+    closed: bucket?.closed ?? 0,
+    quota: calls ? (bucket?.closed ?? 0) / calls : null,
+    paid: bucket ? { ...bucket.paid } : emptyMoney(),
+  };
+};
+
+/**
+ * Seite „Auswertung“ (#834): bezahlte Abschlüsse je Monat und Agent, Vergleich zum Vormonat, Abschlussquote nach
+ * Anrufmonat. Die Zuordnung folgt Zahlung → Angebot → Anruf → Agent; fehlt ein Glied, steht die Zahlung sichtbar
+ * unter „Ohne Zuordnung“ und wird nie über Lead oder andere Felder geraten. Nur Status `paid` zählt als bezahlt;
+ * `refunded` und `amount_mismatch` stehen getrennt und werden nicht gegengerechnet. Testdaten bleiben draußen;
+ * der Filter Alle/Echtdaten/Testdaten ändert die Seite nicht.
+ */
+export function buildEvaluation(raw: Raw, extra: EvaluationExtra, month: string, now: Date): EvaluationPage {
+  const ctx = evaluationContext(raw, extra, now);
+  const previousMonth = shiftMonth(month, -1);
+  const summaries = new Map<string, EvaluationPeriodSummary>();
+  const summary = (m: string): EvaluationPeriodSummary => {
+    let found = summaries.get(m);
+    if (!found) {
+      found = summarizeMonth(ctx, m);
+      summaries.set(m, found);
+    }
+    return found;
+  };
+  const current = summary(month);
+  const previous = summary(previousMonth);
+  const currentBuckets = agentBuckets(ctx, month);
+  const previousBuckets = agentBuckets(ctx, previousMonth);
+  const keys = new Set([...currentBuckets.keys(), ...previousBuckets.keys()]);
+
+  const rows: EvaluationAgentRow[] = [...keys].map((key) => {
+    const cur = currentBuckets.get(key);
+    const prev = previousBuckets.get(key);
+    const head = (cur ?? prev) as AgentBucket;
+    const nowMetrics = metric(cur);
+    return {
+      agent: head.agent,
+      direction: head.direction,
+      calls: nowMetrics.calls,
+      closed: nowMetrics.closed,
+      quota: nowMetrics.quota,
+      paid: nowMetrics.paid,
+      previous: metric(prev),
+      rank: null,
+    };
+  });
+
+  const canRank: Record<EvaluationDirection, boolean> = { outbound: false, inbound: false };
+  for (const direction of ['outbound', 'inbound'] as const) {
+    const inDirection = rows.filter((r) => r.direction === direction && r.calls > 0);
+    // Keine Rangliste bei noch offenem Monat, weniger als zwei Agenten oder zu wenigen Anrufen je Agent.
+    canRank[direction] = !current.open && inDirection.length >= 2 && inDirection.every((r) => r.calls >= EVALUATION_MIN_CALLS);
+    if (canRank[direction]) {
+      [...inDirection]
+        .sort((a, b) => b.paid.count - a.paid.count || b.paid.amount - a.paid.amount || b.closed - a.closed || a.agent.localeCompare(b.agent, 'de'))
+        .forEach((row, index) => { row.rank = index + 1; });
+    }
+  }
+  const compare = (a: EvaluationAgentRow, b: EvaluationAgentRow): number => {
+    if (a.rank !== null && b.rank !== null) return a.rank - b.rank;
+    if (a.rank !== null) return -1;
+    if (b.rank !== null) return 1;
+    return b.paid.count - a.paid.count || b.paid.amount - a.paid.amount || b.closed - a.closed || a.agent.localeCompare(b.agent, 'de');
+  };
+  const agents = ['outbound', 'inbound'].flatMap((direction) =>
+    rows.filter((r) => r.direction === direction).sort(compare));
+
+  const undated = { paid: 0, refunded: 0, mismatch: 0 };
+  for (const { payment, paidMonth } of ctx.payments) {
+    if (paidMonth) continue;
+    if (payment.status === 'paid') undated.paid += 1;
+    else if (payment.status === 'refunded') undated.refunded += 1;
+    else if (payment.status === 'amount_mismatch') undated.mismatch += 1;
+  }
+
+  const trend = Array.from({ length: EVALUATION_TREND_MONTHS }, (_, index) => shiftMonth(ctx.currentMonth, -index))
+    .map((m) => {
+      const s = summary(m);
+      return {
+        month: m,
+        open: s.open,
+        outbound: { calls: s.byDirection.outbound.calls, closed: s.byDirection.outbound.closed, quota: s.byDirection.outbound.quota },
+        inbound: { calls: s.byDirection.inbound.calls, closed: s.byDirection.inbound.closed, quota: s.byDirection.inbound.quota },
+      };
+    });
+
+  return {
+    ...base('evaluation', raw, now, 'real', extra),
+    page: 'evaluation',
+    month,
+    previousMonth,
+    today: ctx.today,
+    current,
+    previous,
+    agents,
+    canRank,
+    minCalls: EVALUATION_MIN_CALLS,
+    openDays: EVALUATION_OPEN_DAYS,
+    undated,
+    trend,
+  };
 }
 
 // ---- Berufsgruppen (#284, ADR-0031): nur Anzeige ----
