@@ -104,14 +104,17 @@ export function resetPagesForTests(): void {
   held.schedule = null;
   held.evaluation = null;
   held.texts = null;
+  textsVersion = 0;
   resetInflightForTests();
   resetPacingForTests();
 }
 
-/** Nach einer Schreibaktion auf Texte: den Zwischenspeicher der Seite leeren. */
+/** Nach einer Schreibaktion auf Texte: den Zwischenspeicher der Seite leeren und laufende Abrufe als alt markieren. */
 export function invalidateTextsCache(): void {
+  textsVersion += 1;
   held.texts = null;
 }
+let textsVersion = 0;
 
 /** Nach einer Schreibaktion auf Termine/Follow-ups: den Zwischenspeicher der Seite leeren. */
 export function invalidateScheduleCache(): void {
@@ -315,7 +318,17 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
     return done(buildEvaluationCallDetail(raw, extra.data, detail, transcript, now), extra.error);
   }
   if (name === 'texts') {
-    const extra = await extraOf('texts', { get: () => held.texts, set: (next) => { held.texts = next; } }, () => loadTextsExtra(client, now));
+    let version = textsVersion;
+    let extra;
+    // Ein Schreibvorgang während eines Abrufs darf keinen älteren Stand in den Zwischenspeicher legen; nach dem
+    // Schreiben wird so lange mit der neuen Version frisch geladen, bis kein Schreibvorgang mehr dazwischenkam.
+    for (;;) {
+      const current = version;
+      const slot = { get: () => held.texts, set: (next: Held<TextsExtra>) => { if (current === textsVersion) held.texts = next; } };
+      extra = await extraOf(`texts:${current}`, slot, () => loadTextsExtra(client, now));
+      if (current === textsVersion) break;
+      version = textsVersion;
+    }
     return extra.data ? done(buildTextsPage(raw, extra.data, now, scope), extra.error) : failed(extra.error);
   }
   if (name === 'schedule') {

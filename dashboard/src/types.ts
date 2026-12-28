@@ -967,6 +967,8 @@ export interface TextEntry {
   meta: string;
   /** Bearbeitbare Felder mit ASCII-Schlüssel (ziel, einstieg …, betreff, text, aussage). */
   fields: Record<string, string>;
+  /** Kurzfassung der bearbeitbaren Felder; save/restore müssen diesen Stand als `base` mitschicken. */
+  version: string;
 }
 
 export interface TextsExtra {

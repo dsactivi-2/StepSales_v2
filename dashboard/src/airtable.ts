@@ -12,6 +12,19 @@ import type {
   Proposal, QualityCall, Raw, RuleTerms, ScheduleExtra, ScrapingExtra, SourceRun, TextEntry, TextsExtra,
 } from './types.ts';
 
+/** Kurze, stabile Version der bearbeitbaren Felder eines Textes (für die optimistische Sperre beim Speichern, #839). */
+export function textVersion(fields: Record<string, string>): string {
+  const canonical = Object.keys(fields).sort().map((key) => `${key}\u0000${fields[key]}\u0001`).join('');
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < canonical.length; i += 1) {
+    const c = canonical.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ c, 0x85ebca6b) >>> 0;
+  }
+  return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
+}
+
 /**
  * Seiten im Airtable-Interface „Kampagnen-Verwaltung“, auf die das Dashboard verlinkt (#288). Wie die Tabellen als
  * feste ID: `review` ist die Seite „Leads in Prüfung“ (docs/runbooks/kampagnen-verwaltung.md), dort wird freigegeben
@@ -826,28 +839,32 @@ export async function loadTextsExtra(client: Client, now: Date): Promise<TextsEx
   if (statements.truncated) truncated.push('Marketing-Aussagen');
   const entries: TextEntry[] = [];
   for (const { id, fields: f } of leitfaeden.records) {
+    const fields = {
+      ziel: text(f, 'Ziel'), einstieg: text(f, 'Einstieg'), fragen: text(f, 'Fragen'),
+      positionierung: text(f, 'Positionierung'), einwaende: text(f, 'Einwände'), verboten: text(f, 'Verboten'),
+    };
     entries.push({
       id, kind: 'leitfaden', title: text(f, 'Leitfaden') || id,
       meta: [text(f, 'Einsatz'), text(f, 'Status'), text(f, 'Version')].filter(Boolean).join(' · '),
-      fields: {
-        ziel: text(f, 'Ziel'), einstieg: text(f, 'Einstieg'), fragen: text(f, 'Fragen'),
-        positionierung: text(f, 'Positionierung'), einwaende: text(f, 'Einwände'), verboten: text(f, 'Verboten'),
-      },
+      fields, version: textVersion(fields),
     });
   }
   for (const { id, fields: f } of mails.records) {
+    const fields = { betreff: text(f, 'Betreff'), text: text(f, 'Text') };
     entries.push({
       id, kind: 'mail', title: text(f, 'Vorlagen-ID') || id,
       meta: [text(f, 'Zweck'), flag(f, 'Aktiv') ? 'aktiv' : 'inaktiv'].filter(Boolean).join(' · '),
-      fields: { betreff: text(f, 'Betreff'), text: text(f, 'Text') },
+      fields, version: textVersion(fields),
     });
   }
   for (const { id, fields: f } of statements.records) {
     const aussage = text(f, 'Aussage');
+    const gueltigBis = date(f, 'Gültig bis');
+    const quelleUrl = text(f, 'Quelle URL');
     entries.push({
       id, kind: 'statement', title: (aussage || id).slice(0, 90),
-      meta: [text(f, 'Art'), text(f, 'Quelle Name'), date(f, 'Gültig bis') ? `gültig bis ${date(f, 'Gültig bis')}` : '', flag(f, 'Aktiv') ? 'aktiv' : 'inaktiv'].filter(Boolean).join(' · '),
-      fields: { aussage },
+      meta: [text(f, 'Art'), text(f, 'Quelle Name'), quelleUrl, gueltigBis ? `gültig bis ${gueltigBis}` : '', flag(f, 'Aktiv') ? 'aktiv' : 'inaktiv'].filter(Boolean).join(' · '),
+      fields: { aussage }, version: textVersion({ aussage }),
     });
   }
   return { fetchedAt: now.toISOString(), entries, truncated };

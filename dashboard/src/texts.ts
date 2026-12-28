@@ -1,10 +1,11 @@
 // Texte verwalten (#839): Leitfäden, Mail-Vorlagen und Marketing-Aussagen lesen, mit Beispieldaten eine Vorschau
 // zeigen, Änderungen erst protokollieren und dann nach Airtable schreiben; Platzhalter müssen bekannt sein.
-// Der vorige Stand liegt (ohne Personendaten) im KV `WATCH_STATE` unter `text_history:<art>:<record-id>` und lässt
-// sich wiederherstellen. Die Texte selbst bleiben Entscheidung des Owners; die Seite schreibt nur, was der Owner
-// bestätigt. Filter Alle / Echtdaten / Testdaten wirken nicht (die Tabellen haben kein Feld `Testdaten`).
+// Der vorige Stand liegt (ohne Personendaten außer der anmeldenden Person im Protokoll) im KV `WATCH_STATE` unter
+// `text_history:<art>:<record-id>:<zeit>:<zufall>` und lässt sich wiederherstellen. Die Texte selbst bleiben
+// Entscheidung des Owners; die Seite schreibt nur, was der Owner bestätigt. Filter Alle / Echtdaten / Testdaten
+// wirken nicht (die Tabellen haben kein Feld `Testdaten`).
 
-import { TABLES, type Client } from './airtable.ts';
+import { TABLES, textVersion, type Client } from './airtable.ts';
 import { DEFAULT_TZ } from './summary.ts';
 import { writer, type ControlEnv } from './control.ts';
 import type { Raw, Scope, TextEntry, TextKind, TextsExtra, TextsPage, WatchStore } from './types.ts';
@@ -13,6 +14,7 @@ export const TEXT_HISTORY_PREFIX = 'text_history:';
 export const TEXT_HISTORY_LIMIT = 20;
 export const TEXT_VALUE_MAX = 50_000;
 export const TEXT_ID = /^rec[A-Za-z0-9]{14}$/;
+export const TEXT_VERSION = /^[0-9a-f]{16}$/;
 
 export interface TextFieldSpec { key: string; field: string; }
 export interface TextKindConfig {
@@ -131,11 +133,13 @@ export interface TextActionRequest {
   action: 'text_save' | 'text_restore';
   kind: TextKind;
   id: string;
+  /** Version des Stands, den die Person im Formular gesehen hat (optimistische Sperre). */
+  base: string;
   values?: Record<string, string>;
 }
 
 export type TextActionResult =
-  | { ok: true; changed: boolean; values?: Record<string, string>; historySaved?: boolean }
+  | { ok: true; changed: boolean; values?: Record<string, string>; historySaved?: boolean; historyCleanupFailed?: boolean }
   | { ok: false; status: number; code: string; missing?: string[] };
 
 export interface TextEnv extends ControlEnv {
@@ -150,7 +154,9 @@ export function parseTextAction(body: unknown): TextActionRequest | string {
   if (b.action !== 'text_save' && b.action !== 'text_restore') return 'bad_action';
   if (b.kind !== 'leitfaden' && b.kind !== 'mail' && b.kind !== 'statement') return 'bad_kind';
   if (typeof b.id !== 'string' || !TEXT_ID.test(b.id)) return 'bad_id';
-  if (b.action === 'text_restore') return { action: 'text_restore', kind: b.kind, id: b.id };
+  if (typeof b.base !== 'string' || !b.base) return 'base_missing';
+  if (!TEXT_VERSION.test(b.base)) return 'bad_base';
+  if (b.action === 'text_restore') return { action: 'text_restore', kind: b.kind, id: b.id, base: b.base };
   if (!b.values || typeof b.values !== 'object' || Array.isArray(b.values)) return 'bad_values';
   const allowed = new Set(TEXT_KINDS[b.kind].fields.map((f) => f.key));
   const values: Record<string, string> = {};
@@ -160,21 +166,80 @@ export function parseTextAction(body: unknown): TextActionRequest | string {
     if (value.length > TEXT_VALUE_MAX) return 'too_long';
     values[key] = value;
   }
-  return { action: 'text_save', kind: b.kind, id: b.id, values };
+  return { action: 'text_save', kind: b.kind, id: b.id, base: b.base, values };
 }
 
 interface HistoryEntry { at: string; by: string; fields: Record<string, string> }
-const historyKey = (kind: TextKind, id: string): string => `${TEXT_HISTORY_PREFIX}${kind}:${id}`;
 
-function parseHistory(raw: string | null): HistoryEntry[] {
-  if (!raw) return [];
+/** Schlüsselpräfix des Verlaufs einer Zeile; jeder Stand hat einen eigenen Schlüssel, damit gleichzeitige Speicherungen sich nicht überschreiben. */
+export const textHistoryPrefix = (kind: TextKind, id: string): string => `${TEXT_HISTORY_PREFIX}${kind}:${id}:`;
+const nonce = (): string => `${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`.replace(/[^a-z0-9]/gi, '').slice(0, 16).padEnd(16, '0');
+const historyKey = (kind: TextKind, id: string, now: Date): string => `${textHistoryPrefix(kind, id)}${String(now.getTime()).padStart(15, '0')}:${nonce()}`;
+
+function normalizeFields(kind: TextKind, values: unknown): Record<string, string> {
+  const source = values && typeof values === 'object' ? values as Record<string, unknown> : {};
+  const out: Record<string, string> = {};
+  for (const spec of TEXT_KINDS[kind].fields) out[spec.key] = typeof source[spec.key] === 'string' ? source[spec.key] as string : '';
+  return out;
+}
+
+function parseHistoryEntry(raw: string | null): HistoryEntry | null {
+  if (!raw) return null;
   try {
     const value = JSON.parse(raw);
-    if (!Array.isArray(value)) return [];
-    return value.filter((item): item is HistoryEntry => !!item && typeof item.at === 'string' && typeof item.by === 'string' && !!item.fields && typeof item.fields === 'object')
-      .map((item) => ({ at: item.at, by: item.by, fields: Object.fromEntries(Object.entries(item.fields).filter((entry): entry is [string, string] => typeof entry[1] === 'string')) }));
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    if (typeof value.at !== 'string' || typeof value.by !== 'string' || !value.fields || typeof value.fields !== 'object') return null;
+    const fields = Object.fromEntries(Object.entries(value.fields as Record<string, unknown>).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+    return { at: value.at, by: value.by, fields };
   } catch {
-    return [];
+    return null;
+  }
+}
+
+async function listHistoryKeys(store: WatchStore, prefix: string): Promise<string[]> {
+  const keys: string[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < 50; page += 1) {
+    const result = cursor ? await store.list({ prefix, cursor }) : await store.list({ prefix });
+    for (const item of result.keys) keys.push(item.name);
+    if (result.list_complete !== false || !result.cursor) break;
+    cursor = result.cursor;
+  }
+  return keys.sort(); // aufsteigend: ältester Stand zuerst (Zeitstempel im Schlüssel)
+}
+
+async function deleteHistoryKeys(store: WatchStore, keys: string[]): Promise<boolean> {
+  let all = true;
+  for (const key of keys) {
+    let done = false;
+    for (let attempt = 0; attempt < 2 && !done; attempt += 1) {
+      try { await store.delete(key); done = true; } catch { /* nächstes Mal */ }
+    }
+    if (!done) all = false;
+  }
+  return all;
+}
+
+async function pruneHistory(store: WatchStore, kind: TextKind, id: string): Promise<void> {
+  const keys = await listHistoryKeys(store, textHistoryPrefix(kind, id));
+  const excess = keys.length - TEXT_HISTORY_LIMIT;
+  if (excess > 0) await deleteHistoryKeys(store, keys.slice(0, excess));
+}
+
+/** Serialisiert Textaktionen je Zeile innerhalb dieser Worker-Instanz; zusätzlich schützt `base` vor veralteten Ständen. */
+const textLocks = new Map<string, Promise<void>>();
+async function withTextLock<T>(key: string, job: () => Promise<T>): Promise<T> {
+  const previous = textLocks.get(key) ?? Promise.resolve();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const tail = previous.then(() => gate);
+  textLocks.set(key, tail);
+  await previous;
+  try {
+    return await job();
+  } finally {
+    release();
+    if (textLocks.get(key) === tail) textLocks.delete(key);
   }
 }
 
@@ -184,9 +249,11 @@ function fieldsOf(kind: TextKind, record: Record<string, unknown>): Record<strin
   return out;
 }
 
-function patchFields(kind: TextKind, values: Record<string, string>): Record<string, string> {
+function changedFields(kind: TextKind, before: Record<string, string>, after: Record<string, string>): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const spec of TEXT_KINDS[kind].fields) if (spec.key in values) out[spec.field] = values[spec.key];
+  for (const spec of TEXT_KINDS[kind].fields) {
+    if ((before[spec.key] ?? '') !== (after[spec.key] ?? '')) out[spec.field] = after[spec.key] ?? '';
+  }
   return out;
 }
 
@@ -198,6 +265,7 @@ export async function runTextAction(
   req: TextActionRequest, env: TextEnv, viewer: string, now: Date, doFetch: typeof fetch = fetch,
 ): Promise<TextActionResult> {
   if (!env.AIRTABLE_WRITE_TOKEN || !env.AIRTABLE_BASE_ID || !env.AIRTABLE_API_URL) return { ok: false, status: 503, code: 'not_configured' };
+  if (req.action === 'text_restore' && !env.WATCH_STATE) return { ok: false, status: 503, code: 'not_configured' };
   const config = TEXT_KINDS[req.kind];
   const w = writer(env, doFetch);
   const at = now.toISOString();
@@ -205,85 +273,137 @@ export async function runTextAction(
     Kurztext: text.slice(0, 250), Zeit: at, Stufe: 'info', Quelle: 'dashboard', Workflow: 'Voice Control (Dashboard)',
     Meldung: JSON.stringify({ wer: viewer, wann: at, ...details }), Erledigt: true, 'Erledigt von': 'Voice Control',
   });
-  let current: Record<string, string>;
-  try {
-    const rec = await w.get(config.table, req.id);
-    current = fieldsOf(req.kind, rec.fields ?? {});
-  } catch (error) {
-    const status = typeof (error as { status?: unknown })?.status === 'number' ? (error as { status: number }).status : 0;
-    return { ok: false, status: status === 404 ? 404 : 502, code: status === 404 ? 'not_found' : 'read_failed' };
-  }
-
-  if (req.action === 'text_save') {
-    const merged: Record<string, string> = { ...current, ...(req.values ?? {}) };
-    const missing = req.kind === 'mail' ? missingPlaceholders(merged) : [];
-    if (missing.length) return { ok: false, status: 422, code: 'placeholder_missing', missing };
-    if (sameValues(req.kind, current, merged)) return { ok: true, changed: false, values: current };
-    // Erst protokollieren, dann ändern.
+  const readCurrent = async (): Promise<{ ok: true; fields: Record<string, string> } | { ok: false; result: TextActionResult }> => {
     try {
-      await w.log(protocol(`Voice Control: Text geändert · ${req.kind} · ${req.id}`, { was: `${req.kind}:${req.id}`, alt: current, neu: merged }));
+      const rec = await w.get(config.table, req.id);
+      return { ok: true, fields: fieldsOf(req.kind, rec.fields ?? {}) };
+    } catch (error) {
+      const status = typeof (error as { status?: unknown })?.status === 'number' ? (error as { status: number }).status : 0;
+      return { ok: false, result: { ok: false, status: status === 404 ? 404 : 502, code: status === 404 ? 'not_found' : 'read_failed' } };
+    }
+  };
+
+  return withTextLock(`${req.kind}:${req.id}`, async () => {
+    const first = await readCurrent();
+    if (!first.ok) return first.result;
+    const current = first.fields;
+    if (textVersion(current) !== req.base) return { ok: false, status: 409, code: 'conflict' };
+
+    if (req.action === 'text_save') {
+      const values = req.values ?? {};
+      const merged: Record<string, string> = { ...current, ...values };
+      const missing = req.kind === 'mail' ? missingPlaceholders(merged) : [];
+      if (missing.length) return { ok: false, status: 422, code: 'placeholder_missing', missing };
+      const patch = changedFields(req.kind, current, merged);
+      if (Object.keys(patch).length === 0) return { ok: true, changed: false, values: current };
+      // Erst protokollieren, dann ändern.
+      try {
+        await w.log(protocol(`Voice Control: Text geändert · ${req.kind} · ${req.id}`, { was: `${req.kind}:${req.id}`, alt: current, neu: merged }));
+      } catch {
+        return { ok: false, status: 502, code: 'log_failed' };
+      }
+      // Zwischen Lesen und Schreiben kann ein anderer Aufruf (auch aus einer anderen Worker-Instanz) geändert haben:
+      // unmittelbar vor dem Schreiben erneut lesen und die Version prüfen.
+      const recheck = await readCurrent();
+      if (!recheck.ok) {
+        try { await w.log(protocol(`Voice Control: Textänderung nicht ausgeführt · ${req.kind} · ${req.id}`, { was: `${req.kind}:${req.id}`, alt: current, neu: merged, ausgefuehrt: false })); } catch { /* bleibt Fehler */ }
+        return { ok: false, status: 502, code: 'read_failed' };
+      }
+      if (!sameValues(req.kind, recheck.fields, current) || textVersion(recheck.fields) !== req.base) {
+        try { await w.log(protocol(`Voice Control: Textänderung nicht ausgeführt · ${req.kind} · ${req.id}`, { was: `${req.kind}:${req.id}`, alt: current, neu: merged, ausgefuehrt: false })); } catch { /* bleibt Fehler */ }
+        return { ok: false, status: 409, code: 'conflict' };
+      }
+      try {
+        await w.patch(config.table, req.id, patch);
+      } catch {
+        try { await w.log(protocol(`Voice Control: Textänderung nicht ausgeführt · ${req.kind} · ${req.id}`, { was: `${req.kind}:${req.id}`, alt: current, neu: merged, ausgefuehrt: false })); } catch { /* bleibt Fehler */ }
+        return { ok: false, status: 502, code: 'write_failed' };
+      }
+      let historySaved = false;
+      if (env.WATCH_STATE) {
+        try {
+          await env.WATCH_STATE.put(historyKey(req.kind, req.id, now), JSON.stringify({ at, by: viewer, fields: current }));
+          historySaved = true;
+          try { await pruneHistory(env.WATCH_STATE, req.kind, req.id); } catch { /* alte Stände bleiben dann länger liegen */ }
+        } catch (error) {
+          console.error(JSON.stringify({ message: 'text_history_write', ok: false, error: error instanceof Error ? error.name : 'unknown' }));
+        }
+      }
+      return { ok: true, changed: true, values: merged, historySaved };
+    }
+
+    // Wiederherstellen: jüngsten Stand nehmen, der sich vom jetzigen unterscheidet. Gleiche Stände (etwa nach einem
+    // früheren, nur teilweise gelöschten Eintrag) werden dabei übersprungen und aufgeräumt, nicht erneut angewandt.
+    const store = env.WATCH_STATE as WatchStore;
+    const prefix = textHistoryPrefix(req.kind, req.id);
+    let keys: string[];
+    try {
+      keys = await listHistoryKeys(store, prefix);
+    } catch {
+      return { ok: false, status: 502, code: 'history_failed' };
+    }
+    if (keys.length === 0) return { ok: false, status: 409, code: 'no_history' };
+    const staleKeys: string[] = [];
+    let previousKey = '';
+    let previous: HistoryEntry | null = null;
+    let sawValid = false;
+    for (const key of [...keys].reverse()) {
+      let raw: string | null;
+      try {
+        raw = await store.get(key);
+      } catch {
+        return { ok: false, status: 502, code: 'history_failed' };
+      }
+      const entry = parseHistoryEntry(raw);
+      if (!entry) {
+        if (raw !== null) staleKeys.push(key);
+        continue;
+      }
+      sawValid = true;
+      const restoredCandidate = normalizeFields(req.kind, entry.fields);
+      if (sameValues(req.kind, current, restoredCandidate)) {
+        staleKeys.push(key);
+        continue;
+      }
+      previousKey = key;
+      previous = { ...entry, fields: restoredCandidate };
+      break;
+    }
+    if (!previous) {
+      await deleteHistoryKeys(store, staleKeys);
+      return sawValid ? { ok: true, changed: false, values: current } : { ok: false, status: 409, code: 'no_history' };
+    }
+    const restored = previous.fields;
+    if (req.kind === 'mail') {
+      const missing = missingPlaceholders(restored);
+      if (missing.length) return { ok: false, status: 422, code: 'placeholder_missing', missing };
+    }
+    const patch = changedFields(req.kind, current, restored);
+    try {
+      await w.log(protocol(`Voice Control: Text wiederhergestellt · ${req.kind} · ${req.id}`, { was: `${req.kind}:${req.id}`, alt: current, neu: restored, wiederhergestellt: true }));
     } catch {
       return { ok: false, status: 502, code: 'log_failed' };
     }
+    const recheck = await readCurrent();
+    if (!recheck.ok) {
+      try { await w.log(protocol(`Voice Control: Wiederherstellen nicht ausgeführt · ${req.kind} · ${req.id}`, { was: `${req.kind}:${req.id}`, alt: current, neu: restored, ausgefuehrt: false })); } catch { /* bleibt Fehler */ }
+      return { ok: false, status: 502, code: 'read_failed' };
+    }
+    if (!sameValues(req.kind, recheck.fields, current) || textVersion(recheck.fields) !== req.base) {
+      try { await w.log(protocol(`Voice Control: Wiederherstellen nicht ausgeführt · ${req.kind} · ${req.id}`, { was: `${req.kind}:${req.id}`, alt: current, neu: restored, ausgefuehrt: false })); } catch { /* bleibt Fehler */ }
+      return { ok: false, status: 409, code: 'conflict' };
+    }
     try {
-      await w.patch(config.table, req.id, patchFields(req.kind, merged));
+      await w.patch(config.table, req.id, patch);
     } catch {
-      try { await w.log(protocol(`Voice Control: Textänderung nicht ausgeführt · ${req.kind} · ${req.id}`, { was: `${req.kind}:${req.id}`, alt: current, neu: merged, ausgefuehrt: false })); } catch { /* bleibt Fehler */ }
+      try { await w.log(protocol(`Voice Control: Wiederherstellen nicht ausgeführt · ${req.kind} · ${req.id}`, { was: `${req.kind}:${req.id}`, alt: current, neu: restored, ausgefuehrt: false })); } catch { /* bleibt Fehler */ }
       return { ok: false, status: 502, code: 'write_failed' };
     }
-    let historySaved = false;
-    if (env.WATCH_STATE) {
-      try {
-        const key = historyKey(req.kind, req.id);
-        const history = parseHistory(await env.WATCH_STATE.get(key));
-        history.push({ at, by: viewer, fields: current });
-        await env.WATCH_STATE.put(key, JSON.stringify(history.slice(-TEXT_HISTORY_LIMIT)));
-        historySaved = true;
-      } catch (error) {
-        console.error(JSON.stringify({ message: 'text_history_write', ok: false, error: error instanceof Error ? error.name : 'unknown' }));
-      }
-    }
-    return { ok: true, changed: true, values: merged, historySaved };
-  }
-
-  // Wiederherstellen: letzten gespeicherten Stand zurückschreiben (Stapel), erst protokollieren, dann ändern.
-  if (!env.WATCH_STATE) return { ok: false, status: 503, code: 'not_configured' };
-  const key = historyKey(req.kind, req.id);
-  let history: HistoryEntry[];
-  try {
-    history = parseHistory(await env.WATCH_STATE.get(key));
-  } catch {
-    return { ok: false, status: 502, code: 'history_failed' };
-  }
-  const previous = history[history.length - 1];
-  if (!previous) return { ok: false, status: 409, code: 'no_history' };
-  const restored: Record<string, string> = {};
-  for (const spec of TEXT_KINDS[req.kind].fields) restored[spec.key] = previous.fields[spec.key] ?? '';
-  if (req.kind === 'mail') {
-    const missing = missingPlaceholders(restored);
-    if (missing.length) return { ok: false, status: 422, code: 'placeholder_missing', missing };
-  }
-  if (sameValues(req.kind, current, restored)) {
-    try { await env.WATCH_STATE.put(key, JSON.stringify(history.slice(0, -1))); } catch { /* egal */ }
-    return { ok: true, changed: false, values: restored };
-  }
-  try {
-    await w.log(protocol(`Voice Control: Text wiederhergestellt · ${req.kind} · ${req.id}`, { was: `${req.kind}:${req.id}`, alt: current, neu: restored, wiederhergestellt: true }));
-  } catch {
-    return { ok: false, status: 502, code: 'log_failed' };
-  }
-  try {
-    await w.patch(config.table, req.id, patchFields(req.kind, restored));
-  } catch {
-    try { await w.log(protocol(`Voice Control: Wiederherstellen nicht ausgeführt · ${req.kind} · ${req.id}`, { was: `${req.kind}:${req.id}`, alt: current, neu: restored, ausgefuehrt: false })); } catch { /* bleibt Fehler */ }
-    return { ok: false, status: 502, code: 'write_failed' };
-  }
-  try {
-    await env.WATCH_STATE.put(key, JSON.stringify(history.slice(0, -1)));
-  } catch {
-    console.error(JSON.stringify({ message: 'text_history_write', ok: false, error: 'history_after_restore' }));
-  }
-  return { ok: true, changed: true, values: restored };
+    // Verbrauchten Stand und übersprungene gleiche Stände entfernen; scheitert das, überspringt der nächste Aufruf
+    // den gleichen Stand ohnehin (siehe oben) und räumt ihn dann auf.
+    const cleaned = await deleteHistoryKeys(store, [previousKey, ...staleKeys]);
+    return cleaned ? { ok: true, changed: true, values: restored } : { ok: true, changed: true, values: restored, historyCleanupFailed: true };
+  });
 }
 
 // Kleine Hilfe für Tests und Aufrufer: Einträge einer Art nach Titel sortiert, ohne Personendaten.

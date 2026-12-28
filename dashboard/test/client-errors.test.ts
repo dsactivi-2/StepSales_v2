@@ -490,7 +490,7 @@ test('Auswertung: Seite zeigt Monat, Kacheln, Agententabelle und Verlauf; Testda
   assert.deepEqual(ui.errors, []);
 });
 
-test('Texte: Seite zeigt Arten und Auswahl, ohne Fehler beim Zeichnen; Filter ändert nichts', async () => {
+test('Texte: Seite zeigt Arten und Auswahl, ohne Fehler beim Zeichnen; ohne Einträge ist Speichern gesperrt', async () => {
   const ui = boot({ hash: '#texts' });
   await ui.settled();
   assert.deepEqual(ui.errors, []);
@@ -498,7 +498,45 @@ test('Texte: Seite zeigt Arten und Auswahl, ohne Fehler beim Zeichnen; Filter ä
   assert.ok(ui.fetched.some((path) => path.startsWith('/api/texts?scope=')), ui.fetched.join(' '));
   assert.ok(textOf(ui.byId('texts-kind')).includes('Leitfäden'), textOf(ui.byId('texts-kind')));
   assert.ok(textOf(ui.byId('texts-fields')).includes('Keine Einträge'), textOf(ui.byId('texts-fields')));
+  assert.equal(ui.byId('texts-save').disabled, true);
+  assert.equal(ui.byId('texts-restore').disabled, true);
+});
+
+const TEXTS_RESPONSE = {
+  page: 'texts', scope: 'all', generatedAt: '2026-12-15T12:00:00.000Z', dataAt: '2026-12-15T12:00:00.000Z', timezone: 'Europe/Berlin', truncated: [],
+  entries: [
+    { id: 'recLEITFADEN0001', kind: 'leitfaden', title: 'TEST Leitfaden', meta: 'standard · Aktiv', fields: { ziel: 'TEST Ziel', einstieg: '', fragen: '', positionierung: '', einwaende: '', verboten: '' }, version: '0123456789abcdef' },
+    { id: 'recMAILVORLAGE001', kind: 'mail', title: 'TEST Mail', meta: 'offer · aktiv', fields: { betreff: 'TEST {{firma}}', text: 'TEST' }, version: 'fedcba9876543210' },
+  ],
+  examples: { firma: 'TEST Musterbau GmbH' }, placeholders: ['firma'],
+};
+const textsRespond = (path: string) => (path.startsWith('/api/texts') ? jsonResponse(200, TEXTS_RESPONSE) : undefined);
+
+test('Texte: beim ersten Öffnen ist eine Art gewählt und der erste Eintrag sichtbar; Speichern ist frei', async () => {
+  const ui = boot({ hash: '#texts', respond: textsRespond });
+  await ui.settled();
+  assert.equal(ui.run('view.textsKind'), 'leitfaden');
+  assert.ok(textOf(ui.byId('texts-entry')).includes('TEST Leitfaden'), textOf(ui.byId('texts-entry')));
+  assert.ok(ui.byId('texts-meta').textContent.includes('standard'), ui.byId('texts-meta').textContent);
   assert.equal(ui.byId('texts-save').disabled, false);
+  assert.equal(ui.byId('texts-restore').disabled, false);
+  assert.deepEqual(ui.errors, []);
+});
+
+test('Texte: Konflikt und abgelaufene Anmeldung zeigen verständliche Hinweise statt roher Codes', async () => {
+  const ui = boot({ hash: '#texts', respond: textsRespond });
+  await ui.settled();
+  const send = () => ui.run("sendTextAction({ action: 'text_save', kind: 'leitfaden', id: 'recLEITFADEN0001', base: '0123456789abcdef', values: { ziel: 'Neu' } }, 'Frage')");
+  ui.respondWith((path) => (path === '/api/control' ? jsonResponse(409, { ok: false, code: 'conflict' }) : undefined));
+  await send();
+  assert.equal(ui.run('view.textsMessage.key'), 'texts.conflict');
+  assert.ok(textOf(ui.byId('texts-status')).includes('inzwischen geändert'), textOf(ui.byId('texts-status')));
+  const redirect = { type: 'opaqueredirect', status: 0, ok: false, json: () => Promise.reject(new Error('kein JSON')) };
+  ui.respondWith((path) => (path === '/api/control' ? (redirect as unknown as Response) : undefined));
+  await send();
+  assert.equal(ui.run('view.textsMessage.key'), 'banner.session');
+  assert.ok(textOf(ui.byId('texts-status')).includes('Anmeldung'), textOf(ui.byId('texts-status')));
+  assert.deepEqual(ui.errors, []);
 });
 
 // ---- Karte „Steuerung“ (#221): Rückmeldung nach einem Klick ----

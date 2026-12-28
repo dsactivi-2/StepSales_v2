@@ -27,6 +27,8 @@ const view = {
   evaluationMonth: '',
   // Auswertung (#837): Anrufliste hinter einer Zahl und geöffneter Anruf (Details).
   evaluationDrill: null, evaluationDrillKey: '', evaluationCallId: '', evaluationCall: null, evaluationCallError: '',
+  // Texte (#839): gewählte Art und Zeile, gemerktes Formular, Meldung und Sperre während einer Änderung.
+  textsKind: 'leitfaden', textsId: '', textsFormKey: '', textsMessage: null, textsBusy: false,
 };
 /** Kennzeichen, mit dem die Warteschlange load() in app.js wirklich laufen lässt. */
 const LOAD_NOW = Symbol('load-now');
@@ -1276,6 +1278,16 @@ function readTextValues(kind) {
   return values;
 }
 
+/** Nur Felder, die sich gegenüber dem geladenen Stand geändert haben; unberührte Felder überschreiben nichts. */
+function changedTextValues(kind, entry) {
+  const values = {};
+  const all = readTextValues(kind);
+  for (const key of TEXT_FIELD_KEYS[kind] || []) {
+    if ((all[key] ?? '') !== (entry.fields[key] ?? '')) values[key] = all[key] ?? '';
+  }
+  return values;
+}
+
 function textPreview(kind, values, examples) {
   const parts = {};
   const missing = new Set();
@@ -1299,6 +1311,7 @@ function renderTextPreview() {
   if (!d) return;
   const preview = $('texts-preview');
   if (!preview) return;
+  const entry = textEntry(d);
   const { parts, missing } = textPreview(view.textsKind, readTextValues(view.textsKind), d.examples || {});
   const nodes = [];
   for (const key of TEXT_FIELD_KEYS[view.textsKind] || []) {
@@ -1309,14 +1322,15 @@ function renderTextPreview() {
   const names = missing.join(', ');
   setText('texts-missing', missing.length ? t('texts.missing', { names }) : '');
   const save = $('texts-save');
-  if (save) save.disabled = view.textsBusy || missing.length > 0;
+  if (save) save.disabled = view.textsBusy || !entry || missing.length > 0;
   const restore = $('texts-restore');
-  if (restore) restore.disabled = view.textsBusy;
+  if (restore) restore.disabled = view.textsBusy || !entry;
 }
 
 function renderTexts(d) {
   const kindSelect = $('texts-kind');
   if (!kindSelect) return;
+  if (!TEXT_KINDS.includes(view.textsKind)) view.textsKind = TEXT_KINDS[0];
   fillSelect('texts-kind', TEXT_KINDS.map((kind) => [kind, textKindLabel(kind)]), view.textsKind);
   const entries = (d.entries || []).filter((entry) => entry.kind === view.textsKind);
   if (!entries.some((entry) => entry.id === view.textsId)) view.textsId = entries[0] ? entries[0].id : '';
@@ -1325,7 +1339,7 @@ function renderTexts(d) {
   const message = view.textsMessage;
   setText('texts-status', message ? t(message.key, message.params || {}) : t('texts.protectedHint'));
   setText('texts-meta', entry ? entry.meta || '' : t('texts.none'));
-  const formKey = entry ? `${view.textsKind}:${entry.id}` : '';
+  const formKey = entry ? `${view.textsKind}:${entry.id}` : 'none';
   const fields = $('texts-fields');
   if (fields && view.textsFormKey !== formKey) {
     view.textsFormKey = formKey;
@@ -1363,13 +1377,19 @@ function initTexts() {
   if (save) save.addEventListener('click', () => {
     const entry = view.data.texts ? textEntry(view.data.texts) : null;
     if (!entry) return;
-    sendTextAction({ action: 'text_save', kind: entry.kind, id: entry.id, values: readTextValues(entry.kind) }, t('texts.confirmSave'));
+    const values = changedTextValues(entry.kind, entry);
+    if (Object.keys(values).length === 0) {
+      view.textsMessage = { key: 'texts.unchanged' };
+      if (view.data.texts) renderTexts(view.data.texts);
+      return;
+    }
+    sendTextAction({ action: 'text_save', kind: entry.kind, id: entry.id, base: entry.version, values }, t('texts.confirmSave'));
   });
   const restore = $('texts-restore');
   if (restore) restore.addEventListener('click', () => {
     const entry = view.data.texts ? textEntry(view.data.texts) : null;
     if (!entry) return;
-    sendTextAction({ action: 'text_restore', kind: entry.kind, id: entry.id }, t('texts.confirmRestore'));
+    sendTextAction({ action: 'text_restore', kind: entry.kind, id: entry.id, base: entry.version }, t('texts.confirmRestore'));
   });
 }
 

@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { before, beforeEach, test } from 'node:test';
 
-import { TABLES } from '../src/airtable.ts';
+import { TABLES, textVersion } from '../src/airtable.ts';
 import { handle, resetStateForTests } from '../src/index.ts';
+import { invalidateTextsCache } from '../src/page-routes.ts';
 import { CONTENT_MARKERS, makeEnv, makeKeys, mockAirtable, SECRET_MARKERS, type Keys } from './helpers.ts';
 
 const START = new Date('2026-12-01T09:00:00.000Z');
@@ -1045,15 +1046,48 @@ test('Texte: Leitfäden, Mail-Vorlagen und Marketing-Aussagen mit Beispieldaten;
   assert.equal(body.page, 'texts');
   assert.equal(body.entries.length, 3);
   const guide = body.entries.find((e: any) => e.id === 'recLEITFADEN0001');
+  const guideFields = { ziel: 'TEST Ziel', einstieg: 'TEST Einstieg', fragen: 'TEST Fragen', positionierung: 'TEST Positionierung', einwaende: 'TEST Einwand', verboten: 'TEST Verbot' };
   assert.deepEqual(guide, {
     id: 'recLEITFADEN0001', kind: 'leitfaden', title: 'TEST Leitfaden', meta: 'standard · Aktiv · v1',
-    fields: { ziel: 'TEST Ziel', einstieg: 'TEST Einstieg', fragen: 'TEST Fragen', positionierung: 'TEST Positionierung', einwaende: 'TEST Einwand', verboten: 'TEST Verbot' },
+    fields: guideFields, version: textVersion(guideFields),
   });
-  assert.deepEqual(body.entries.find((e: any) => e.kind === 'mail').fields, { betreff: 'TEST Betreff {{firma}}', text: 'TEST Text {{ansprechpartner}}' });
+  const mail = body.entries.find((e: any) => e.kind === 'mail');
+  assert.deepEqual(mail.fields, { betreff: 'TEST Betreff {{firma}}', text: 'TEST Text {{ansprechpartner}}' });
+  assert.equal(mail.version, textVersion(mail.fields));
   assert.deepEqual(body.entries.find((e: any) => e.kind === 'statement').fields, { aussage: 'TEST Aussage' });
   assert.equal(body.examples.firma, 'TEST Musterbau GmbH');
   assert.ok(body.placeholders.includes('aktion_name'));
   // Filter Alle / Echtdaten / Testdaten wirkt nicht (Tabellen ohne Testdaten).
   assert.deepEqual((await t.body('/api/texts?scope=real')).entries, body.entries);
   assert.deepEqual((await t.body('/api/texts?scope=test')).entries, body.entries);
+});
+
+
+test('Texte: ein Abruf, der während einer Änderung fertig wird, legt keinen alten Stand in den Zwischenspeicher', async () => {
+  const t = setup({}, (fixtures) => {
+    fixtures[TABLES.leitfaeden] = [[{ id: 'recLEITFADEN0001', fields: { Leitfaden: 'TEST Leitfaden', Ziel: 'TEST Ziel' } }]];
+  });
+  const original = t.airtable.fetchImpl;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let blocked = false;
+  t.use((async (input: RequestInfo | URL, init?: RequestInit) => {
+    const table = new URL(String(input)).pathname.split('/')[3];
+    if (table === TABLES.leitfaeden && !blocked) {
+      blocked = true;
+      await gate;
+    }
+    return original(input, init);
+  }) as typeof fetch);
+  const pending = t.get('/api/texts');
+  await until(() => blocked);
+  // Eine Textänderung schließt ab, während der Abruf noch auf Airtable wartet.
+  invalidateTextsCache();
+  release();
+  const response = await pending;
+  assert.equal(response.status, 200);
+  assert.equal(t.airtable.calls.filter((c) => c.table === TABLES.leitfaeden).length, 2); // alter Abruf verworfen, frisch geladen
+  // Der frische Stand liegt im Zwischenspeicher; die nächste Anfrage liest nicht noch einmal.
+  await t.get('/api/texts');
+  assert.equal(t.airtable.calls.filter((c) => c.table === TABLES.leitfaeden).length, 2);
 });

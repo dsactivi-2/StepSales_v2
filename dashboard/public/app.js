@@ -806,21 +806,33 @@ async function sendTextAction(body, question) {
   view.textsBusy = true;
   renderTextPreview();
   let result = null;
+  let session = false;
   try {
     const response = await fetch('/api/control', {
       method: 'POST', redirect: 'manual', cache: 'no-store',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...body, confirm: true }),
     });
+    // Abgelaufene Sitzung wie bei postControl: Weiterleitung zur Anmeldung oder 401/403 ohne Code des Workers.
+    if (response.type === 'opaqueredirect') session = true;
     result = await response.json().catch(() => null);
-    if (!response.ok) result = result && typeof result === 'object' ? { ...result, ok: false } : { ok: false, code: String(response.status) };
+    const hasCode = result && typeof result === 'object' && typeof result.code === 'string';
+    if (!session && (response.status === 401 || response.status === 403) && !hasCode) session = true;
+    if (!session && !response.ok) result = result && typeof result === 'object' ? { ...result, ok: false } : { ok: false, code: String(response.status) };
   } catch {
     result = { ok: false, code: 'network' };
   }
   view.textsBusy = false;
+  if (session) {
+    view.textsMessage = { key: 'banner.session' };
+    if (view.data.texts) renderTexts(view.data.texts);
+    return;
+  }
   if (result && result.ok) {
-    const saved = body.action === 'text_restore' ? (result.changed ? 'texts.restored' : 'texts.unchanged') : (result.changed ? 'texts.saved' : 'texts.unchanged');
-    view.textsMessage = { key: saved };
+    const key = result.historyCleanupFailed
+      ? 'texts.restoredWarning'
+      : body.action === 'text_restore' ? (result.changed ? 'texts.restored' : 'texts.unchanged') : (result.changed ? 'texts.saved' : 'texts.unchanged');
+    view.textsMessage = { key };
     view.textsFormKey = '';
     if (result.changed && view.page === 'texts') load();
     else if (view.data.texts) renderTexts(view.data.texts);
@@ -828,10 +840,11 @@ async function sendTextAction(body, question) {
   }
   const code = result && typeof result.code === 'string' ? result.code : 'error';
   const missing = result && Array.isArray(result.missing) ? result.missing.join(', ') : '';
-  view.textsMessage = { key: 'texts.failed', params: { code: missing ? `${code} (${missing})` : code } };
+  view.textsMessage = code === 'conflict'
+    ? { key: 'texts.conflict' }
+    : { key: 'texts.failed', params: { code: missing ? `${code} (${missing})` : code } };
   if (view.data.texts) renderTexts(view.data.texts);
 }
-
 
 // --- „Braucht dich“ auf der Startseite (#826) ---------------------------------
 
