@@ -472,6 +472,17 @@ test('Auswertung: Seite zeigt Monat, Kacheln, Agententabelle und Verlauf; Testda
   const trend = textOf(ui.byId('evaluation-trend'));
   assert.ok(trend.includes('Dezember 2026') && trend.includes('noch offen') && trend.includes('abgeschlossen'), trend);
   assert.ok(ui.byId('evaluation-note').textContent.includes('30'), ui.byId('evaluation-note').textContent);
+  // Klick auf eine Zahl lädt die Anrufliste; Testdaten bleiben draußen. Öffnen eines Testanrufs wird als 404 abgewiesen.
+  await ui.run("openEvaluationDrill({ month: '2026-12', metric: 'paid' })");
+  assert.equal(ui.byId('evaluation-drill').hidden, false);
+  assert.ok(textOf(ui.byId('evaluation-drill-rows')).includes('Keine Anrufe'), textOf(ui.byId('evaluation-drill-rows')));
+  assert.ok(ui.fetched.some((path) => path.startsWith('/api/evaluation/drill?')), ui.fetched.join(' '));
+  await ui.run("openEvaluationCall('recTESTCALL000001')");
+  assert.equal(ui.byId('evaluation-call').hidden, false);
+  assert.ok(ui.byId('evaluation-call-state').textContent.includes('Testanruf'), ui.byId('evaluation-call-state').textContent);
+  ui.run('closeEvaluationCall(); closeEvaluationDrill();');
+  assert.equal(ui.byId('evaluation-call').hidden, true);
+  assert.equal(ui.byId('evaluation-drill').hidden, true);
   // Sprache wechseln zeichnet die Seite neu, ohne Fehler.
   ui.run("setLang('en', false)");
   assert.ok(textOf(ui.byId('evaluation-tiles')).includes('Paid deals'));

@@ -199,6 +199,8 @@ Unter **Auswertung** (`#evaluation`) steht ein Monat zur Wahl (Vorgabe: laufende
 - **Nach Agent und Richtung** (ausgehend und eingehend getrennt): Anrufe im Anrufmonat, bezahlte Abschlüsse und Umsatz nach Zahlungsdatum sowie der Vormonat zum Vergleich. Die **Abschlussquote** zählt nach dem Monat des Anrufs: bezahlte Abschlüsse, deren zugeordneter Anruf in dem Monat liegt (auch wenn die Zahlung später kam), geteilt durch die Anrufe des Monats.
 - **Noch offen:** Ein Anrufmonat gilt als noch offen, solange er läuft oder sein Ende weniger als 30 Tage her ist; dann können noch Zahlungen nachkommen. Ein **Rang** erscheint nur bei geschlossenem Monat und mindestens 30 Anrufen je Agent und Richtung, sonst steht dort „–“ mit Hinweis.
 - **Verlauf:** die letzten sechs Anrufmonate mit Anrufen, Abschlüssen und Quote je Richtung; neuere Monate sind als „noch offen“ markiert.
+- **Anrufe hinter einer Zahl (#837):** Jede Zahl in Kacheln, Agententabelle und Verlauf lässt sich anklicken. Darunter erscheint die genaue Liste der gezählten Anrufe mit Dauer, Einwand, Antwortzeit, Tool-Fehlern, Prompt-Version und Angeboten; fehlende Messwerte stehen als „fehlt“, nie als 0. Bei Zahlungszahlen steht daneben, wie viele Zahlungen ohne Anruf sind.
+- **Anrufdetails (#837):** „Anruf öffnen“ zeigt Zusammenfassung, Transkript, Link zur Auswertung in Langfuse, Angebote und Termine des Anrufs sowie alle Messwerte. Diese Inhalte werden erst beim Öffnen geladen; Summary und Transkript können Gesprächsinhalte und Personendaten enthalten (jedes Öffnen wird protokolliert).
 
 ## Was Voice Control nicht kann
 

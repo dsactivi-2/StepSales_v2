@@ -43,6 +43,8 @@ test('jeder Wert aus Airtable, den die Seiten übersetzen, hat einen Text', () =
     // Seite Berufsgruppen (#284)
     pstatus: choices('Suchbegriff-Vorschläge', 'Status'),
     pkind: choices('Suchbegriff-Vorschläge', 'Art'),
+    // Seite Auswertung, Anrufdetails (#837)
+    objection: choices('Anrufe', 'Einwand-Typ'),
   };
   for (const [group, list] of Object.entries(codes)) {
     for (const code of list) for (const lang of ['de', 'en', 'bs']) assert.ok(`${group}.${code}` in I18N[lang], `${lang}:${group}.${code}`);
@@ -88,8 +90,9 @@ test('pages.js schreibt nichts als HTML in die Seite und liest nur die eigenen A
   assert.deepEqual(fetched, [
     'pageUrl(page)', '`/api/lead?id=${encodeURIComponent(id)}&scope=${encodeURIComponent(scope)}`',
     '`/api/transcript?id=${encodeURIComponent(id)}&scope=${encodeURIComponent(scope)}`',
+    '`/api/evaluation/drill?${query}`', '`/api/evaluation/call?id=${encodeURIComponent(id)}&scope=real`',
   ]);
-  assert.equal(pages.match(/\bfetch\(/g)?.length, 3);
+  assert.equal(pages.match(/\bfetch\(/g)?.length, 5);
   assert.ok(!/method:\s*'(POST|PUT|PATCH|DELETE)'/.test(pages), 'nur lesend');
 });
 

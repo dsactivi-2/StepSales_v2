@@ -376,6 +376,9 @@ tr.selected td { background: var(--series-wash); }
 .card h3 { margin: 14px 0 0; font-size: 13px; font-weight: 600; }
 .evaluation-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
 .evaluation-controls input { padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: inherit; font: inherit; }
+.summary-text { margin-top: 6px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+.drill-value { font: inherit; font-weight: inherit; color: var(--series); }
+#evaluation-call .turns { margin-top: 8px; }
 .card .phase { margin-top: 10px; }
 .kv { margin-top: 10px; }
 .kv td:last-child { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; padding-right: 0; }
