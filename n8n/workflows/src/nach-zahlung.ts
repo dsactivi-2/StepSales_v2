@@ -441,7 +441,8 @@ return [{ json: { sub: { id: b.sub_id, 'Antworten': text.slice(0, 95000), 'Statu
 });
 
 // Der Status wurde beim Öffnen geprüft, das kann lange her sein: Ein zweiter Tab würde Antworten und Status überschreiben.
-// Eine Vormerkung (unten) zählt zwei Minuten; danach gilt ihr Lauf als abgebrochen.
+// Gegen zwei Tabs: recheck → „Form: claim submission“ schreibt eine Vormerkung in Antworten → 5 s warten →
+// zurücklesen → „Claim ours?“ lässt nur die stehende Vormerkung speichern. Eine Vormerkung zählt zwei Minuten.
 const formRecheck = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
