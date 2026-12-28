@@ -10,6 +10,7 @@ Kurze Visitenkarte für StepSales, eine Marke der Step2Job GmbH. Nur statische D
 | --- | --- | --- | --- |
 | 2026-12-25, etwa 17:00 Uhr | `main` `ae04491` | `bfb236a2-624e-4fbf-b18b-75a821d67ed3` | `wrangler deploy` 4.173.1 von Claude in der Sitzung von Adel; „bestätige“ Adel im Chat. Erster Deploy, keine Rücknahme-Version; Rückweg ist `wrangler delete` |
 | 2026-12-28, etwa 10:15 Uhr | `main` `e35ccf3` (Website-Stand aus PR 824, `ca6fed7`) | `cdf6d154-54db-46cf-a1f1-ba644917d052` | `wrangler deploy` von Claude in der Sitzung von Adel; „bestätige“ Adel im Chat (2026-12-25, für PR 824). Neue Startseite nach der Vorlage von Adel. Rückweg: `wrangler rollback bfb236a2-624e-4fbf-b18b-75a821d67ed3` |
+| 2026-12-28, etwa 10:50 Uhr | `main` `48c3cbd` (PR 864) | `6010f813-234e-4870-a791-a75ab1499457` | `wrangler deploy` von Claude in der Sitzung von Adel; „bestätige“ Adel im Chat. Nur `app.js` geändert: Seite bleibt sichtbar, wenn die Bewegung nicht startet. Danach geprüft: Seiten 200, unbekannte Adresse 404, `app.js` gleich dem Stand in `main`, Bewegung läuft, Konsole leer, keine Cookies. Rückweg: `wrangler rollback cdf6d154-54db-46cf-a1f1-ba644917d052` |
 
 Nach dem Deploy geprüft (2026-12-25): alle vier Seiten, Logo und Skripte liefern 200, eine unbekannte Adresse 404; CSP-Kopfzeile gesetzt; kein `Set-Cookie`, im Browser weder Cookies noch `localStorage`; MX (`smtp.google.com`) und SPF unverändert. Nicht geprüft: Testmail an `info@stepsales.net`, Safari und Firefox.
 
