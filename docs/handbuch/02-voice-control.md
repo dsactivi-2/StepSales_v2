@@ -203,6 +203,10 @@ Unter **Auswertung** (`#evaluation`) steht ein Monat zur Wahl (Vorgabe: laufende
 - **Anrufe hinter einer Zahl (#837):** Jede Zahl in Kacheln, Agententabelle und Verlauf lässt sich anklicken. Darunter erscheint die genaue Liste der gezählten Anrufe mit Dauer, Einwand, Antwortzeit, Tool-Fehlern, Prompt-Version und Angeboten; fehlende Messwerte stehen als „fehlt", nie als 0. Bei Zahlungszahlen steht daneben, wie viele Zahlungen ohne Anruf sind.
 - **Anrufdetails (#837):** „Anruf öffnen" zeigt Zusammenfassung, Transkript, Link zur Auswertung in Langfuse, Angebote und Termine des Anrufs sowie alle Messwerte. Diese Inhalte werden erst beim Öffnen geladen; Summary und Transkript können Gesprächsinhalte und Personendaten enthalten (jedes Öffnen wird protokolliert).
 
+## Seite „Preise und Ablauf“ (#840)
+
+Unter **Verkauf → Preise und Ablauf** stehen Pakete, Einkaufspreise, die Fragen nach der Zahlung und die Einreichungen. Der Filter Alle / Echtdaten / Testdaten wirkt auf die Einreichungen. Pakete zeigen Einkaufspreis, Verkaufspreis und Marge; ändern lässt sich der Verkaufspreis (`Listenpreis netto`) und bei den Einkaufspreisen der `Einkaufspreis netto`. Jede Änderung fragt nach und wird zuerst im Fehler-Log protokolliert. Ein Verkaufspreis unter dem Einkaufspreis wird abgelehnt. Ist eine aktive Frage noch Platzhalter, steht das auf der Seite: Das Formular nach der Zahlung ist dann für echte Kunden gesperrt. Eingereichte Angaben warten auf die Veröffentlichung und erscheinen auf der Startseite unter „Braucht dich“ mit einem Knopf hierher. Das Team setzt „veröffentlicht“ weiter in Airtable; die Seite schreibt nur Preise.
+
 ## Was Voice Control nicht kann
 
 - Kampagnen anlegen, Leitfäden oder Aktionen ändern: im Airtable-Interface.

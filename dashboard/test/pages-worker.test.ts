@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { before, beforeEach, test } from 'node:test';
 
-import { TABLES } from '../src/airtable.ts';
+import { TABLES, priceVersion } from '../src/airtable.ts';
 import { handle, resetStateForTests } from '../src/index.ts';
 import { CONTENT_MARKERS, makeEnv, makeKeys, mockAirtable, SECRET_MARKERS, type Keys } from './helpers.ts';
 
 const START = new Date('2026-12-01T09:00:00.000Z');
-const PAGE_PATHS = ['/api/campaigns', '/api/leads', '/api/scraping', '/api/alerts', '/api/jobgroups', '/api/calls', '/api/quality', '/api/schedule', '/api/evaluation'];
+const PAGE_PATHS = ['/api/campaigns', '/api/leads', '/api/scraping', '/api/alerts', '/api/jobgroups', '/api/calls', '/api/quality', '/api/schedule', '/api/evaluation', '/api/pricing'];
 const LEAD_PATH = '/api/lead?id=recTESTLEAD000001';
 // Config, Kanäle, Leads (2 Seiten), Anrufe, Angebote, Zahlungen, Fehler-Log, Kampagnen: der Grundstand der Übersicht.
-const BASE = [TABLES.config, TABLES.channels, TABLES.leads, TABLES.leads, TABLES.calls, TABLES.offers, TABLES.payments, TABLES.errors, TABLES.campaigns];
+const BASE = [TABLES.config, TABLES.channels, TABLES.leads, TABLES.leads, TABLES.calls, TABLES.offers, TABLES.payments, TABLES.errors, TABLES.submissions, TABLES.campaigns];
 
 let keys: Keys;
 let token: string;
@@ -449,7 +449,7 @@ test('Fehler und Alerts: offene Einträge aus dem Grundstand, erledigte der letz
   const t = setup();
   const body = await t.body('/api/alerts');
   assert.deepEqual(t.tables(), [...BASE, TABLES.errors]);
-  assert.equal(t.airtable.calls[BASE.length - 2].body.filterByFormula, 'NOT({Erledigt})');
+  assert.equal(t.airtable.calls[BASE.length - 3].body.filterByFormula, 'NOT({Erledigt})');
   assert.equal(t.airtable.calls[BASE.length].body.filterByFormula, "AND({Erledigt}, IS_AFTER({Zeit}, DATEADD(NOW(), -7, 'days')))");
   assert.equal(body.page, 'alerts');
   assert.deepEqual(body.open, { critical: 0, error: 1, warn: 0, info: 0, other: 0 });
@@ -1101,4 +1101,36 @@ test('Auswertung-Anrufliste und Anrufdetails: Klick-Zahlen, Zusammenfassung, Tra
   const before = t.tables().length;
   assert.equal((await t.get('/api/evaluation/call?id=recUNBEKANNT00001')).status, 404);
   assert.equal(t.tables().length, before);
+});
+
+
+test('Preise und Ablauf: Pakete, Einkaufspreise, Abfrageliste und Einreichungen; Filter wirkt auf Einreichungen', async () => {
+  const t = setup({}, (fixtures) => {
+    fixtures[TABLES.packages] = [[{ id: 'recPAKET000000001', fields: { 'Paket-ID': 'TEST_S', Name: 'TEST Start', 'Laufzeit Tage': 30, 'Listenpreis netto': 490, 'Max Rabatt': 0.1, 'Einkauf netto': 300, 'Marge bei Max-Rabatt': 141, Aktiv: true, Platzhalter: false, Reihenfolge: 1 } }]];
+    fixtures[TABLES.purchasePrices] = [[{ id: 'recEINKAUF0000001', fields: { Leistung: 'TEST Leistung', Art: 'Service', 'Einkaufspreis netto': 120, 'Laufzeit Tage': 30, Notiz: 'TEST Notiz' } }]];
+    fixtures[TABLES.questions] = [[{ id: 'recFRAGE000000001', fields: { Frage: 'TEST Pflichtfrage', Reihenfolge: 10, Typ: 'text_kurz', Pflicht: true, Aktiv: true, Platzhalter: true } }]];
+    fixtures[TABLES.submissions] = [[
+      { id: 'recEINR0000000001', fields: { Status: 'eingereicht', 'Eingeladen am': '2026-12-01T09:00:00.000Z', 'Eingereicht am': '2026-12-02T10:00:00.000Z', Testdaten: true, 'Notiz Team': 'TEST Testnotiz' } },
+      { id: 'recEINR0000000002', fields: { Status: 'eingereicht', 'Eingereicht am': '2026-12-03T10:00:00.000Z', Testdaten: false } },
+      { id: 'recEINR0000000003', fields: { Status: 'veröffentlicht', 'Eingereicht am': '2026-12-04T10:00:00.000Z', Testdaten: false } },
+    ]];
+  });
+  const all = await t.body('/api/pricing');
+  assert.equal(all.page, 'pricing');
+  assert.equal(all.placeholderBlocked, true);
+  assert.deepEqual(all.packages.map((p: any) => [p.id, p.packageId, p.price, p.cost, p.maxDiscount, p.active]), [['recPAKET000000001', 'TEST_S', 490, 300, 0.1, true]]);
+  assert.deepEqual(all.packages[0].version, priceVersion(490));
+  assert.deepEqual(all.purchasePrices.map((p: any) => [p.id, p.service, p.price]), [['recEINKAUF0000001', 'TEST Leistung', 120]]);
+  assert.deepEqual(all.questions.map((q: any) => [q.id, q.question, q.required, q.active, q.placeholder]), [['recFRAGE000000001', 'TEST Pflichtfrage', true, true, true]]);
+  assert.deepEqual(all.submissions.map((s: any) => s.id).sort(), ['recEINR0000000001', 'recEINR0000000002', 'recEINR0000000003']);
+  // Kein Token, keine Antworten, keine Dateien in der Antwort.
+  assert.ok(!JSON.stringify(all).includes('TEST Antwort'));
+  assert.deepEqual((await t.body('/api/pricing?scope=real')).submissions.map((s: any) => s.id), ['recEINR0000000002', 'recEINR0000000003']);
+  assert.deepEqual((await t.body('/api/pricing?scope=test')).submissions.map((s: any) => s.id), ['recEINR0000000001']);
+  // Offene Einreichungen (eingereicht) erscheinen in der Übersicht; veröffentlichte nicht.
+  const summaryAll = await t.body('/api/summary');
+  assert.equal(summaryAll.submissions.openCount, 2);
+  const summaryReal = await t.body('/api/summary?scope=real');
+  assert.equal(summaryReal.submissions.openCount, 1);
+  assert.deepEqual(summaryReal.submissions.items.map((s: any) => [s.id, s.test]), [['recEINR0000000002', false]]);
 });

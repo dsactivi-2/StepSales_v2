@@ -61,9 +61,9 @@ function boot(options: { hash?: string; withPages?: boolean; respond?: Respond; 
     return elements.get(id);
   };
   // Wie in index.html: alle Bereiche sind zu Beginn verborgen.
-  for (const id of ['content', 'page-campaigns', 'page-leads', 'page-schedule', 'page-calls', 'page-evaluation', 'page-scraping', 'page-alerts', 'page-jobgroups', 'lead-detail', 'call-transcript']) byId(id).hidden = true;
+  for (const id of ['content', 'page-campaigns', 'page-leads', 'page-schedule', 'page-pricing', 'page-calls', 'page-evaluation', 'page-scraping', 'page-alerts', 'page-jobgroups', 'lead-detail', 'call-transcript']) byId(id).hidden = true;
   const nav = fakeElement();
-  const links = ['overview', 'campaigns', 'leads', 'schedule', 'calls', 'evaluation', 'scraping', 'alerts', 'jobgroups'].map((page) => Object.assign(fakeElement(), { dataset: { page } }));
+  const links = ['overview', 'campaigns', 'leads', 'schedule', 'pricing', 'calls', 'evaluation', 'scraping', 'alerts', 'jobgroups'].map((page) => Object.assign(fakeElement(), { dataset: { page } }));
   const errors: unknown[][] = [];
   const fetched: string[] = [];
   const intervals: number[] = [];
@@ -488,6 +488,30 @@ test('Auswertung: Seite zeigt Monat, Kacheln, Agententabelle und Verlauf; Testda
   assert.ok(textOf(ui.byId('evaluation-tiles')).includes('Paid deals'));
   assert.ok(textOf(ui.byId('evaluation-trend')).includes('still open'));
   assert.deepEqual(ui.errors, []);
+});
+
+test('Preise und Ablauf: die Seite lädt und zeichnet ohne Fehler; leere Tabellen sind klar', async () => {
+  const ui = boot({ hash: '#pricing' });
+  await ui.settled();
+  assert.deepEqual(ui.errors, []);
+  assert.equal(ui.byId('page-pricing').hidden, false);
+  assert.ok(ui.fetched.some((path) => path.startsWith('/api/pricing?scope=')), ui.fetched.join(' '));
+  assert.ok(textOf(ui.byId('pricing-packages')).includes('Keine Pakete'), textOf(ui.byId('pricing-packages')));
+  assert.ok(textOf(ui.byId('pricing-purchases')).includes('Keine Einkaufspreise'), textOf(ui.byId('pricing-purchases')));
+  assert.ok(textOf(ui.byId('pricing-questions')).includes('Keine Fragen'), textOf(ui.byId('pricing-questions')));
+  assert.ok(textOf(ui.byId('pricing-submissions')).includes('Keine Einreichungen'), textOf(ui.byId('pricing-submissions')));
+});
+
+test('Braucht dich: offene Einreichungen erscheinen mit Verweis auf Preise und Ablauf', async () => {
+  const ui = boot();
+  await ui.settled();
+  ui.run('renderNeeds({ inReview: { count: 0 }, review: { count: 0 }, errors: { open: { critical: 0, error: 0, warn: 0, info: 0 } }, submissions: { openCount: 2 } })');
+  const text = textOf(ui.byId('needs-list'));
+  assert.ok(text.includes('Einreichungen warten auf Veröffentlichung: 2'), text);
+  const links: any[] = [];
+  const walk = (node: any) => { if (node.attributes && node.attributes.href) links.push(node.attributes.href); for (const child of node.children ?? []) walk(child); };
+  walk(ui.byId('needs-list'));
+  assert.ok(links.includes('#pricing'), links.join(' '));
 });
 
 // ---- Karte „Steuerung“ (#221): Rückmeldung nach einem Klick ----

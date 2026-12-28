@@ -1235,12 +1235,12 @@ def dashboard_requests_per_load(
 ) -> int:
     """Übersicht des Dashboards (``dashboard/src/airtable.ts``, ``loadRaw``).
 
-    Je eine Anfrage für Config, Kanäle, Angebote, Zahlungen, Fehler-Log und Kampagnen; Leads und
-    die Anrufe der letzten 8 Tage je 100 eine, höchstens ``MAX_PAGES`` Seiten je Tabelle (aus dem
-    Quelltext des Dashboards gelesen, heute 20).
+    Je eine Anfrage für Config, Kanäle, Angebote, Zahlungen, Fehler-Log, Einreichungen und
+    Kampagnen; Leads und die Anrufe der letzten 8 Tage je 100 eine, höchstens ``MAX_PAGES``
+    Seiten je Tabelle (aus dem Quelltext des Dashboards gelesen, heute 20).
     """
     limits = limits if limits is not None else dashboard_max_pages()
-    return 6 + min(limits["leads"], pages(leads)) + min(limits["calls"], pages(calls_8_days))
+    return 7 + min(limits["leads"], pages(leads)) + min(limits["calls"], pages(calls_8_days))
 
 
 def _monthly(filename: str, a: Assumptions) -> int:

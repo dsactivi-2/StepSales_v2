@@ -19,12 +19,12 @@ test('Navigation ist nach Bereichen geordnet; Bereiche ohne fertige Funktion ble
   }
   // Am Handy: fünf Bereiche unten, Unterpunkte für Verkauf und Technik darüber.
   for (const area of ['start', 'sales', 'talks', 'reports', 'tech']) assert.ok(html.includes(`data-area="${area}"`), area);
-  for (const page of ['campaigns', 'leads', 'schedule', 'scraping', 'alerts', 'jobgroups']) assert.ok(html.includes(`data-subpage="${page}"`), page);
+  for (const page of ['campaigns', 'leads', 'schedule', 'pricing', 'scraping', 'alerts', 'jobgroups']) assert.ok(html.includes(`data-subpage="${page}"`), page);
   for (const key of ['nav.start', 'nav.sales', 'nav.talks', 'nav.reports', 'nav.tech', 'nav.areas', 'nav.skip']) {
     for (const lang of ['de', 'en', 'bs']) assert.ok(I18N[lang][key], `${lang}:${key}`);
   }
   const pages = read('pages.js');
-  assert.ok(pages.includes("const PAGE_AREA = { overview: 'start', campaigns: 'sales', leads: 'sales', schedule: 'sales', calls: 'talks', evaluation: 'reports', scraping: 'tech', alerts: 'tech', jobgroups: 'tech' };"));
+  assert.ok(pages.includes("const PAGE_AREA = { overview: 'start', campaigns: 'sales', leads: 'sales', schedule: 'sales', pricing: 'sales', calls: 'talks', evaluation: 'reports', scraping: 'tech', alerts: 'tech', jobgroups: 'tech' };"));
   assert.ok(pages.includes('bottom-nav a') && pages.includes('subnav-sales') && pages.includes('subnav-tech'));
 });
 
@@ -50,7 +50,7 @@ test('die Startseite zeigt Zustand, Braucht dich und Zahlen von heute', () => {
   const html = read('index.html');
   assert.ok(html.includes('id="start-summary"') && html.includes('data-i18n="start.today"') && html.includes('id="needs-card"'));
   const app = read('app.js');
-  for (const key of ['start.summary.ready', 'start.summary.stopped', 'start.summary.config_error', 'start.summary.outside_window', 'start.summary.unknown', 'start.errorsHint', 'needs.title', 'needs.empty', 'needs.sub', 'needs.subNone', 'needs.inreview', 'needs.inreviewNote', 'needs.blocked', 'needs.blockedNote', 'needs.errors', 'needs.errorsNote', 'needs.proposals', 'needs.proposalsNote', 'needs.actionReview', 'needs.actionAlerts', 'needs.actionProposals', 'start.eyebrow', 'start.more']) {
+  for (const key of ['start.summary.ready', 'start.summary.stopped', 'start.summary.config_error', 'start.summary.outside_window', 'start.summary.unknown', 'start.errorsHint', 'needs.title', 'needs.empty', 'needs.sub', 'needs.subNone', 'needs.inreview', 'needs.inreviewNote', 'needs.blocked', 'needs.blockedNote', 'needs.errors', 'needs.errorsNote', 'needs.proposals', 'needs.proposalsNote', 'needs.actionReview', 'needs.actionAlerts', 'needs.actionProposals', 'needs.submissions', 'needs.submissionsNote', 'needs.actionSubmissions', 'start.eyebrow', 'start.more']) {
     for (const lang of ['de', 'en', 'bs']) assert.ok(I18N[lang][key], `${lang}:${key}`);
   }
   assert.ok(app.includes('function renderStartSummary(d)'));

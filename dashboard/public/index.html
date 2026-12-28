@@ -42,6 +42,7 @@
           <a href="#campaigns" data-page="campaigns" data-i18n="nav.campaigns">Kampagnen</a>
           <a href="#leads" data-page="leads" data-i18n="nav.leads">Leads</a>
           <a href="#schedule" data-page="schedule" data-i18n="nav.schedule">Termine</a>
+          <a href="#pricing" data-page="pricing" data-i18n="nav.pricing">Preise und Ablauf</a>
         </div>
         <div class="nav-group">
           <p class="nav-heading" data-i18n="nav.group.talks">Gespräche</p>
@@ -85,6 +86,7 @@
         <a href="#campaigns" data-subpage="campaigns" data-i18n="nav.campaigns">Kampagnen</a>
         <a href="#leads" data-subpage="leads" data-i18n="nav.leads">Leads</a>
         <a href="#schedule" data-subpage="schedule" data-i18n="nav.schedule">Termine</a>
+        <a href="#pricing" data-subpage="pricing" data-i18n="nav.pricing">Preise und Ablauf</a>
       </nav>
       <nav class="subnav" id="subnav-tech" data-i18n-aria="nav.group.tech" hidden>
         <a href="#scraping" data-subpage="scraping" data-i18n="nav.scraping">Lead-Suche</a>
@@ -590,6 +592,76 @@
           </div>
         </section>
         <p class="page-note" id="evaluation-note"></p>
+      </main>
+
+      <main id="page-pricing" hidden>
+        <section class="card">
+          <h2 data-i18n="pricing.title">Preise und Ablauf</h2>
+          <p class="card-sub" data-i18n="pricing.sub">Pakete, Einkaufspreise, Fragen nach der Zahlung und Einreichungen. Preisänderungen fragen nach, werden zuerst protokolliert und nie unter dem Einkaufspreis gespeichert.</p>
+          <p class="note" id="pricing-status" aria-live="polite"></p>
+        </section>
+        <section class="card">
+          <h2 data-i18n="pricing.packages">Pakete</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr>
+                <th data-i18n="pricing.col.package">Paket</th>
+                <th class="num" data-i18n="pricing.col.duration">Tage</th>
+                <th class="num" data-i18n="pricing.col.cost">Einkauf</th>
+                <th class="num" data-i18n="pricing.col.price">Verkaufspreis</th>
+                <th class="num" data-i18n="pricing.col.discount">Max. Rabatt</th>
+                <th data-i18n="pricing.col.status">Status</th>
+                <th data-i18n="pricing.col.action">Aktion</th>
+              </tr></thead>
+              <tbody id="pricing-packages"></tbody>
+            </table>
+          </div>
+        </section>
+        <section class="card">
+          <h2 data-i18n="pricing.purchases">Einkaufspreise</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr>
+                <th data-i18n="pricing.col.service">Leistung</th>
+                <th data-i18n="pricing.col.kind">Art</th>
+                <th class="num" data-i18n="pricing.col.purchasePrice">Einkaufspreis</th>
+                <th class="num" data-i18n="pricing.col.duration">Tage</th>
+                <th data-i18n="pricing.col.action">Aktion</th>
+              </tr></thead>
+              <tbody id="pricing-purchases"></tbody>
+            </table>
+          </div>
+        </section>
+        <section class="card">
+          <h2 data-i18n="pricing.questions">Abfrageliste</h2>
+          <p class="note" id="pricing-placeholder"></p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr>
+                <th class="num" data-i18n="pricing.col.order">Reihenfolge</th>
+                <th data-i18n="pricing.col.question">Frage</th>
+                <th data-i18n="pricing.col.kind">Art</th>
+                <th data-i18n="pricing.col.flags">Pflicht / aktiv</th>
+              </tr></thead>
+              <tbody id="pricing-questions"></tbody>
+            </table>
+          </div>
+        </section>
+        <section class="card">
+          <h2 data-i18n="pricing.submissions">Einreichungen</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr>
+                <th data-i18n="pricing.col.submission">Kennung</th>
+                <th data-i18n="pricing.col.status">Status</th>
+                <th data-i18n="pricing.col.submitted">Eingereicht am</th>
+                <th data-i18n="pricing.col.dates">Eingeladen / erinnert / bestätigt</th>
+                <th data-i18n="pricing.col.note">Notiz Team</th>
+              </tr></thead>
+              <tbody id="pricing-submissions"></tbody>
+            </table>
+          </div>
+        </section>
       </main>
 
       <main id="page-scraping" hidden>

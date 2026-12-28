@@ -130,6 +130,18 @@ export interface ErrorRow {
   test: boolean;
 }
 
+/** Einreichungen nach der Zahlung (#840), nur Eckdaten ohne Token, Antworten, Dateien oder Lead-/Zahlungskennungen. */
+export interface Submission {
+  id: string;
+  status: string;
+  invitedAt: string | null;
+  remindedAt: string | null;
+  submittedAt: string | null;
+  confirmedAt: string | null;
+  test: boolean;
+  note: string;
+}
+
 export interface Raw {
   fetchedAt: string;
   config: Record<string, string>;
@@ -138,6 +150,8 @@ export interface Raw {
   offers: Offer[];
   payments: Payment[];
   errors: ErrorRow[];
+  /** Einreichungen nach der Zahlung (#840), für „Braucht dich“ und die Seite „Preise und Ablauf“. */
+  submissions: Submission[];
   /** Alle Kampagnen, in jedem Status (seit #222; welche läuft, rechnet summary.ts). */
   campaigns: Campaign[];
   /** Kein Kanal ist anbietbar (Aktiv, Einkauf netto > 0, Listenpreis SC > 0, Verkaufspreis netto >= Einkauf netto; #460): sperrt den Echtbetrieb (Schema-Regel 3, #219). */
@@ -221,13 +235,18 @@ export interface Summary {
     open: { critical: number; error: number; warn: number; info: number };
     items: Omit<ErrorRow, 'test'>[];
   };
+  /** Einreichungen nach der Zahlung im Status „eingereicht“ (warten auf Veröffentlichung, #840). */
+  submissions: {
+    openCount: number;
+    items: { id: string; submittedAt: string | null; test: boolean }[];
+  };
   truncated: string[];
 }
 
 // ---- Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222) ----
 
 /** Jede Antwort einer Seite nennt sich im Feld page; „lead“ ist die Historie eines Leads. */
-export type PageName = 'campaigns' | 'leads' | 'lead' | 'scraping' | 'alerts' | 'jobgroups' | 'calls' | 'transcript' | 'quality' | 'schedule' | 'evaluation' | 'evaluationdrill' | 'evaluationcall';
+export type PageName = 'campaigns' | 'leads' | 'lead' | 'scraping' | 'alerts' | 'jobgroups' | 'calls' | 'transcript' | 'quality' | 'schedule' | 'evaluation' | 'evaluationdrill' | 'evaluationcall' | 'pricing';
 
 /**
  * Ein Anruf für die Zahlen je Kampagne und die Historie eines Leads: alle Anrufe bis zur Seitengrenze,
@@ -977,4 +996,76 @@ export interface JobGroupsPage extends PageBase {
   history: ProposalRow[];
   historyCount: number;
   rules: { id: string; name: string; campaignName: string; terms: string[]; termCount: number; fromRepo: boolean }[];
+}
+
+
+// ---- Seite „Preise und Ablauf“ (#840) ----
+
+export interface PricingPackage {
+  id: string;
+  packageId: string;
+  name: string;
+  durationDays: number | null;
+  /** Verkaufspreis: Pakete.Listenpreis netto. */
+  price: number | null;
+  /** Einkaufspreis: Pakete.Einkauf netto (Rollup); leer, wenn kein Einkaufspreis verknüpft ist. */
+  cost: number | null;
+  maxDiscount: number | null;
+  margin: number | null;
+  active: boolean;
+  placeholder: boolean;
+  order: number | null;
+  version: string;
+}
+
+export interface PricingPurchase {
+  id: string;
+  service: string;
+  type: string;
+  price: number | null;
+  durationDays: number | null;
+  note: string;
+  version: string;
+}
+
+export interface PricingQuestion {
+  id: string;
+  question: string;
+  order: number | null;
+  type: string;
+  required: boolean;
+  active: boolean;
+  placeholder: boolean;
+  help: string;
+  options: string[];
+}
+
+export interface PricingSubmission {
+  id: string;
+  status: string;
+  invitedAt: string | null;
+  remindedAt: string | null;
+  submittedAt: string | null;
+  confirmedAt: string | null;
+  test: boolean;
+  note: string;
+}
+
+export interface PricingExtra {
+  fetchedAt: string;
+  packages: PricingPackage[];
+  purchasePrices: PricingPurchase[];
+  questions: PricingQuestion[];
+  submissions: PricingSubmission[];
+  truncated: string[];
+}
+
+export interface PricingPage extends PageBase {
+  page: 'pricing';
+  packages: PricingPackage[];
+  purchasePrices: PricingPurchase[];
+  questions: PricingQuestion[];
+  submissions: PricingSubmission[];
+  /** Aktive Fragen mit Platzhalter sperren den Fragebogen für echte Kunden (Schema-Regel 15). */
+  placeholderBlocked: boolean;
 }

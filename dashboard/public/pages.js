@@ -3,10 +3,10 @@
 // /api/scraping, /api/alerts, /api/jobgroups, /api/calls und /api/transcript. Alle Werte aus den Antworten gehen über textContent in die Seite, nie als HTML.
 'use strict';
 
-const PAGES = ['overview', 'campaigns', 'leads', 'schedule', 'calls', 'evaluation', 'scraping', 'alerts', 'jobgroups'];
+const PAGES = ['overview', 'campaigns', 'leads', 'schedule', 'pricing', 'calls', 'evaluation', 'scraping', 'alerts', 'jobgroups'];
 // Bereiche der neuen Navigation (#826): Seiten werden logisch geordnet, ohne ihre Adressen zu ändern.
-const PAGE_AREA = { overview: 'start', campaigns: 'sales', leads: 'sales', schedule: 'sales', calls: 'talks', evaluation: 'reports', scraping: 'tech', alerts: 'tech', jobgroups: 'tech' };
-const AREA_PAGES = { sales: ['campaigns', 'leads', 'schedule'], tech: ['scraping', 'alerts', 'jobgroups'] };
+const PAGE_AREA = { overview: 'start', campaigns: 'sales', leads: 'sales', schedule: 'sales', pricing: 'sales', calls: 'talks', evaluation: 'reports', scraping: 'tech', alerts: 'tech', jobgroups: 'tech' };
+const AREA_PAGES = { sales: ['campaigns', 'leads', 'schedule', 'pricing'], tech: ['scraping', 'alerts', 'jobgroups'] };
 const AREA_HOME = { start: 'overview', sales: 'campaigns', talks: 'calls', reports: 'evaluation', tech: 'alerts' };
 const PHASE_BADGE = {
   running: ['good', '✓'], test_running: ['warning', '!'], draft: ['neutral', '○'], paused: ['neutral', '⏸'], finished: ['neutral', '■'],
@@ -27,6 +27,8 @@ const view = {
   evaluationMonth: '',
   // Auswertung (#837): Anrufliste hinter einer Zahl und geöffneter Anruf (Details).
   evaluationDrill: null, evaluationDrillKey: '', evaluationCallId: '', evaluationCall: null, evaluationCallError: '',
+  // Seite Preise und Ablauf (#840): Meldung und Sperre während einer Preisänderung.
+  pricingMessage: null, pricingBusy: false,
 };
 /** Kennzeichen, mit dem die Warteschlange load() in app.js wirklich laufen lässt. */
 const LOAD_NOW = Symbol('load-now');
@@ -1250,9 +1252,91 @@ function renderEvaluationCall() {
   if (typeof labelTables === 'function') labelTables();
 }
 
+
+// --- Preise und Ablauf (#840) ----------------------------------------------
+
+function pricingInput(id, value) {
+  const input = el('input', { class: 'price-input', type: 'number', step: '0.01', min: '0', id });
+  input.value = value === null || value === undefined ? '' : String(value);
+  return input;
+}
+
+function pricingButton(labelKey, input, action) {
+  const button = el('button', { type: 'button', class: 'button button-small', text: t(labelKey) });
+  button.disabled = view.pricingBusy;
+  button.addEventListener('click', () => {
+    const raw = String(input.value ?? '').trim().replace(',', '.');
+    const value = raw === '' ? NaN : Number(raw);
+    if (!Number.isFinite(value) || value < 0) {
+      view.pricingMessage = { key: 'pricing.failedValue' };
+      if (view.data.pricing) renderPricing(view.data.pricing);
+      return;
+    }
+    action(value);
+  });
+  return button;
+}
+
+function renderPricing(d) {
+  const message = view.pricingMessage;
+  setText('pricing-status', message ? t(message.key, message.params || {}) : t('pricing.protectedHint'));
+  fill('pricing-packages', (d.packages || []).length ? d.packages.map((p) => {
+    const input = pricingInput(`pricing-package-${p.id}`, p.price);
+    const button = pricingButton('pricing.save', input, (value) => {
+      const name = p.name || p.packageId || p.id;
+      if (p.cost !== null && value < p.cost) {
+        view.pricingMessage = { key: 'pricing.belowCost', params: { name, cost: euro(p.cost) } };
+        if (view.data.pricing) renderPricing(view.data.pricing);
+        return;
+      }
+      sendPricingAction('package', p.id, value, p.version, t('pricing.confirmPackage', { name, old: euro(p.price), new: euro(value) }));
+    });
+    const status = [p.active ? t('pricing.active') : t('pricing.inactive'), p.placeholder ? t('pricing.placeholder') : ''].filter(Boolean).join(' · ');
+    return el('tr', {}, [
+      el('td', { text: `${p.name || '–'}${p.packageId ? ` (${p.packageId})` : ''}` }),
+      el('td', { class: 'num', text: p.durationDays === null ? '–' : int.format(p.durationDays) }),
+      el('td', { class: 'num', text: euro(p.cost) }),
+      el('td', { class: 'num' }, [input]),
+      el('td', { class: 'num', text: p.maxDiscount === null ? '–' : `${Math.round(p.maxDiscount * 1000) / 10} %` }),
+      el('td', { text: status || '–' }),
+      el('td', {}, [button]),
+    ]);
+  }) : [emptyRow(7, t('pricing.emptyPackages'))]);
+
+  fill('pricing-purchases', (d.purchasePrices || []).length ? d.purchasePrices.map((p) => {
+    const input = pricingInput(`pricing-purchase-${p.id}`, p.price);
+    const button = pricingButton('pricing.save', input, (value) => {
+      sendPricingAction('purchase', p.id, value, p.version, t('pricing.confirmPurchase', { name: p.service || p.id, old: euro(p.price), new: euro(value) }));
+    });
+    return el('tr', {}, [
+      el('td', { text: p.service || '–' }),
+      el('td', { text: p.type || '–' }),
+      el('td', { class: 'num' }, [input]),
+      el('td', { class: 'num', text: p.durationDays === null ? '–' : int.format(p.durationDays) }),
+      el('td', {}, [button]),
+    ]);
+  }) : [emptyRow(5, t('pricing.emptyPurchases'))]);
+
+  setText('pricing-placeholder', d.placeholderBlocked ? t('pricing.placeholderBlocked') : t('pricing.placeholderFree'));
+  fill('pricing-questions', (d.questions || []).length ? d.questions.map((q) => el('tr', {}, [
+    el('td', { class: 'num', text: q.order === null ? '–' : int.format(q.order) }),
+    el('td', { text: q.question || '–' }),
+    el('td', { text: q.type || '–' }),
+    el('td', { text: [q.required ? t('pricing.required') : '', q.active ? t('pricing.active') : t('pricing.inactive'), q.placeholder ? t('pricing.placeholder') : ''].filter(Boolean).join(' · ') }),
+  ])) : [emptyRow(4, t('pricing.emptyQuestions'))]);
+
+  fill('pricing-submissions', (d.submissions || []).length ? d.submissions.map((s) => el('tr', {}, [
+    el('td', { text: s.id }),
+    el('td', { text: `${s.status || '–'}${s.test ? ` · ${t('pricing.test')}` : ''}` }),
+    el('td', { text: s.submittedAt ? dateTime(s.submittedAt) : '–' }),
+    el('td', { text: [s.invitedAt, s.remindedAt, s.confirmedAt].map((v) => (v ? dateTime(v) : '–')).join(' / ') }),
+    el('td', { text: s.note || '–' }),
+  ])) : [emptyRow(5, t('pricing.emptySubmissions'))]);
+}
+
 // --- Seitenwechsel ---------------------------------------------------------
 
-const PAGE_RENDER = { campaigns: renderCampaigns, leads: renderLeads, schedule: renderSchedule, calls: renderCalls, evaluation: renderEvaluation, scraping: renderScraping, alerts: renderAlerts, jobgroups: renderJobGroups };
+const PAGE_RENDER = { campaigns: renderCampaigns, leads: renderLeads, schedule: renderSchedule, pricing: renderPricing, calls: renderCalls, evaluation: renderEvaluation, scraping: renderScraping, alerts: renderAlerts, jobgroups: renderJobGroups };
 
 /** Zeichnet eine Seite aus ihrer Antwort; die Übersicht zeichnet app.js selbst. */
 function renderPage(page, d) {

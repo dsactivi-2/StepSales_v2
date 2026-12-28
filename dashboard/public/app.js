@@ -799,6 +799,27 @@ async function sendScheduleAction(body, question) {
   }
 }
 
+// --- Preise und Ablauf (#840) -----------------------------------------------
+
+/** Schickt eine bestätigte Preisänderung über /api/control und lädt die Seite danach frisch. */
+async function sendPricingAction(kind, id, value, base, question) {
+  if (view.pricingBusy || !window.confirm(question)) return;
+  view.pricingBusy = true;
+  const message = await postControl({ action: 'pricing_update', kind, id, value, base });
+  view.pricingBusy = false;
+  if (message.key === 'control.done' || message.key === 'control.doneNoLog') view.pricingMessage = { key: 'pricing.saved' };
+  else if (message.key === 'control.unchanged') view.pricingMessage = { key: 'pricing.unchanged' };
+  else if (message.key === 'banner.session') view.pricingMessage = { key: 'banner.session' };
+  else if (message.key === 'control.failed') {
+    const code = message.params && message.params.code;
+    if (code === 'price_below_cost') view.pricingMessage = { key: 'pricing.belowCost' };
+    else if (code === 'conflict') view.pricingMessage = { key: 'pricing.conflict' };
+    else view.pricingMessage = { key: 'pricing.failed', params: { code: code || 'error' } };
+  } else view.pricingMessage = { key: 'pricing.failed', params: { code: 'error' } };
+  await load();
+  if (view.page === 'pricing' && view.data.pricing) renderPricing(view.data.pricing);
+}
+
 // --- „Braucht dich“ auf der Startseite (#826) ---------------------------------
 
 function needItem(item) {
@@ -833,6 +854,9 @@ function renderNeeds(d) {
   if (state.proposals && state.proposals.open > 0) {
     const n = `${int.format(state.proposals.open)}${state.proposals.capped ? '+' : ''}`;
     items.push({ countText: n, titleKey: 'needs.proposals', noteKey: 'needs.proposalsNote', target: 'proposals-card', actionKey: 'needs.actionProposals' });
+  }
+  if (d.submissions && d.submissions.openCount > 0) {
+    items.push({ countText: int.format(d.submissions.openCount), titleKey: 'needs.submissions', noteKey: 'needs.submissionsNote', href: '#pricing', actionKey: 'needs.actionSubmissions' });
   }
   if (sub) setText('needs-sub', items.length ? t('needs.sub', { n: int.format(items.length) }) : t('needs.subNone'));
   fill('needs-list', items.length ? items.map(needItem) : [el('p', { class: 'needs-empty', text: t('needs.empty') })]);
