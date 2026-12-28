@@ -14,7 +14,7 @@ const NOW = new Date('2026-12-15T12:00:00.000Z');
 const PKG_ID = 'recPAKET000000001';
 const BUY_ID = 'recEINKAUF0000001';
 
-function mockAirtable(rowsSeed: { table: string; id: string; fields: Record<string, unknown> }[], options: { failPatch?: boolean; failLog?: boolean; onLog?: () => void } = {}) {
+function mockAirtable(rowsSeed: { table: string; id: string; fields: Record<string, unknown> }[], options: { failPatch?: boolean; applyPatchThenFail?: boolean; failLog?: boolean; onLog?: () => void } = {}) {
   const rows = new Map(rowsSeed.map((r) => [`${r.table}:${r.id}`, { id: r.id, fields: { ...r.fields } }]));
   const calls: { method: string; table: string; id?: string; fields?: Record<string, unknown> }[] = [];
   const fetchImpl = (async (url: string, init: RequestInit = {}) => {
@@ -38,6 +38,7 @@ function mockAirtable(rowsSeed: { table: string; id: string; fields: Record<stri
       if (!row) return new Response('{}', { status: 404 });
       const patch = body?.records?.[0]?.fields ?? {};
       row.fields = { ...row.fields, ...patch };
+      if (options.applyPatchThenFail) return new Response('{}', { status: 500 });
       return Response.json({ records: [{ id, fields: row.fields }] });
     }
     return new Response('{}', { status: 400 });
@@ -217,4 +218,72 @@ test('baue Seite: Filter wirkt auf Einreichungen, aktive Platzhalter-Frage sperr
   assert.equal(buildPricingPage(raw, extra, NOW, 'all').questions.length, 2);
   assert.equal(real.packages[0].version, priceVersion(490));
   assert.equal(real.timezone, 'Europe/Berlin');
+});
+
+
+test('Fehlt der Einkaufspreis (leer oder keine Zahl), wird der Verkaufspreis abgelehnt (fail-closed)', async () => {
+  const seed = [{ table: TABLES.packages, id: PKG_ID, fields: { 'Paket-ID': 'TEST_S', Name: 'TEST Start', 'Listenpreis netto': 490, 'Einkauf netto': null, Aktiv: true } }];
+  const mock = mockAirtable(seed);
+  const result = await runPricingUpdate(req('package', PKG_ID, 400, priceVersion(490)), envWith(mock.fetchImpl), 'x', NOW);
+  assert.deepEqual(result, { ok: false, status: 422, code: 'price_below_cost' });
+  assert.deepEqual(mock.calls.map((c) => c.method), ['GET']);
+});
+
+test('Einkaufspreis-Erhöhung, die ein verknüpftes Paket unter dessen Verkaufspreis bringt, wird abgelehnt', async () => {
+  const seed = [
+    ...purchaseSeed.map((r) => ({ ...r, fields: { ...r.fields, Pakete: [PKG_ID] } })),
+    { ...packageSeed[0], fields: { ...packageSeed[0].fields, 'Einkauf netto': 300, 'Listenpreis netto': 320 } },
+  ];
+  const mock = mockAirtable(seed);
+  const tooHigh = await runPricingUpdate(req('purchase', BUY_ID, 160, priceVersion(120)), envWith(mock.fetchImpl), 'x', NOW);
+  assert.deepEqual(tooHigh, { ok: false, status: 422, code: 'price_below_cost' });
+  assert.ok(!mock.calls.some((c) => c.method === 'POST' || c.method === 'PATCH'));
+  const allowed = await runPricingUpdate(req('purchase', BUY_ID, 140, priceVersion(120)), envWith(mock.fetchImpl), 'x', NOW);
+  assert.deepEqual(allowed, { ok: true, changed: true, value: 140 });
+});
+
+test('Steigt der Einkaufspreis zwischen Protokoll und Patch, wird das Paket nicht unter Einkauf gespeichert', async () => {
+  const mock = mockAirtable(packageSeed, {
+    onLog: () => {
+      const row = mock.rows.get(`${TABLES.packages}:${PKG_ID}`)!;
+      row.fields = { ...row.fields, 'Einkauf netto': 600 };
+    },
+  });
+  const result = await runPricingUpdate(req('package', PKG_ID, 550, priceVersion(490)), envWith(mock.fetchImpl), 'x', NOW);
+  assert.deepEqual(result, { ok: false, status: 422, code: 'price_below_cost' });
+  assert.ok(!mock.calls.some((c) => c.method === 'PATCH'));
+  assert.equal(mock.calls.filter((c) => c.method === 'POST').length, 2);
+});
+
+test('Ein Patch, der trotz Antwortfehler ankam, gilt als erfolgreich und wird nicht als „nicht ausgeführt“ protokolliert', async () => {
+  const mock = mockAirtable(packageSeed, { applyPatchThenFail: true });
+  const result = await runPricingUpdate(req('package', PKG_ID, 550, priceVersion(490)), envWith(mock.fetchImpl), 'x', NOW);
+  assert.deepEqual(result, { ok: true, changed: true, value: 550 });
+  assert.equal(mock.calls.filter((c) => c.method === 'POST').length, 1); // nur das Protokoll „Preis geändert“
+  assert.equal((mock.rows.get(`${TABLES.packages}:${PKG_ID}`)!.fields as any)['Listenpreis netto'], 550);
+});
+
+test('PriceLock liefert Fehler mit HTTP-Status und lesbare Ergebnisse auch bei 422/409/400', async () => {
+  const mock = mockAirtable(packageSeed);
+  const env = envWith(mock.fetchImpl);
+  const original = globalThis.fetch;
+  globalThis.fetch = mock.fetchImpl;
+  try {
+    const lock = new PriceLock({}, env);
+    const make = (value: number, base = priceVersion(490)) => new Request('https://price-lock/run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ req: req('package', PKG_ID, value, base), viewer: 'x', now: NOW.toISOString() }),
+    });
+    const below = await lock.fetch(make(200));
+    assert.equal(below.status, 422);
+    assert.deepEqual(await below.json(), { ok: false, status: 422, code: 'price_below_cost' });
+    const conflict = await lock.fetch(make(550, '0123456789abcdef'));
+    assert.equal(conflict.status, 409);
+    assert.deepEqual(await conflict.json(), { ok: false, status: 409, code: 'conflict' });
+    const bad = await lock.fetch(new Request('https://price-lock/run', { method: 'POST', body: 'kein json' }));
+    assert.equal(bad.status, 400);
+    assert.deepEqual(await bad.json(), { ok: false, status: 400, code: 'bad_lock_request' });
+  } finally {
+    globalThis.fetch = original;
+  }
 });

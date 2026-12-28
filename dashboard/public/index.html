@@ -53,6 +53,10 @@
           <a href="#evaluation" data-page="evaluation" data-i18n="nav.evaluation">Auswertung</a>
         </div>
         <div class="nav-group">
+          <p class="nav-heading" data-i18n="nav.group.settings">Einstellungen</p>
+          <a href="#texts" data-page="texts" data-i18n="nav.texts">Texte</a>
+        </div>
+        <div class="nav-group">
           <p class="nav-heading" data-i18n="nav.group.tech">Technik</p>
           <a href="#scraping" data-page="scraping" data-i18n="nav.scraping">Lead-Suche</a>
           <a href="#alerts" data-page="alerts" data-i18n="nav.alerts">Fehler und Alerts</a>
@@ -664,6 +668,33 @@
         </section>
       </main>
 
+      <main id="page-texts" hidden>
+        <section class="card">
+          <h2 data-i18n="texts.title">Texte</h2>
+          <p class="card-sub" data-i18n="texts.sub">Leitfäden, Mail-Vorlagen und Marketing-Aussagen lesen, mit Beispieldaten prüfen und ändern. Jede Änderung wird zuerst im Fehler-Log protokolliert; der vorige Stand lässt sich wiederherstellen.</p>
+          <div class="evaluation-controls">
+            <label class="select"><span data-i18n="texts.kind">Art</span><select id="texts-kind"></select></label>
+            <label class="select"><span data-i18n="texts.entry">Eintrag</span><select id="texts-entry"></select></label>
+          </div>
+          <p class="note" id="texts-meta"></p>
+          <p class="note" data-i18n="texts.filterNote">Der Filter Alle / Echtdaten / Testdaten gilt hier nicht; die Tabellen haben kein Feld Testdaten.</p>
+        </section>
+        <section class="card">
+          <h2 data-i18n="texts.editTitle">Bearbeiten</h2>
+          <div id="texts-fields"></div>
+          <div class="control-actions">
+            <button type="button" class="button" id="texts-save" data-i18n="texts.save">Speichern</button>
+            <button type="button" class="button" id="texts-restore" data-i18n="texts.restore">Vorigen Stand wiederherstellen</button>
+          </div>
+          <p class="note" id="texts-status" aria-live="polite"></p>
+        </section>
+        <section class="card">
+          <h2 data-i18n="texts.previewTitle">Vorschau mit Beispieldaten</h2>
+          <div id="texts-preview"></div>
+          <p class="note" id="texts-missing"></p>
+        </section>
+      </main>
+
       <main id="page-scraping" hidden>
         <section class="card">
           <h2 data-i18n="scrape.title">Lead-Suche</h2>
@@ -889,6 +920,7 @@
     <a href="#campaigns" data-area="sales"><span class="bottom-icon" aria-hidden="true">◆</span><span data-i18n="nav.sales">Verkauf</span></a>
     <a href="#calls" data-area="talks"><span class="bottom-icon" aria-hidden="true">☎</span><span data-i18n="nav.talks">Gespräche</span></a>
     <a href="#evaluation" data-area="reports"><span class="bottom-icon" aria-hidden="true">▤</span><span data-i18n="nav.reports">Auswertung</span></a>
+    <a href="#texts" data-area="settings"><span class="bottom-icon" aria-hidden="true">✎</span><span data-i18n="nav.texts">Texte</span></a>
     <a href="#alerts" data-area="tech"><span class="bottom-icon" aria-hidden="true">⚙</span><span data-i18n="nav.tech">Technik</span></a>
   </nav>
 

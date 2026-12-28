@@ -79,14 +79,16 @@ export async function runPricingUpdate(
   } catch {
     return { ok: false, status: 502, code: 'lock_failed' };
   }
-  if (!response.ok) return { ok: false, status: 502, code: 'lock_failed' };
+  // Auch Fehlerantworten des Objekts tragen das Ergebnis (z. B. 422 price_below_cost, 409 conflict).
+  let result: PricingActionResult | null = null;
   try {
-    const result = await response.json() as PricingActionResult;
-    if (!result || typeof result !== 'object' || typeof (result as { ok?: unknown }).ok !== 'boolean') return { ok: false, status: 502, code: 'lock_failed' };
-    return result;
+    const parsed = await response.json() as Partial<PricingActionResult> | null;
+    if (parsed && typeof parsed === 'object' && typeof (parsed as { ok?: unknown }).ok === 'boolean') result = parsed as PricingActionResult;
   } catch {
-    return { ok: false, status: 502, code: 'lock_failed' };
+    result = null;
   }
+  if (result) return result;
+  return { ok: false, status: 502, code: 'lock_failed' };
 }
 
 function numberValue(value: unknown): number | null {
@@ -118,9 +120,26 @@ export async function runPricingUpdateDirect(
   if (!first.ok) return first.result;
   if (priceVersion(first.value) !== req.base) return { ok: false, status: 409, code: 'conflict' };
   // Ein Verkaufspreis unter dem Einkaufspreis wird abgelehnt, bevor etwas protokolliert oder geändert wird.
+  // Fehlt der Einkaufspreis, wird ebenfalls abgelehnt (fail-closed). Bei Einkaufspreisen werden die verknüpften
+  // Pakete geprüft: Die Erhöhung darf deren Rollup-Einkauf nicht über den Verkaufspreis treiben.
   if (req.kind === 'package') {
     const cost = numberValue(first.fields['Einkauf netto']);
-    if (cost !== null && req.value < cost) return { ok: false, status: 422, code: 'price_below_cost' };
+    if (cost === null || req.value < cost) return { ok: false, status: 422, code: 'price_below_cost' };
+  } else {
+    const linked = Array.isArray(first.fields.Pakete) ? first.fields.Pakete.filter((x): x is string => typeof x === 'string') : [];
+    const delta = req.value - (first.value ?? 0);
+    for (const packageId of linked) {
+      let packageFields: Record<string, unknown>;
+      try {
+        packageFields = ((await w.get(TABLES.packages, packageId)).fields ?? {}) as Record<string, unknown>;
+      } catch (error) {
+        const status = typeof (error as { status?: unknown })?.status === 'number' ? (error as { status: number }).status : 0;
+        return { ok: false, status: status === 404 ? 404 : 502, code: status === 404 ? 'not_found' : 'read_failed' };
+      }
+      const sale = numberValue(packageFields['Listenpreis netto']);
+      const currentCost = numberValue(packageFields['Einkauf netto']) ?? 0;
+      if (sale === null || currentCost + delta > sale) return { ok: false, status: 422, code: 'price_below_cost' };
+    }
   }
   if (first.value !== null && Math.abs(first.value - req.value) < 1e-9) return { ok: true, changed: false, value: first.value };
   try {
@@ -143,9 +162,22 @@ export async function runPricingUpdateDirect(
     })); } catch { /* bleibt Fehler */ }
     return { ok: false, status: 409, code: 'conflict' };
   }
+  if (req.kind === 'package') {
+    const costNow = numberValue(recheck.fields['Einkauf netto']);
+    if (costNow === null || req.value < costNow) {
+      try { await w.log(protocol(`Voice Control: Preisänderung nicht ausgeführt · ${config.label} · ${req.id}`, {
+        was: `${req.kind}:${req.id}`, feld: config.field, alt: first.value, neu: req.value, ausgefuehrt: false, grund: 'price_below_cost',
+      })); } catch { /* bleibt Fehler */ }
+      return { ok: false, status: 422, code: 'price_below_cost' };
+    }
+  }
   try {
     await w.patch(config.table, req.id, { [config.field]: req.value });
   } catch {
+    // Ein Fehler nach dem Absenden beweist nicht, dass der Patch nicht ankam: nachlesen und erst dann
+    // „nicht ausgeführt“ protokollieren, wenn der neue Wert nicht steht.
+    const after = await readCurrent();
+    if (after.ok && after.value !== null && Math.abs(after.value - req.value) < 1e-9) return { ok: true, changed: true, value: req.value };
     try { await w.log(protocol(`Voice Control: Preisänderung nicht ausgeführt · ${config.label} · ${req.id}`, {
       was: `${req.kind}:${req.id}`, feld: config.field, alt: first.value, neu: req.value, ausgefuehrt: false,
     })); } catch { /* bleibt Fehler */ }

@@ -23,7 +23,7 @@ Kommt kein Code oder steht dort „Kein Zugriff“: [05 Fehlerfälle](05-fehlerf
 | --- | --- |
 | Datenstand | Zeitpunkt der Zahlen. Das Dashboard liest Airtable höchstens einmal je Minute |
 | Anrufe stoppen | Schaltet den Wählbetrieb sofort aus, auf jeder Seite oben. Derselbe Schalter wie „Ausschalten“ in der Karte „Steuerung“ |
-| Navigation | Seit #826 nach Bereichen geordnet: Start, Verkauf (Kampagnen, Leads, Termine), Gespräche, Auswertung (#834), Technik (Lead-Suche, Fehler und Alerts, Berufsgruppen; Berufsgruppen nur Anzeige: Monatsbericht, Vorschläge zu den Suchbegriffen, Suchbegriffe je Lead-Regel). Am Handy liegt die Navigation unten, mit Unterpunkten für Verkauf und Technik. Einstellungen kommen erst mit ihrer Funktion dazu |
+| Navigation | Seit #826 nach Bereichen geordnet: Start, Verkauf (Kampagnen, Leads, Termine), Gespräche, Auswertung (#834), Technik (Lead-Suche, Fehler und Alerts, Berufsgruppen; Berufsgruppen nur Anzeige: Monatsbericht, Vorschläge zu den Suchbegriffen, Suchbegriffe je Lead-Regel), Einstellungen (Texte, #839). Am Handy liegt die Navigation unten, mit Unterpunkten für Verkauf und Technik |
 | Alle / Echtdaten / Testdaten | Filter nach dem Häkchen `Testdaten`. Gilt für alles außer den Leitungen |
 | Aktualisieren | Zahlen neu holen |
 | Sprache | Deutsch, Englisch, Bosnisch. Inhalte aus Airtable (Firmennamen, Fehlernotizen) werden nicht übersetzt |
@@ -206,6 +206,10 @@ Unter **Auswertung** (`#evaluation`) steht ein Monat zur Wahl (Vorgabe: laufende
 ## Seite „Preise und Ablauf“ (#840)
 
 Unter **Verkauf → Preise und Ablauf** stehen Pakete, Einkaufspreise, die Fragen nach der Zahlung und die Einreichungen. Der Filter Alle / Echtdaten / Testdaten wirkt auf die Einreichungen. Pakete zeigen Einkaufspreis, Verkaufspreis und Marge; ändern lässt sich der Verkaufspreis (`Listenpreis netto`) und bei den Einkaufspreisen der `Einkaufspreis netto`. Jede Änderung fragt nach und wird zuerst im Fehler-Log protokolliert. Ein Verkaufspreis unter dem Einkaufspreis wird abgelehnt. Ist eine aktive Frage noch Platzhalter, steht das auf der Seite: Das Formular nach der Zahlung ist dann für echte Kunden gesperrt. Eingereichte Angaben warten auf die Veröffentlichung und erscheinen auf der Startseite unter „Braucht dich“ mit einem Knopf hierher. Das Team setzt „veröffentlicht“ weiter in Airtable; die Seite schreibt nur Preise.
+
+## Seite „Texte“ (#839)
+
+Unter **Einstellungen → Texte** lassen sich Leitfäden, Mail-Vorlagen und Marketing-Aussagen lesen und mit Vorschau bearbeiten. Die Vorschau der Mail-Vorlagen setzt bekannte Platzhalter mit fiktiven Beispieldaten ein; unbekannte Platzhalter werden genannt und verhindern das Speichern. Jede Änderung wird zuerst im Fehler-Log protokolliert und dann in Airtable geschrieben. Den vorigen Stand holt „Vorigen Stand wiederherstellen“ zurück; ein weiterer Klick macht diese Wiederherstellung rückgängig (wechselt also zum vorher ersetzten Text). Hat jemand anderes den Text inzwischen geändert, wird dein Speichern abgelehnt und du lädst die Seite neu. Der Wortlaut bleibt deine Entscheidung; die Seite schreibt nur, was du bestätigst. Filter und Sprache ändern an den Texten nichts.
 
 ## Was Voice Control nicht kann
 

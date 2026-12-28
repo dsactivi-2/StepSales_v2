@@ -27,7 +27,9 @@ function fakeElement(id = ''): any {
     classList: { add() {}, remove() {}, toggle() {} },
     setAttribute(name: string, value: string) { this.attributes[name] = String(value); if (name === 'hidden') this.hidden = true; },
     removeAttribute(name: string) { delete this.attributes[name]; if (name === 'hidden') this.hidden = false; },
-    addEventListener() {},
+    listeners: {} as Record<string, Array<() => void>>,
+    addEventListener(type: string, listener: () => void) { (this.listeners[type] ||= []).push(listener); },
+    click() { for (const listener of this.listeners.click ?? []) listener(); },
     append(...nodes: any[]) { this.children.push(...nodes); },
     prepend(...nodes: any[]) { this.children.unshift(...nodes); },
     replaceChildren(...nodes: any[]) { this.children = nodes; },
@@ -61,9 +63,9 @@ function boot(options: { hash?: string; withPages?: boolean; respond?: Respond; 
     return elements.get(id);
   };
   // Wie in index.html: alle Bereiche sind zu Beginn verborgen.
-  for (const id of ['content', 'page-campaigns', 'page-leads', 'page-schedule', 'page-pricing', 'page-calls', 'page-evaluation', 'page-scraping', 'page-alerts', 'page-jobgroups', 'lead-detail', 'call-transcript']) byId(id).hidden = true;
+  for (const id of ['content', 'page-campaigns', 'page-leads', 'page-schedule', 'page-pricing', 'page-calls', 'page-evaluation', 'page-texts', 'page-scraping', 'page-alerts', 'page-jobgroups', 'lead-detail', 'call-transcript']) byId(id).hidden = true;
   const nav = fakeElement();
-  const links = ['overview', 'campaigns', 'leads', 'schedule', 'pricing', 'calls', 'evaluation', 'scraping', 'alerts', 'jobgroups'].map((page) => Object.assign(fakeElement(), { dataset: { page } }));
+  const links = ['overview', 'campaigns', 'leads', 'schedule', 'pricing', 'calls', 'evaluation', 'texts', 'scraping', 'alerts', 'jobgroups'].map((page) => Object.assign(fakeElement(), { dataset: { page } }));
   const errors: unknown[][] = [];
   const fetched: string[] = [];
   const intervals: number[] = [];
@@ -82,7 +84,12 @@ function boot(options: { hash?: string; withPages?: boolean; respond?: Respond; 
       hidden: false, title: '', activeElement: null,
       documentElement: { dataset: {}, lang: 'de', classList: { add() {}, remove() {} } },
       getElementById: byId,
-      createElement: (tag: string) => Object.assign(fakeElement(), { tagName: String(tag).toLowerCase() }),
+      createElement: (tag: string) => {
+        const node = Object.assign(fakeElement(), { tagName: String(tag).toLowerCase() });
+        const set = node.setAttribute.bind(node);
+        node.setAttribute = (name: string, value: string) => { set(name, value); if (name === 'id') elements.set(String(value), node); };
+        return node;
+      },
       createTextNode: (text: string) => ({ textContent: text, children: [] }),
       querySelector: (selector: string) => (selector === '.pages' ? nav : null),
       querySelectorAll: (selector: string) => (selector === '.pages a' ? links : []),
@@ -512,6 +519,100 @@ test('Braucht dich: offene Einreichungen erscheinen mit Verweis auf Preise und A
   const walk = (node: any) => { if (node.attributes && node.attributes.href) links.push(node.attributes.href); for (const child of node.children ?? []) walk(child); };
   walk(ui.byId('needs-list'));
   assert.ok(links.includes('#pricing'), links.join(' '));
+});
+
+test('Texte: Seite zeigt Arten und Auswahl, ohne Fehler beim Zeichnen; ohne Einträge ist Speichern gesperrt', async () => {
+  const ui = boot({ hash: '#texts' });
+  await ui.settled();
+  assert.deepEqual(ui.errors, []);
+  assert.equal(ui.byId('page-texts').hidden, false);
+  assert.ok(ui.fetched.some((path) => path.startsWith('/api/texts?scope=')), ui.fetched.join(' '));
+  assert.ok(textOf(ui.byId('texts-kind')).includes('Leitfäden'), textOf(ui.byId('texts-kind')));
+  assert.ok(textOf(ui.byId('texts-fields')).includes('Keine Einträge'), textOf(ui.byId('texts-fields')));
+  assert.equal(ui.byId('texts-save').disabled, true);
+  assert.equal(ui.byId('texts-restore').disabled, true);
+});
+
+const TEXTS_RESPONSE = {
+  page: 'texts', scope: 'all', generatedAt: '2026-12-15T12:00:00.000Z', dataAt: '2026-12-15T12:00:00.000Z', timezone: 'Europe/Berlin', truncated: [],
+  entries: [
+    { id: 'recLEITFADEN0001', kind: 'leitfaden', title: 'TEST Leitfaden', meta: 'standard · Aktiv', fields: { ziel: 'TEST Ziel', einstieg: '', fragen: '', positionierung: '', einwaende: '', verboten: '' }, version: '0123456789abcdef' },
+    { id: 'recMAILVORLAGE001', kind: 'mail', title: 'TEST Mail', meta: 'offer · aktiv', fields: { betreff: 'TEST {{firma}}', text: 'TEST' }, version: 'fedcba9876543210' },
+  ],
+  examples: { firma: 'TEST Musterbau GmbH' }, placeholders: ['firma'],
+};
+const textsRespond = (path: string) => (path.startsWith('/api/texts') ? jsonResponse(200, TEXTS_RESPONSE) : undefined);
+
+test('Texte: beim ersten Öffnen ist eine Art gewählt und der erste Eintrag sichtbar; Speichern ist frei', async () => {
+  const ui = boot({ hash: '#texts', respond: textsRespond });
+  await ui.settled();
+  assert.equal(ui.run('view.textsKind'), 'leitfaden');
+  assert.ok(textOf(ui.byId('texts-entry')).includes('TEST Leitfaden'), textOf(ui.byId('texts-entry')));
+  assert.ok(ui.byId('texts-meta').textContent.includes('standard'), ui.byId('texts-meta').textContent);
+  assert.equal(ui.byId('texts-save').disabled, false);
+  assert.equal(ui.byId('texts-restore').disabled, false);
+  assert.deepEqual(ui.errors, []);
+});
+
+test('Texte: offenes Formular behält Vergleichsstand und Version, auch wenn die Seitendaten neu geladen werden', async () => {
+  const ui = boot({ hash: '#texts', respond: textsRespond });
+  await ui.settled();
+  assert.equal(ui.run('view.textsFormVersion'), '0123456789abcdef');
+  assert.equal(ui.run('view.textsFormFields.ziel'), 'TEST Ziel');
+  // Ein Neuladen liefert einen geänderten Eintrag, das offene Formular bleibt aber auf seinem Stand.
+  ui.run("view.data.texts.entries[0].fields.ziel = 'FREMD'; view.data.texts.entries[0].version = 'ffffffffffffffff'; renderTexts(view.data.texts);");
+  assert.equal(ui.run('view.textsFormVersion'), '0123456789abcdef');
+  assert.equal(ui.run('view.textsFormFields.ziel'), 'TEST Ziel');
+  assert.equal(JSON.stringify(ui.run("changedTextValuesFor('mail', { betreff: 'NEU', text: 'ALT' }, { betreff: 'ALT', text: 'ALT' })")), JSON.stringify({ betreff: 'NEU' }));
+  assert.equal(JSON.stringify(ui.run("changedTextValuesFor('mail', { betreff: 'ALT', text: 'ALT' }, { betreff: 'ALT', text: 'ALT' })")), '{}');
+  assert.deepEqual(ui.errors, []);
+});
+
+test('Texte: Konflikt und abgelaufene Anmeldung zeigen verständliche Hinweise statt roher Codes', async () => {
+  const ui = boot({ hash: '#texts', respond: textsRespond });
+  await ui.settled();
+  const send = () => ui.run("sendTextAction({ action: 'text_save', kind: 'leitfaden', id: 'recLEITFADEN0001', base: '0123456789abcdef', values: { ziel: 'Neu' } }, 'Frage')");
+  ui.respondWith((path) => (path === '/api/control' ? jsonResponse(409, { ok: false, code: 'conflict' }) : undefined));
+  await send();
+  assert.equal(ui.run('view.textsMessage.key'), 'texts.conflict');
+  assert.ok(textOf(ui.byId('texts-status')).includes('inzwischen geändert'), textOf(ui.byId('texts-status')));
+  const redirect = { type: 'opaqueredirect', status: 0, ok: false, json: () => Promise.reject(new Error('kein JSON')) };
+  ui.respondWith((path) => (path === '/api/control' ? (redirect as unknown as Response) : undefined));
+  await send();
+  assert.equal(ui.run('view.textsMessage.key'), 'banner.session');
+  assert.ok(textOf(ui.byId('texts-status')).includes('Anmeldung'), textOf(ui.byId('texts-status')));
+  assert.deepEqual(ui.errors, []);
+});
+
+test('Preise und Ablauf: abgelehnte Eingabe und Fehler beim Speichern lassen andere ungespeicherte Preise stehen', async () => {
+  const response = {
+    page: 'pricing', scope: 'all', generatedAt: '2026-12-15T12:00:00.000Z', dataAt: '2026-12-15T12:00:00.000Z', timezone: 'Europe/Berlin', truncated: [],
+    packages: [
+      { id: 'recPAKET000000001', packageId: 'TEST_S', name: 'TEST Start', durationDays: 30, price: 490, cost: 300, maxDiscount: 0.1, margin: 141, active: true, placeholder: false, order: 1, version: '0123456789abcdef' },
+      { id: 'recPAKET000000002', packageId: 'TEST_M', name: 'TEST Plus', durationDays: 30, price: 990, cost: 620, maxDiscount: 0.1, margin: 271, active: true, placeholder: false, order: 2, version: 'fedcba9876543210' },
+    ],
+    purchasePrices: [], questions: [], submissions: [], placeholderBlocked: false,
+  };
+  const ui = boot({ hash: '#pricing', respond: (path) => (path.startsWith('/api/pricing') ? jsonResponse(200, response) : undefined) });
+  await ui.settled();
+  const one = ui.byId('pricing-package-recPAKET000000001');
+  const two = ui.byId('pricing-package-recPAKET000000002');
+  assert.ok(one && two, 'Preisfelder gerendert');
+  two.value = '1234';
+  one.value = '200'; // unter Einkaufspreis
+  ui.byId('pricing-save-package-recPAKET000000001').click();
+  assert.ok(textOf(ui.byId('pricing-status')).includes('unter dem Einkaufspreis'), textOf(ui.byId('pricing-status')));
+  assert.equal(ui.byId('pricing-package-recPAKET000000002').value, '1234');
+  // Serverfehler beim Speichern lädt die Seite nicht neu und lässt die andere Eingabe stehen.
+  ui.run("postControl = async () => ({ key: 'control.failed', params: { code: 'price_below_cost' } });");
+  one.value = '550';
+  const before = ui.fetched.filter((path) => path.startsWith('/api/pricing')).length;
+  ui.byId('pricing-save-package-recPAKET000000001').click();
+  await new Promise<void>((resolve) => { setTimeout(resolve, 20); });
+  assert.equal(ui.fetched.filter((path) => path.startsWith('/api/pricing')).length, before);
+  assert.equal(ui.byId('pricing-package-recPAKET000000002').value, '1234');
+  assert.ok(textOf(ui.byId('pricing-status')).includes('unter dem Einkaufspreis'), textOf(ui.byId('pricing-status')));
+  assert.deepEqual(ui.errors, []);
 });
 
 // ---- Karte „Steuerung“ (#221): Rückmeldung nach einem Klick ----

@@ -805,19 +805,78 @@ async function sendScheduleAction(body, question) {
 async function sendPricingAction(kind, id, value, base, question) {
   if (view.pricingBusy || !window.confirm(question)) return;
   view.pricingBusy = true;
-  const message = await postControl({ action: 'pricing_update', kind, id, value, base });
-  view.pricingBusy = false;
-  if (message.key === 'control.done' || message.key === 'control.doneNoLog') view.pricingMessage = { key: 'pricing.saved' };
-  else if (message.key === 'control.unchanged') view.pricingMessage = { key: 'pricing.unchanged' };
-  else if (message.key === 'banner.session') view.pricingMessage = { key: 'banner.session' };
+  let message;
+  try {
+    message = await postControl({ action: 'pricing_update', kind, id, value, base });
+  } catch {
+    message = { key: 'control.failed', params: { code: 'network' } };
+  } finally {
+    view.pricingBusy = false;
+  }
+  if (message.key === 'control.done' || message.key === 'control.doneNoLog') {
+    showPricingMessage({ key: 'pricing.saved' });
+    // Nur nach erfolgreicher Änderung neu laden; bei Fehlern bleiben andere ungespeicherte Eingaben stehen.
+    await load();
+    if (view.page === 'pricing' && view.data.pricing) renderPricing(view.data.pricing);
+    return;
+  }
+  if (message.key === 'control.unchanged') showPricingMessage({ key: 'pricing.unchanged' });
+  else if (message.key === 'banner.session') showPricingMessage({ key: 'banner.session' });
   else if (message.key === 'control.failed') {
     const code = message.params && message.params.code;
-    if (code === 'price_below_cost') view.pricingMessage = { key: 'pricing.belowCost' };
-    else if (code === 'conflict') view.pricingMessage = { key: 'pricing.conflict' };
-    else view.pricingMessage = { key: 'pricing.failed', params: { code: code || 'error' } };
-  } else view.pricingMessage = { key: 'pricing.failed', params: { code: 'error' } };
-  await load();
-  if (view.page === 'pricing' && view.data.pricing) renderPricing(view.data.pricing);
+    if (code === 'price_below_cost') showPricingMessage({ key: 'pricing.belowCost' });
+    else if (code === 'conflict') showPricingMessage({ key: 'pricing.conflict' });
+    else showPricingMessage({ key: 'pricing.failed', params: { code: code ?? 'error' } });
+  } else showPricingMessage({ key: 'pricing.failed', params: { code: 'error' } });
+}
+
+// --- Texte (#839) -----------------------------------------------------------
+
+async function sendTextAction(body, question) {
+  if (view.textsBusy || !window.confirm(question)) return;
+  view.textsBusy = true;
+  renderTextPreview();
+  let result = null;
+  let session = false;
+  try {
+    const response = await fetch('/api/control', {
+      method: 'POST', redirect: 'manual', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...body, confirm: true }),
+    });
+    // Abgelaufene Sitzung wie bei postControl: Weiterleitung zur Anmeldung oder 401/403 ohne Code des Workers.
+    if (response.type === 'opaqueredirect') session = true;
+    result = await response.json().catch(() => null);
+    const hasCode = result && typeof result === 'object' && typeof result.code === 'string';
+    if (!session && (response.status === 401 || response.status === 403) && !hasCode) session = true;
+    if (!session && !response.ok) result = result && typeof result === 'object' ? { ...result, ok: false } : { ok: false, code: String(response.status) };
+  } catch {
+    result = { ok: false, code: 'network' };
+  }
+  view.textsBusy = false;
+  if (session) {
+    view.textsMessage = { key: 'banner.session' };
+    if (view.data.texts) renderTexts(view.data.texts);
+    return;
+  }
+  if (result && result.ok) {
+    const key = result.historyCleanupFailed
+      ? 'texts.restoredWarning'
+      : body.action === 'text_restore' ? (result.changed ? 'texts.restored' : 'texts.unchanged') : (result.changed ? 'texts.saved' : 'texts.unchanged');
+    view.textsMessage = { key };
+    view.textsFormKey = '';
+    view.textsFormFields = null;
+    view.textsFormVersion = '';
+    if (result.changed && view.page === 'texts') load();
+    else if (view.data.texts) renderTexts(view.data.texts);
+    return;
+  }
+  const code = result && typeof result.code === 'string' ? result.code : 'error';
+  const missing = result && Array.isArray(result.missing) ? result.missing.join(', ') : '';
+  view.textsMessage = code === 'conflict'
+    ? { key: 'texts.conflict' }
+    : { key: 'texts.failed', params: { code: missing ? `${code} (${missing})` : code } };
+  if (view.data.texts) renderTexts(view.data.texts);
 }
 
 // --- „Braucht dich“ auf der Startseite (#826) ---------------------------------

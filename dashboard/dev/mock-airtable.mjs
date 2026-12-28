@@ -18,6 +18,7 @@ const T = {
   actions: 'tbltwhCG15ttfQ8aY', rules: 'tbl9o4exgU3Wq1DoX', runs: 'tbl0K4k27sAczQhtM',
   companies: 'tbl2TL3aK8ttn5hGe', proposals: 'tblNHhlFqTheKuzhK', reports: 'tblaOE1GWoLvJMkhw',
   appointments: 'tbl4lisj3qqeg8fwV', followups: 'tblTnWina3R6xUidx',
+  purchasePrices: 'tblsKvhXlbRPNCZA3', questions: 'tblqlb06TtNLtURqr', submissions: 'tblSsyBF6mAQkjGiY',
 };
 
 // Fester Startwert: jede Ausführung zeigt dieselben Zahlen.
@@ -162,11 +163,30 @@ function build() {
   const followups = [
     { id: id('FUP', 1), fields: { 'FU-ID': 'TEST-FU-1', Stufe: 'fu1', Status: 'planned', 'Geplant für': at(120), Lead: [leads[0].id], Testdaten: true } },
   ];
+  // Seite „Preise und Ablauf“ (#840): Pakete, Einkaufspreise, Abfrageliste, Einreichungen (alles fiktiv).
+  const packages = [
+    { id: id('PKG', 1), fields: { 'Paket-ID': 'TEST_S', Name: 'TEST Start', 'Laufzeit Tage': 30, 'Listenpreis netto': 490, 'Max Rabatt': 0.1, 'Einkauf netto': 300, 'Marge bei Max-Rabatt': 141, Aktiv: true, Platzhalter: true, Reihenfolge: 1 } },
+    { id: id('PKG', 2), fields: { 'Paket-ID': 'TEST_M', Name: 'TEST Plus', 'Laufzeit Tage': 30, 'Listenpreis netto': 990, 'Max Rabatt': 0.1, 'Einkauf netto': 620, 'Marge bei Max-Rabatt': 271, Aktiv: true, Platzhalter: false, Reihenfolge: 2 } },
+  ];
+  const purchasePrices = [
+    { id: id('BUY', 1), fields: { Leistung: 'TEST Basis-Multiposting', Art: 'Service', 'Einkaufspreis netto': 120, 'Laufzeit Tage': 30, Notiz: 'TEST', Pakete: [packages[0].id] } },
+    { id: id('BUY', 2), fields: { Leistung: 'TEST Premium-Portal', Art: 'Premium-Portal', 'Einkaufspreis netto': 180, 'Laufzeit Tage': 30, Notiz: 'TEST', Pakete: [packages[0].id, packages[1].id] } },
+  ];
+  const questions = [
+    { id: id('FRAGE', 1), fields: { Frage: 'TEST Wie lautet der Titel der Stelle?', Reihenfolge: 10, Typ: 'text_kurz', Pflicht: true, Aktiv: true, Platzhalter: true } },
+    { id: id('FRAGE', 2), fields: { Frage: 'TEST Wo ist der Einsatzort?', Reihenfolge: 20, Typ: 'text_kurz', Pflicht: true, Aktiv: true, Platzhalter: false, Hilfetext: 'TEST PLZ und Ort' } },
+  ];
+  const submissions = [
+    { id: id('EINR', 1), fields: { Status: 'eingereicht', 'Eingeladen am': at(-600), 'Eingereicht am': at(-120), Testdaten: true, 'Notiz Team': 'TEST pruefen' } },
+    { id: id('EINR', 2), fields: { Status: 'offen', 'Eingeladen am': at(-60), Testdaten: true } },
+    { id: id('EINR', 3), fields: { Status: 'veröffentlicht', 'Eingeladen am': at(-5000), 'Eingereicht am': at(-4000), 'Bestätigt am': at(-3900), Testdaten: false } },
+  ];
   return {
     [T.appointments]: appointments, [T.followups]: followups,
     [T.companies]: companies, [T.proposals]: proposals, [T.reports]: reports,
-    [T.config]: config, [T.packages]: [{ id: id('PKG', 1), fields: { Platzhalter: true } }], [T.leads]: leads, [T.calls]: calls, [T.offers]: offers,
+    [T.config]: config, [T.packages]: packages, [T.leads]: leads, [T.calls]: calls, [T.offers]: offers,
     [T.payments]: payments, [T.errors]: errors, [T.campaigns]: campaigns, [T.actions]: actions, [T.rules]: rules, [T.runs]: runs,
+    [T.purchasePrices]: purchasePrices, [T.questions]: questions, [T.submissions]: submissions,
   };
 }
 

@@ -246,7 +246,7 @@ export interface Summary {
 // ---- Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222) ----
 
 /** Jede Antwort einer Seite nennt sich im Feld page; „lead“ ist die Historie eines Leads. */
-export type PageName = 'campaigns' | 'leads' | 'lead' | 'scraping' | 'alerts' | 'jobgroups' | 'calls' | 'transcript' | 'quality' | 'schedule' | 'evaluation' | 'evaluationdrill' | 'evaluationcall' | 'pricing';
+export type PageName = 'campaigns' | 'leads' | 'lead' | 'scraping' | 'alerts' | 'jobgroups' | 'calls' | 'transcript' | 'quality' | 'schedule' | 'evaluation' | 'evaluationdrill' | 'evaluationcall' | 'pricing' | 'texts';
 
 /**
  * Ein Anruf für die Zahlen je Kampagne und die Historie eines Leads: alle Anrufe bis zur Seitengrenze,
@@ -1040,16 +1040,7 @@ export interface PricingQuestion {
   options: string[];
 }
 
-export interface PricingSubmission {
-  id: string;
-  status: string;
-  invitedAt: string | null;
-  remindedAt: string | null;
-  submittedAt: string | null;
-  confirmedAt: string | null;
-  test: boolean;
-  note: string;
-}
+export type PricingSubmission = Submission;
 
 export interface PricingExtra {
   fetchedAt: string;
@@ -1068,4 +1059,34 @@ export interface PricingPage extends PageBase {
   submissions: PricingSubmission[];
   /** Aktive Fragen mit Platzhalter sperren den Fragebogen für echte Kunden (Schema-Regel 15). */
   placeholderBlocked: boolean;
+}
+
+
+// ---- Seite Texte (#839): Leitfäden, Mail-Vorlagen, Marketing-Aussagen ----
+
+export type TextKind = 'leitfaden' | 'mail' | 'statement';
+
+export interface TextEntry {
+  id: string;
+  kind: TextKind;
+  title: string;
+  meta: string;
+  /** Bearbeitbare Felder mit ASCII-Schlüssel (ziel, einstieg …, betreff, text, aussage). */
+  fields: Record<string, string>;
+  /** Kurzfassung der bearbeitbaren Felder; save/restore müssen diesen Stand als `base` mitschicken. */
+  version: string;
+}
+
+export interface TextsExtra {
+  fetchedAt: string;
+  entries: TextEntry[];
+  truncated: string[];
+}
+
+export interface TextsPage extends PageBase {
+  page: 'texts';
+  entries: TextEntry[];
+  /** Feste Beispieldaten für die Vorschau der Mail-Platzhalter. */
+  examples: Record<string, string>;
+  placeholders: string[];
 }

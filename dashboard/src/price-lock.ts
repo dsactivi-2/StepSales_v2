@@ -5,7 +5,7 @@ import { runPricingUpdateDirect, type PricingActionRequest, type PricingActionRe
 
 export const PRICE_LOCK_FETCH_TIMEOUT_MS = 10_000;
 interface LockRequest { req: PricingActionRequest; viewer: string; now: string }
-const badRequest = (): Response => Response.json({ ok: false, status: 400, code: 'bad_lock_request' });
+const badRequest = (): Response => Response.json({ ok: false, status: 400, code: 'bad_lock_request' }, { status: 400 });
 
 export class PriceLock {
   private queue: Promise<unknown> = Promise.resolve();
@@ -33,6 +33,7 @@ export class PriceLock {
     const run = this.queue.then((): Promise<PricingActionResult> => runPricingUpdateDirect(body.req, this.env, body.viewer, now, doFetch))
       .catch((): PricingActionResult => ({ ok: false, status: 502, code: 'lock_failed' }));
     this.queue = run.then(() => undefined, () => undefined);
-    return Response.json(await run);
+    const result = await run;
+    return Response.json(result, { status: result.ok ? 200 : result.status });
   }
 }

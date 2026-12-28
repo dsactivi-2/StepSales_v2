@@ -37,12 +37,18 @@
   // Speicher beim ersten Mal selbst an und verbindet ihn danach weiter.
   "triggers": { "crons": ["*/5 * * * *"] },
   "kv_namespaces": [{ "binding": "WATCH_STATE" }],
-  // Preise und Ablauf (#840): eine Durable-Object-Instanz je Preiszeile serialisiert Preisänderungen über alle
-  // Worker-Instanzen. Die Migration legt die Klasse beim nächsten Deploy an; sie ist nicht rücknehmbar.
+  // Durable Objects (#839 Texte, #840 Preise): je Zeile eine Instanz. Die Migrationen legen die Klassen beim
+  // nächsten Deploy an; sie sind nicht rücknehmbar.
   "durable_objects": {
-    "bindings": [{ "name": "PRICE_LOCK", "class_name": "PriceLock" }],
+    "bindings": [
+      { "name": "TEXT_LOCK", "class_name": "TextLock" },
+      { "name": "PRICE_LOCK", "class_name": "PriceLock" },
+    ],
   },
-  "migrations": [{ "tag": "v1-price-lock", "new_sqlite_classes": ["PriceLock"] }],
+  "migrations": [
+    { "tag": "v1-text-lock", "new_sqlite_classes": ["TextLock"] },
+    { "tag": "v1-price-lock", "new_sqlite_classes": ["PriceLock"] },
+  ],
   // Werte setzt der Owner beim Deploy mit `wrangler secret put` (docs/runbooks/dashboard.md).
   "secrets": {
     "required": ["AIRTABLE_TOKEN", "TEAM_DOMAIN", "POLICY_AUD", "ALLOWED_EMAILS"]
