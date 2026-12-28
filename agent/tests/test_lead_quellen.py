@@ -64,6 +64,18 @@ def test_test_mode_is_default_and_small() -> None:
     assert total <= 0.5, total
 
 
+def test_test_mode_can_select_terms() -> None:
+    cfg = _config(True)
+    cfg["test_modus"]["suchbegriffe"] = ["Koch", "Koch", "Zahnmedizinische Fachangestellte"]
+    items = _plan(cfg)
+    expected = ["Koch", "Zahnmedizinische Fachangestellte"]
+    stell = next(i for i in items if i["source"] == "stellenanzeigen")
+    assert stell["body"]["searchQueries"] == expected
+    step = [i for i in items if i["source"] == "stepstone"]
+    assert [i["body"]["keywords"] for i in step] == expected
+    assert sum(i["cap_per_call"] for i in items) <= 0.5 + 1e-9
+
+
 def _stellen_item(**over: Any) -> dict[str, Any]:
     item = {
         "id": "SA-1",

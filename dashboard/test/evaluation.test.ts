@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { buildEvaluation, parseEvaluationMonth } from '../src/pages.ts';
+import { buildEvaluation, buildEvaluationCallDetail, buildEvaluationDrill, parseEvaluationDrillQuery, parseEvaluationMonth } from '../src/pages.ts';
 import { toOffer } from '../src/airtable.ts';
-import type { EvaluationCall, EvaluationExtra, Offer, Payment, Raw } from '../src/types.ts';
+import type { EvaluationAppointment, EvaluationCall, EvaluationCallRecord, EvaluationExtra, Offer, Payment, Raw, TranscriptItem } from '../src/types.ts';
 
 // Dienstag, 2026-12-15, 13:00 Uhr in Berlin (UTC+1).
 const NOW = new Date('2026-12-15T12:00:00.000Z');
@@ -57,6 +57,17 @@ const call = (over: Partial<EvaluationCall> = {}): EvaluationCall => ({
   agent: 'stepsales-gptlive',
   type: 'erstgespraech',
   test: false,
+  outcome: 'offer_promised',
+  durationSec: 120,
+  objection: '',
+  responseMedianMs: null,
+  responseMaxMs: null,
+  responseMeasurements: null,
+  assistantMessages: null,
+  overlaps: null,
+  toolErrors: null,
+  toolFailures: null,
+  promptVersion: '2026-12-10.1+k1a2b3c4d',
   ...over,
 });
 
@@ -266,4 +277,101 @@ test('Auswertung: Monatseingabe wird streng geprüft; Angebot liest die Anruf-Ve
   });
   assert.equal(parsed.call, 'recCALL000000001');
   assert.equal(toOffer({ id: 'recOFFER000000002', fields: {} }).call, null);
+});
+
+// ---- Anrufdetails und Ursachen (#837) ----
+
+const drillQuery = (metric: string, extra = '') => parseEvaluationDrillQuery(new URLSearchParams(`metric=${metric}${extra ? `&${extra}` : ''}`))
+  ?? assert.fail(`ungültige Drill-Abfrage: ${metric}${extra}`);
+
+test('Auswertung-Anrufliste: ein Klick auf eine Zahl zeigt genau die gezählten Anrufe und Zahlungen', () => {
+  const { raw, extra } = dataset();
+  const calls = buildEvaluationDrill(raw, extra, '2026-10', drillQuery('calls', 'agent=stepsales-gptlive'), NOW);
+  assert.equal(calls.rows.length, 30);
+  assert.equal(calls.transactions, 30);
+  assert.ok(calls.rows.every((r) => r.agent === 'stepsales-gptlive' && r.direction === 'outbound' && r.payments === 1));
+
+  // Bezahlt im Oktober: 4 zugeordnete Zahlungen auf 4 Anrufe, 3 ohne Zuordnung.
+  const paid = buildEvaluationDrill(raw, extra, '2026-10', drillQuery('paid'), NOW);
+  assert.deepEqual([paid.rows.length, paid.transactions, paid.withoutCall], [4, 4, 3]);
+  assert.deepEqual(paid.rows.map((r) => [r.direction, r.payments, r.amount]), [
+    ['inbound', 1, 1200], ['outbound', 1, 800], ['outbound', 1, 0], ['outbound', 1, 1000],
+  ]);
+  const paidAgent = buildEvaluationDrill(raw, extra, '2026-10', drillQuery('paid', 'agent=stepsales-gptlive'), NOW);
+  assert.deepEqual([paidAgent.rows.length, paidAgent.transactions, paidAgent.withoutCall], [2, 2, 0]);
+  assert.ok(paidAgent.rows.every((r) => r.agent === 'stepsales-gptlive' && r.offers >= 1));
+
+  // Abschlussquote nach Anrufmonat: 6 Zahlungen auf 5 Anrufe (cA1 trägt zwei Zahlungen: Oktober und ohne Datum).
+  const closed = buildEvaluationDrill(raw, extra, '2026-10', drillQuery('closed'), NOW);
+  assert.deepEqual([closed.rows.length, closed.transactions, closed.withoutCall], [5, 6, 0]);
+  assert.deepEqual(closed.rows.map((r) => r.payments).sort(), [1, 1, 1, 1, 2]);
+  const closedGpt = buildEvaluationDrill(raw, extra, '2026-10', drillQuery('closed', 'agent=stepsales-gptlive'), NOW);
+  assert.deepEqual([closedGpt.rows.length, closedGpt.transactions], [3, 4]);
+
+  const inbound = buildEvaluationDrill(raw, extra, '2026-10', drillQuery('calls', 'direction=inbound'), NOW);
+  assert.deepEqual([inbound.rows.length, inbound.transactions], [5, 5]);
+  assert.ok(inbound.rows.every((r) => r.direction === 'inbound' && r.agent === 'stepsales-inbound'));
+
+  // Erstattung und falscher Betrag zeigen ihre zugeordneten Anrufe; ohne Zuordnung gibt es keine Anrufe.
+  const refunded = buildEvaluationDrill(raw, extra, '2026-10', drillQuery('refunded'), NOW);
+  assert.deepEqual([refunded.rows.length, refunded.transactions, refunded.rows[0].payments, refunded.rows[0].amount, refunded.withoutCall], [1, 1, 1, 200, 0]);
+  const mismatch = buildEvaluationDrill(raw, extra, '2026-10', drillQuery('mismatch'), NOW);
+  assert.deepEqual([mismatch.rows.length, mismatch.transactions, mismatch.rows[0].direction, mismatch.rows[0].amount], [1, 1, 'outbound', 50]);
+  const unassigned = buildEvaluationDrill(raw, extra, '2026-10', drillQuery('unassigned'), NOW);
+  assert.deepEqual([unassigned.rows, unassigned.transactions, unassigned.withoutCall], [[], 3, 3]);
+  const none = buildEvaluationDrill(raw, extra, '2026-10', drillQuery('calls', 'agent=unbekannt'), NOW);
+  assert.deepEqual([none.rows, none.transactions, none.withoutCall], [[], 0, 0]);
+
+  // Testdaten tauchen in keiner Liste auf.
+  for (const metric of ['calls', 'paid', 'closed', 'refunded', 'mismatch']) {
+    const page = buildEvaluationDrill(raw, extra, '2026-10', drillQuery(metric), NOW);
+    assert.ok(page.rows.every((r) => r.id !== 'recTESTCALL'), metric);
+  }
+});
+
+test('Auswertung-Anrufliste: Eingaben werden streng geprüft; fehlende Werte bleiben null', () => {
+  for (const bad of ['', 'zahlen', 'sql', 'revenue']) assert.equal(parseEvaluationDrillQuery(new URLSearchParams(`metric=${bad}`)), null, bad);
+  assert.equal(parseEvaluationDrillQuery(new URLSearchParams('metric=calls&direction=seitwaerts')), null);
+  assert.deepEqual(parseEvaluationDrillQuery(new URLSearchParams('metric=calls&agent=%20gptlive%20')), { metric: 'calls', direction: null, agent: 'gptlive' });
+  const { raw, extra } = dataset();
+  const page = buildEvaluationDrill(raw, extra, '2026-10', drillQuery('calls', 'agent=stepsales-gptlive'), NOW);
+  assert.equal(page.rows[0].responseMedianMs, null);
+  assert.equal(page.rows[0].toolErrors, null);
+  assert.equal(page.rows[0].objection, '');
+});
+
+test('Anrufdetail: Zusammenfassung, Transkript, Langfuse-Link, Angebote, Termine und fehlende Messwerte als null', () => {
+  const base = call({
+    id: 'recCALLDETAIL0001', agent: 'stepsales-gptlive', type: 'erstgespraech', outcome: 'closed', durationSec: 95, objection: 'price',
+    responseMedianMs: 1200, responseMaxMs: 1700, responseMeasurements: 3, assistantMessages: 5, overlaps: 1, toolErrors: 0, toolFailures: null, promptVersion: 'v1',
+  });
+  const record: EvaluationCallRecord = {
+    ...base, callId: 'call-TEST-1', summary: 'TEST Zusammenfassung', langfuseUrl: 'https://cloud.langfuse.com/trace/abc',
+  };
+  const appointment: EvaluationAppointment = { id: 'recAPPT000000001', start: '2026-10-10T10:00:00.000Z', status: 'scheduled', execution: 'agent', test: false, call: base.id };
+  const offer = (id: string, callId: string | null, over: Partial<Offer> = {}): Offer => ({
+    id, status: 'sent', finalPrice: 790, validUntil: '2026-10-20', test: false, campaign: null, lead: null, call: callId, hasPrice: true, ...over,
+  });
+  const raw = baseRaw({ offers: [offer('recOFFERDETAIL01', base.id), offer('recOFFERDETAIL02', base.id, { test: true }), offer('recOFFERDETAIL03', 'recOTHER00000001')] });
+  const extra: EvaluationExtra = { fetchedAt: NOW.toISOString(), calls: [base], truncated: [] };
+  const items: TranscriptItem[] = [{ role: 'agent', text: 'TEST Hallo', at: '2026-10-10T09:00:02.000Z' }];
+  const page = buildEvaluationCallDetail(raw, extra, { call: record, appointments: [appointment], truncated: [] }, { state: 'ok', items, itemCount: 1 }, NOW);
+  assert.equal(page.page, 'evaluationcall');
+  assert.deepEqual([page.call.id, page.call.agent, page.call.direction, page.call.summary, page.call.langfuseUrl, page.call.promptVersion], [
+    base.id, 'stepsales-gptlive', 'outbound', 'TEST Zusammenfassung', 'https://cloud.langfuse.com/trace/abc', 'v1',
+  ]);
+  assert.deepEqual(page.call.transcript, { state: 'ok', items, itemCount: 1 });
+  assert.deepEqual(page.call.offers, [{ id: 'recOFFERDETAIL01', status: 'sent', finalPrice: 790, validUntil: '2026-10-20' }]);
+  assert.deepEqual(page.call.appointments, [{ id: 'recAPPT000000001', start: '2026-10-10T10:00:00.000Z', status: 'scheduled', execution: 'agent' }]);
+  assert.equal(page.call.toolErrors, 0); // 0 ist ein Wert
+  assert.equal(page.call.toolFailures, null); // fehlt, nie 0
+  assert.equal(page.call.responseMeasurements, 3);
+
+  // Leere Zusammenfassung und unsichere Links werden nicht erfunden.
+  const missing = buildEvaluationCallDetail(raw, extra, {
+    call: { ...record, summary: '   ', langfuseUrl: 'javascript:alert(1)' }, appointments: [], truncated: [],
+  }, { state: 'missing', items: [], itemCount: 0 }, NOW);
+  assert.equal(missing.call.summary, null);
+  assert.equal(missing.call.langfuseUrl, null);
+  assert.equal(missing.call.transcript.state, 'missing');
 });

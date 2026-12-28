@@ -8,7 +8,7 @@
 
 import { COST_CONFIG_KEYS } from './costs.ts';
 import type {
-  Action, AlertsExtra, Appointment, Call, CallQualityExtra, Campaign, CampaignCall, CampaignExtra, CostRun, ErrorRow, EvaluationCall, EvaluationExtra, FollowUp, JobGroupsExtra, JobReport, Lead, LeadRule, Offer, Payment,
+  Action, AlertsExtra, Appointment, Call, CallQualityExtra, Campaign, CampaignCall, CampaignExtra, CostRun, ErrorRow, EvaluationAppointment, EvaluationCall, EvaluationCallRecord, EvaluationExtra, FollowUp, JobGroupsExtra, JobReport, Lead, LeadRule, Offer, Payment,
   Proposal, QualityCall, Raw, RuleTerms, ScheduleExtra, ScrapingExtra, SourceRun,
 } from './types.ts';
 
@@ -622,15 +622,39 @@ export const toEvaluationCall = ({ id, fields: f }: AirtableRecord): EvaluationC
   agent: text(f, 'Agent'),
   type: text(f, 'Typ'),
   test: flag(f, 'Testdaten'),
+  outcome: text(f, 'Ergebnis'),
+  durationSec: numOrNull(f, 'Dauer Sek'),
+  objection: text(f, 'Einwand-Typ'),
+  responseMedianMs: numOrNull(f, 'Antwortzeit Median ms'),
+  responseMaxMs: numOrNull(f, 'Antwortzeit Max ms'),
+  responseMeasurements: numOrNull(f, 'Antwortzeit Messwerte'),
+  assistantMessages: numOrNull(f, 'Antworten Agentin'),
+  overlaps: numOrNull(f, 'Überlappungen'),
+  toolErrors: numOrNull(f, 'Tool-Fehler'),
+  toolFailures: numOrNull(f, 'Tool-Ausfälle'),
+  promptVersion: text(f, 'Prompt-Version'),
+});
+
+/** Dieselben Felder plus Gesprächsinhalt; `Testdaten` bleibt zur Prüfung erhalten, verlässt die Antwort nicht. */
+export const toEvaluationCallRecord = (record: AirtableRecord): EvaluationCallRecord => ({
+  ...toEvaluationCall(record),
+  callId: text(record.fields, 'Call-ID'),
+  summary: text(record.fields, 'Zusammenfassung'),
+  langfuseUrl: text(record.fields, 'Langfuse Trace'),
 });
 
 /**
- * Seite „Auswertung“: alle Anrufe (neueste zuerst) für Richtung, Agent und Abschlussquote nach Anrufmonat.
- * Nur die vier Eckdaten; Angebote mit `Anruf`-Verknüpfung und Zahlungen kommen aus dem Grundstand.
+ * Seite „Auswertung“: alle Anrufe (neueste zuerst) mit den Eckdaten und erklärenden Werten (#837).
+ * `Zusammenfassung`, `Langfuse Trace` und `Call-ID` werden hier absichtlich nicht gelesen; die kommen erst
+ * beim Öffnen eines einzelnen Anrufs (`loadEvaluationCallDetail`). Angebote mit `Anruf`-Verknüpfung und
+ * Zahlungen kommen aus dem Grundstand.
  */
 export async function loadEvaluationExtra(client: Client, now: Date): Promise<EvaluationExtra> {
   const calls = await client.list(TABLES.calls, EVALUATION_CALLS_LABEL, {
-    fields: ['Start', 'Agent', 'Typ', 'Testdaten'],
+    fields: [
+      'Start', 'Agent', 'Typ', 'Testdaten', 'Ergebnis', 'Dauer Sek', 'Einwand-Typ', 'Antwortzeit Median ms',
+      'Antwortzeit Max ms', 'Antwortzeit Messwerte', 'Antworten Agentin', 'Überlappungen', 'Tool-Fehler', 'Tool-Ausfälle', 'Prompt-Version',
+    ],
     sort: [{ field: 'Start', direction: 'desc' }],
     maxPages: MAX_PAGES.evaluationCalls,
   });
@@ -639,6 +663,55 @@ export async function loadEvaluationExtra(client: Client, now: Date): Promise<Ev
     calls: calls.records.map(toEvaluationCall),
     truncated: calls.truncated ? [EVALUATION_CALLS_LABEL] : [],
   };
+}
+
+/** Name der Einzelabfrage eines Anrufs in "truncated" (für die Seite „Auswertung“, #837). */
+export const EVALUATION_CALL_DETAIL_LABEL = 'Anruf (Auswertung)';
+
+/** Name der Terminabfrage eines Anrufs in "truncated". */
+export const EVALUATION_APPOINTMENTS_LABEL = 'Termine (Auswertung)';
+
+/**
+ * Ein Anruf mit Zusammenfassung, Langfuse-Link und Call-ID sowie die Termine zu diesem Anruf (#837).
+ * Wird erst beim Öffnen eines einzelnen Anrufs gelesen; keine Nummer, kein Lead, kein Gesprächstranskript.
+ * Filtert die Antworten zusätzlich in JavaScript auf die gesuchte Kennung, damit ein Ersatzdienst ohne
+ * Formelunterstützung keine fremden Daten liefert. null = Anruf nicht gefunden oder Testdaten.
+ */
+export async function loadEvaluationCallDetail(
+  client: Client, callId: string,
+): Promise<{ call: EvaluationCallRecord; appointments: EvaluationAppointment[]; truncated: string[] } | null> {
+  const truncated: string[] = [];
+  const calls = await client.list(TABLES.calls, EVALUATION_CALL_DETAIL_LABEL, {
+    fields: [
+      'Start', 'Agent', 'Typ', 'Testdaten', 'Ergebnis', 'Dauer Sek', 'Einwand-Typ', 'Antwortzeit Median ms',
+      'Antwortzeit Max ms', 'Antwortzeit Messwerte', 'Antworten Agentin', 'Überlappungen', 'Tool-Fehler', 'Tool-Ausfälle',
+      'Prompt-Version', 'Call-ID', 'Zusammenfassung', 'Langfuse Trace',
+    ],
+    filterByFormula: `RECORD_ID()='${callId}'`,
+    maxPages: 1,
+  });
+  if (calls.truncated) truncated.push(EVALUATION_CALL_DETAIL_LABEL);
+  const record = calls.records.find((r) => r.id === callId);
+  if (!record) return null;
+  const call = toEvaluationCallRecord(record);
+  if (call.test) return null;
+  const appointments = await client.list(TABLES.appointments, EVALUATION_APPOINTMENTS_LABEL, {
+    fields: ['Start', 'Status', 'Durchführung', 'Erstgespräch', 'Testdaten'],
+    filterByFormula: `FIND('${callId}', ARRAYJOIN({Erstgespräch}))`,
+    maxPages: 1,
+  });
+  if (appointments.truncated) truncated.push(EVALUATION_APPOINTMENTS_LABEL);
+  const mapped: EvaluationAppointment[] = appointments.records
+    .map(({ id, fields: f }) => ({
+      id,
+      start: date(f, 'Start'),
+      status: text(f, 'Status'),
+      execution: text(f, 'Durchführung'),
+      test: flag(f, 'Testdaten'),
+      call: link(f, 'Erstgespräch'),
+    }))
+    .filter((a) => !a.test && a.call === callId);
+  return { call, appointments: mapped, truncated };
 }
 
 // ---- Seite Berufsgruppen (#284, ADR-0031) ----

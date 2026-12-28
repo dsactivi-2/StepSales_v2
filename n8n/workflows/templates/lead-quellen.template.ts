@@ -39,7 +39,10 @@ const TERMS = __TERMS__;
 const stamp = DateTime.now().setZone('Europe/Berlin').toFormat('yyyyLLdd-HHmmss');
 const fill = (tpl, term) => JSON.parse(JSON.stringify(tpl).split('"$SUCHBEGRIFFE"').join(JSON.stringify(TERMS)).split('$SUCHBEGRIFF').join(String(term || '').replace(/"/g, '')));
 const TEST = CFG.test_modus && CFG.test_modus.aktiv === true ? CFG.test_modus : null;
-const runTerms = TEST ? TERMS.slice(0, Math.max(1, Number(TEST.max_suchbegriffe) || 1)) : TERMS;
+const pick = TEST && Array.isArray(TEST.suchbegriffe)
+  ? [...new Set(TEST.suchbegriffe.filter((t) => typeof t === 'string').map((t) => t.trim()).filter(Boolean))]
+  : [];
+const runTerms = !TEST ? TERMS : (pick.length ? pick : TERMS.slice(0, Math.max(1, Number(TEST.max_suchbegriffe) || 1)));
 const out = [];
 CFG.quellen.filter((q) => q.enabled === true && SOURCES.includes(q.source)).forEach((q) => {
   const t = TEST ? ((TEST.quellen || {})[q.source] || {}) : {};
