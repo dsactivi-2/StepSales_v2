@@ -12,10 +12,11 @@ import {
   buildAlerts, buildCallQuality, buildCalls, buildCampaigns, buildEvaluation, buildEvaluationCallDetail, buildEvaluationDrill, buildJobGroups, buildLeadDetail, buildLeads, buildSchedule,
   buildScraping, findCall, parseEvaluationDrillQuery, parseEvaluationMonth, parseLeadsQuery, transcriptBase,
 } from './pages.ts';
+import { loadEvaluationMonths, syncEvaluationMonths } from './evaluation-store.ts';
 import { DEFAULT_TZ, formatter, localTime } from './summary.ts';
 import { readTranscript, type TranscriptStore } from './transcripts.ts';
 import { loadWatchData } from './watch.ts';
-import type { AlertsExtra, CallQualityExtra, CampaignExtra, EvaluationExtra, JobGroupsExtra, PageName, Raw, ScheduleExtra, Scope, ScrapingExtra, WatchStore } from './types.ts';
+import type { AlertsExtra, CallQualityExtra, CampaignExtra, EvaluationExtra, EvaluationMonthSnapshot, JobGroupsExtra, PageName, Raw, ScheduleExtra, Scope, ScrapingExtra, WatchStore } from './types.ts';
 
 /** Fehler als Code, gleich aufgebaut wie in index.ts; die Oberfläche übersetzt ihn (Schlüssel source.*). */
 interface SourceError {
@@ -290,8 +291,23 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
     const month = parseEvaluationMonth(monthParam, fallbackMonth) as string;
     const extra = await extraOf('evaluation', { get: () => held.evaluation, set: (next) => { held.evaluation = next; } }, () => loadEvaluationExtra(client, now));
     if (!extra.data) return failed(extra.error);
-    if (name === 'evaluation') return done(buildEvaluation(raw, extra.data, month, now), extra.error);
-    return done(buildEvaluationDrill(raw, extra.data, month, drillQuery as NonNullable<typeof drillQuery>, now), extra.error);
+    if (name === 'evaluationdrill') return done(buildEvaluationDrill(raw, extra.data, month, drillQuery as NonNullable<typeof drillQuery>, now), extra.error);
+    const livePage = buildEvaluation(raw, extra.data, month, now);
+    const months = [month, livePage.previousMonth, ...livePage.trend.map((entry) => entry.month)];
+    // Monatsspeicher (#838): archivierte Monate, deren Live-Daten fehlen, als Vergleich heranziehen; danach
+    // live gerechnete Monate fortschreiben (späte Zahlungen/Erstattungen berichtigen den gespeicherten Monat).
+    let stored: Record<string, EvaluationMonthSnapshot> = {};
+    let archiveReadable = true;
+    try {
+      stored = await loadEvaluationMonths(env.WATCH_STATE, months);
+    } catch {
+      archiveReadable = false; // Lesefehler schon geloggt: Seite mit Live-Stand zeigen, Archiv nicht überschreiben.
+    }
+    const page = Object.keys(stored).length ? buildEvaluation(raw, extra.data, month, now, stored) : livePage;
+    // Nur frische, vollständige Daten schreiben: ein gekürzter, veralteter oder nicht lesbarer Stand darf den
+    // Archivmonat nicht verkleinern.
+    if (archiveReadable && !base.error.code && !extra.error.code) await syncEvaluationMonths(env.WATCH_STATE, raw, extra.data, months, now);
+    return done(page, extra.error);
   }
   if (name === 'evaluationcall') {
     const id = leadId as string;

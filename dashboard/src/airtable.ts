@@ -622,6 +622,7 @@ export const toEvaluationCall = ({ id, fields: f }: AirtableRecord): EvaluationC
   agent: text(f, 'Agent'),
   type: text(f, 'Typ'),
   test: flag(f, 'Testdaten'),
+  campaign: link(f, 'Kampagne'),
   outcome: text(f, 'Ergebnis'),
   durationSec: numOrNull(f, 'Dauer Sek'),
   objection: text(f, 'Einwand-Typ'),
@@ -644,7 +645,7 @@ export const toEvaluationCallRecord = (record: AirtableRecord): EvaluationCallRe
 });
 
 /**
- * Seite „Auswertung“: alle Anrufe (neueste zuerst) mit den Eckdaten und erklärenden Werten (#837).
+ * Seite „Auswertung": alle Anrufe (neueste zuerst) mit Eckdaten, Kampagne (#838) und erklärenden Werten (#837).
  * `Zusammenfassung`, `Langfuse Trace` und `Call-ID` werden hier absichtlich nicht gelesen; die kommen erst
  * beim Öffnen eines einzelnen Anrufs (`loadEvaluationCallDetail`). Angebote mit `Anruf`-Verknüpfung und
  * Zahlungen kommen aus dem Grundstand.
@@ -652,7 +653,7 @@ export const toEvaluationCallRecord = (record: AirtableRecord): EvaluationCallRe
 export async function loadEvaluationExtra(client: Client, now: Date): Promise<EvaluationExtra> {
   const calls = await client.list(TABLES.calls, EVALUATION_CALLS_LABEL, {
     fields: [
-      'Start', 'Agent', 'Typ', 'Testdaten', 'Ergebnis', 'Dauer Sek', 'Einwand-Typ', 'Antwortzeit Median ms',
+      'Start', 'Agent', 'Typ', 'Testdaten', 'Kampagne', 'Ergebnis', 'Dauer Sek', 'Einwand-Typ', 'Antwortzeit Median ms',
       'Antwortzeit Max ms', 'Antwortzeit Messwerte', 'Antworten Agentin', 'Überlappungen', 'Tool-Fehler', 'Tool-Ausfälle', 'Prompt-Version',
     ],
     sort: [{ field: 'Start', direction: 'desc' }],
