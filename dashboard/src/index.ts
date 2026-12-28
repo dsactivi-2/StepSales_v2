@@ -12,9 +12,13 @@ import { buildSummary } from './summary.ts';
 import { parseWatchAction, runWatch, runWatchAction, type WatchEnv } from './watch.ts';
 import { buildStatus, type StatusEnv } from './status.ts';
 import type { Lang, Raw, Scope, WatchStore } from './types.ts';
-import { handleOpenProposals, handlePage, invalidateScheduleCache, resetPagesForTests, type PageSource } from './page-routes.ts';
+import { handleOpenProposals, handlePage, invalidateScheduleCache, invalidateTextsCache, resetPagesForTests, type PageSource } from './page-routes.ts';
 import { parseScheduleAction, runScheduleAction } from './schedule.ts';
+import { parseTextAction, runTextAction, type TextEnv } from './texts.ts';
 import { INFLIGHT_WAIT_MS, shareInflight } from './inflight.ts';
+
+// Durable Object für die Serialisierung von Textaktionen (#839); Cloudflare verlangt den Export aus dem Einstieg.
+export { TextLock } from './text-lock.ts';
 
 type KeyResolver = Parameters<typeof authenticate>[2];
 
@@ -284,6 +288,15 @@ async function control(request: Request, env: Env, deps: Deps, viewer: string): 
     if (typeof action === 'string') return json({ ok: false, code: action }, 400);
     const result = await runWatchAction(action, (env as unknown as { WATCH_STATE?: WatchStore }).WATCH_STATE, viewer, now);
     log(result.ok ? 'log' : 'error', { message: 'watch_action', viewer, id: action.id, op: action.op, ...(result.ok ? { changed: result.changed } : { code: result.code }) });
+    return json(result, result.ok ? 200 : result.status);
+  }
+  // #839: Texte (Leitfäden, Mail-Vorlagen, Marketing-Aussagen); gleicher Schutz und Schreib-Token wie die Schalter.
+  if (actionName === 'text_save' || actionName === 'text_restore') {
+    const action = parseTextAction(body);
+    if (typeof action === 'string') return json({ ok: false, code: action }, 400);
+    const result = await runTextAction(action, env as unknown as TextEnv, viewer, now);
+    log(result.ok ? 'log' : 'error', { message: 'texts', viewer, action: action.action, kind: action.kind, id: action.id, ...(result.ok ? { changed: result.changed } : { code: result.code }) });
+    if (result.ok && result.changed) invalidateTextsCache();
     return json(result, result.ok ? 200 : result.status);
   }
   // #833: Termine und Follow-ups in Airtable; gleicher Schutz und Schreib-Token wie die Schalter.

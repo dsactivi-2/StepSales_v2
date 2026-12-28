@@ -3,11 +3,11 @@
 // /api/scraping, /api/alerts, /api/jobgroups, /api/calls und /api/transcript. Alle Werte aus den Antworten gehen über textContent in die Seite, nie als HTML.
 'use strict';
 
-const PAGES = ['overview', 'campaigns', 'leads', 'schedule', 'calls', 'evaluation', 'scraping', 'alerts', 'jobgroups'];
+const PAGES = ['overview', 'campaigns', 'leads', 'schedule', 'calls', 'evaluation', 'texts', 'scraping', 'alerts', 'jobgroups'];
 // Bereiche der neuen Navigation (#826): Seiten werden logisch geordnet, ohne ihre Adressen zu ändern.
-const PAGE_AREA = { overview: 'start', campaigns: 'sales', leads: 'sales', schedule: 'sales', calls: 'talks', evaluation: 'reports', scraping: 'tech', alerts: 'tech', jobgroups: 'tech' };
+const PAGE_AREA = { overview: 'start', campaigns: 'sales', leads: 'sales', schedule: 'sales', calls: 'talks', evaluation: 'reports', texts: 'settings', scraping: 'tech', alerts: 'tech', jobgroups: 'tech' };
 const AREA_PAGES = { sales: ['campaigns', 'leads', 'schedule'], tech: ['scraping', 'alerts', 'jobgroups'] };
-const AREA_HOME = { start: 'overview', sales: 'campaigns', talks: 'calls', reports: 'evaluation', tech: 'alerts' };
+const AREA_HOME = { start: 'overview', sales: 'campaigns', talks: 'calls', reports: 'evaluation', settings: 'texts', tech: 'alerts' };
 const PHASE_BADGE = {
   running: ['good', '✓'], test_running: ['warning', '!'], draft: ['neutral', '○'], paused: ['neutral', '⏸'], finished: ['neutral', '■'],
   no_legal_basis: ['critical', '✕'], no_start: ['serious', '?'], not_started: ['neutral', '…'], ended: ['neutral', '■'], unknown: ['serious', '?'],
@@ -27,6 +27,8 @@ const view = {
   evaluationMonth: '',
   // Auswertung (#837): Anrufliste hinter einer Zahl und geöffneter Anruf (Details).
   evaluationDrill: null, evaluationDrillKey: '', evaluationCallId: '', evaluationCall: null, evaluationCallError: '',
+  // Texte (#839): gewählte Art und Zeile, gemerktes Formular, Meldung und Sperre während einer Änderung.
+  textsKind: 'leitfaden', textsId: '', textsFormKey: '', textsFormFields: null, textsFormVersion: '', textsMessage: null, textsBusy: false,
 };
 /** Kennzeichen, mit dem die Warteschlange load() in app.js wirklich laufen lässt. */
 const LOAD_NOW = Symbol('load-now');
@@ -1250,9 +1252,167 @@ function renderEvaluationCall() {
   if (typeof labelTables === 'function') labelTables();
 }
 
+
+// --- Texte (#839) -----------------------------------------------------------
+
+const TEXT_FIELD_KEYS = {
+  leitfaden: ['ziel', 'einstieg', 'fragen', 'positionierung', 'einwaende', 'verboten'],
+  mail: ['betreff', 'text'],
+  statement: ['aussage'],
+};
+const TEXT_KINDS = ['leitfaden', 'mail', 'statement'];
+const TEXT_PLACEHOLDER = /\{\{\s*([^{}]*?)\s*\}\}/g;
+const textKindLabel = (kind) => t(`texts.kind.${kind}`);
+const textFieldLabel = (key) => t(`texts.field.${key}`);
+
+function textEntry(d) {
+  return (d.entries || []).find((entry) => entry.kind === view.textsKind && entry.id === view.textsId) || null;
+}
+
+function readTextValues(kind) {
+  const values = {};
+  for (const key of TEXT_FIELD_KEYS[kind] || []) {
+    const field = $(`texts-field-${key}`);
+    values[key] = field ? field.value : '';
+  }
+  return values;
+}
+
+/** Reine Hilfe: Felder, die sich gegenüber dem Stand beim Aufbau des Formulars geändert haben. */
+function changedTextValuesFor(kind, current, base) {
+  const values = {};
+  for (const key of TEXT_FIELD_KEYS[kind] || []) {
+    if ((current[key] ?? '') !== (base[key] ?? '')) values[key] = current[key] ?? '';
+  }
+  return values;
+}
+
+/** Nur Felder, die sich seit dem Aufbau des Formulars geändert haben; unberührte Felder überschreiben nichts. */
+function changedTextValues(kind, baseFields) {
+  return changedTextValuesFor(kind, readTextValues(kind), baseFields);
+}
+
+function textPreview(kind, values, examples) {
+  const parts = {};
+  const missing = new Set();
+  for (const key of TEXT_FIELD_KEYS[kind] || []) {
+    const raw = values[key] || '';
+    if (kind === 'mail') {
+      parts[key] = raw.replace(TEXT_PLACEHOLDER, (whole, name) => {
+        if (/^[a-z0-9_]+$/.test(name) && Object.hasOwn(examples || {}, name)) return examples[name];
+        missing.add(name || '(leer)');
+        return whole;
+      });
+    } else {
+      parts[key] = raw;
+    }
+  }
+  return { parts, missing: [...missing].sort() };
+}
+
+function renderTextPreview() {
+  const d = view.data.texts;
+  if (!d) return;
+  const preview = $('texts-preview');
+  if (!preview) return;
+  const entry = textEntry(d);
+  const { parts, missing } = textPreview(view.textsKind, readTextValues(view.textsKind), d.examples || {});
+  const nodes = [];
+  for (const key of TEXT_FIELD_KEYS[view.textsKind] || []) {
+    nodes.push(el('h3', { text: textFieldLabel(key) }));
+    nodes.push(el('pre', { text: parts[key] || '' }));
+  }
+  preview.replaceChildren(...nodes);
+  const names = missing.join(', ');
+  setText('texts-missing', missing.length ? t('texts.missing', { names }) : '');
+  const save = $('texts-save');
+  if (save) save.disabled = view.textsBusy || !entry || missing.length > 0;
+  const restore = $('texts-restore');
+  if (restore) restore.disabled = view.textsBusy || !entry;
+}
+
+function renderTexts(d) {
+  const kindSelect = $('texts-kind');
+  if (!kindSelect) return;
+  if (!TEXT_KINDS.includes(view.textsKind)) view.textsKind = TEXT_KINDS[0];
+  fillSelect('texts-kind', TEXT_KINDS.map((kind) => [kind, textKindLabel(kind)]), view.textsKind);
+  const entries = (d.entries || []).filter((entry) => entry.kind === view.textsKind);
+  if (!entries.some((entry) => entry.id === view.textsId)) view.textsId = entries[0] ? entries[0].id : '';
+  fillSelect('texts-entry', entries.map((entry) => [entry.id, entry.title]), view.textsId);
+  const entry = textEntry(d);
+  const message = view.textsMessage;
+  setText('texts-status', message ? t(message.key, message.params || {}) : t('texts.protectedHint'));
+  setText('texts-meta', entry ? entry.meta || '' : t('texts.none'));
+  const formKey = entry ? `${view.textsKind}:${entry.id}` : 'none';
+  const fields = $('texts-fields');
+  if (fields && view.textsFormKey !== formKey) {
+    view.textsFormKey = formKey;
+    if (!entry) {
+      view.textsFormFields = null;
+      view.textsFormVersion = '';
+      fields.replaceChildren(el('p', { class: 'note', text: t('texts.none') }));
+    } else {
+      // Vergleichsstand und Version des Formulars festhalten; ein Neuladen bei gleichem Eintrag lässt das offene
+      // Formular unangetastet, damit unberührte Felder nicht als Änderung gelten und der alte Stand als base gilt.
+      view.textsFormFields = { ...entry.fields };
+      view.textsFormVersion = entry.version;
+      fields.replaceChildren(...(TEXT_FIELD_KEYS[view.textsKind] || []).map((key) => {
+        const area = el('textarea', { id: `texts-field-${key}` });
+        area.value = entry.fields[key] || '';
+        area.addEventListener('input', renderTextPreview);
+        return el('label', {}, [el('span', { text: textFieldLabel(key) }), area]);
+      }));
+    }
+  }
+  renderTextPreview();
+}
+
+function initTexts() {
+  const kindSelect = $('texts-kind');
+  if (kindSelect) kindSelect.addEventListener('change', () => {
+    view.textsKind = kindSelect.value;
+    view.textsId = '';
+    view.textsFormKey = '';
+    view.textsFormFields = null;
+    view.textsFormVersion = '';
+    view.textsMessage = null;
+    if (view.data.texts) renderTexts(view.data.texts);
+  });
+  const entrySelect = $('texts-entry');
+  if (entrySelect) entrySelect.addEventListener('change', () => {
+    view.textsId = entrySelect.value;
+    view.textsFormKey = '';
+    view.textsFormFields = null;
+    view.textsFormVersion = '';
+    view.textsMessage = null;
+    if (view.data.texts) renderTexts(view.data.texts);
+  });
+  const save = $('texts-save');
+  if (save) save.addEventListener('click', () => {
+    const entry = view.data.texts ? textEntry(view.data.texts) : null;
+    if (!entry) return;
+    const baseFields = view.textsFormFields || entry.fields;
+    const values = changedTextValues(entry.kind, baseFields);
+    if (Object.keys(values).length === 0) {
+      view.textsMessage = { key: 'texts.unchanged' };
+      if (view.data.texts) renderTexts(view.data.texts);
+      return;
+    }
+    const base = view.textsFormVersion || entry.version;
+    // Passt die Version nicht mehr zum Formular, lehnt der Worker mit conflict ab.
+    sendTextAction({ action: 'text_save', kind: entry.kind, id: entry.id, base, values }, t('texts.confirmSave'));
+  });
+  const restore = $('texts-restore');
+  if (restore) restore.addEventListener('click', () => {
+    const entry = view.data.texts ? textEntry(view.data.texts) : null;
+    if (!entry) return;
+    sendTextAction({ action: 'text_restore', kind: entry.kind, id: entry.id, base: view.textsFormVersion || entry.version }, t('texts.confirmRestore'));
+  });
+}
+
 // --- Seitenwechsel ---------------------------------------------------------
 
-const PAGE_RENDER = { campaigns: renderCampaigns, leads: renderLeads, schedule: renderSchedule, calls: renderCalls, evaluation: renderEvaluation, scraping: renderScraping, alerts: renderAlerts, jobgroups: renderJobGroups };
+const PAGE_RENDER = { campaigns: renderCampaigns, leads: renderLeads, schedule: renderSchedule, calls: renderCalls, evaluation: renderEvaluation, texts: renderTexts, scraping: renderScraping, alerts: renderAlerts, jobgroups: renderJobGroups };
 
 /** Zeichnet eine Seite aus ihrer Antwort; die Übersicht zeichnet app.js selbst. */
 function renderPage(page, d) {
@@ -1375,6 +1535,7 @@ function initPages() {
   if (drillClose) drillClose.addEventListener('click', closeEvaluationDrill);
   const callClose = $('evaluation-call-close');
   if (callClose) callClose.addEventListener('click', closeEvaluationCall);
+  initTexts();
   const createButton = $('schedule-create');
   if (createButton) createButton.addEventListener('click', () => {
     const leadId = ($('schedule-lead') || {}).value || '';
