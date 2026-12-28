@@ -1,0 +1,85 @@
+// Alarmzentrale in Voice Control (#829): Wächter-Einträge und Tagesberichte auf /api/alerts, Aktionen über /api/control.
+// Alle Daten sind fiktiv.
+import assert from 'node:assert/strict';
+import { before, beforeEach, test } from 'node:test';
+
+import { handle, resetStateForTests } from '../src/index.ts';
+import { makeEnv, makeKeys, mockAirtable, type Keys } from './helpers.ts';
+
+const START = new Date('2026-12-04T10:00:00.000Z');
+const ORIGIN = 'https://dashboard.example.com';
+const INCIDENT = {
+  id: 'w-test-abc', name: 'n8n', problem: 'antwortet mit Fehler (502)', start: '2026-12-04T09:55:00.000Z', end: null,
+  notifiedAt: '2026-12-04T10:00:00.000Z', resolvedAt: null, resolvedBy: null, assignee: null, note: '',
+  history: [{ at: '2026-12-04T10:00:00.000Z', by: 'Wächter', action: 'notified' }], updatedAt: '2026-12-04T10:00:00.000Z',
+};
+
+let keys: Keys;
+let token: string;
+before(async () => {
+  keys = await makeKeys();
+  token = await keys.sign();
+});
+beforeEach(() => resetStateForTests());
+
+function setup(withStore = true) {
+  const stored: Record<string, string> = {
+    incidents: JSON.stringify([INCIDENT]),
+    reports: JSON.stringify([{ date: '2026-12-04', generatedAt: START.toISOString(), started: 1, ended: 0, open: 1, text: 'Wächter-Bericht 2026-12-04: 1 begonnen, 0 beendet, 1 offen\n- 10:55–offen n8n: antwortet mit Fehler (502)' }]),
+  };
+  const kv = { get: async (key: string) => stored[key] ?? null, put: async (key: string, value: string) => { stored[key] = value; } };
+  const airtable = mockAirtable(START);
+  const { env } = makeEnv({ ...(withStore ? { WATCH_STATE: kv } : {}) });
+  const deps = { now: () => START, fetchImpl: airtable.fetchImpl, sleep: async () => {}, keyResolver: keys.resolver };
+  const get = (path: string) => handle(new Request(`${ORIGIN}${path}`, { headers: { 'Cf-Access-Jwt-Assertion': token } }), env, deps);
+  const post = (body: unknown) =>
+    handle(new Request(`${ORIGIN}/api/control`, {
+      method: 'POST', headers: { 'Cf-Access-Jwt-Assertion': token, Origin: ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    }), env, deps);
+  return { stored, kv, get, post };
+}
+
+test('Seite Fehler und Alerts liefert Wächter-Einträge und Tagesberichte mit', async () => {
+  const t = setup();
+  const response = await t.get('/api/alerts');
+  assert.equal(response.status, 200);
+  const body = (await response.json()) as any;
+  assert.equal(body.page, 'alerts');
+  assert.equal(body.watch.incidents[0].id, INCIDENT.id);
+  assert.equal(body.watch.incidents[0].end, null);
+  assert.equal(body.watch.reports[0].date, '2026-12-04');
+  assert.match(body.watch.reports[0].text, /1 begonnen, 0 beendet, 1 offen/);
+});
+
+test('ohne KV-Bindung bleibt die Seite lesbar und zeigt keine Wächter-Einträge', async () => {
+  const t = setup(false);
+  const body = (await (await t.get('/api/alerts')).json()) as any;
+  assert.deepEqual(body.watch, { incidents: [], reports: [] });
+});
+
+test('Aktion über /api/control: erledigt, zuweist und Notiz mit Person im Protokoll', async () => {
+  const t = setup();
+  let response = await t.post({ action: 'watch_incident', id: INCIDENT.id, op: 'assign', value: 'adel@example.com', confirm: true });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true, changed: true });
+  response = await t.post({ action: 'watch_incident', id: INCIDENT.id, op: 'note', value: 'Neu gestartet.', confirm: true });
+  assert.equal(response.status, 200);
+  response = await t.post({ action: 'watch_incident', id: INCIDENT.id, op: 'resolve', confirm: true });
+  assert.equal(response.status, 200);
+  const [incident] = JSON.parse(t.stored.incidents);
+  assert.equal(incident.assignee, 'adel@example.com');
+  assert.equal(incident.note, 'Neu gestartet.');
+  assert.equal(incident.resolvedBy, 'denis@example.com');
+  assert.deepEqual(incident.history.slice(-3).map((entry: any) => [entry.by, entry.action]), [
+    ['denis@example.com', 'assigned'], ['denis@example.com', 'note'], ['denis@example.com', 'resolved'],
+  ]);
+});
+
+test('Aktion braucht Bestätigung, gültige ID und den KV-Speicher', async () => {
+  const t = setup();
+  assert.equal((await t.post({ action: 'watch_incident', id: INCIDENT.id, op: 'resolve' })).status, 400);
+  assert.equal((await t.post({ action: 'watch_incident', id: 'falsch', op: 'resolve', confirm: true })).status, 400);
+  assert.equal((await t.post({ action: 'watch_incident', id: 'w-gibtsnicht-1', op: 'resolve', confirm: true })).status, 404);
+  const noStore = setup(false);
+  assert.equal((await noStore.post({ action: 'watch_incident', id: INCIDENT.id, op: 'resolve', confirm: true })).status, 503);
+});

@@ -160,6 +160,15 @@ GitHub Actions `live-status.yml` (Knopf, `gh workflow run live-status.yml`, täg
 - Was gemeldet ist, steht im KV-Speicher `WATCH_STATE`. Scheitert Telegram oder Airtable, versucht es der nächste Lauf erneut.
 - Nicht erkannt: ein Ausfall von Cloudflare oder Telegram, eine abgestürzte Agentin (LiveKit gibt den Zustand nicht per API-Schlüssel heraus).
 
+### Alarmzentrale (#829)
+
+Jede gemeldete Störung steht im selben KV-Speicher unter `incidents` als Eintrag mit Beginn, Ende (leer, solange andauernd), Zustand, Zuweisung, Notiz und Protokoll; höchstens 200 Einträge. Die Kennung ist aus Name und Beginn abgeleitet, damit Telegram-Links und Wiederholungen auf denselben Eintrag zeigen. Scheitert die rote Meldung, wird sie beim nächsten Lauf erneut versucht.
+
+- Die Seite „Fehler und Alerts“ zeigt die Einträge unter **Alarmzentrale** mit Dauer (aus Ende − Beginn, andauernd bis jetzt), Zustand und letztem Protokoll.
+- **Erledigt / Wieder öffnen**, **Zuweisen** und **Notiz** schreiben über `/api/control` (`action: 'watch_incident'`, mit `confirm: true`, Origin- und Inhaltsprüfung wie bei den Schaltern) in den KV-Speicher. Jede Änderung nennt die angemeldete Person in Protokoll und `resolvedBy`; ein Airtable-Schreib-Token ist dafür nicht nötig. Ohne `WATCH_STATE`-Bindung antwortet die Aktion 503, die Seite bleibt lesbar.
+- Telegram meldet weiter wie bisher und hängt an jede rote und grüne Meldung den Link `https://vc.activi.io/#alerts?entry=<id>`. Die Seite hebt den Eintrag aus `?entry=` hervor und scrollt dorthin.
+- **Tagesberichte** (`reports`) entstehen beim Wächterlauf für den Berliner Kalendertag (begonnen, beendet, offen, Zeilen je Störung) und werden nur bei inhaltlicher Änderung neu geschrieben; höchstens 60 Tage bleiben unter „Tagesberichte“ nachlesbar, neueste zuerst. Die Tests stehen in `test/watch.test.ts` und `test/watch-center.test.ts`.
+
 ## Spiegel des Dispatchers (#524, M21)
 
 `src/summary.ts` rechnet „Wählbereit“ und „jetzt wählbar“ nach den Regeln des Dispatchers (`n8n/workflows/src/dispatcher.ts`, Trigger, „Gate“ und „Select calls“). Seit #524 gehören dazu:

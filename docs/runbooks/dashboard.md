@@ -348,7 +348,7 @@ npx wrangler secret put TELEGRAM_BOT_TOKEN
 npx wrangler secret put TELEGRAM_CHAT_ID
 ```
 
-Den KV-Speicher `WATCH_STATE` legt `npx wrangler deploy` beim ersten Mal selbst an. Trägt Wrangler dabei die `id` in `wrangler.jsonc` ein, diese Zeile per PR übernehmen (kein Geheimnis). Wer über die Cloudflare-API deployt, legt Speicher und Zeitplan von Hand an.
+Den KV-Speicher `WATCH_STATE` legt `npx wrangler deploy` beim ersten Mal selbst an. Trägt Wrangler dabei die `id` in `wrangler.jsonc` ein, diese Zeile per PR übernehmen (kein Geheimnis). Wer über die Cloudflare-API deployt, legt Speicher und Zeitplan von Hand an. Seit #829 liegen dort zusätzlich `incidents` (Wächter-Meldungen mit Beginn, Ende, Zustand, Zuweisung, Notiz und Protokoll; höchstens 200) und `reports` (Tagesberichte, höchstens 60 Tage). Sie sind bei „Fehler und Alerts“ unter „Alarmzentrale“ sichtbar und über `/api/control` (`watch_incident`) zu erledigen, zuzuweisen und zu kommentieren; Telegram-Links auf `/#alerts?entry=<id>` springen dorthin. Ohne KV-Bindung bleibt die Seite lesbar und zeigt keine Einträge. Neue KV-Schlüssel brauchen keinen Deploy-Schritt außer dem normalen `npx wrangler deploy`.
 
 **Kontrolle nach dem Deploy:**
 

@@ -13,7 +13,8 @@ import {
   transcriptBase,
 } from './pages.ts';
 import { readTranscript, type TranscriptStore } from './transcripts.ts';
-import type { AlertsExtra, CallQualityExtra, CampaignExtra, JobGroupsExtra, PageName, Raw, Scope, ScrapingExtra } from './types.ts';
+import { loadWatchData } from './watch.ts';
+import type { AlertsExtra, CallQualityExtra, CampaignExtra, JobGroupsExtra, PageName, Raw, Scope, ScrapingExtra, WatchStore } from './types.ts';
 
 /** Fehler als Code, gleich aufgebaut wie in index.ts; die Oberfläche übersetzt ihn (Schlüssel source.*). */
 interface SourceError {
@@ -30,6 +31,8 @@ export interface PageEnv {
   CACHE_TTL_SECONDS: string;
   /** Transkript-Ablage (R2, #483). Fehlt die Bindung, zeigt die Seite „Gespräche“ das an; die Liste der Anrufe bleibt. */
   TRANSCRIPTS?: TranscriptStore;
+  /** Alarmzentrale (#829): Meldungen und Tagesberichte des Wächters im vorhandenen KV-Speicher WATCH_STATE. */
+  WATCH_STATE?: WatchStore;
 }
 export interface PageDeps {
   now?: () => Date;
@@ -254,7 +257,10 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
   }
   if (name === 'alerts') {
     const extra = await extraOf('alerts', { get: () => held.alerts, set: (next) => { held.alerts = next; } }, () => loadAlertsExtra(client, now));
-    return extra.data ? done(buildAlerts(raw, extra.data, now, scope), extra.error) : failed(extra.error);
+    if (!extra.data) return failed(extra.error);
+    const page = buildAlerts(raw, extra.data, now, scope);
+    const watch = await loadWatchData(env.WATCH_STATE).catch(() => ({ incidents: [], reports: [] }));
+    return done({ ...page, watch }, extra.error);
   }
   if (name === 'jobgroups') {
     const extra = await extraOf('jobgroups', {
