@@ -532,22 +532,27 @@ export async function runWatchAction(
     const key = eventKey(req.id, at, event.op);
     await store.put(key, JSON.stringify(event));
     // Alte Ereignisse desselben Eintrags aufräumen, aber den letzten Stand je Feld immer behalten.
-    const names = await listKeys(store, `${EVENT_PREFIX}${req.id}:`);
-    if (names.length > ACTION_EVENT_LIMIT) {
-      const latestByField = new Map<string, string>();
-      for (const name of names) {
-        const rest = name.slice(EVENT_PREFIX.length + req.id.length + 1);
-        const field = rest.split(':')[1] ?? '';
-        latestByField.set(field, name);
+    // Ein Fehler beim Aufräumen meldet die bereits gespeicherte Aktion nicht als fehlgeschlagen.
+    try {
+      const names = await listKeys(store, `${EVENT_PREFIX}${req.id}:`);
+      if (names.length > ACTION_EVENT_LIMIT) {
+        const latestByField = new Map<string, string>();
+        for (const name of names) {
+          const rest = name.slice(EVENT_PREFIX.length + req.id.length + 1);
+          const field = rest.split(':')[1] ?? '';
+          latestByField.set(field, name);
+        }
+        const keep = new Set(latestByField.values());
+        let remaining = names.length;
+        for (const name of names) {
+          if (remaining <= ACTION_EVENT_LIMIT) break;
+          if (keep.has(name)) continue;
+          await store.delete(name);
+          remaining -= 1;
+        }
       }
-      const keep = new Set(latestByField.values());
-      let remaining = names.length;
-      for (const name of names) {
-        if (remaining <= ACTION_EVENT_LIMIT) break;
-        if (keep.has(name)) continue;
-        await store.delete(name);
-        remaining -= 1;
-      }
+    } catch (error) {
+      console.error(JSON.stringify({ message: 'watch_action_prune', id: req.id, error: error instanceof Error ? error.message : String(error) }));
     }
     return { ok: true, changed: true };
   } catch (error) {
