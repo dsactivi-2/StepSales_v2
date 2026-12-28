@@ -138,7 +138,9 @@ select:focus-visible, input:focus-visible {
 .brand > div { min-width: 0; }
 .brand h1, .brand .sub { overflow-wrap: anywhere; }
 .top-meta { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 12.5px; font-variant-numeric: tabular-nums; min-width: 0; }
-.top-actions { display: flex; gap: 8px; flex: 0 0 auto; }
+.top-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; flex: 0 1 auto; min-width: 0; }
+.top-status { max-width: 320px; color: var(--text-2); font-size: 12.5px; overflow-wrap: anywhere; }
+.top-status:empty { display: none; }
 
 /* --- Grundgerüst: Seitenleiste am Rechner, Navigation unten am Handy --------- */
 .layout { display: grid; grid-template-columns: 232px minmax(0, 1fr); align-items: start; }
@@ -207,8 +209,10 @@ select:focus-visible, input:focus-visible {
   font-weight: 600;
 }
 .button-stop:hover { background: #b72f30; }
-:root[data-theme="dark"] .button-stop:hover,
-:root:not([data-theme="light"]) .button-stop:hover { background: #e55253; }
+:root[data-theme="dark"] .button-stop:hover { background: #e55253; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .button-stop:hover { background: #e55253; }
+}
 .button-small { padding: 4px 10px; font-size: 12.5px; }
 .spacer { flex: 1 1 auto; }
 .select select { padding: 6px 28px 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: inherit; font-size: 13px; cursor: pointer; }
@@ -494,7 +498,8 @@ tr.selected td { background: var(--series-wash); }
   .hero { grid-template-columns: 1fr; gap: 12px; }
   .hero-lines { padding-left: 0; padding-top: 12px; border-left: 0; border-top: 1px solid var(--border); }
   .top { gap: 8px 12px; padding: 10px 12px; }
-  .top-actions { width: 100%; order: 3; }
+  .top-actions { width: 100%; order: 3; justify-content: stretch; }
+  .top-status { flex: 1 1 100%; max-width: none; }
   .button-stop { width: 100%; padding: 9px 12px; }
   .top-meta { order: 4; width: 100%; font-size: 12px; }
   .filters { gap: 8px; }

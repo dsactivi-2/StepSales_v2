@@ -7,6 +7,7 @@ const PAGES = ['overview', 'campaigns', 'leads', 'calls', 'scraping', 'alerts', 
 // Bereiche der neuen Navigation (#826): Seiten werden logisch geordnet, ohne ihre Adressen zu ändern.
 const PAGE_AREA = { overview: 'start', campaigns: 'sales', leads: 'sales', calls: 'talks', scraping: 'tech', alerts: 'tech', jobgroups: 'tech' };
 const AREA_PAGES = { sales: ['campaigns', 'leads'], tech: ['scraping', 'alerts', 'jobgroups'] };
+const AREA_HOME = { start: 'overview', sales: 'campaigns', talks: 'calls', tech: 'alerts' };
 const PHASE_BADGE = {
   running: ['good', '✓'], test_running: ['warning', '!'], draft: ['neutral', '○'], paused: ['neutral', '⏸'], finished: ['neutral', '■'],
   no_legal_basis: ['critical', '✕'], no_start: ['serious', '?'], not_started: ['neutral', '…'], ended: ['neutral', '■'], unknown: ['serious', '?'],
@@ -776,13 +777,18 @@ function syncViews() {
     else link.removeAttribute('aria-current');
   }
   // Am Handy: vier Bereiche unten, Unterpunkte darüber (#826).
+  // Ein Tipp auf den schon aktiven Bereich bleibt auf der offenen Unterseite.
   const area = PAGE_AREA[view.page] || 'start';
   for (const link of document.querySelectorAll('.bottom-nav a')) {
-    if (link.dataset.area === area) link.setAttribute('aria-current', 'page');
-    else link.removeAttribute('aria-current');
+    const target = link.dataset.area || '';
+    if (target === area) {
+      link.setAttribute('aria-current', 'page');
+      link.setAttribute('href', `#${view.page}`);
+    } else {
+      link.removeAttribute('aria-current');
+      if (Object.hasOwn(AREA_HOME, target)) link.setAttribute('href', `#${AREA_HOME[target]}`);
+    }
   }
-  const skip = $('skip-link');
-  if (skip) skip.setAttribute('href', view.page === 'overview' ? '#content' : `#page-${view.page}`);
   for (const [name, id] of [['sales', 'subnav-sales'], ['tech', 'subnav-tech']]) {
     const nav = $(id);
     if (!nav) continue;

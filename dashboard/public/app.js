@@ -104,6 +104,7 @@ function applyStaticTexts() {
   $('lang').value = state.lang;
   renderThemeButton();
   syncStopButton();
+  renderStopStatus();
 }
 
 function setLang(lang, remember) {
@@ -462,6 +463,7 @@ function render(d) {
   hbars('pipeline', d.pipeline.map((p) => ({ label: label('lead', p.status), count: p.count })), t('pipeline.empty'));
   renderErrors(d);
   renderLive(state.live);
+  labelTables();
   $('content').hidden = false;
 }
 
@@ -561,7 +563,6 @@ async function loadLive() {
 function drawOverview(data) {
   try {
     render(data);
-    labelTables();
     // Eine Meldung aus einem früheren, gescheiterten Zeichnen gilt nicht mehr; die zu einer Fehlerantwort bleibt.
     if (state.overviewProblem && state.overviewProblem.title === 'page.renderTitle') state.overviewProblem = null;
   } catch (error) {
@@ -671,6 +672,7 @@ async function sendControl(body, question) {
   const message = await postControl(body);
   // Gemerkt wird der Schlüssel, nicht der Text: Nach einem Sprachwechsel steht die Meldung in der neuen Sprache (#221).
   state.controlMessage = message;
+  renderStopStatus();
   // Jede Meldung hat eine eigene Nummer: Die Uhr einer früheren Meldung räumt eine spätere mit gleichem Text nicht vorzeitig ab.
   const shown = (state.controlMessageNo = (state.controlMessageNo || 0) + 1);
   setTimeout(() => clearControlMessage(shown), 15000);
@@ -685,13 +687,21 @@ async function sendControl(body, question) {
   load();
 }
 
-/** Der Stopp-Knopf in der Kopfzeile gilt auf jeder Seite; während einer Änderung ist er gesperrt. */
+/** Der Stopp-Knopf in der Kopfzeile gilt auf jeder Seite; während einer Änderung und bei bekannter Nur-Anzeige ist er gesperrt. */
 function syncStopButton() {
   const button = $('stop-calls');
-  if (button) button.disabled = !!state.controlBusy;
+  if (!button) return;
+  const readOnly = !!(state.control && state.control.ok && state.control.writable === false);
+  button.disabled = !!state.controlBusy || readOnly;
 }
 
-/** Scrollt zu einem Abschnitt der Startseite, öffnet ihn und setzt den Fokus für die Tastatur. */
+/** Meldung nach einem Klick auf „Anrufe stoppen“ steht in der Kopfzeile, also auf jeder Seite sichtbar. */
+function renderStopStatus() {
+  const node = $('stop-status');
+  if (node) node.textContent = typeof controlMessageText === 'function' ? controlMessageText() : '';
+}
+
+/** Scrollt zu einem Abschnitt der Startseite, öffnet ihn und setzt den Fokus auf den Abschnitt selbst. */
 function jumpTo(id) {
   const target = $(id);
   if (!target) return;
@@ -700,13 +710,8 @@ function jumpTo(id) {
     if (details) details.open = true;
   }
   if (typeof target.scrollIntoView === 'function') target.scrollIntoView({ block: 'start' });
-  const focusable = typeof target.querySelector === 'function' ? target.querySelector('button, a, input, select, [tabindex]') : null;
-  if (focusable && typeof focusable.focus === 'function') {
-    if (!focusable.hasAttribute('tabindex')) focusable.setAttribute('tabindex', '-1');
-    focusable.focus();
-  } else if (typeof target.focus === 'function') {
-    target.focus();
-  }
+  target.setAttribute('tabindex', '-1');
+  if (typeof target.focus === 'function') target.focus();
 }
 
 // --- „Braucht dich“ auf der Startseite (#826) ---------------------------------
@@ -785,6 +790,7 @@ function clearControlMessage(no) {
   state.controlMessage = null;
   if (state.controlStatusLine) state.controlStatusLine.textContent = '';
   else drawControl();
+  renderStopStatus();
 }
 
 /** Text der Meldung nach einem Klick in der aktuellen Sprache; ohne Meldung leer. */
@@ -938,6 +944,7 @@ function drawControl() {
   } catch (error) {
     console.error('renderControl', error);
   }
+  renderStopStatus();
 }
 
 // --- Offene Vorschläge zu den Suchbegriffen (#284) -------------------------

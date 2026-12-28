@@ -75,21 +75,54 @@ test('keine Config-Schlüssel in Beschriftungen oder Meldungen', () => {
   assert.equal(I18N.de['control.partial'], 'Nur zum Teil ausgeschaltet: Der Schlüssel steht mehrfach in Config und nicht jede Zeile ist aus. Bitte „Ausschalten“ noch einmal drücken und Config prüfen.');
 });
 
+/** Inhalt eines @media-Blocks; so kann keine Regel außerhalb des Blocks den Test bestehen. */
+function mediaBlock(css: string, query: string): string {
+  const start = css.indexOf(`@media (${query}) {`);
+  assert.ok(start >= 0, `@media (${query}) fehlt`);
+  const open = css.indexOf('{', start);
+  let depth = 0;
+  for (let i = open; i < css.length; i += 1) {
+    if (css[i] === '{') depth += 1;
+    else if (css[i] === '}') {
+      depth -= 1;
+      if (depth === 0) return css.slice(open + 1, i);
+    }
+  }
+  assert.fail(`@media (${query}) ist nicht geschlossen`);
+}
+
 test('am Handy liegt die Navigation unten, Tabellen werden zu Karten, hell und dunkel sind gepflegt', () => {
   const css = read('styles.css');
-  assert.match(css, /@media \(max-width: 900px\)[\s\S]*?\.bottom-nav\s*\{[^}]*position:\s*fixed;[^}]*bottom:\s*0;/);
-  assert.match(css, /@media \(max-width: 900px\)[\s\S]*?table\[data-cards="true"\][\s\S]*?display:\s*block;/);
+  const mobile = mediaBlock(css, 'max-width: 900px');
+  assert.match(mobile, /\.bottom-nav\s*\{[^}]*position:\s*fixed;[^}]*bottom:\s*0;/);
+  assert.match(mobile, /table\[data-cards="true"\][\s\S]*?\{[^}]*display:\s*block;/);
+  assert.match(mobile, /\.table-wrap\s*\{\s*overflow-x:\s*visible;\s*\}/);
   assert.match(css, /@media \(prefers-color-scheme: dark\)/);
   assert.match(css, /:root\[data-theme="dark"\]/);
+  // Der dunkle Hover des Stopp-Knopfs gilt nur im dunklen Design, nicht im hellen Systemdesign.
+  assert.ok(!/^:root:not\(\[data-theme="light"\]\) \.button-stop:hover\s*\{/m.test(css));
+  assert.match(css, /@media \(prefers-color-scheme: dark\) \{\s*:root:not\(\[data-theme="light"\]\) \.button-stop:hover/);
+  assert.match(css, /:root\[data-theme="dark"\] \.button-stop:hover/);
   assert.match(css, /:focus-visible/);
   assert.match(css, /overflow-wrap:\s*anywhere/);
   assert.match(css, /\.skip-link/);
   const html = read('index.html');
-  assert.ok(html.includes('class="skip-link"'));
+  assert.ok(html.includes('class="skip-link" id="skip-link" href="#workspace"'));
+  assert.ok(html.includes('class="workspace" id="workspace" tabindex="-1"'));
+  assert.ok(html.includes('id="stop-status"'));
   assert.ok(!/\son[a-z]+\s*=/.test(html), 'keine Inline-Ereignisse (CSP und Tastatur)');
   const app = read('app.js');
   const pages = read('pages.js');
   assert.ok(app.includes('function labelTables()') && app.includes('labelTables();'));
   assert.ok(app.includes("table.dataset.cards = 'true'"));
+  assert.ok(app.includes('function renderStopStatus()') && app.includes('renderStopStatus();'));
+  assert.ok(app.includes('state.control.writable === false'));
+  // Der Sprung setzt den Fokus auf den Abschnitt, nicht auf den ersten Knopf darin.
+  const jump = /function jumpTo\(id\) \{([\s\S]*?)\n\}/.exec(app)?.[1] ?? '';
+  assert.ok(jump.includes('target.setAttribute(\'tabindex\', \'-1\')') && !jump.includes("querySelector('button"));
   assert.ok(pages.includes("if (typeof labelTables === 'function') labelTables();"));
+  // Ein Tipp auf den aktiven Bereich bleibt auf der offenen Unterseite.
+  assert.ok(pages.includes('const AREA_HOME =') && pages.includes("link.setAttribute('href', `#${view.page}`)"));
+  // Die Fehlertabelle des Imports bekommt am Handy ebenfalls Kartenbeschriftungen.
+  assert.ok(read('import.js').includes("if (typeof labelTables === 'function') labelTables();"));
 });
