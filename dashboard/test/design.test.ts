@@ -94,9 +94,12 @@ function mediaBlock(css: string, query: string): string {
 test('am Handy liegt die Navigation unten, Tabellen werden zu Karten, hell und dunkel sind gepflegt', () => {
   const css = read('styles.css');
   const mobile = mediaBlock(css, 'max-width: 900px');
-  assert.match(mobile, /\.bottom-nav\s*\{[^}]*position:\s*fixed;[^}]*bottom:\s*0;/);
-  assert.match(mobile, /table\[data-cards="true"\][\s\S]*?\{[^}]*display:\s*block;/);
-  assert.match(mobile, /\.table-wrap\s*\{\s*overflow-x:\s*visible;\s*\}/);
+  // Prüft je Regel den Selektor und die Erklärung im selben Block; [\s\S]*? darf nicht in eine spätere Regel springen.
+  const hasRule = (selector: string, declaration: RegExp) => [...mobile.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .some(([, selectors, body]) => selectors.split(',').some((part) => part.trim() === selector) && declaration.test(body));
+  assert.ok(hasRule('.bottom-nav', /position:\s*fixed;[\s\S]*?bottom:\s*0;/), '.bottom-nav muss im 900px-Block fest unten stehen');
+  assert.ok(hasRule('table[data-cards="true"]', /display:\s*block;/), 'table[data-cards="true"] muss im 900px-Block display: block setzen');
+  assert.ok(hasRule('.table-wrap', /overflow-x:\s*visible;/), '.table-wrap muss im 900px-Block overflow-x: visible setzen');
   assert.match(css, /@media \(prefers-color-scheme: dark\)/);
   assert.match(css, /:root\[data-theme="dark"\]/);
   // Der dunkle Hover des Stopp-Knopfs gilt nur im dunklen Design, nicht im hellen Systemdesign.
