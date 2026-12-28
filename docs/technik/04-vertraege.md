@@ -117,6 +117,10 @@ LiveKit meldet Ereignisse eines Raums an `POST /webhook/stepsales-livekit`. Der 
 
 **Merkmal `dnc_pending` (Agent → LiveKit → n8n, #532):** Erkennt der Code einen Sperrwunsch, schreibt der Agent in die Raum-Metadaten `{"dnc_pending": {"call_id": "…", "lead_id": "rec…"}}` (`lead_id` leer, wenn ein Anrufer nicht zugeordnet ist). Keine Namen, Nummern oder Gesprächsinhalte. LiveKit schickt den Raum samt `metadata` in `room_finished` mit. Das Merkmal heißt „Sperrwunsch erkannt“, nicht „Meldung gescheitert“; ob etwas fehlt, prüft der Workflow in Airtable. Quellen: [`dnc_marker.py`](../../agent/src/stepsales_agent/dnc_marker.py), Node „Check event“ in [`livekit-ereignisse.ts`](../../n8n/workflows/src/livekit-ereignisse.ts).
 
+## Webhook bei Störungen (Voice Control → Ingenieur-Agent, #836)
+
+Ist der optionale Webhook konfiguriert, schickt der Wächterlauf in Voice Control bei Ausfällen, Abstürzen, Fehlern der Stufe `error`/`critical`, Alarm-Workflow-Ausfall und Entwarnung einen signierten Auftrag an den Empfänger (#844). Inhalt nur Kennung, Art, Stufe, System, Zeit und Link; Signatur `X-StepSales-Signature` (HMAC-SHA256 über Zeitstempel und Rohtext, 5 Minuten gültig). Vertrag: [`engineer-webhook.md`](../contracts/engineer-webhook.md).
+
 ## Einen Vertrag ändern
 
 Ein Vertrag hat immer zwei Seiten. Eine Änderung braucht deshalb im selben PR:

@@ -21,6 +21,17 @@ Schreiben geht über `/api/control` (gleicher Origin-, JSON-, Bestätigungs- und
 - `appointment_update` (Start, Dauer, Durchführung oder Status) und `followup_update` (Geplant für, Status; bei `sent` wird `Gesendet am` gesetzt).
 - Jede Änderung schreibt **zuerst** einen Eintrag ins `Fehler-Log` (Stufe `info`, Workflow `Voice Control (Dashboard)`, JSON mit Person, Zeit, Tabelle, alt/neu) und erst danach nach Airtable; scheitert Airtable, folgt ein Fehlereintrag. Tests: `test/schedule.test.ts`, Seite: `test/client-errors.test.ts`.
 
+## Webhooks bei Störungen (#836)
+
+Ist `ENGINEER_WEBHOOK_URL` und `ENGINEER_WEBHOOK_SECRET` gesetzt (beide optional, Secret mindestens 16 Zeichen, URL `https://`), schickt der Wächterlauf alle 5 Minuten signierte Aufträge an den Ingenieur-Agenten (#844), Quelle `src/webhooks.ts`. Vertrag mit Signatur, Inhalt und Empfängerregeln: [`docs/contracts/engineer-webhook.md`](../docs/contracts/engineer-webhook.md).
+
+- **Auslöser:** Ausfall von n8n, LiveKit, Stripe oder Apify; Alarm-Workflow nicht aktiv oder ohne Erfolg seit 25 Minuten; abgestürzter StepSales-Workflow; offener `Fehler-Log`-Eintrag der Stufe `error` oder `critical`; Entwarnung, sobald die Störung nicht mehr vorliegt. Je aktiver Störung genau ein Auftrag (`kind: fault`), bei Entwarnung einer (`kind: recovery`), Wiederholungen mit derselben Kennung.
+- **Inhalt:** nur `id`, `kind`, `level`, `system`, `time`, `link`. Kein Fehlertext, kein Kurztext, keine Meldung, keine Personendaten, keine Secrets. Für Abstürze Link auf die n8n-Ausführung, für Fehler-Einträge auf die Airtable-Zeile, für Dienste auf den Wächter-Eintrag.
+- **Signatur:** `X-StepSales-Signature: t=<Unix-Sekunden>,v1=<Hex>`, HMAC-SHA256 über `<t>.<Rohtext>` mit dem Secret. Der Empfänger prüft über den Rohtext; `t` höchstens 300 Sekunden alt/zukunftsfern, ein passendes `v1` genügt, Vergleich in fester Laufzeit (`verifyWebhookSignature`). Fehlende, unvollständige, falsche und alte Signaturen werden abgewiesen.
+- **Wiederholung:** sofortiger Versuch, dann in den nächsten Wächterläufen bis insgesamt 3 Versuche je Auftrag; jeder Versuch mit frischer Signatur, gleicher Kennung. Nach dem dritten Fehlversuch wird der Auftrag verworfen und einmal per Telegram gemeldet (`⚠️ Webhook-Auftrag nicht zugestellt: …`); scheitert Telegram, nächster Lauf erneut.
+- **Obergrenze:** höchstens 10 Zustellversuche je Kalenderstunde in UTC (Wiederholungen zählen mit). Darüber wartende Aufträge bleiben bis zur nächsten Stunde; höchstens 100 offene Aufträge. Zustand im KV `WATCH_STATE`, Schlüssel `engineer_webhooks`.
+- **Ohne Konfiguration:** es passiert nichts, kein KV-Zugriff und keine zusätzliche Airtable-Anfrage. Ist der Webhook konfiguriert, liest der Wächterlauf zusätzlich offene `error`/`critical`-Einträge im `Fehler-Log` (nur `Stufe`, `Zeit`, `Quelle`, höchstens 2 Seiten). Lesefehler dort erzeugen keine falsche Entwarnung; Fehler hier halten Wächter und Telegram nicht auf. Tests: `test/webhooks.test.ts`.
+
 ## Generator: Typen, Feldlisten und einfache Formulare (#828)
 
 `scripts/generate-schema.mjs` liest [`airtable/schema.json`](../airtable/schema.json) und erzeugt zwei Dateien, die nicht von Hand geändert werden:
@@ -295,7 +306,8 @@ src/access.ts     Prüfung des Access-Tokens (jose), Adressliste, fail-closed; S
 src/airtable.ts   Lesender Airtable-Zugriff, Tabellen-IDs, Feldnamen, Seitengrenzen
 src/summary.ts    Auswertung als reine Funktionen
 src/live.ts       Karte „Systeme live“: LiveKit, n8n, Apify, Stripe, je Quelle mit eigenem Zustand (#67)
-src/watch.ts      Wächter im Zeitplan: Ausfälle an Telegram, abgestürzte Workflows ins Fehler-Log (#696)
+src/watch.ts      Wächter im Zeitplan: Ausfälle an Telegram, abgestürzte Workflows ins Fehler-Log (#696), Webhook-Auslöser (#836)
+src/webhooks.ts   Signierte Webhook-Aufträge bei Störungen, Wiederholung, Stundenobergrenze, Telegram-Hinweis (#836)
 src/control.ts    Karte „Steuerung“: fünf Schalter, Prüfung, Schreiben mit AIRTABLE_WRITE_TOKEN, Protokoll im Fehler-Log (#221)
 src/review.ts     Leads in Prüfung freigeben und ablehnen: Prüfung an frischen Daten, Protokoll, Schreiben, Rücknahme (#288)
 src/campaign-import.ts  Kampagnen-Import: reicht die Aufnahme-Datei an den n8n-Webhook weiter (#245)

@@ -10,12 +10,17 @@
 
 import { writer, type ControlEnv } from './control.ts';
 import { lastSuccessAt, loadLive, type LiveEnv } from './live.ts';
+import { runEngineerWebhooks, type WebhookEnv, type WebhookFault } from './webhooks.ts';
 import type { WatchDailyReport, WatchData, WatchIncident, WatchStore } from './types.ts';
 
 export interface WatchEnv extends LiveEnv, ControlEnv {
   WATCH_STATE: WatchStore;
   TELEGRAM_BOT_TOKEN?: string;
   TELEGRAM_CHAT_ID?: string;
+  /** Webhooks bei Störungen (#836), optional. Ohne URL und Secret bleibt die Zustellung aus. */
+  ENGINEER_WEBHOOK_URL?: string;
+  ENGINEER_WEBHOOK_SECRET?: string;
+  AIRTABLE_TOKEN?: string;
 }
 
 interface State {
@@ -321,6 +326,7 @@ export async function runWatch(env: WatchEnv, doFetch: typeof fetch, now: Date):
     if (code !== 'not_configured') checks[label] = code === 'ok' ? null : `${REASONS[code]}${status ? ` (${status})` : ''}`;
   }
 
+  const crashFaults: WebhookFault[] = [];
   if (live.n8n.data) {
     const alert = live.n8n.data.workflows.find((w) => w.name === ALERT_WORKFLOW);
     try {
@@ -336,8 +342,17 @@ export async function runWatch(env: WatchEnv, doFetch: typeof fetch, now: Date):
     }
 
     const seen: string[] = [];
+    const n8nBase = (env.N8N_API_URL ?? '').replace(/\/+$/, '');
     for (const w of live.n8n.data.workflows) {
       if (!w.lastFailed) continue;
+      // Webhook-Auftrag (#836): nur System, Zeit und Link auf die Ausführung, nie Fehlertext.
+      crashFaults.push({
+        key: `crash:${w.id}`,
+        level: 'error',
+        system: `Workflow: ${w.name}`,
+        time: w.lastFailed.at,
+        link: n8nBase ? `${n8nBase}/workflow/${w.id}/executions/${w.lastFailed.id}` : `${DASHBOARD_URL}/#alerts`,
+      });
       // shortcut: ein Eintrag je Workflow und Tag; weitere Abstürze am selben Tag zeigt nur „Systeme live“.
       const title = `Workflow abgestürzt · ${w.name} · ${day(w.lastFailed.at)}`;
       if (!state.crashes.includes(title)) {
@@ -476,6 +491,26 @@ export async function runWatch(env: WatchEnv, doFetch: typeof fetch, now: Date):
     await updateReport(env.WATCH_STATE, capped, now, at);
     console.log(JSON.stringify({ message: 'watch', down: Object.keys(state.down), crashes: state.crashes.length, incidents: incidentsChanged ? capped.length : 0 }));
   });
+
+  // Webhooks bei Störungen (#836): nach den Einträgen, damit die Links auf denselben Kennungen beruhen.
+  // Ein Fehler hier hält den Wächter und seine Telegram-Meldung nicht auf und wird nur als Code geloggt.
+  try {
+    const serviceFaults: WebhookFault[] = [];
+    for (const [name, problem] of Object.entries(checks)) {
+      if (problem === null) continue;
+      const since = down[name]?.since ?? state.down[name]?.since ?? at;
+      serviceFaults.push({
+        key: `service:${name}`,
+        level: 'critical',
+        system: name,
+        link: incidentLink(incidentId(name, since)),
+      });
+    }
+    const hooks = await runEngineerWebhooks(env as unknown as WebhookEnv, doFetch, now, [...serviceFaults, ...crashFaults], (text) => sendTelegram(env, text, doFetch));
+    if (hooks) console.log(JSON.stringify({ message: 'watch_webhooks', ...hooks }));
+  } catch (error) {
+    console.error(JSON.stringify({ message: 'watch_webhooks', ok: false, error: error instanceof Error ? error.message : String(error) }));
+  }
 }
 
 // ---- Alarmzentrale: Fehler erledigen, zuweisen, Notiz (#829) --------------
