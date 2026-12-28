@@ -443,6 +443,8 @@ return [{ json: { sub: { id: b.sub_id, 'Antworten': text.slice(0, 95000), 'Statu
 // Der Status wurde beim Öffnen geprüft, das kann lange her sein: Ein zweiter Tab würde Antworten und Status überschreiben.
 // Gegen zwei Tabs: recheck → „Form: claim submission“ schreibt eine Vormerkung in Antworten → 5 s warten →
 // zurücklesen → „Claim ours?“ lässt nur die stehende Vormerkung speichern. Eine Vormerkung zählt zwei Minuten.
+// Airtable kennt kein bedingtes Update/Compare-and-Swap: Bei stark verzögerten parallelen Absendungen bleibt ein
+// theoretisches Restfenster. Bewusst hingenommen (Graphify P1, Owner-Ausnahme nach AGENTS.md §4 in PR #848).
 const formRecheck = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
