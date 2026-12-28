@@ -103,6 +103,8 @@ function applyStaticTexts() {
   for (const node of document.querySelectorAll('[data-i18n-aria]')) node.setAttribute('aria-label', t(node.dataset.i18nAria));
   $('lang').value = state.lang;
   renderThemeButton();
+  syncStopButton();
+  renderStopStatus();
 }
 
 function setLang(lang, remember) {
@@ -114,6 +116,7 @@ function setLang(lang, remember) {
   // Auch ohne Auswahl: Steht nur die Meldung zu einem Klick da, wechselt sie mit der Sprache (#221).
   if (state.control || state.controlMessage) drawControl();
   drawProposals();
+  drawNeeds();
   drawQuality();
   overviewBanners(state.data, state.fetchError);
   renderAge();
@@ -148,7 +151,22 @@ function renderBanners(data, fetchErrorKey) {
   fill('banners', list);
 }
 
+function renderStartSummary(d) {
+  const stateKey = Object.hasOwn(MODE, d.mode.state) ? d.mode.state : 'unknown';
+  const params = {
+    busy: int.format(d.lines.busy),
+    configured: int.format(d.lines.configured),
+    calls: int.format(d.calls.today.total),
+  };
+  setText('start-summary', t(`start.summary.${stateKey}`, params));
+  const errors = d.errors.open.critical + d.errors.open.error;
+  setText('start-summary-note', errors > 0 ? t('start.errorsHint', { n: int.format(errors) }) : '');
+  const card = $('status-card');
+  if (card) card.dataset.state = stateKey;
+}
+
 function renderTiles(d) {
+  renderStartSummary(d);
   const [kind, icon] = MODE[d.mode.state] || MODE.unknown;
   $('mode-badge').replaceWith(Object.assign(badge(kind, icon, t(`mode.${d.mode.state in MODE ? d.mode.state : 'unknown'}`)), { id: 'mode-badge' }));
   setText('mode-reason', `${t(`reason.${d.mode.reasonCode}`)}. ${t('mode.hours', { a: d.mode.windowStart, b: d.mode.windowEnd, tz: d.mode.timezone })}`);
@@ -431,6 +449,7 @@ function renderErrors(d) {
 function render(d) {
   state.timezone = d.mode.timezone;
   renderTiles(d);
+  renderNeeds(d);
   renderDays(d);
   const finished = d.calls.outcomes.reduce((sum, o) => sum + o.count, 0);
   setText('outcomes-sub', t('outcomes.sub', { n: int.format(finished) }));
@@ -444,6 +463,7 @@ function render(d) {
   hbars('pipeline', d.pipeline.map((p) => ({ label: label('lead', p.status), count: p.count })), t('pipeline.empty'));
   renderErrors(d);
   renderLive(state.live);
+  labelTables();
   $('content').hidden = false;
 }
 
@@ -647,10 +667,12 @@ async function postControl(body) {
 async function sendControl(body, question) {
   if (state.controlBusy || !window.confirm(question)) return;
   state.controlBusy = true;
+  syncStopButton();
   $('control').querySelectorAll('button, input').forEach((node) => { node.disabled = true; });
   const message = await postControl(body);
   // Gemerkt wird der Schlüssel, nicht der Text: Nach einem Sprachwechsel steht die Meldung in der neuen Sprache (#221).
   state.controlMessage = message;
+  renderStopStatus();
   // Jede Meldung hat eine eigene Nummer: Die Uhr einer früheren Meldung räumt eine spätere mit gleichem Text nicht vorzeitig ab.
   const shown = (state.controlMessageNo = (state.controlMessageNo || 0) + 1);
   setTimeout(() => clearControlMessage(shown), 15000);
@@ -659,9 +681,104 @@ async function sendControl(body, question) {
     await loadControl();
   } finally {
     state.controlBusy = false;
+    syncStopButton();
     drawControl();
   }
   load();
+}
+
+/** Der Stopp-Knopf in der Kopfzeile gilt auf jeder Seite; während einer Änderung und bei bekannter Nur-Anzeige ist er gesperrt. */
+function syncStopButton() {
+  const button = $('stop-calls');
+  if (!button) return;
+  const readOnly = !!(state.control && state.control.ok && state.control.writable === false);
+  button.disabled = !!state.controlBusy || readOnly;
+}
+
+/** Meldung nach einem Klick auf „Anrufe stoppen“ steht in der Kopfzeile, also auf jeder Seite sichtbar. */
+function renderStopStatus() {
+  const node = $('stop-status');
+  if (node) node.textContent = typeof controlMessageText === 'function' ? controlMessageText() : '';
+}
+
+/** Scrollt zu einem Abschnitt der Startseite, öffnet ihn und setzt den Fokus auf den Abschnitt selbst. */
+function jumpTo(id) {
+  const target = $(id);
+  if (!target) return;
+  if (typeof target.closest === 'function') {
+    const details = target.closest('details');
+    if (details) details.open = true;
+  }
+  if (typeof target.scrollIntoView === 'function') target.scrollIntoView({ block: 'start' });
+  target.setAttribute('tabindex', '-1');
+  if (typeof target.focus === 'function') target.focus();
+}
+
+// --- „Braucht dich“ auf der Startseite (#826) ---------------------------------
+
+function needItem(item) {
+  const action = item.href
+    ? el('a', { class: 'button button-small', href: item.href, text: t(item.actionKey) })
+    : el('button', { type: 'button', class: 'button button-small', text: t(item.actionKey) });
+  if (!item.href) action.addEventListener('click', () => jumpTo(item.target));
+  return el('div', { class: 'need' }, [
+    el('div', { class: 'need-main' }, [
+      el('p', { class: 'need-title', text: t(item.titleKey, { n: item.countText }) }),
+      el('p', { class: 'need-note', text: t(item.noteKey) }),
+    ]),
+    action,
+  ]);
+}
+
+function renderNeeds(d) {
+  const list = $('needs-list');
+  const sub = $('needs-sub');
+  if (!list || !d) return;
+  const items = [];
+  if (d.inReview && d.inReview.count > 0) {
+    items.push({ countText: int.format(d.inReview.count), titleKey: 'needs.inreview', noteKey: 'needs.inreviewNote', target: 'inreview-card', actionKey: 'needs.actionReview' });
+  }
+  if (d.review && d.review.count > 0) {
+    items.push({ countText: int.format(d.review.count), titleKey: 'needs.blocked', noteKey: 'needs.blockedNote', target: 'review-card', actionKey: 'needs.actionReview' });
+  }
+  const errors = d.errors && d.errors.open ? d.errors.open.critical + d.errors.open.error : 0;
+  if (errors > 0) {
+    items.push({ countText: int.format(errors), titleKey: 'needs.errors', noteKey: 'needs.errorsNote', href: '#alerts', actionKey: 'needs.actionAlerts' });
+  }
+  if (state.proposals && state.proposals.open > 0) {
+    const n = `${int.format(state.proposals.open)}${state.proposals.capped ? '+' : ''}`;
+    items.push({ countText: n, titleKey: 'needs.proposals', noteKey: 'needs.proposalsNote', target: 'proposals-card', actionKey: 'needs.actionProposals' });
+  }
+  if (sub) setText('needs-sub', items.length ? t('needs.sub', { n: int.format(items.length) }) : t('needs.subNone'));
+  fill('needs-list', items.length ? items.map(needItem) : [el('p', { class: 'needs-empty', text: t('needs.empty') })]);
+}
+
+/** Ein Zeichenfehler in der Liste hält die Startseite nicht auf. */
+function drawNeeds() {
+  try {
+    renderNeeds(state.data);
+  } catch (error) {
+    console.error('renderNeeds', error);
+  }
+}
+
+/** Tabellen mit Kopfzeile bekommen je Zelle die Spaltenbeschriftung; am Handy werden sie zu Karten (#826). */
+function labelTables() {
+  try {
+    for (const table of document.querySelectorAll('table')) {
+      const head = table.querySelector('thead tr');
+      if (!head) continue;
+      const headers = Array.from(head.children).map((th) => (th.textContent || '').trim());
+      if (!headers.length) continue;
+      table.dataset.cards = 'true';
+      for (const row of table.querySelectorAll('tbody tr')) {
+        Array.from(row.children).forEach((cell, index) => {
+          if (cell.tagName !== 'TD' || cell.hasAttribute('colspan')) return;
+          cell.setAttribute('data-label', headers[index] || '');
+        });
+      }
+    }
+  } catch { /* Die Anzeige bleibt auch ohne Beschriftung lesbar. */ }
 }
 
 /**
@@ -673,6 +790,7 @@ function clearControlMessage(no) {
   state.controlMessage = null;
   if (state.controlStatusLine) state.controlStatusLine.textContent = '';
   else drawControl();
+  renderStopStatus();
 }
 
 /** Text der Meldung nach einem Klick in der aktuellen Sprache; ohne Meldung leer. */
@@ -811,6 +929,7 @@ function watchControl(data) {
 /** Zeichnet die Karte „Steuerung“. Sie ist ein Zusatz: Ein Fehler beim Zeichnen steht in der Konsole und hält weder die Übersicht noch einen Sprachwechsel auf. */
 function drawControl() {
   try {
+    syncStopButton();
     // Eine getippte, noch nicht gesetzte Leitungszahl bleibt beim Neuzeichnen stehen, samt Fokus.
     const before = state.controlInput;
     const typed = before && state.controlInputBase !== undefined && before.value !== state.controlInputBase ? before.value : null;
@@ -825,6 +944,7 @@ function drawControl() {
   } catch (error) {
     console.error('renderControl', error);
   }
+  renderStopStatus();
 }
 
 // --- Offene Vorschläge zu den Suchbegriffen (#284) -------------------------
@@ -858,6 +978,7 @@ function renderProposals(p) {
 function drawProposals() {
   try {
     renderProposals(state.proposals);
+    drawNeeds();
   } catch (error) {
     console.error('renderProposals', error);
   }
@@ -913,6 +1034,7 @@ function renderQuality(q) {
     stale.hidden = !state.qualityStale;
     if (state.qualityStale) setText('quality-stale', t('quality.stale', { time: clock(q.dataAt) }));
   }
+  labelTables();
 }
 
 /** Die Kachel ist ein Zusatz: Ein Zeichenfehler hält weder die Übersicht noch einen Sprachwechsel auf. */
@@ -967,6 +1089,9 @@ document.querySelectorAll('input[name="scope"]').forEach((input) => input.addEve
   load();
 }));
 $('refresh').addEventListener('click', () => { load(); loadControl(); loadProposals(true); schedule(); });
+$('stop-calls').addEventListener('click', () => {
+  sendControl({ action: 'dial_enabled', value: false }, t('control.confirmDialOff'));
+});
 $('lang').addEventListener('change', (event) => setLang(event.target.value, true));
 $('theme').addEventListener('click', () => {
   const next = currentTheme() === 'dark' ? 'light' : 'dark';

@@ -151,6 +151,7 @@ function drawImport() {
   setText('import-status', message ? t(message.key, message.params) : '');
   $('import-status').className = `import-status import-${message ? message.kind : 'info'}`;
   fill('import-result', errors ? importErrors(errors) : preview ? importPreview(preview) : []);
+  if (typeof labelTables === 'function') labelTables();
   const write = $('import-write');
   write.hidden = !checked;
   write.disabled = busy;

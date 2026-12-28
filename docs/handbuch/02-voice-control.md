@@ -22,7 +22,8 @@ Kommt kein Code oder steht dort „Kein Zugriff“: [05 Fehlerfälle](05-fehlerf
 | Element | Bedeutung |
 | --- | --- |
 | Datenstand | Zeitpunkt der Zahlen. Das Dashboard liest Airtable höchstens einmal je Minute |
-| Navigation | Übersicht, Kampagnen, Leads, Gespräche, Scraping, Fehler und Alerts, Berufsgruppen (Berufsgruppen nur Anzeige: Monatsbericht, Vorschläge zu den Suchbegriffen, Suchbegriffe je Lead-Regel) |
+| Anrufe stoppen | Schaltet den Wählbetrieb sofort aus, auf jeder Seite oben. Derselbe Schalter wie „Ausschalten“ in der Karte „Steuerung“ |
+| Navigation | Seit #826 nach Bereichen geordnet: Start, Verkauf (Kampagnen, Leads), Gespräche, Technik (Lead-Suche, Fehler und Alerts, Berufsgruppen; Berufsgruppen nur Anzeige: Monatsbericht, Vorschläge zu den Suchbegriffen, Suchbegriffe je Lead-Regel). Am Handy liegt die Navigation unten, mit Unterpunkten für Verkauf und Technik. Auswertung und Einstellungen kommen erst mit ihren Funktionen dazu |
 | Alle / Echtdaten / Testdaten | Filter nach dem Häkchen `Testdaten`. Gilt für alles außer den Leitungen |
 | Aktualisieren | Zahlen neu holen |
 | Sprache | Deutsch, Englisch, Bosnisch. Inhalte aus Airtable (Firmennamen, Fehlernotizen) werden nicht übersetzt |
@@ -32,7 +33,9 @@ Kommt kein Code oder steht dort „Kein Zugriff“: [05 Fehlerfälle](05-fehlerf
 
 Was Voice Control **nie** zeigt: Telefonnummern, E-Mail-Adressen, Ansprechpartner. Gesprächsinhalte zeigt nur die Seite „Gespräche“, und nur, wenn ein Transkript in der Ablage liegt (Abschnitt „Seite Gespräche“).
 
-## Seite „Übersicht“
+## Startseite
+
+Seit #826 ist die Startseite logisch geordnet: oben der Zustand in einem Satz und die Leitungen, darunter die Liste **„Braucht dich“** mit Knöpfen zu Leads in Prüfung, gesperrten Leads, offenen Fehlern und offenen Vorschlägen, dann die Zahlen von heute und die weiteren Tabellen unter „Weitere Zahlen“. Am Handy werden Tabellen zu Karten. Die volle Karte „Steuerung“ steht nur hier auf der Startseite, nicht mehr auf jeder Seite; „Anrufe stoppen“ steht weiter in der Kopfzeile jeder Seite.
 
 ### Karte „Steuerung“: die fünf Schalter
 
@@ -42,7 +45,7 @@ Jede Änderung fragt vorher nach und nennt die Folge. Danach steht im Fehler-Log
 
 | Schalter | Knopf | Was passiert | Grenzen |
 | --- | --- | --- | --- |
-| **Wählbetrieb** (`dial_enabled`) | „Einschalten“ / „Ausschalten“ | „Ausschalten“ steht immer da (seit #524): auch wenn der Wählbetrieb schon aus ist oder die Karte ihren Stand nicht lesen kann („unbekannt“). Ausschalten setzt den Kill-Switch auf `false`: Ab dem nächsten Dispatcher-Lauf startet kein neuer Anruf. Laufende Gespräche enden normal. Einschalten (seit #510) setzt `true`; gewählt wird nur, wenn Anrufzeit, Testbetrieb und Kampagnen es erlauben | Schaltet jemand gleichzeitig aus, nimmt das Dashboard das Einschalten sofort zurück (Meldung „stopped_concurrently“). Nach einem automatischen Stopp erst die Ursache beheben ([`kill-switch.md`](../runbooks/kill-switch.md), „Wieder freigeben“) |
+| **Wählbetrieb** | „Einschalten“ / „Ausschalten“ (in der Kopfzeile jeder Seite: „Anrufe stoppen“) | „Ausschalten“ steht immer da (seit #524): auch wenn der Wählbetrieb schon aus ist oder die Karte ihren Stand nicht lesen kann („unbekannt“). Ausschalten setzt den Kill-Switch auf `false`: Ab dem nächsten Dispatcher-Lauf startet kein neuer Anruf. Laufende Gespräche enden normal. Einschalten (seit #510) setzt `true`; gewählt wird nur, wenn Anrufzeit, Testbetrieb und Kampagnen es erlauben | Schaltet jemand gleichzeitig aus, nimmt das Dashboard das Einschalten sofort zurück (Meldung „stopped_concurrently“). Nach einem automatischen Stopp erst die Ursache beheben ([`kill-switch.md`](../runbooks/kill-switch.md), „Wieder freigeben“) |
 | **Leitungen** (`max_parallel_calls`) | Zahl eingeben, „Setzen“ | so viele Anrufe gleichzeitig | 0 bis zur Obergrenze `max_parallel_hard_limit` (nie über 20). Mehr Leitungen heißt mehr gleichzeitige Anrufe und Kosten |
 | **Kampagne …** | „Pausieren“ / „Fortsetzen“ | setzt den Status `Aktiv` ↔ `Pausiert` | Wirkt auf das Wählen erst mit eingeschaltetem Wählbetrieb (#180). Nur zwischen `Aktiv` und `Pausiert`. Bei `Entwurf`, `Test` oder `Beendet` steht zwar „Fortsetzen“ da, gespeichert wird aber nichts (Meldung „Nicht gespeichert (status_transition_not_allowed)“). Diese Status ändert man im Airtable-Interface. Fortsetzen heißt: echte Anrufe, also „bestätige“ von Denis |
 | **Scraping: …** (je Lead-Regel) | „Einschalten“ / „Ausschalten“ | setzt `Scraping aktiv` der Regel | Einschalten nur bei aktiver Regel. **Startet keinen Abruf**; der läuft nur von Hand in n8n und kostet Credits |

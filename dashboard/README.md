@@ -10,6 +10,12 @@ Gemeinsame Sicht für Denis und Adel auf den Betrieb, mit fünf Schaltern. „Vo
 
 Dazu kommen die Seiten je Bereich (#222, Abschnitt „Seiten“). Betrieb, Secrets und Kontrolle aller Stufen stehen im Runbook [`docs/runbooks/dashboard.md`](../docs/runbooks/dashboard.md); dieses README beschreibt den Quelltext.
 
+## Oberfläche und Navigation (#826)
+
+Die Oberfläche ist nach Bereichen geordnet: **Start** (`#overview`), **Verkauf** (Kampagnen, Leads), **Gespräche** und **Technik** (Lead-Suche, Fehler und Alerts, Berufsgruppen). Auswertung und Einstellungen erscheinen erst, wenn ihre Funktionen umgesetzt sind. Am Rechner steht die Navigation in der Seitenleiste; bis 900 px liegt sie fest unten, mit Unterpunkten für Verkauf und Technik.
+
+**„Anrufe stoppen“** steht in der Kopfzeile auf jeder Seite und schickt denselben Schalter `dial_enabled = false` wie „Ausschalten“. Die volle Karte **„Steuerung“** mit den fünf Schaltern steht nur auf der Startseite. Die Startseite zeigt zuerst den Zustand in einem Satz, die Leitungen, die Liste **„Braucht dich“** (Leads in Prüfung, gesperrte Leads, offene Fehler, offene Vorschläge) und die Zahlen von heute; weitere Tabellen stehen unter **„Weitere Zahlen“**. Die Beschriftungen nennen keine Config-Schlüssel. Bis 900 px werden Tabellen mit Kopfzeile zu Karten: `labelTables()` in `public/app.js` setzt die Spaltenbeschriftung, `styles.css` formatiert. Hell/Dunkel, Sprache, Filter und native Bestätigungsdialoge bleiben wie bisher; alle Texte stehen in `public/i18n.js` in Deutsch, Englisch und Bosnisch. Test: `test/design.test.ts`.
+
 - **Neuester Deploy:** 2026-12-22, 16:21 Uhr, von `main` `1e114a0`, Version `182ccb7f-e3e3-42d2-aee4-f24e9ad6e164` (#524, #288; Runbook, „Deploy-Verlauf“).
 - **Stand davor (2026-12-17, 09:43 Uhr, in Cloudflare gelesen mit `wrangler deployments status`):** Läuft auf `https://vc.activi.io` hinter Cloudflare Access (erster Deploy 2026-12-01, 22:51 CET, Runbook). Aktiv ist zu 100 % Version `32bc8980-c99e-4936-a455-a6eab71063ca`, deployt am 2026-12-16, 14:10 Uhr, von `main` `40d0dea`: Stufen 1 bis 3, die Seiten je Bereich (#222, #284) und die Seite „Gespräche“ (#483), fünf Schalter (#360), Rückmeldung und Sperre der Schalter (#401, #452, #458), Link der Karte „Leads in Prüfung“ zum Airtable-Interface (#402). `AIRTABLE_WRITE_TOKEN` ist seit dem 2026-12-14, 21:05 Uhr gesetzt (Name am 2026-12-17 mit `wrangler secret list` gelesen); die Karte „Steuerung“ ist damit nicht mehr auf Anzeige beschränkt. Laut Runbook nicht geprüft: die Rechte des Tokens und ob ein Schalten klappt. Verlauf und Rücknahme: [`docs/runbooks/dashboard.md`](../docs/runbooks/dashboard.md), „Deploy-Verlauf“.
 - **Laufzeit:** Cloudflare Worker mit statischen Dateien. Der Worker läuft vor jeder Datei (`run_worker_first`).
@@ -37,7 +43,7 @@ Der Filter „Alle / Echtdaten / Testdaten“ gilt für alles außer den Leitung
 
 Stand 2026-12-17: deployt mit Version `32bc8980` vom 2026-12-16, 14:10 Uhr, von `main` `40d0dea` (siehe Runbook, „Deploy-Verlauf“). Nach der Anmeldung geprüft ist laut Runbook die Seite „Gespräche“ (2026-12-16); für die übrigen Seiten ist dort keine Kontrolle nach der Anmeldung eingetragen.
 
-Die Navigation oben wechselt zwischen sechs Seiten (`PAGES` in `public/pages.js`; die sechste, „Berufsgruppen“, kam mit #284 dazu). Die Adresse merkt sich die Seite (`#campaigns`, `#leads`, `#scraping`, `#alerts`, `#jobgroups`; ohne Angabe die Übersicht). Alle Seiten lesen nur; es gibt keine Schalter. Filter, Sprache und Design gelten auf jeder Seite.
+Die Navigation (am Rechner links, am Handy unten; seit #826 nach Bereichen geordnet) wechselt zwischen den sieben Seiten (`PAGES` in `public/pages.js`; die sechste, „Berufsgruppen“, kam mit #284 dazu). Die Adresse merkt sich die Seite (`#campaigns`, `#leads`, `#scraping`, `#alerts`, `#jobgroups`; ohne Angabe die Startseite). Alle Seiten lesen nur; es gibt keine Schalter. Filter, Sprache und Design gelten auf jeder Seite.
 
 | Seite | Inhalt | Quelle in Airtable | Adresse im Worker |
 | --- | --- | --- | --- |
@@ -48,7 +54,7 @@ Die Navigation oben wechselt zwischen sechs Seiten (`PAGES` in `public/pages.js`
 | Fehler und Alerts | offene Einträge nach Stufe, Quelle und Workflow; „Alert steht aus“ und „Alert gesendet“; erledigte Einträge der letzten 7 Tage | `Fehler-Log` | `/api/alerts` |
 | Berufsgruppen (#284, nur Anzeige) | letzter Monatsbericht (Datenstand, Kurzfassung, Hinweis bei veralteten Daten), offene Vorschläge zu den Suchbegriffen mit Regel, Kampagne, Kennzahlen, Begründung und Verfallsdatum, Verlauf (angenommen, abgelehnt, verfallen, umgesetzt), aktive Suchbegriffe je Lead-Regel. Der Begriff führt zur Zeile in Airtable; angenommen und abgelehnt wird dort | `Berufsgruppen-Berichte`, `Suchbegriff-Vorschläge`, `Lead-Regeln`, `Kampagnen` | `/api/jobgroups` |
 
-Nicht auf diesen Seiten: die Liste „Leads in Prüfung“ mit Freigabe (#288), die Schalter (#221); beide stehen auf der Übersicht.
+Nicht auf diesen Seiten: die Liste „Leads in Prüfung“ mit Freigabe (#288), die Schalter (#221); beide stehen auf der Startseite.
 
 **Seite „Berufsgruppen“ (#284).** Drei Airtable-Anfragen, nur wenn die Seite offen ist, mit demselben Zwischenspeicher wie die anderen Seiten. Die drei Tabellen haben kein Feld `Testdaten`; der Filter Alle / Echtdaten / Testdaten ändert die Seite nicht. Lange Texte sind gekürzt (Kurzfassung 4.000 Zeichen, Begründung und Kennzahlen je 600, höchstens 200 Suchbegriffe je Regel). Die Seite schreibt nichts und hat keinen Knopf (ADR-0029: „Alles andere bleibt Anzeige“; Entscheidung von Denis vom 2026-12-10, 14:04 Uhr). Nicht gebaut: die Zahl der offenen Vorschläge auf der Übersicht. Sie bräuchte bei jedem Abruf der Übersicht eine weitere Airtable-Anfrage (#226); das entscheidet Denis in #284.
 
