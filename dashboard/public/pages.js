@@ -4,6 +4,9 @@
 'use strict';
 
 const PAGES = ['overview', 'campaigns', 'leads', 'calls', 'scraping', 'alerts', 'jobgroups'];
+// Bereiche der neuen Navigation (#826): Seiten werden logisch geordnet, ohne ihre Adressen zu ändern.
+const PAGE_AREA = { overview: 'start', campaigns: 'sales', leads: 'sales', calls: 'talks', scraping: 'tech', alerts: 'tech', jobgroups: 'tech' };
+const AREA_PAGES = { sales: ['campaigns', 'leads'], tech: ['scraping', 'alerts', 'jobgroups'] };
 const PHASE_BADGE = {
   running: ['good', '✓'], test_running: ['warning', '!'], draft: ['neutral', '○'], paused: ['neutral', '⏸'], finished: ['neutral', '■'],
   no_legal_basis: ['critical', '✕'], no_start: ['serious', '?'], not_started: ['neutral', '…'], ended: ['neutral', '■'], unknown: ['serious', '?'],
@@ -402,6 +405,7 @@ function renderLeadDetail() {
   fill('history-payments', d.payments.length
     ? kvRows(d.payments.map((p) => [label('payment', p.status), euro(p.status === 'paid' ? p.received : p.expected)]))
     : [emptyRow(2, t('history.noPayments'))]);
+  if (typeof labelTables === 'function') labelTables();
 }
 
 function openLead(id) {
@@ -752,6 +756,7 @@ const PAGE_RENDER = { campaigns: renderCampaigns, leads: renderLeads, calls: ren
 function renderPage(page, d) {
   state.timezone = d.timezone;
   PAGE_RENDER[page](d);
+  if (typeof labelTables === 'function') labelTables();
   if (page === 'leads') {
     if (view.detailId && view.detailScope !== state.scope) openLead(view.detailId);
     else renderLeadDetail();
@@ -769,6 +774,26 @@ function syncViews() {
   for (const link of document.querySelectorAll('.pages a')) {
     if (link.dataset.page === view.page) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
+  }
+  // Am Handy: vier Bereiche unten, Unterpunkte darüber (#826).
+  const area = PAGE_AREA[view.page] || 'start';
+  for (const link of document.querySelectorAll('.bottom-nav a')) {
+    if (link.dataset.area === area) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+  const skip = $('skip-link');
+  if (skip) skip.setAttribute('href', view.page === 'overview' ? '#content' : `#page-${view.page}`);
+  for (const [name, id] of [['sales', 'subnav-sales'], ['tech', 'subnav-tech']]) {
+    const nav = $(id);
+    if (!nav) continue;
+    const show = (AREA_PAGES[name] || []).includes(view.page);
+    nav.hidden = !show;
+    if (show && typeof nav.querySelectorAll === 'function') {
+      for (const link of nav.querySelectorAll('a')) {
+        if (link.dataset.subpage === view.page) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+      }
+    }
   }
 }
 

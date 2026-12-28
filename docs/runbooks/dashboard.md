@@ -231,7 +231,7 @@ Ein Secret wirkt sofort, ohne neuen Deploy. Agent-Deploy-Status (Running/Down) g
 
 ## Stufe 3: Steuerung (Voice Control, Issue #221)
 
-Karte „Steuerung“ oben im Dashboard. Fünf Schalter (der fünfte, Hormon-Modul, seit #360):
+Karte „Steuerung“ unten auf der Startseite; „Anrufe stoppen“ steht seit #826 in der Kopfzeile jeder Seite (derselbe Schalter `dial_enabled = false`). Fünf Schalter (der fünfte, Hormon-Modul, seit #360):
 
 Stand 2026-12-14, 16:03 Uhr: deployt mit Version `96a0e429`, fünf Schalter inklusive Hormon-Modul (#360, #367) und Reihenfolge aus #364. Ohne `AIRTABLE_WRITE_TOKEN` antwortet `/api/control` weiter mit 503 (`not_configured`); die Karte zeigt nur an.
 
@@ -276,7 +276,7 @@ Ohne `AIRTABLE_WRITE_TOKEN` zeigt die Karte nur an („Nur Anzeige“) und `/api
 
 ### Leads in Prüfung freigeben und ablehnen (Issue #288, Schritt 2)
 
-Deployt am 2026-12-22, 16:21 Uhr (Europe/Sarajevo); Kontrolle in Voice Control am 2026-12-22: Freigeben bei einem Test-Lead geprüft (17:33 Uhr; Felder, `Prüfung Voice Control` und Fehler-Log stimmen, kein anderer Lead geändert). **Live noch nicht geprüft:** Ablehnen und die Verweigerung bei `DNC` (dafür gibt es automatische Tests); beides steht in #180 vor dem Einschalten des Wählbetriebs. Karte „Leads in Prüfung“ auf der Übersicht, zwei Knöpfe je Lead. Gleiche Adresse (`/api/control`), gleicher Schutz und gleicher Schreib-Token wie die Schalter; ohne Token sind die Knöpfe gesperrt.
+Deployt am 2026-12-22, 16:21 Uhr (Europe/Sarajevo); Kontrolle in Voice Control am 2026-12-22: Freigeben bei einem Test-Lead geprüft (17:33 Uhr; Felder, `Prüfung Voice Control` und Fehler-Log stimmen, kein anderer Lead geändert). **Live noch nicht geprüft:** Ablehnen und die Verweigerung bei `DNC` (dafür gibt es automatische Tests); beides steht in #180 vor dem Einschalten des Wählbetriebs. Karte „Leads in Prüfung“ auf der Startseite, zwei Knöpfe je Lead. Gleiche Adresse (`/api/control`), gleicher Schutz und gleicher Schreib-Token wie die Schalter; ohne Token sind die Knöpfe gesperrt.
 
 | Knopf | Schreibt an `Leads` | Bedingung |
 | --- | --- | --- |

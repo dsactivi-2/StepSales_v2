@@ -1,0 +1,95 @@
+// Neues Design (#826): Navigation nach Bereichen, Stopp-Knopf auf jeder Seite,
+// lesbare Beschriftungen ohne Config-Schlüssel, Karten statt Tabellen am Handy.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+await import('../public/i18n.js');
+const I18N = (globalThis as any).STEPSALES_I18N as Record<string, Record<string, string>>;
+const read = (name: string) => readFileSync(new URL(`../public/${name}`, import.meta.url), 'utf8');
+
+test('Navigation ist nach Bereichen geordnet; Bereiche ohne fertige Funktion bleiben aus', () => {
+  const html = read('index.html');
+  const nav = /<nav class="pages"[\s\S]*?<\/nav>/.exec(html)?.[0] ?? '';
+  const groups = [...nav.matchAll(/data-i18n="nav\.group\.([a-z]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(groups, ['start', 'sales', 'talks', 'tech']);
+  assert.ok(!/nav\.group\.(reports|settings)/.test(html), 'Auswertung und Einstellungen erst mit fertiger Funktion');
+  for (const key of ['nav.group.start', 'nav.group.sales', 'nav.group.talks', 'nav.group.tech']) {
+    for (const lang of ['de', 'en', 'bs']) assert.ok(I18N[lang][key], `${lang}:${key}`);
+  }
+  // Am Handy: vier Bereiche unten, Unterpunkte für Verkauf und Technik darüber.
+  for (const area of ['start', 'sales', 'talks', 'tech']) assert.ok(html.includes(`data-area="${area}"`), area);
+  for (const page of ['campaigns', 'leads', 'scraping', 'alerts', 'jobgroups']) assert.ok(html.includes(`data-subpage="${page}"`), page);
+  for (const key of ['nav.start', 'nav.sales', 'nav.talks', 'nav.tech', 'nav.areas', 'nav.skip']) {
+    for (const lang of ['de', 'en', 'bs']) assert.ok(I18N[lang][key], `${lang}:${key}`);
+  }
+  const pages = read('pages.js');
+  assert.ok(pages.includes("const PAGE_AREA = { overview: 'start', campaigns: 'sales', leads: 'sales', calls: 'talks', scraping: 'tech', alerts: 'tech', jobgroups: 'tech' };"));
+  assert.ok(pages.includes('bottom-nav a') && pages.includes('subnav-sales') && pages.includes('subnav-tech'));
+});
+
+test('„Anrufe stoppen“ steht in der Kopfzeile auf jeder Seite, die volle Steuerung nur auf der Startseite', () => {
+  const html = read('index.html');
+  const contentStart = html.indexOf('<main id="content"');
+  const campaignsStart = html.indexOf('<main id="page-campaigns"');
+  const control = html.indexOf('id="control-card"');
+  const stop = html.indexOf('id="stop-calls"');
+  assert.ok(stop > 0 && stop < contentStart, 'Stopp-Knopf steht vor allen Seiten');
+  assert.ok(contentStart > 0 && control > contentStart && control < campaignsStart, 'Steuerung steht nur in der Startseite');
+  const head = html.slice(0, contentStart);
+  assert.ok(head.includes('data-i18n="control.stopNow"'));
+  assert.ok(!head.includes('id="control-card"'));
+  for (const lang of ['de', 'en', 'bs']) assert.ok(I18N[lang]['control.stopNow'].length > 3);
+  const app = read('app.js');
+  assert.ok(app.includes("$('stop-calls').addEventListener('click'"));
+  assert.ok(app.includes("action: 'dial_enabled', value: false"));
+  assert.ok(app.includes('function syncStopButton()'));
+});
+
+test('die Startseite zeigt Zustand, Braucht dich und Zahlen von heute', () => {
+  const html = read('index.html');
+  assert.ok(html.includes('id="start-summary"') && html.includes('data-i18n="start.today"') && html.includes('id="needs-card"'));
+  const app = read('app.js');
+  for (const key of ['start.summary.ready', 'start.summary.stopped', 'start.summary.config_error', 'start.summary.outside_window', 'start.summary.unknown', 'start.errorsHint', 'needs.title', 'needs.empty', 'needs.sub', 'needs.subNone', 'needs.inreview', 'needs.inreviewNote', 'needs.blocked', 'needs.blockedNote', 'needs.errors', 'needs.errorsNote', 'needs.proposals', 'needs.proposalsNote', 'needs.actionReview', 'needs.actionAlerts', 'needs.actionProposals', 'start.eyebrow', 'start.more']) {
+    for (const lang of ['de', 'en', 'bs']) assert.ok(I18N[lang][key], `${lang}:${key}`);
+  }
+  assert.ok(app.includes('function renderStartSummary(d)'));
+  assert.ok(app.includes('setText(\'start-summary\''));
+  assert.ok(app.includes('function renderNeeds(d)') && app.includes('function jumpTo(id)'));
+  assert.ok(app.includes('renderNeeds(d);'));
+  assert.ok(app.includes('drawNeeds();'));
+});
+
+test('keine Config-Schlüssel in Beschriftungen oder Meldungen', () => {
+  const keys = ['mode.title', 'control.dial', 'control.hormones', 'control.lines', 'control.stopNow', 'budget.sub', 'budget.level.noBudget', 'cost.noRates', 'testonly.test_mode', 'testonly.no_caller_id'];
+  for (const lang of ['de', 'en', 'bs']) {
+    for (const key of keys) {
+      assert.ok(I18N[lang][key], `${lang}:${key}`);
+      assert.ok(!/(Config|_)/.test(I18N[lang][key]), `${lang}:${key}: ${I18N[lang][key]}`);
+    }
+    for (const [key, text] of Object.entries(I18N[lang])) {
+      assert.ok(!/\b(dial_enabled|hormones_enabled|max_parallel_calls|budget_warnstufen_prozent|call_days|sperrtage|anzeigenummer|test_mode|livekit_api_key|livekit_http_url)\b/.test(text), `${lang}:${key}: ${text}`);
+    }
+  }
+  // Die Meldung zum doppelten Schlüssel bleibt wortgleich (Test in client-errors.test.ts).
+  assert.equal(I18N.de['control.partial'], 'Nur zum Teil ausgeschaltet: Der Schlüssel steht mehrfach in Config und nicht jede Zeile ist aus. Bitte „Ausschalten“ noch einmal drücken und Config prüfen.');
+});
+
+test('am Handy liegt die Navigation unten, Tabellen werden zu Karten, hell und dunkel sind gepflegt', () => {
+  const css = read('styles.css');
+  assert.match(css, /@media \(max-width: 900px\)[\s\S]*?\.bottom-nav\s*\{[^}]*position:\s*fixed;[^}]*bottom:\s*0;/);
+  assert.match(css, /@media \(max-width: 900px\)[\s\S]*?table\[data-cards="true"\][\s\S]*?display:\s*block;/);
+  assert.match(css, /@media \(prefers-color-scheme: dark\)/);
+  assert.match(css, /:root\[data-theme="dark"\]/);
+  assert.match(css, /:focus-visible/);
+  assert.match(css, /overflow-wrap:\s*anywhere/);
+  assert.match(css, /\.skip-link/);
+  const html = read('index.html');
+  assert.ok(html.includes('class="skip-link"'));
+  assert.ok(!/\son[a-z]+\s*=/.test(html), 'keine Inline-Ereignisse (CSP und Tastatur)');
+  const app = read('app.js');
+  const pages = read('pages.js');
+  assert.ok(app.includes('function labelTables()') && app.includes('labelTables();'));
+  assert.ok(app.includes("table.dataset.cards = 'true'"));
+  assert.ok(pages.includes("if (typeof labelTables === 'function') labelTables();"));
+});
