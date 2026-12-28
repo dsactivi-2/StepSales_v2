@@ -75,6 +75,19 @@ Die Zeilen zu Kampagnen sind am 2026-12-25 am Quelltext geprüft, der so in n8n 
 | Daten an die falsche Person, Zugangsdaten irgendwo sichtbar | Denis sofort informieren; [`SECURITY.md`](../../SECURITY.md) |
 | Mail an Kunden geht nicht raus | Solange Gmail in n8n fehlt, zu erwarten. Tabelle `Follow-ups`, Spalte `Fehler` |
 
+## Formular nach der Zahlung
+
+Das Formular „Angaben für Ihre Stellenanzeige“ (`/form/stepsales-angaben?token=…`) ist der Link aus der Mail nach der Zahlung. Antworten stehen in `Einreichungen` in der Spalte `Antworten`, Dateien daneben; das Team bekommt eine Telegram-Aufgabe.
+
+| Was ich sehe | Wahrscheinliche Ursache | Was tun |
+| --- | --- | --- |
+| Kunde hat abgeschickt, aber `Antworten` ist leer oder steht noch auf `Wird gespeichert · …` | Speichern abgebrochen, oder ein zweiter Tab blockiert kurz; die Vormerkung läuft nach zwei Minuten ab | zwei Minuten warten und neu lesen; sonst Kunden bitten, den Link neu zu öffnen und einmal abzusenden |
+| Kunde sieht „Diese Eingabe wurde nicht gespeichert …“ | Das Formular war schon abgeschlossen oder wurde im selben Moment woanders gespeichert | In `Einreichungen` prüfen; steht `eingereicht`, ist alles da. Sonst Link neu öffnen lassen |
+| Kunde sieht „Ihre Angaben konnten gerade nicht gespeichert werden …“ | Speichern endgültig gescheitert; die Vormerkung wurde freigegeben | Kunden bitten, den Link neu zu öffnen und einmal abzusenden. Scheitert es wieder: Technik informieren und den n8n-Lauf prüfen |
+| Antworten wirken unvollständig oder vermischt, oder die Telegram-Aufgabe kam doppelt bzw. mit anderem Stand | Sehr selten: zwei gleichzeitige Absendungen desselben Kunden (z. B. zwei Tabs) haben sich überschnitten. Airtable kennt kein bedingtes Schreiben; das Restfenster zwischen Prüfen und Speichern ist bewusst hingenommen ([Technik](../technik/03-workflows.md), „Nach Zahlung“) | In `Einreichungen` und Telegram die geltende Fassung klären; Kunden um Bestätigung bitten; doppelte Aufgabe nicht doppelt veröffentlichen. Vor erneutem Speichern klären, welche Antworten gelten sollen. Technik informieren und im Issue festhalten |
+
+Verschiedene Kunden haben verschiedene Formular-Links und stören sich nicht; das Restrisiko betrifft nur denselben Link.
+
 ## Wer hilft
 
 | Thema | Wer |
