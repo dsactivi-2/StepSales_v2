@@ -321,6 +321,7 @@ Regeln:
     | Lead-Regeln, zusätzlich seit #284 | `Suchbegriffe` |
     | Zahlungen, zusätzlich seit #233 (Stripe-Gebühr im Monat) | `Bezahlt am` |
     | Seite „Auswertung“ (#834) | Angebote: `Anruf` (Teil des Grundstands); Anrufe eigene Abfrage: `Start`, `Agent`, `Typ`, `Testdaten` |
+    | Seite „Auswertung“, Anrufliste/Details (#837) | Anrufe zusätzlich: `Ergebnis`, `Dauer Sek`, `Einwand-Typ`, `Antwortzeit Median ms`, `Antwortzeit Max ms`, `Antwortzeit Messwerte`, `Antworten Agentin`, `Überlappungen`, `Tool-Fehler`, `Tool-Ausfälle`, `Prompt-Version`; erst beim Öffnen eines Anrufs: `Call-ID`, `Zusammenfassung`, `Langfuse Trace`; Termine eigene Abfrage: `Start`, `Status`, `Durchführung`, `Erstgespräch`, `Testdaten` |
     | Quell-Läufe, Seite „Kampagnen“ seit #233 (Kosten je Lead, Budget; eigene Abfrage) | `Provider`, `Gestartet`, `Kosten USD`, `Credits verbraucht`, `Kampagne`, `Testdaten` |
     | Config, Schlüssel seit #233 | `kosten_*`, `budget_*` (Abschnitt „Config-Schlüssel“); nur diese und die Schlüssel für den Wählzustand verlassen die Abfrage |
 

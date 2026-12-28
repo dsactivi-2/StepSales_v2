@@ -501,6 +501,53 @@
           <p class="note" data-i18n="eval.scopeNote">Testdaten bleiben draußen; der Filter Alle / Echtdaten / Testdaten gilt hier nicht. Bezahlt ist nur Status paid, gezählt nach Zahlungsdatum; die Abschlussquote zählt nach dem Monat des Anrufs.</p>
         </section>
         <section class="tiles" id="evaluation-tiles" data-i18n-aria="eval.summaryAria"></section>
+
+        <section class="card" id="evaluation-drill" hidden>
+          <h2><span data-i18n="eval.drillTitle">Anrufe hinter der Zahl</span> <span class="count" id="evaluation-drill-count"></span></h2>
+          <p class="card-sub" id="evaluation-drill-sub"></p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr>
+                <th data-i18n="eval.col.callTime">Zeit</th>
+                <th data-i18n="eval.col.direction">Richtung</th>
+                <th data-i18n="eval.col.agent">Agent</th>
+                <th data-i18n="eval.col.outcome">Ergebnis</th>
+                <th class="num" data-i18n="eval.col.duration">Dauer</th>
+                <th data-i18n="eval.col.objection">Einwand</th>
+                <th class="num" data-i18n="eval.col.response">Antwortzeit</th>
+                <th class="num" data-i18n="eval.col.toolErrors">Tool-Fehler</th>
+                <th data-i18n="eval.col.prompt">Prompt-Version</th>
+                <th class="num" data-i18n="eval.col.offers">Angebote</th>
+                <th data-i18n="eval.col.details">Details</th>
+              </tr></thead>
+              <tbody id="evaluation-drill-rows"></tbody>
+            </table>
+          </div>
+          <p class="note" id="evaluation-drill-note"></p>
+          <p><button type="button" id="evaluation-drill-close" class="button" data-i18n="eval.drillClose">Liste schließen</button></p>
+        </section>
+
+        <section class="card" id="evaluation-call" hidden>
+          <h2><span data-i18n="eval.callTitle">Anruf</span> <span class="count" id="evaluation-call-name"></span></h2>
+          <p class="card-sub" id="evaluation-call-sub"></p>
+          <p class="note" id="evaluation-call-state"></p>
+          <div class="table-wrap">
+            <table class="kv"><tbody id="evaluation-call-meta"></tbody></table>
+          </div>
+          <h3 data-i18n="eval.summaryTitle">Zusammenfassung</h3>
+          <p class="summary-text" id="evaluation-call-summary"></p>
+          <h3 data-i18n="eval.langfuseTitle">Auswertung in Langfuse</h3>
+          <p id="evaluation-call-langfuse"></p>
+          <h3><span data-i18n="eval.offersTitle">Angebote</span> <span class="count" id="evaluation-call-offers-count"></span></h3>
+          <div id="evaluation-call-offers"></div>
+          <h3><span data-i18n="eval.appointmentsTitle">Termine</span> <span class="count" id="evaluation-call-appointments-count"></span></h3>
+          <div id="evaluation-call-appointments"></div>
+          <h3><span data-i18n="eval.transcriptTitle">Transkript</span></h3>
+          <p class="note" id="evaluation-call-transcript-state"></p>
+          <ol class="turns" id="evaluation-call-transcript"></ol>
+          <p><button type="button" id="evaluation-call-close" class="button" data-i18n="eval.callClose">Anruf schließen</button></p>
+        </section>
+
         <section class="card">
           <h2><span data-i18n="eval.agentsTitle">Nach Agent und Richtung</span> <span class="count" id="evaluation-agents-count"></span></h2>
           <p class="card-sub" data-i18n="eval.agentsSub">Anrufe im Anrufmonat, bezahlte Abschlüsse und Umsatz nach Zahlungsdatum. Abschlussquote = bezahlte Abschlüsse mit Anruf im Monat ÷ Anrufe im Monat.</p>

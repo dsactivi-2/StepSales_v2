@@ -25,6 +25,8 @@ const view = {
   focusedEntry: '',
   // Auswertung (#834): gewählter Monat JJJJ-MM; leer = laufender Monat in der Zeitzone der Daten.
   evaluationMonth: '',
+  // Auswertung (#837): Anrufliste hinter einer Zahl und geöffneter Anruf (Details).
+  evaluationDrill: null, evaluationDrillKey: '', evaluationCallId: '', evaluationCall: null, evaluationCallError: '',
 };
 /** Kennzeichen, mit dem die Warteschlange load() in app.js wirklich laufen lässt. */
 const LOAD_NOW = Symbol('load-now');
@@ -943,6 +945,36 @@ const signedInt = (value) => `${value > 0 ? '+' : ''}${int.format(value)}`;
 const signedEuro = (value) => (value > 0 ? `+${euro(value)}` : euro(value));
 const quotaText = (quota) => (quota === null || quota === undefined ? '–' : pct.format(quota));
 
+const missingValue = () => t('eval.missingValue');
+const optNumber = (value) => (value === null || value === undefined ? missingValue() : int.format(value));
+const optText = (value) => (value ? value : missingValue());
+const optDuration = (value) => (value === null || value === undefined ? missingValue() : duration(value));
+const optMs = (value) => (value === null || value === undefined ? missingValue() : `${int.format(value)} ms`);
+const evalDirectionText = (direction) => (direction === 'inbound' ? t('quality.role.inbound') : t('quality.role.outbound'));
+const evalMetricText = (metric) => {
+  if (metric === 'calls') return t('eval.metric.calls');
+  if (metric === 'paid') return t('eval.metric.paid');
+  if (metric === 'closed') return t('eval.metric.closed');
+  if (metric === 'unassigned') return t('eval.metric.unassigned');
+  if (metric === 'refunded') return t('eval.metric.refunded');
+  if (metric === 'mismatch') return t('eval.metric.mismatch');
+  return t('eval.metric.calls');
+};
+
+function drillButton(label, params) {
+  const button = el('button', { type: 'button', class: 'linklike drill-value', text: label });
+  button.addEventListener('click', () => openEvaluationDrill(params));
+  return button;
+}
+
+function drillTile(title, valueText, note, params) {
+  return el('article', { class: 'tile' }, [
+    el('h2', { text: title }),
+    el('p', { class: 'value' }, drillButton(valueText, params)),
+    el('p', { class: 'note', text: note }),
+  ]);
+}
+
 function renderEvaluation(d) {
   const monthInput = $('evaluation-month');
   if (monthInput && document.activeElement !== monthInput && monthInput.value !== d.month) monthInput.value = d.month;
@@ -954,44 +986,48 @@ function renderEvaluation(d) {
   const prev = d.previous;
   const missing = (money) => (money.missing ? ` ${t('eval.missing', { n: int.format(money.missing) })}` : '');
   const tiles = [
-    tile(t('eval.paid'), int.format(cur.paid.count), t('eval.tile.paidNote', {
+    drillTile(t('eval.paid'), int.format(cur.paid.count), t('eval.tile.paidNote', {
       revenue: euro(cur.paid.amount), prevCount: int.format(prev.paid.count), prevRevenue: euro(prev.paid.amount),
       deltaCount: signedInt(cur.paid.count - prev.paid.count), deltaRevenue: signedEuro(cur.paid.amount - prev.paid.amount),
-    }) + missing(cur.paid)),
-    tile(t('eval.unassigned'), int.format(cur.unassigned.count), t('eval.tile.unassignedNote', {
+    }) + missing(cur.paid), { month: d.month, metric: 'paid' }),
+    drillTile(t('eval.unassigned'), int.format(cur.unassigned.count), t('eval.tile.unassignedNote', {
       revenue: euro(cur.unassigned.amount), prevCount: int.format(prev.unassigned.count), prevRevenue: euro(prev.unassigned.amount),
-    }) + missing(cur.unassigned)),
-    tile(t('eval.refunded'), int.format(cur.refunded.count), t('eval.tile.refundedNote', {
+    }) + missing(cur.unassigned), { month: d.month, metric: 'unassigned' }),
+    drillTile(t('eval.refunded'), int.format(cur.refunded.count), t('eval.tile.refundedNote', {
       amount: euro(cur.refunded.amount), prevCount: int.format(prev.refunded.count),
-    }) + missing(cur.refunded)),
-    tile(t('eval.mismatch'), int.format(cur.mismatch.count), t('eval.tile.mismatchNote', {
+    }) + missing(cur.refunded), { month: d.month, metric: 'refunded' }),
+    drillTile(t('eval.mismatch'), int.format(cur.mismatch.count), t('eval.tile.mismatchNote', {
       amount: euro(cur.mismatch.amount), prevCount: int.format(prev.mismatch.count),
-    }) + missing(cur.mismatch)),
-    tile(t('eval.calls'), int.format(cur.calls), t('eval.tile.callsNote', {
+    }) + missing(cur.mismatch), { month: d.month, metric: 'mismatch' }),
+    drillTile(t('eval.calls'), int.format(cur.calls), t('eval.tile.callsNote', {
       quota: quotaText(cur.quota), prevCalls: int.format(prev.calls), prevQuota: quotaText(prev.quota),
       open: cur.open ? t('eval.open') : t('eval.closed'),
-    })),
+    }), { month: d.month, metric: 'calls' }),
   ];
   fill('evaluation-tiles', tiles);
 
   setText('evaluation-agents-count', inBrackets(d.agents.length));
   fill('evaluation-agents', d.agents.length ? d.agents.map((r) => {
-    const direction = r.direction === 'inbound' ? t('quality.role.inbound') : t('quality.role.outbound');
+    const direction = evalDirectionText(r.direction);
+    const base = { direction: r.direction, agent: r.agent };
     const quotaCell = el('td', { class: 'num' }, [
-      document.createTextNode(quotaText(r.quota)),
+      drillButton(quotaText(r.quota), { month: d.month, metric: 'closed', ...base }),
       cur.open ? el('div', {}, badge('warning', '…', t('eval.open'))) : null,
-      el('div', { class: 'muted', text: t('eval.prevQuota', { quota: quotaText(r.previous.quota) }) }),
+      el('div', { class: 'muted' }, [
+        document.createTextNode(`${t('eval.prevQuotaLabel')} `),
+        drillButton(quotaText(r.previous.quota), { month: d.previousMonth, metric: 'closed', ...base }),
+      ]),
     ]);
     return el('tr', {}, [
       el('td', { class: 'num', text: r.rank === null ? '–' : int.format(r.rank) }),
       el('td', { text: direction }),
       el('td', { text: r.agent }),
-      el('td', { class: 'num', text: int.format(r.calls) }),
+      el('td', { class: 'num' }, drillButton(int.format(r.calls), { month: d.month, metric: 'calls', ...base })),
       quotaCell,
-      el('td', { class: 'num', text: int.format(r.paid.count) }),
-      el('td', { class: 'num', text: euro(r.paid.amount) }),
-      el('td', { class: 'num', text: int.format(r.previous.paid.count) }),
-      el('td', { class: 'num', text: euro(r.previous.paid.amount) }),
+      el('td', { class: 'num' }, drillButton(int.format(r.paid.count), { month: d.month, metric: 'paid', ...base })),
+      el('td', { class: 'num' }, drillButton(euro(r.paid.amount), { month: d.month, metric: 'paid', ...base })),
+      el('td', { class: 'num' }, drillButton(int.format(r.previous.paid.count), { month: d.previousMonth, metric: 'paid', ...base })),
+      el('td', { class: 'num' }, drillButton(euro(r.previous.paid.amount), { month: d.previousMonth, metric: 'paid', ...base })),
     ]);
   }) : [emptyRow(9, t('eval.emptyAgents'))]);
 
@@ -1008,18 +1044,210 @@ function renderEvaluation(d) {
     paid: int.format(d.undated.paid), refunded: int.format(d.undated.refunded), mismatch: int.format(d.undated.mismatch),
   }) : '');
 
-  fill('evaluation-trend', (d.trend || []).map((m) => el('tr', {}, [
-    el('td', { class: 'nowrap', text: monthLabel(m.month) }),
-    el('td', {}, badge(m.open ? 'warning' : 'good', m.open ? '…' : '✓', t(m.open ? 'eval.open' : 'eval.closed'))),
-    el('td', { class: 'num', text: int.format(m.outbound.calls) }),
-    el('td', { class: 'num', text: int.format(m.outbound.closed) }),
-    el('td', { class: 'num', text: quotaText(m.outbound.quota) }),
-    el('td', { class: 'num', text: int.format(m.inbound.calls) }),
-    el('td', { class: 'num', text: int.format(m.inbound.closed) }),
-    el('td', { class: 'num', text: quotaText(m.inbound.quota) }),
-  ])));
+  fill('evaluation-trend', (d.trend || []).map((m) => {
+    const dir = (direction) => ({ month: m.month, direction });
+    return el('tr', {}, [
+      el('td', { class: 'nowrap', text: monthLabel(m.month) }),
+      el('td', {}, badge(m.open ? 'warning' : 'good', m.open ? '…' : '✓', t(m.open ? 'eval.open' : 'eval.closed'))),
+      el('td', { class: 'num' }, drillButton(int.format(m.outbound.calls), { ...dir('outbound'), metric: 'calls' })),
+      el('td', { class: 'num' }, drillButton(int.format(m.outbound.closed), { ...dir('outbound'), metric: 'closed' })),
+      el('td', { class: 'num' }, drillButton(quotaText(m.outbound.quota), { ...dir('outbound'), metric: 'closed' })),
+      el('td', { class: 'num' }, drillButton(int.format(m.inbound.calls), { ...dir('inbound'), metric: 'calls' })),
+      el('td', { class: 'num' }, drillButton(int.format(m.inbound.closed), { ...dir('inbound'), metric: 'closed' })),
+      el('td', { class: 'num' }, drillButton(quotaText(m.inbound.quota), { ...dir('inbound'), metric: 'closed' })),
+    ]);
+  }));
 
   setText('evaluation-note', t('eval.note', { min: int.format(d.minCalls), days: int.format(d.openDays) }));
+}
+
+function openEvaluationDrill(params) {
+  const key = JSON.stringify(params);
+  view.evaluationDrillKey = key;
+  view.evaluationDrill = null;
+  view.evaluationCallId = '';
+  view.evaluationCall = null;
+  view.evaluationCallError = '';
+  renderEvaluationDrill();
+  renderEvaluationCall();
+  const query = new URLSearchParams({ scope: 'real', month: params.month, metric: params.metric });
+  if (params.direction) query.set('direction', params.direction);
+  if (params.agent) query.set('agent', params.agent);
+  return queued(async () => {
+    let data = null;
+    let error = '';
+    try {
+      const response = await fetch(`/api/evaluation/drill?${query}`, { redirect: 'manual', cache: 'no-store' });
+      if (response.ok) data = await response.json();
+      else error = String(response.status);
+    } catch { error = 'network'; }
+    if (view.evaluationDrillKey !== key) return;
+    view.evaluationDrill = data && data.page === 'evaluationdrill' ? data : { error };
+    renderEvaluationDrill();
+  });
+}
+
+function renderEvaluationDrill() {
+  const box = $('evaluation-drill');
+  if (!box) return;
+  if (!view.evaluationDrillKey) { box.hidden = true; return; }
+  box.hidden = false;
+  const d = view.evaluationDrill;
+  if (!d) {
+    setText('evaluation-drill-count', '');
+    setText('evaluation-drill-sub', t('app.loading'));
+    fill('evaluation-drill-rows', []);
+    setText('evaluation-drill-note', '');
+    return;
+  }
+  if (d.error) {
+    setText('evaluation-drill-count', '');
+    setText('evaluation-drill-sub', t('eval.drillError', { detail: d.error }));
+    fill('evaluation-drill-rows', []);
+    setText('evaluation-drill-note', '');
+    return;
+  }
+  const parts = [evalMetricText(d.metric), monthLabel(d.month)];
+  if (d.direction) parts.push(evalDirectionText(d.direction));
+  if (d.agent) parts.push(d.agent);
+  setText('evaluation-drill-sub', parts.join(' · '));
+  setText('evaluation-drill-count', inBrackets(d.rows.length));
+  fill('evaluation-drill-rows', d.rows.length ? d.rows.map((r) => {
+    const open = el('button', { type: 'button', class: 'linklike', text: t('eval.openCall'), 'aria-expanded': String(r.id === view.evaluationCallId) });
+    open.addEventListener('click', () => openEvaluationCall(r.id));
+    const tool = r.toolErrors === null && r.toolFailures === null
+      ? missingValue()
+      : t('eval.toolPair', { errors: optNumber(r.toolErrors), failures: optNumber(r.toolFailures) });
+    return el('tr', { class: r.id === view.evaluationCallId ? 'selected' : '' }, [
+      el('td', { class: 'nowrap', text: r.start ? dateTime(r.start) : missingValue() }),
+      el('td', { text: evalDirectionText(r.direction) }),
+      el('td', { text: optText(r.agent) }),
+      el('td', { text: r.outcome ? label('outcome', r.outcome) : missingValue() }),
+      el('td', { class: 'num', text: optDuration(r.durationSec) }),
+      el('td', { text: r.objection ? label('objection', r.objection) : missingValue() }),
+      el('td', { class: 'num', text: optMs(r.responseMedianMs) }),
+      el('td', { class: 'num', text: tool }),
+      el('td', { text: optText(r.promptVersion) }),
+      el('td', { class: 'num', text: r.offers === null || r.offers === undefined ? missingValue() : int.format(r.offers) }),
+      el('td', {}, open),
+    ]);
+  }) : [emptyRow(11, t('eval.drillEmpty'))]);
+  const notes = [];
+  if (d.metric === 'unassigned' || d.withoutCall > 0) notes.push(t('eval.drill.withoutCall', { n: int.format(d.withoutCall ?? 0) }));
+  if (d.transactions !== d.rows.length && d.rows.length > 0) notes.push(t('eval.drill.transactions', { n: int.format(d.transactions), rows: int.format(d.rows.length) }));
+  setText('evaluation-drill-note', notes.join(' · '));
+}
+
+function closeEvaluationDrill() {
+  view.evaluationDrillKey = '';
+  view.evaluationDrill = null;
+  view.evaluationCallId = '';
+  view.evaluationCall = null;
+  view.evaluationCallError = '';
+  renderEvaluationDrill();
+  renderEvaluationCall();
+}
+
+function openEvaluationCall(id) {
+  view.evaluationCallId = id;
+  view.evaluationCall = null;
+  view.evaluationCallError = '';
+  renderEvaluationCall();
+  renderEvaluationDrill();
+  if (view.data.evaluation) renderEvaluation(view.data.evaluation);
+  return queued(async () => {
+    let data = null;
+    let error = '';
+    try {
+      const response = await fetch(`/api/evaluation/call?id=${encodeURIComponent(id)}&scope=real`, { redirect: 'manual', cache: 'no-store' });
+      if (response.ok) data = await response.json();
+      else error = response.status === 404 ? 'gone' : String(response.status);
+    } catch { error = 'network'; }
+    if (view.evaluationCallId !== id) return;
+    view.evaluationCall = data && data.page === 'evaluationcall' ? data : null;
+    view.evaluationCallError = view.evaluationCall ? '' : error;
+    renderEvaluationCall();
+    const box = $('evaluation-call');
+    if (box && box.scrollIntoView) box.scrollIntoView({ block: 'nearest' });
+  });
+}
+
+function closeEvaluationCall() {
+  view.evaluationCallId = '';
+  view.evaluationCall = null;
+  view.evaluationCallError = '';
+  renderEvaluationCall();
+  renderEvaluationDrill();
+  if (view.data.evaluation) renderEvaluation(view.data.evaluation);
+}
+
+function renderEvaluationCall() {
+  const box = $('evaluation-call');
+  if (!box) return;
+  if (!view.evaluationCallId) { box.hidden = true; return; }
+  box.hidden = false;
+  const d = view.evaluationCall;
+  setText('evaluation-call-name', '');
+  if (!d) {
+    setText('evaluation-call-sub', '');
+    setText('evaluation-call-state', view.evaluationCallError === 'gone' ? t('eval.callGone') : view.evaluationCallError ? t('eval.callError', { detail: view.evaluationCallError }) : t('app.loading'));
+    fill('evaluation-call-meta', []);
+    setText('evaluation-call-summary', '');
+    fill('evaluation-call-langfuse', []);
+    fill('evaluation-call-offers', []);
+    fill('evaluation-call-appointments', []);
+    setText('evaluation-call-transcript-state', '');
+    fill('evaluation-call-transcript', []);
+    return;
+  }
+  const c = d.call;
+  setText('evaluation-call-name', c.id);
+  setText('evaluation-call-sub', [c.agent || missingValue(), evalDirectionText(c.direction), c.start ? dateTime(c.start) : missingValue()].join(' · '));
+  setText('evaluation-call-state', '');
+  const meta = [
+    [t('eval.col.callTime'), c.start ? dateTime(c.start) : missingValue()],
+    [t('eval.col.agent'), optText(c.agent)],
+    [t('eval.col.direction'), evalDirectionText(c.direction)],
+    [t('eval.col.type'), c.type ? label('ctype', c.type) : missingValue()],
+    [t('eval.col.outcome'), c.outcome ? label('outcome', c.outcome) : missingValue()],
+    [t('eval.col.duration'), optDuration(c.durationSec)],
+    [t('eval.col.objection'), c.objection ? label('objection', c.objection) : missingValue()],
+    [t('eval.col.prompt'), optText(c.promptVersion)],
+    [t('eval.col.responseMedian'), optMs(c.responseMedianMs)],
+    [t('eval.col.responseMax'), optMs(c.responseMaxMs)],
+    [t('eval.col.measurements'), optNumber(c.responseMeasurements)],
+    [t('eval.col.answers'), optNumber(c.assistantMessages)],
+    [t('eval.col.overlaps'), optNumber(c.overlaps)],
+    [t('eval.col.toolErrors'), optNumber(c.toolErrors)],
+    [t('eval.col.toolFailures'), optNumber(c.toolFailures)],
+  ];
+  fill('evaluation-call-meta', kvRows(meta));
+  setText('evaluation-call-summary', c.summary || t('eval.summaryMissing'));
+  fill('evaluation-call-langfuse', c.langfuseUrl
+    ? [el('a', { href: c.langfuseUrl, target: '_blank', rel: 'noopener noreferrer', text: c.langfuseUrl })]
+    : [document.createTextNode(t('eval.langfuseMissing'))]);
+  setText('evaluation-call-offers-count', inBrackets(d.call.offers.length));
+  fill('evaluation-call-offers', d.call.offers.length
+    ? d.call.offers.map((o) => el('p', { class: 'note', text: `${label('offer', o.status)} · ${o.finalPrice === null ? missingValue() : euro(o.finalPrice)}${o.validUntil ? ` · ${dayOnly(o.validUntil)}` : ''}` }))
+    : [el('p', { class: 'note', text: t('eval.offersNone') })]);
+  setText('evaluation-call-appointments-count', inBrackets(d.call.appointments.length));
+  fill('evaluation-call-appointments', d.call.appointments.length
+    ? d.call.appointments.map((a) => el('p', { class: 'note', text: [a.start ? dateTime(a.start) : missingValue(), scheduleStatus(a.status), a.execution === 'mensch' ? t('schedule.exec.human') : t('schedule.exec.agent')].join(' · ') }))
+    : [el('p', { class: 'note', text: t('eval.appointmentsNone') })]);
+  const tdata = d.call.transcript;
+  if (tdata.state !== 'ok') {
+    setText('evaluation-call-transcript-state', transcriptStateText(tdata.state));
+    fill('evaluation-call-transcript', []);
+  } else {
+    setText('evaluation-call-transcript-state', tdata.itemCount > tdata.items.length
+      ? t('transcript.itemsLimited', { shown: int.format(tdata.items.length), n: int.format(tdata.itemCount) })
+      : t('transcript.items', { n: int.format(tdata.items.length) }));
+    fill('evaluation-call-transcript', tdata.items.map((item) => el('li', { class: `turn turn-${item.role === 'agent' || item.role === 'user' ? item.role : 'tool'}` }, [
+      el('div', { class: 'turn-head' }, [el('span', { class: 'turn-who', text: roleText(item.role) }), item.at ? el('span', { text: clock(item.at) }) : null]),
+      el('p', { class: 'turn-text', text: item.text }),
+    ])));
+  }
+  if (typeof labelTables === 'function') labelTables();
 }
 
 // --- Seitenwechsel ---------------------------------------------------------
@@ -1038,6 +1266,10 @@ function renderPage(page, d) {
   if (page === 'calls') {
     if (view.transcriptId && view.transcriptScope !== state.scope) openTranscript(view.transcriptId);
     else renderTranscript();
+  }
+  if (page === 'evaluation') {
+    renderEvaluationDrill();
+    renderEvaluationCall();
   }
   pageView(page).hidden = false;
   if (page === 'alerts') {
@@ -1130,8 +1362,19 @@ function initPages() {
   const monthInput = $('evaluation-month');
   if (monthInput) monthInput.addEventListener('change', () => {
     view.evaluationMonth = monthInput.value;
+    view.evaluationDrillKey = '';
+    view.evaluationDrill = null;
+    view.evaluationCallId = '';
+    view.evaluationCall = null;
+    view.evaluationCallError = '';
+    renderEvaluationDrill();
+    renderEvaluationCall();
     if (view.page === 'evaluation') load();
   });
+  const drillClose = $('evaluation-drill-close');
+  if (drillClose) drillClose.addEventListener('click', closeEvaluationDrill);
+  const callClose = $('evaluation-call-close');
+  if (callClose) callClose.addEventListener('click', closeEvaluationCall);
   const createButton = $('schedule-create');
   if (createButton) createButton.addEventListener('click', () => {
     const leadId = ($('schedule-lead') || {}).value || '';
