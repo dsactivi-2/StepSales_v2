@@ -166,14 +166,20 @@ interface PendingAlert {
   since: string;
 }
 
-// Alle Änderungen an incidents (Wächterlauf und Alarmzentrale) laufen nacheinander und lesen den Stand erst
-// innerhalb der Sperre; so überschreiben sich gleichzeitige Aktionen und der Zeitplan nicht gegenseitig.
-let incidentQueue: Promise<unknown> = Promise.resolve();
-function withIncidentLock<T>(job: () => Promise<T>): Promise<T> {
-  const next = incidentQueue.then(job, job);
-  incidentQueue = next.catch(() => undefined);
-  return next;
+/** Serialisiert alle Änderungen an incidents (Wächterlauf und Alarmzentrale) nacheinander. */
+class IncidentLock {
+  private queue: Promise<unknown> = Promise.resolve();
+
+  /** Führt den Auftrag erst nach dem vorigen aus; ein Fehler blockiert spätere Aufträge nicht, wird aber weitergegeben. */
+  run<T>(job: () => Promise<T>): Promise<T> {
+    const next = this.queue.then(job, job);
+    this.queue = next.catch(() => undefined);
+    return next;
+  }
 }
+const incidentLock = new IncidentLock();
+// Wächter und Aktionen lesen den incidents-Stand erst innerhalb dieser Sperre; so überschreiben sie sich nicht.
+const withIncidentLock = <T>(job: () => Promise<T>): Promise<T> => incidentLock.run(job);
 
 export async function runWatch(env: WatchEnv, doFetch: typeof fetch, now: Date): Promise<void> {
   const at = now.toISOString();
