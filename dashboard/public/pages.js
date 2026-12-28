@@ -766,7 +766,7 @@ function scheduleErrorText(code) {
 
 function toIsoInput(raw) {
   const value = String(raw || '').trim();
-  if (!value) return null;
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)) return null;
   const ms = Date.parse(value);
   return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
 }
@@ -784,8 +784,8 @@ function scheduleButtons(row, kind) {
   if (kind === 'appointment') {
     return [
       move,
-      controlButton(t('schedule.done'), () => sendScheduleAction({ action: 'appointment_update', id: row.id, status: 'done' }, t('schedule.confirmDone')), busy || row.status === 'done'),
-      controlButton(t('schedule.cancel'), () => sendScheduleAction({ action: 'appointment_update', id: row.id, status: 'cancelled' }, t('schedule.confirmCancel')), busy || row.status === 'cancelled'),
+      controlButton(t('schedule.done'), () => sendScheduleAction({ action: 'appointment_update', id: row.id, status: 'done' }, t('schedule.confirmDone')), busy || row.status === 'done' || row.status === 'cancelled'),
+      controlButton(t('schedule.cancel'), () => sendScheduleAction({ action: 'appointment_update', id: row.id, status: 'cancelled' }, t('schedule.confirmCancel')), busy || row.status === 'cancelled' || row.status === 'done'),
     ];
   }
   return [

@@ -27,6 +27,7 @@ function world(over: { lead?: Record<string, unknown>; appointment?: Record<stri
     const body = init?.body ? JSON.parse(String(init.body)) : null;
     calls.push({ method, path, body });
     if (path === `${TABLES.config}/listRecords`) return Response.json({ records: CONFIG });
+    if (path === `${TABLES.appointments}/listRecords`) return Response.json({ records: over.lead?.DNC ? [] : [] });
     if (path === `${TABLES.errors}`) return Response.json({ records: [{ id: 'recLOG' }] });
     if (path === TABLES.leads) return Response.json({});
     if (method === 'GET' && path === `${TABLES.leads}/${LEAD}`) return Response.json({ id: LEAD, fields: { Firma: 'TEST Firma', DNC: false, Status: 'new', Testdaten: true, ...over.lead } });
@@ -51,6 +52,8 @@ test('Termine: Eingaben werden geprüft', () => {
   assert.equal(parseScheduleAction({ action: 'appointment_create' }), 'confirm_missing');
   assert.equal(parseScheduleAction({ action: 'appointment_create', confirm: true, leadId: 'x', start: NOW.toISOString(), durationMin: 30, execution: 'agent' }), 'bad_id');
   assert.equal(parseScheduleAction({ action: 'appointment_create', confirm: true, leadId: LEAD, start: 'nein', durationMin: 30, execution: 'agent' }), 'bad_start');
+  assert.equal(parseScheduleAction({ action: 'appointment_create', confirm: true, leadId: LEAD, start: '15', durationMin: 30, execution: 'agent' }), 'bad_start');
+  assert.equal(parseScheduleAction({ action: 'appointment_create', confirm: true, leadId: LEAD, start: '2026-12-28T10:00', durationMin: 30, execution: 'agent' }), 'bad_start');
   assert.equal(parseScheduleAction({ action: 'appointment_create', confirm: true, leadId: LEAD, start: NOW.toISOString(), durationMin: 1, execution: 'agent' }), 'bad_duration');
   assert.equal(parseScheduleAction({ action: 'appointment_create', confirm: true, leadId: LEAD, start: NOW.toISOString(), durationMin: 30, execution: 'roboter' }), 'bad_execution');
   assert.equal(parseScheduleAction({ action: 'appointment_update', confirm: true, id: APPOINTMENT }), 'no_change');
@@ -106,7 +109,7 @@ test('Termin verschieben und abhaken: Protokoll nennt Person, Änderung per PATC
   assert.equal(t.calls.at(-1)!.body.records[0].fields.Status, 'done');
 });
 
-test('Follow-up verschieben und als gesendet markierenProtokoll und PATCH', async () => {
+test('Follow-up verschieben und als gesendet markieren: Protokoll und PATCH', async () => {
   const t = world();
   const result = await t.run({ action: 'followup_update', confirm: true, id: FOLLOWUP, scheduledAt: '2026-12-29T09:00:00.000Z', status: 'sent' });
   assert.deepEqual(result, { ok: true, changed: true, action: 'followup_update' });
@@ -118,6 +121,24 @@ test('Follow-up verschieben und als gesendet markierenProtokoll und PATCH', asyn
   const logIndex = t.calls.findIndex((call) => call.path === TABLES.errors);
   const patchIndex = t.calls.findIndex((call) => call.method === 'PATCH');
   assert.ok(logIndex >= 0 && logIndex < patchIndex);
+});
+
+test('Termin ändern: Dauer über das Anruffenster hinaus und Verschieben eines DNC-Leads werden abgelehnt', async () => {
+  const t = world({ appointment: { Start: '2026-12-28T15:30:00.000Z', 'Dauer Min': 30 } });
+  assert.deepEqual(await t.run({ action: 'appointment_update', confirm: true, id: APPOINTMENT, durationMin: 60 }), { ok: false, status: 422, code: 'outside_call_hours' });
+  assert.equal(t.calls.some((call) => call.method === 'PATCH'), false);
+  const dnc = world({ lead: { DNC: true } });
+  assert.deepEqual(await dnc.run({ action: 'appointment_update', confirm: true, id: APPOINTMENT, start: '2026-12-28T11:00:00.000Z' }), { ok: false, status: 409, code: 'lead_dnc' });
+  assert.equal(dnc.calls.some((call) => call.method === 'PATCH'), false);
+});
+
+test('Fehler beim Schreiben werden protokolliert und als 502 gemeldet', async () => {
+  const failingCreate = world({ failCreate: true });
+  assert.deepEqual(await failingCreate.run({ action: 'appointment_create', confirm: true, leadId: LEAD, start: '2026-12-28T09:00:00.000Z', durationMin: 30, execution: 'agent' }), { ok: false, status: 502, code: 'airtable_error' });
+  assert.equal(failingCreate.calls.filter((call) => call.path === TABLES.errors).length, 2);
+  const failingPatch = world({ failPatch: true });
+  assert.deepEqual(await failingPatch.run({ action: 'appointment_update', confirm: true, id: APPOINTMENT, status: 'done' }), { ok: false, status: 502, code: 'airtable_error' });
+  assert.equal(failingPatch.calls.filter((call) => call.path === TABLES.errors).length, 2);
 });
 
 test('Seite Termine: Filter, Lead-Name und DNC-Kennzeichen; Termine und Follow-ups nach Zeit sortiert', () => {

@@ -568,7 +568,6 @@ export async function loadScrapingExtra(client: Client, now: Date): Promise<Scra
   return { fetchedAt: now.toISOString(), runs: runs.records.map(toRun), rules: rules.records.map(toRule), truncated };
 }
 
-/** Seite „Fehler und Alerts“: erledigte Einträge der letzten 7 Tage (die offenen stehen schon in Raw). */
 const toAppointment = ({ id, fields: f }: AirtableRecord): Appointment => ({
   id, key: text(f, 'Termin-ID'), start: date(f, 'Start'), durationMin: typeof f['Dauer Min'] === 'number' ? f['Dauer Min'] : null,
   execution: text(f, 'Durchführung'), status: text(f, 'Status'), lead: link(f, 'Lead'), test: flag(f, 'Testdaten'),
@@ -599,6 +598,7 @@ export async function loadScheduleExtra(client: Client, now: Date): Promise<Sche
   };
 }
 
+/** Seite „Fehler und Alerts“: erledigte Einträge der letzten 7 Tage (die offenen stehen schon in Raw). */
 export async function loadAlertsExtra(client: Client, now: Date): Promise<AlertsExtra> {
   const resolved = await client.list(TABLES.errors, 'Fehler-Log (erledigt)', {
     fields: ERROR_FIELDS,

@@ -343,7 +343,7 @@ export function buildScraping(raw: Raw, extra: ScrapingExtra, now: Date, scope: 
 
 // ---- Termine und Follow-ups (#833) ----
 
-const timeValue = (value: string | null): number => (value ? Date.parse(value) || 0 : 0);
+const timeValue = (value: string | null): number => (value ? Date.parse(value) || Number.POSITIVE_INFINITY : Number.POSITIVE_INFINITY);
 
 export function buildSchedule(raw: Raw, extra: ScheduleExtra, now: Date, scope: Scope): SchedulePage {
   const leads = new Map(raw.leads.map((lead) => [lead.id, lead]));

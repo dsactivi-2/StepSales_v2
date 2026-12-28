@@ -23,8 +23,10 @@ export type ScheduleResult =
 
 const fail = (status: number, code: string): ScheduleResult => ({ ok: false, status, code });
 
+const ISO_ZONED = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/;
+
 function isoDate(value: unknown): string | null {
-  if (typeof value !== 'string' || !value.trim()) return null;
+  if (typeof value !== 'string' || !ISO_ZONED.test(value)) return null;
   const ms = Date.parse(value);
   return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
 }
@@ -108,8 +110,8 @@ function hm(value: string, fallback: number): number {
 /** Prüft, ob Start (und Ende mit Dauer) in den Anrufzeiten aus Config liegen. */
 export function withinCallWindow(startIso: string, durationMin: number, cfg: Record<string, string>): boolean {
   const timezone = cfg.timezone || DEFAULT_TZ;
-  const days = (cfg.call_days || '1,2,3,4,5').split(',').map((part) => Number(part.trim())).filter((day) => Number.isInteger(day));
-  if (!days.length) return false;
+  const configured = (cfg.call_days || '1,2,3,4,5').split(',').map((part) => Number(part.trim())).filter((day) => Number.isInteger(day) && day >= 1 && day <= 7);
+  const days = configured.length ? configured : [1, 2, 3, 4, 5];
   const local = localParts(startIso, timezone);
   if (!local) return false;
   const from = hm(cfg.call_window_start || '09:00', 9 * 60);
@@ -137,7 +139,11 @@ function protocol(short: string, details: Record<string, unknown>, level = 'info
 
 function failureCode(error: unknown): string {
   const status = error instanceof WriteError ? error.status : -1;
-  return status === 401 || status === 403 ? 'auth' : status === 429 ? 'rate_limit' : 'airtable_error';
+  return status === 404 ? 'record_not_found' : status === 401 || status === 403 ? 'auth' : status === 429 ? 'rate_limit' : 'airtable_error';
+}
+
+function failure(error: unknown): ScheduleResult {
+  return fail(error instanceof WriteError && error.status === 404 ? 404 : 502, failureCode(error));
 }
 
 export async function runScheduleAction(
@@ -160,7 +166,9 @@ export async function runScheduleAction(
       if (!withinCallWindow(req.start, req.durationMin, cfg)) return fail(422, 'outside_call_hours');
       const lead = await w.get(TABLES.leads, req.leadId);
       if (lead.fields['DNC'] === true || lead.fields['Status'] === 'dnc') return fail(409, 'lead_dnc');
-      const key = `T-${stamp.slice(0, 10).replace(/-/g, '')}-${crypto.randomUUID().slice(0, 8)}`;
+      const key = `T-${stamp.slice(0, 10).replace(/-/g, '')}-${req.leadId.slice(-6)}-${Date.parse(req.start).toString(36)}`;
+      const existing = await w.find(TABLES.appointments, `{Termin-ID}='${key}'`);
+      if (existing) return { ok: true, changed: false, action: req.action, newId: existing.id };
       const fields = {
         'Termin-ID': key, Start: req.start, 'Dauer Min': req.durationMin, Durchführung: req.execution,
         Status: 'scheduled', Lead: [req.leadId], Testdaten: lead.fields['Testdaten'] === true,
@@ -175,7 +183,7 @@ export async function runScheduleAction(
         await w.log(protocol(`Termin anlegen fehlgeschlagen: ${key}`, {
           wer: viewer, wann: stamp, was: 'Termin anlegen fehlgeschlagen', tabelle: 'Termine', termin: key, fehler: failureCode(error),
         }, 'error')).catch(() => undefined);
-        return fail(502, failureCode(error));
+        return failure(error);
       }
     }
     if (req.action === 'appointment_update') {
@@ -183,17 +191,26 @@ export async function runScheduleAction(
       const patch: Record<string, unknown> = {};
       const old: Record<string, unknown> = {};
       if (req.start !== undefined && req.start !== rec.fields['Start']) {
-        const durationMin = req.durationMin ?? (typeof rec.fields['Dauer Min'] === 'number' ? (rec.fields['Dauer Min'] as number) : 15);
+        const leadLinks = Array.isArray(rec.fields['Lead']) ? rec.fields['Lead'] : [];
+        if (typeof leadLinks[0] === 'string' && RECORD_ID.test(leadLinks[0])) {
+          const lead = await w.get(TABLES.leads, leadLinks[0]);
+          if (lead.fields['DNC'] === true || lead.fields['Status'] === 'dnc') return fail(409, 'lead_dnc');
+        }
+        old.Start = rec.fields['Start']; patch.Start = req.start;
+      }
+      if (req.durationMin !== undefined && req.durationMin !== rec.fields['Dauer Min']) {
+        old['Dauer Min'] = rec.fields['Dauer Min']; patch['Dauer Min'] = req.durationMin;
+      }
+      if (req.start !== undefined || req.durationMin !== undefined) {
+        const nextStart = typeof (patch.Start ?? rec.fields['Start']) === 'string' ? String(patch.Start ?? rec.fields['Start']) : '';
+        const nextDuration = typeof (patch['Dauer Min'] ?? rec.fields['Dauer Min']) === 'number' ? Number(patch['Dauer Min'] ?? rec.fields['Dauer Min']) : 15;
         const cfgRows = await w.configRows(['timezone', 'call_days', 'call_window_start', 'call_window_end']);
         const cfg = {
           timezone: configValue(cfgRows, 'timezone'), call_days: configValue(cfgRows, 'call_days'),
           call_window_start: configValue(cfgRows, 'call_window_start'), call_window_end: configValue(cfgRows, 'call_window_end'),
         };
-        if (!withinCallWindow(req.start, durationMin, cfg)) return fail(422, 'outside_call_hours');
-        old.Start = rec.fields['Start']; patch.Start = req.start;
-      }
-      if (req.durationMin !== undefined && req.durationMin !== rec.fields['Dauer Min']) {
-        old['Dauer Min'] = rec.fields['Dauer Min']; patch['Dauer Min'] = req.durationMin;
+        const normalizedStart = isoDate(nextStart);
+        if (!normalizedStart || !withinCallWindow(normalizedStart, nextDuration, cfg)) return fail(422, 'outside_call_hours');
       }
       if (req.execution !== undefined && req.execution !== rec.fields['Durchführung']) {
         old['Durchführung'] = rec.fields['Durchführung']; patch['Durchführung'] = req.execution;
@@ -212,7 +229,7 @@ export async function runScheduleAction(
         await w.log(protocol(`Termin ändern fehlgeschlagen: ${req.id}`, {
           wer: viewer, wann: stamp, was: 'Termin ändern fehlgeschlagen', tabelle: 'Termine', id: req.id, fehler: failureCode(error),
         }, 'error')).catch(() => undefined);
-        return fail(502, failureCode(error));
+        return failure(error);
       }
     }
     // followup_update
@@ -237,8 +254,9 @@ export async function runScheduleAction(
       await w.log(protocol(`Follow-up ändern fehlgeschlagen: ${req.id}`, {
         wer: viewer, wann: stamp, was: 'Follow-up ändern fehlgeschlagen', tabelle: 'Follow-ups', id: req.id, fehler: failureCode(error),
       }, 'error')).catch(() => undefined);
-      return fail(502, failureCode(error));
+      return failure(error);
     }
+    return failure(new Error('unknown'));
   } catch (error) {
     if (error instanceof WriteError) {
       if (error.status === 404) return fail(404, 'record_not_found');

@@ -163,6 +163,11 @@ export function writer(env: ControlEnv, doFetch: typeof fetch, pace?: () => Prom
     async get(table: string, id: string): Promise<Rec> {
       return call(`${table}/${id}`, 'GET');
     },
+    /** Sucht den ersten Datensatz zu einer Formel (für idempotentes Anlegen über die Termin-ID). */
+    async find(table: string, formula: string): Promise<Rec | null> {
+      const body = await call(`${table}/listRecords`, 'POST', { filterByFormula: formula, maxRecords: 1, pageSize: 1 });
+      return body?.records?.[0] ?? null;
+    },
     /** Legt einen Datensatz an und gibt ihn mit der neuen Record-ID zurück. */
     async create(table: string, fields: Record<string, unknown>): Promise<Rec> {
       const body = await call(table, 'POST', { records: [{ fields }] });

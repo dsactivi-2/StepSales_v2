@@ -99,8 +99,10 @@ export function resetPagesForTests(): void {
 
 /** Nach einer Schreibaktion auf Termine/Follow-ups: den Zwischenspeicher der Seite leeren. */
 export function invalidateScheduleCache(): void {
+  scheduleVersion += 1;
   held.schedule = null;
 }
+let scheduleVersion = 0;
 
 const log = (level: 'log' | 'error', data: Record<string, unknown>): void => console[level](JSON.stringify(data));
 
@@ -264,7 +266,14 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
     return extra.data ? done(buildAlerts(raw, extra.data, now, scope), extra.error) : failed(extra.error);
   }
   if (name === 'schedule') {
-    const extra = await extraOf('schedule', { get: () => held.schedule, set: (next) => { held.schedule = next; } }, () => loadScheduleExtra(client, now));
+    const version = scheduleVersion;
+    // Ein Schreibvorgang während eines laufenden Abrufs darf dessen älteren Stand nicht in den Zwischenspeicher legen.
+    const slot = { get: () => held.schedule, set: (next: Held<ScheduleExtra>) => { if (version === scheduleVersion) held.schedule = next; } };
+    let extra = await extraOf(`schedule:${version}`, slot, () => loadScheduleExtra(client, now));
+    if (version !== scheduleVersion) {
+      const freshSlot = { get: () => null, set: (next: Held<ScheduleExtra>) => { held.schedule = next; } };
+      extra = await extraOf(`schedule:${scheduleVersion}`, freshSlot, () => loadScheduleExtra(client, now));
+    }
     return extra.data ? done(buildSchedule(raw, extra.data, now, scope), extra.error) : failed(extra.error);
   }
   if (name === 'jobgroups') {
