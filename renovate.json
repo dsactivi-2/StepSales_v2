@@ -2,5 +2,80 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "config:recommended"
+  ],
+  "automerge": false,
+  "separateMajorMinor": true,
+  "packageRules": [
+    {
+      "description": "Major updates require approval in the Dependency Dashboard and stay separate from grouped updates.",
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Group related non-major GitHub Actions updates in one pull request.",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "pinDigest",
+        "digest",
+        "bump",
+        "lockfileUpdate"
+      ],
+      "groupName": "GitHub Actions"
+    },
+    {
+      "description": "Group related non-major Python updates of the agent in one pull request.",
+      "matchManagers": [
+        "pep621"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "pinDigest",
+        "digest",
+        "bump",
+        "lockfileUpdate"
+      ],
+      "groupName": "Python dependencies"
+    },
+    {
+      "description": "Group related non-major npm updates of dashboard and n8n workflow tests in one pull request.",
+      "matchManagers": [
+        "npm"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "pinDigest",
+        "digest",
+        "bump",
+        "lockfileUpdate"
+      ],
+      "groupName": "npm dependencies"
+    },
+    {
+      "description": "Group related non-major Dockerfile updates in one pull request.",
+      "matchManagers": [
+        "dockerfile"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "pinDigest",
+        "digest",
+        "bump",
+        "lockfileUpdate"
+      ],
+      "groupName": "Docker images"
+    }
   ]
 }
