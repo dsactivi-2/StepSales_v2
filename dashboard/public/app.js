@@ -720,6 +720,8 @@ function jumpTo(id) {
 async function sendScheduleAction(body, question) {
   if (state.scheduleBusy || !window.confirm(question)) return;
   state.scheduleBusy = true;
+  const createButton = $('schedule-create');
+  if (createButton) createButton.disabled = true;
   try {
     let message;
     try {
@@ -745,6 +747,7 @@ async function sendScheduleAction(body, question) {
     await load();
   } finally {
     state.scheduleBusy = false;
+    if (createButton) createButton.disabled = false;
     if (view.page === 'schedule' && view.data && view.data.schedule) {
       try {
         drawPage('schedule', view.data.schedule);

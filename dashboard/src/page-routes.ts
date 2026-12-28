@@ -266,13 +266,16 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
     return extra.data ? done(buildAlerts(raw, extra.data, now, scope), extra.error) : failed(extra.error);
   }
   if (name === 'schedule') {
-    const version = scheduleVersion;
-    // Ein Schreibvorgang während eines laufenden Abrufs darf dessen älteren Stand nicht in den Zwischenspeicher legen.
-    const slot = { get: () => held.schedule, set: (next: Held<ScheduleExtra>) => { if (version === scheduleVersion) held.schedule = next; } };
-    let extra = await extraOf(`schedule:${version}`, slot, () => loadScheduleExtra(client, now));
-    if (version !== scheduleVersion) {
-      const freshSlot = { get: () => null, set: (next: Held<ScheduleExtra>) => { held.schedule = next; } };
-      extra = await extraOf(`schedule:${scheduleVersion}`, freshSlot, () => loadScheduleExtra(client, now));
+    let version = scheduleVersion;
+    let extra;
+    // Ein Schreibvorgang während eines Abrufs darf keinen älteren Stand in den Zwischenspeicher legen; nach dem
+    // Schreiben wird so lange mit der neuen Version frisch geladen, bis kein Schreibvorgang mehr dazwischenkam.
+    for (;;) {
+      const current = version;
+      const slot = { get: () => held.schedule, set: (next: Held<ScheduleExtra>) => { if (current === scheduleVersion) held.schedule = next; } };
+      extra = await extraOf(`schedule:${current}`, slot, () => loadScheduleExtra(client, now));
+      if (current === scheduleVersion) break;
+      version = scheduleVersion;
     }
     return extra.data ? done(buildSchedule(raw, extra.data, now, scope), extra.error) : failed(extra.error);
   }

@@ -166,7 +166,7 @@ export async function runScheduleAction(
       if (!withinCallWindow(req.start, req.durationMin, cfg)) return fail(422, 'outside_call_hours');
       const lead = await w.get(TABLES.leads, req.leadId);
       if (lead.fields['DNC'] === true || lead.fields['Status'] === 'dnc') return fail(409, 'lead_dnc');
-      const key = `T-${stamp.slice(0, 10).replace(/-/g, '')}-${req.leadId.slice(-6)}-${Date.parse(req.start).toString(36)}`;
+      const key = `T-${stamp.slice(0, 10).replace(/-/g, '')}-${req.leadId}-${Date.parse(req.start).toString(36)}`;
       const existing = await w.find(TABLES.appointments, `{Termin-ID}='${key}'`);
       if (existing) return { ok: true, changed: false, action: req.action, newId: existing.id };
       const fields = {
@@ -256,7 +256,6 @@ export async function runScheduleAction(
       }, 'error')).catch(() => undefined);
       return failure(error);
     }
-    return failure(new Error('unknown'));
   } catch (error) {
     if (error instanceof WriteError) {
       if (error.status === 404) return fail(404, 'record_not_found');

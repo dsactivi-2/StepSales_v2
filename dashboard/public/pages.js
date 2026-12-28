@@ -764,11 +764,36 @@ function scheduleErrorText(code) {
   return own && own in I18N.de ? t(own) : t('schedule.failed', { code: code || 'error' });
 }
 
+/** Wandelt eine wanduhrzeit aus datetime-local in einen ISO-Zeitpunkt in der Zeitzone der Seite um. */
+function zonedWallToIso(value, timezone) {
+  const base = Date.parse(`${value}Z`);
+  if (!Number.isFinite(base)) return null;
+  try {
+    const fmt = new Intl.DateTimeFormat('en-CA', {
+      timeZone: timezone || 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+    });
+    let guess = base;
+    for (let i = 0; i < 2; i += 1) {
+      const parts = fmt.formatToParts(new Date(guess));
+      const get = (type) => Number(parts.find((part) => part.type === type)?.value ?? 0);
+      const asUtc = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'));
+      guess -= asUtc - base;
+    }
+    return new Date(guess).toISOString();
+  } catch {
+    return new Date(base).toISOString();
+  }
+}
+
 function toIsoInput(raw) {
   const value = String(raw || '').trim();
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)) return null;
-  const ms = Date.parse(value);
-  return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+  if (/[zZ]$|[+-]\d{2}:\d{2}$/.test(value)) {
+    const ms = Date.parse(value);
+    return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+  }
+  return zonedWallToIso(value, state.timezone || 'Europe/Berlin');
 }
 
 function scheduleButtons(row, kind) {
