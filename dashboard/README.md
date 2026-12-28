@@ -32,6 +32,16 @@ Ist `ENGINEER_WEBHOOK_URL` und `ENGINEER_WEBHOOK_SECRET` gesetzt (beide optional
 - **Obergrenze:** höchstens 10 Zustellversuche je Kalenderstunde in UTC (Wiederholungen zählen mit). Darüber wartende Aufträge bleiben bis zur nächsten Stunde; höchstens 100 offene Aufträge. Zustand im KV `WATCH_STATE`, Schlüssel `engineer_webhooks`.
 - **Ohne Konfiguration:** es passiert nichts, kein KV-Zugriff und keine zusätzliche Airtable-Anfrage. Ist der Webhook konfiguriert, liest der Wächterlauf zusätzlich offene `error`/`critical`-Einträge im `Fehler-Log` (nur `Stufe`, `Zeit`, `Quelle`, höchstens 2 Seiten). Lesefehler dort erzeugen keine falsche Entwarnung; Fehler hier halten Wächter und Telegram nicht auf. Tests: `test/webhooks.test.ts`.
 
+## Seite „Auswertung“ (#834)
+
+Die Seite **Auswertung** (`#evaluation`, Bereich „Auswertung“) zeigt bezahlte Abschlüsse und einen Agentenvergleich je Kalendermonat. Der Zeitraum ist ein Monat `JJJJ-MM` in `Config.timezone` (Vorgabe: laufender Monat); verglichen wird mit dem Monat davor. Die Monatsgrenzen gelten für `Zahlungen.Bezahlt am` und `Anrufe.Start` in `Config.timezone`. Daten von `/api/evaluation?month=JJJJ-MM&scope=…`; ein ungültiger Monat antwortet 400, ohne Airtable zu fragen. Außer dem Grundstand (dort liest `Angebote` zusätzlich das Feld `Anruf`) wird nur `Anrufe` mit `Start`, `Agent`, `Typ`, `Testdaten` gelesen (eine Anfrage, höchstens 20 Seiten, 60 Sekunden zwischengespeichert; Test: `test/evaluation.test.ts`, Worker: `test/pages-worker.test.ts`). Kein neues Secret; die Seite schreibt nichts.
+
+- **Zuordnung:** eine Zahlung zählt nur mit der Kette Zahlung → `Zahlungen.Angebot` → `Angebote.Anruf` → `Anrufe.Agent`. Fehlt ein Glied, fehlt der Datensatz oder trägt er Testdaten, steht die Zahlung sichtbar unter **„Ohne Zuordnung“** und wird nie über Lead oder andere Felder geraten.
+- **Bezahlt:** nur `Zahlungen.Status` = `paid`; Anzahl und Umsatz (`Betrag erhalten`) zählen nach `Bezahlt am` im gewählten Monat. Fehlt `Betrag erhalten`, zählt der Betrag als 0 und wird als fehlend genannt. `refunded` (Erstattungen) und `amount_mismatch` (falscher Betrag) stehen getrennt und werden nicht gegengerechnet; Zahlungen ohne `Bezahlt am` stehen gesondert unter „Ohne Zahlungsdatum“.
+- **Abschlussquote:** zählt nach dem Monat des Anrufs, nicht nach dem Zahlungsdatum: bezahlte Abschlüsse, deren zugeordneter Anruf im Monat liegt (auch wenn die Zahlung später kam) ÷ Anrufe (keine Testdaten) im Monat. Eingehend (Agent `stepsales-inbound` oder Typ `inbound`) und ausgehend werden getrennt verglichen.
+- **Testdaten:** bleiben immer draußen; der Filter Alle / Echtdaten / Testdaten ändert die Seite nicht.
+- **Annahmen:** Ein Anrufmonat ist **„noch offen“**, solange er läuft oder sein Ende weniger als 30 Tage her ist (`EVALUATION_OPEN_DAYS`), weil Zahlungen nachkommen können; der Verlauf zeigt die letzten sechs Anrufmonate. Eine **Rangliste** gibt es je Richtung nur bei geschlossenem Monat, mindestens zwei Agenten mit Anrufen im Monat und mindestens 30 Anrufen je Agent (`EVALUATION_MIN_CALLS`); sortiert wird nach bezahlten Abschlüssen (Zahlungsdatum), dann Umsatz, dann Abschlüsse mit Anruf im Monat. Ohne Rangliste steht „–“ und ein Hinweis.
+
 ## Generator: Typen, Feldlisten und einfache Formulare (#828)
 
 `scripts/generate-schema.mjs` liest [`airtable/schema.json`](../airtable/schema.json) und erzeugt zwei Dateien, die nicht von Hand geändert werden:
@@ -54,7 +64,7 @@ npm run check:schema      # prüft nur; CI wird rot, wenn die Dateien nicht zum 
 
 ## Oberfläche und Navigation (#826)
 
-Die Oberfläche ist nach Bereichen geordnet: **Start** (`#overview`), **Verkauf** (Kampagnen, Leads), **Gespräche** und **Technik** (Lead-Suche, Fehler und Alerts, Berufsgruppen). Auswertung und Einstellungen erscheinen erst, wenn ihre Funktionen umgesetzt sind. Am Rechner steht die Navigation in der Seitenleiste; bis 900 px liegt sie fest unten, mit Unterpunkten für Verkauf und Technik.
+Die Oberfläche ist nach Bereichen geordnet: **Start** (`#overview`), **Verkauf** (Kampagnen, Leads, Termine), **Gespräche** (`#calls`), **Auswertung** (`#evaluation`, seit #834) und **Technik** (Lead-Suche, Fehler und Alerts, Berufsgruppen). Einstellungen erscheint erst, wenn die Funktion umgesetzt ist. Am Rechner steht die Navigation in der Seitenleiste; bis 900 px liegt sie fest unten, mit Unterpunkten für Verkauf und Technik.
 
 **„Anrufe stoppen“** steht in der Kopfzeile auf jeder Seite und schickt denselben Schalter `dial_enabled = false` wie „Ausschalten“. Die volle Karte **„Steuerung“** mit den fünf Schaltern steht nur auf der Startseite. Die Startseite zeigt zuerst den Zustand in einem Satz, die Leitungen, die Liste **„Braucht dich“** (Leads in Prüfung, gesperrte Leads, offene Fehler, offene Vorschläge) und die Zahlen von heute; weitere Tabellen stehen unter **„Weitere Zahlen“**. Die Beschriftungen nennen keine Config-Schlüssel. Bis 900 px werden Tabellen mit Kopfzeile zu Karten: `labelTables()` in `public/app.js` setzt die Spaltenbeschriftung, `styles.css` formatiert. Hell/Dunkel, Sprache, Filter und native Bestätigungsdialoge bleiben wie bisher; alle Texte stehen in `public/i18n.js` in Deutsch, Englisch und Bosnisch. Test: `test/design.test.ts`.
 
@@ -79,13 +89,13 @@ Die Oberfläche ist nach Bereichen geordnet: **Start** (`#overview`), **Verkauf*
 | Fehler-Log | offene Einträge | `Fehler-Log` |
 | Gesprächsqualität (#313, deployt am 2026-12-24) | Kachel „Gesprächsqualität“: letzte 7 Tage, getrennt nach ausgehend (alles außer `stepsales-inbound`) und eingehend, je Rolle Anzahl Anrufe (mit Daten), Median der Anruf-Mediane und größtes Anruf-Maximum der Antwortzeit in ms, Summe der Messwerte, Antworten der Agentin, Überlappungen, Tool-Fehler, Tool-Ausfälle. Ohne Messwert steht „–“, nie 0. Die Session-ID wird gelesen, aber nie ausgeliefert. Quelle `/api/quality` (eigene Abfrage von `Anrufe` mit den acht Qualitätsfeldern, eine zusätzliche Airtable-Anfrage je 60-Sekunden-Stand, nur wenn die Übersicht offen ist); fehlen die Felder in Airtable oder scheitert die Abfrage ohne früheren Stand, bleibt die Kachel aus, die Übersicht bleibt unberührt; ein früherer Stand bleibt mit Veraltet-Hinweis und Zeitangabe sichtbar. Median aus Anruf-Medianen, Maximum aus Anruf-Maxima; die Messwerte werden summiert | `Anrufe`: `LiveKit Session-ID`, `Antwortzeit Median ms`, `Antwortzeit Max ms`, `Antwortzeit Messwerte`, `Antworten Agentin`, `Überlappungen`, `Tool-Fehler`, `Tool-Ausfälle` (Vorschlag, in Airtable noch nicht angelegt) |
 
-Der Filter „Alle / Echtdaten / Testdaten“ gilt für alles außer den Leitungen; die sind eine gemeinsame Ressource.
+Der Filter „Alle / Echtdaten / Testdaten“ gilt für alles außer den Leitungen (gemeinsame Ressource) und der Seite „Auswertung“ (Testdaten bleiben dort immer draußen).
 
 ## Seiten (Issue #222, ADR-0029)
 
 Stand 2026-12-17: deployt mit Version `32bc8980` vom 2026-12-16, 14:10 Uhr, von `main` `40d0dea` (siehe Runbook, „Deploy-Verlauf“). Nach der Anmeldung geprüft ist laut Runbook die Seite „Gespräche“ (2026-12-16); für die übrigen Seiten ist dort keine Kontrolle nach der Anmeldung eingetragen.
 
-Die Navigation (am Rechner links, am Handy unten; seit #826 nach Bereichen geordnet) wechselt zwischen den sieben Seiten (`PAGES` in `public/pages.js`; die sechste, „Berufsgruppen“, kam mit #284 dazu). Die Adresse merkt sich die Seite (`#campaigns`, `#leads`, `#scraping`, `#alerts`, `#jobgroups`; ohne Angabe die Startseite). Alle Seiten lesen nur; es gibt keine Schalter. Filter, Sprache und Design gelten auf jeder Seite.
+Die Navigation (am Rechner links, am Handy unten; seit #826 nach Bereichen geordnet) wechselt zwischen den neun Seiten (`PAGES` in `public/pages.js`; „Berufsgruppen“ kam mit #284, „Auswertung“ mit #834 dazu). Die Adresse merkt sich die Seite (`#campaigns`, `#leads`, `#schedule`, `#calls`, `#evaluation`, `#scraping`, `#alerts`, `#jobgroups`; ohne Angabe die Startseite). Alle Seiten lesen nur; es gibt keine Schalter. Filter, Sprache und Design gelten auf jeder Seite (Filter nicht auf „Auswertung“).
 
 | Seite | Inhalt | Quelle in Airtable | Adresse im Worker |
 | --- | --- | --- | --- |
@@ -95,6 +105,7 @@ Die Navigation (am Rechner links, am Handy unten; seit #826 nach Bereichen geord
 | Scraping | Läufe des Monats, Anzeigen gelesen und gültig, Kosten in US-Dollar bzw. Credits, je Quelle; Lead-Regeln mit Limit je Lauf und Kostendeckeln; die neuesten 50 Läufe | `Quell-Läufe`, `Lead-Regeln`, `Kampagnen` | `/api/scraping` |
 | Fehler und Alerts | offene Einträge nach Stufe, Quelle und Workflow; „Alert steht aus“ und „Alert gesendet“; erledigte Einträge der letzten 7 Tage | `Fehler-Log` | `/api/alerts` |
 | Termine (#833) | Termine und Follow-ups mit Beginn, Dauer, Durchführung, Status und Lead; Anlegen, Verschieben, Erledigt/Absagen und Follow-up-Status mit Rückfrage und Protokoll im Fehler-Log. Termine außerhalb der Anrufzeiten und neue Termine für DNC-Leads werden abgelehnt. Liest keine `Empfänger`-E-Mail, keinen `Fehler`-Text und keinen `Kontext für Agent` | `Termine`, `Follow-ups`, `Leads`, `Config` | `/api/schedule` |
+| Auswertung (#834) | je Kalendermonat (Config-Zeitzone) bezahlte Abschlüsse (Status `paid`, nach Zahlungsdatum), Umsatz, sichtbar getrennte Zahlungen ohne Zuordnung, Erstattungen und falsche Beträge; Agentenvergleich getrennt nach ausgehend/eingehend mit Vergleich zum Vormonat, Abschlussquote nach Anrufmonat, Rangliste nur bei genug Anrufen; Verlauf der letzten sechs Anrufmonate mit „noch offen“. Testdaten bleiben draußen | `Zahlungen`, `Angebote` (mit `Anruf`), `Anrufe` (Start, Agent, Typ, Testdaten), `Config.timezone` | `/api/evaluation?month=JJJJ-MM` |
 | Berufsgruppen (#284, nur Anzeige) | letzter Monatsbericht (Datenstand, Kurzfassung, Hinweis bei veralteten Daten), offene Vorschläge zu den Suchbegriffen mit Regel, Kampagne, Kennzahlen, Begründung und Verfallsdatum, Verlauf (angenommen, abgelehnt, verfallen, umgesetzt), aktive Suchbegriffe je Lead-Regel. Der Begriff führt zur Zeile in Airtable; angenommen und abgelehnt wird dort | `Berufsgruppen-Berichte`, `Suchbegriff-Vorschläge`, `Lead-Regeln`, `Kampagnen` | `/api/jobgroups` |
 
 Nicht auf diesen Seiten: die Liste „Leads in Prüfung“ mit Freigabe (#288), die Schalter (#221); beide stehen auf der Startseite.
@@ -311,8 +322,8 @@ src/webhooks.ts   Signierte Webhook-Aufträge bei Störungen, Wiederholung, Stun
 src/control.ts    Karte „Steuerung“: fünf Schalter, Prüfung, Schreiben mit AIRTABLE_WRITE_TOKEN, Protokoll im Fehler-Log (#221)
 src/review.ts     Leads in Prüfung freigeben und ablehnen: Prüfung an frischen Daten, Protokoll, Schreiben, Rücknahme (#288)
 src/campaign-import.ts  Kampagnen-Import: reicht die Aufnahme-Datei an den n8n-Webhook weiter (#245)
-src/pages.ts      Auswertung der Seiten Kampagnen, Leads, Scraping, Fehler und Alerts als reine Funktionen (#222)
-src/page-routes.ts  Antworten der Seiten: /api/campaigns, /api/leads, /api/lead, /api/scraping, /api/alerts; Zwischenspeicher der Zusatztabellen
+src/pages.ts      Auswertung der Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222), Auswertung (#834) und übrigen Seiten als reine Funktionen
+src/page-routes.ts  Antworten der Seiten: /api/campaigns, /api/leads, /api/lead, /api/scraping, /api/alerts, /api/evaluation und weitere; Zwischenspeicher der Zusatztabellen
 src/inflight.ts   Laufende Abrufe teilen: gleichzeitige Anfragen lesen dieselben Tabellen nur einmal
 public/           Oberfläche ohne Framework und ohne Build-Schritt (i18n.js: Texte, boot.js: Design und Sprache vor dem ersten Zeichnen,
                   app.js: Übersicht, pages.js: Navigation und die übrigen Seiten)

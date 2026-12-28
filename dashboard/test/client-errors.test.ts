@@ -61,9 +61,9 @@ function boot(options: { hash?: string; withPages?: boolean; respond?: Respond; 
     return elements.get(id);
   };
   // Wie in index.html: alle Bereiche sind zu Beginn verborgen.
-  for (const id of ['content', 'page-campaigns', 'page-leads', 'page-schedule', 'page-calls', 'page-scraping', 'page-alerts', 'page-jobgroups', 'lead-detail', 'call-transcript']) byId(id).hidden = true;
+  for (const id of ['content', 'page-campaigns', 'page-leads', 'page-schedule', 'page-calls', 'page-evaluation', 'page-scraping', 'page-alerts', 'page-jobgroups', 'lead-detail', 'call-transcript']) byId(id).hidden = true;
   const nav = fakeElement();
-  const links = ['overview', 'campaigns', 'leads', 'schedule', 'calls', 'scraping', 'alerts', 'jobgroups'].map((page) => Object.assign(fakeElement(), { dataset: { page } }));
+  const links = ['overview', 'campaigns', 'leads', 'schedule', 'calls', 'evaluation', 'scraping', 'alerts', 'jobgroups'].map((page) => Object.assign(fakeElement(), { dataset: { page } }));
   const errors: unknown[][] = [];
   const fetched: string[] = [];
   const intervals: number[] = [];
@@ -454,6 +454,29 @@ test('Berufsgruppen ohne Bericht und ohne Vorschläge: Leerzustand in Worten', a
   assert.ok(textOf(ui.byId('jobs-open')).includes('Keine offenen Vorschläge.'));
   assert.ok(textOf(ui.byId('jobs-history')).includes('Noch kein Vorschlag entschieden.'));
   assert.ok(textOf(ui.byId('jobs-terms')).includes('Liste aus dem Quelltext'));
+});
+
+// ---- Seite „Auswertung“ (#834): zeichnet aus der Antwort des Workers, ohne Fehler ----
+
+test('Auswertung: Seite zeigt Monat, Kacheln, Agententabelle und Verlauf; Testdaten bleiben draußen', async () => {
+  const ui = boot({ hash: '#evaluation' });
+  await ui.settled();
+  assert.deepEqual(ui.errors, []);
+  assert.ok(!ui.banners().includes('Seite nicht vollständig dargestellt.'), ui.banners());
+  assert.equal(ui.byId('page-evaluation').hidden, false);
+  assert.ok(ui.fetched.some((path) => path.startsWith('/api/evaluation?scope=all')), ui.fetched.join(' '));
+  assert.equal(ui.byId('evaluation-month').value, '2026-12');
+  const tiles = textOf(ui.byId('evaluation-tiles'));
+  for (const part of ['Bezahlte Abschlüsse', 'Ohne Zuordnung', 'Erstattet', 'Falscher Betrag', 'Anrufe im Monat']) assert.ok(tiles.includes(part), `${part}: ${tiles}`);
+  assert.ok(textOf(ui.byId('evaluation-agents')).includes('Keine Agenten'), textOf(ui.byId('evaluation-agents')));
+  const trend = textOf(ui.byId('evaluation-trend'));
+  assert.ok(trend.includes('Dezember 2026') && trend.includes('noch offen') && trend.includes('abgeschlossen'), trend);
+  assert.ok(ui.byId('evaluation-note').textContent.includes('30'), ui.byId('evaluation-note').textContent);
+  // Sprache wechseln zeichnet die Seite neu, ohne Fehler.
+  ui.run("setLang('en', false)");
+  assert.ok(textOf(ui.byId('evaluation-tiles')).includes('Paid deals'));
+  assert.ok(textOf(ui.byId('evaluation-trend')).includes('still open'));
+  assert.deepEqual(ui.errors, []);
 });
 
 // ---- Karte „Steuerung“ (#221): Rückmeldung nach einem Klick ----

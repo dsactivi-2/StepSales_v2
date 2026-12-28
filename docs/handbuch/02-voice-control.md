@@ -23,7 +23,7 @@ Kommt kein Code oder steht dort „Kein Zugriff“: [05 Fehlerfälle](05-fehlerf
 | --- | --- |
 | Datenstand | Zeitpunkt der Zahlen. Das Dashboard liest Airtable höchstens einmal je Minute |
 | Anrufe stoppen | Schaltet den Wählbetrieb sofort aus, auf jeder Seite oben. Derselbe Schalter wie „Ausschalten“ in der Karte „Steuerung“ |
-| Navigation | Seit #826 nach Bereichen geordnet: Start, Verkauf (Kampagnen, Leads), Gespräche, Technik (Lead-Suche, Fehler und Alerts, Berufsgruppen; Berufsgruppen nur Anzeige: Monatsbericht, Vorschläge zu den Suchbegriffen, Suchbegriffe je Lead-Regel). Am Handy liegt die Navigation unten, mit Unterpunkten für Verkauf und Technik. Auswertung und Einstellungen kommen erst mit ihren Funktionen dazu |
+| Navigation | Seit #826 nach Bereichen geordnet: Start, Verkauf (Kampagnen, Leads, Termine), Gespräche, Auswertung (#834), Technik (Lead-Suche, Fehler und Alerts, Berufsgruppen; Berufsgruppen nur Anzeige: Monatsbericht, Vorschläge zu den Suchbegriffen, Suchbegriffe je Lead-Regel). Am Handy liegt die Navigation unten, mit Unterpunkten für Verkauf und Technik. Einstellungen kommen erst mit ihrer Funktion dazu |
 | Alle / Echtdaten / Testdaten | Filter nach dem Häkchen `Testdaten`. Gilt für alles außer den Leitungen |
 | Aktualisieren | Zahlen neu holen |
 | Sprache | Deutsch, Englisch, Bosnisch. Inhalte aus Airtable (Firmennamen, Fehlernotizen) werden nicht übersetzt |
@@ -190,6 +190,15 @@ Darunter: offen nach Quelle und nach Workflow, die Liste der offenen und der erl
 ## Seite „Termine“ (#833)
 
 Unter **Verkauf → Termine** stehen Termine und Follow-ups an einer Stelle. Termine lassen sich mit Lead, Beginn, Dauer und Durchführung anlegen sowie verschieben, als erledigt markieren oder absagen; Follow-ups lassen sich verschieben, als gesendet markieren oder absagen. Jede Änderung fragt nach und steht im Fehler-Log mit Person und alt/neu. Termine außerhalb der Anrufzeiten und neue Termine für gesperrte Leads (DNC) werden mit verständlicher Meldung abgelehnt. Die Oberfläche zeigt keine Empfänger-E-Mail und keinen Agenten-Kontext.
+
+## Seite „Auswertung“ (#834)
+
+Unter **Auswertung** (`#evaluation`) steht ein Monat zur Wahl (Vorgabe: laufender Monat in der Zeitzone der Daten); verglichen wird mit dem Monat davor. Testdaten bleiben hier immer draußen; der Filter Alle / Echtdaten / Testdaten ändert die Seite nicht.
+
+- **Bezahlte Abschlüsse** zählen nach dem Zahlungsdatum (`Bezahlt am`) und nur bei Status `paid`; dazu der Umsatz aus `Betrag erhalten`. **Ohne Zuordnung** steht sichtbar daneben: Das sind bezahlte Zahlungen, bei denen die Kette Zahlung → Angebot → Anruf → Agent fehlt oder ein Glied Testdaten trägt; sie werden nie über den Lead geraten. **Erstattet** (`refunded`) und **Falscher Betrag** (`amount_mismatch`) stehen getrennt und werden nicht gegengerechnet.
+- **Nach Agent und Richtung** (ausgehend und eingehend getrennt): Anrufe im Anrufmonat, bezahlte Abschlüsse und Umsatz nach Zahlungsdatum sowie der Vormonat zum Vergleich. Die **Abschlussquote** zählt nach dem Monat des Anrufs: bezahlte Abschlüsse, deren zugeordneter Anruf in dem Monat liegt (auch wenn die Zahlung später kam), geteilt durch die Anrufe des Monats.
+- **Noch offen:** Ein Anrufmonat gilt als noch offen, solange er läuft oder sein Ende weniger als 30 Tage her ist; dann können noch Zahlungen nachkommen. Ein **Rang** erscheint nur bei geschlossenem Monat und mindestens 30 Anrufen je Agent und Richtung, sonst steht dort „–“ mit Hinweis.
+- **Verlauf:** die letzten sechs Anrufmonate mit Anrufen, Abschlüssen und Quote je Richtung; neuere Monate sind als „noch offen“ markiert.
 
 ## Was Voice Control nicht kann
 

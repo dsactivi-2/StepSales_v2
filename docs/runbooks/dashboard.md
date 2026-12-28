@@ -129,7 +129,7 @@ Reihenfolge bei einer neuen Sprachangabe: erst die Version deployen, die das For
 
 Stand 2026-12-14: deployt mit Version `96a0e429` (siehe „Deploy-Verlauf“). Die Kontrolle unten nach der Anmeldung steht noch aus.
 
-Seit #222 hat das Dashboard fünf Seiten: Übersicht, Kampagnen, Leads, Scraping, Fehler und Alerts; seit #284 dazu die sechste, „Berufsgruppen“ (eigener Abschnitt unten) ([`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Seiten“). Alle lesen nur. Es braucht **kein neues Secret**: Der vorhandene Lese-Token (`data.records:read` auf die Base „StepSales“) reicht auch für `Kampagnen`, `Aktionen`, `Lead-Regeln` und `Quell-Läufe`.
+Seit #222 hat das Dashboard die Seiten Übersicht, Kampagnen, Leads, Scraping, Fehler und Alerts; seit #284 dazu „Berufsgruppen“, seit #833 „Termine“, seit #834 „Auswertung“ (eigene Abschnitte unten) ([`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Seiten“). Alle lesen nur. Es braucht **kein neues Secret**: Der vorhandene Lese-Token (`data.records:read` auf die Base „StepSales“) reicht auch für `Kampagnen`, `Aktionen`, `Lead-Regeln`, `Quell-Läufe`, `Termine`, `Follow-ups` und `Anrufe` der Auswertung.
 
 Kontrolle nach dem Deploy, zusätzlich zu „Kontrolle danach“:
 
@@ -339,7 +339,22 @@ Zurücknehmen: `npx wrangler secret delete KAMPAGNEN_IMPORT_SECRET` oder den Wor
 
 ### Termine und Follow-ups schreiben (#833)
 
-Die Seite **Termine** (`#schedule`) nutzt `/api/control` mit den Aktionen `appointment_create`, `appointment_update` und `followup_update` und schreibt mit `AIRTABLE_WRITE_TOKEN` in die Tabellen `Termine` und `Follow-ups`. Jede Änderung wird zuerst im `Fehler-Log` protokolliert (Stufe `info`, Workflow `Voice Control (Dashboard)`, Person in `Meldung`), danach nach Airtable geschrieben. `appointment_create` und das Verschieben eines Termins prüfen die Anrufzeiten aus `Config` (`timezone`, `call_days`, `call_window_start`, `call_window_end`) und lehnen Termine außerhalb mit 422 `outside_call_hours` ab; DNC-Leads bekommen keinen neuen Termin (409 `lead_dnc`). Neue Termine sind immer `scheduled` und übernehmen `Testdaten` des Leads. Gelesen werden keine `Empfänger`-E-Mails, kein `Kontext für Agent` und kein `Fehler`-Text. Ohne Schreib-Token bleibt die Seite lesbar, Schreibaktionen antworten 503.
+Die Seite **Termine** (`#schedule`) nutzt `/api/control` mit den Aktionen `appointment_create`, `appointment_update` und `followup_update` und schreibt mit `AIRTABLE_WRITE_TOKEN` in die Tabellen `Termine` und `Follow-ups`. Jede Änderung wird zuerst im `Fehler-Log` protokolliert (Stufe `info`, Workflow „Voice Control (Dashboard)“, Person in `Meldung`), danach nach Airtable geschrieben. `appointment_create` und das Verschieben eines Termins prüfen die Anrufzeiten aus `Config` (`timezone`, `call_days`, `call_window_start`, `call_window_end`) und lehnen Termine außerhalb mit 422 `outside_call_hours` ab; DNC-Leads bekommen keinen neuen Termin (409 `lead_dnc`). Neue Termine sind immer `scheduled` und übernehmen `Testdaten` des Leads. Gelesen werden keine `Empfänger`-E-Mails, kein `Kontext für Agent` und kein `Fehler`-Text. Ohne Schreib-Token bleibt die Seite lesbar, Schreibaktionen antworten 503.
+
+### Seite „Auswertung“ (#834)
+
+Die Seite **Auswertung** (`#evaluation`) liest nur, ohne neues Secret und ohne Schreib-Token. Außer dem vorhandenen Grundstand (dort liest `Angebote` zusätzlich `Anruf`) liest sie nur `Anrufe` mit `Start`, `Agent`, `Typ`, `Testdaten` (eine Anfrage, höchstens 20 Seiten, 60 Sekunden zwischengespeichert; Log `part` = `evaluation`). Der Monat kommt aus `?month=JJJJ-MM`; ungültige Eingaben antworten 400, ohne Airtable zu fragen. Regeln und Annahmen: [`dashboard/README.md`](../../dashboard/README.md), „Seite Auswertung“ (Zuordnung Zahlung → Angebot → Anruf → Agent, Testdaten immer draußen, 30 Tage offene Monate, 30 Anrufe je Agent für die Rangliste).
+
+Kontrolle nach dem Deploy:
+
+| Prüfung | Erwartet |
+| --- | --- |
+| Seite über die Navigation öffnen | Inhalt erscheint, kein roter Hinweis; Monat ist der laufende Monat in `Config.timezone`; die Adresse endet auf `#evaluation` |
+| Gegen Airtable nachzählen: `Zahlungen` mit Status `paid` und `Bezahlt am` im Monat | Kachel „Bezahlte Abschlüsse“ nennt dieselbe Zahl und Summe von `Betrag erhalten`; Zahlungen ohne volle Kette Zahlung → `Angebot` → `Anruf` → `Agent` stehen unter „Ohne Zuordnung“ und in keiner Agentenzeile |
+| Erstattung / falscher Betrag | `refunded` und `amount_mismatch` stehen in ihren eigenen Kacheln getrennt und sind in bezahlten Abschlüssen und Umsatz nicht enthalten |
+| Monat wechseln, zum Beispiel auf den Vormonat | Neue Zahlen laden; „Vormonat“ vergleicht mit dem Monat davor; Abschlussquote je Agent zählt nach dem Monat der zugehörigen Anrufe, nicht nach dem Zahlungsdatum |
+| Testdaten | `Testdaten`-Zahlungen, -Angebote und -Anrufe ändern keine Zahl; Filter Alle / Echtdaten / Testdaten ändert die Seite nicht |
+| Workers-Logs: `airtable_refresh` | zusätzlich ein Eintrag mit `part` = `evaluation`, `requests` = 1 (je 100 Anrufe bis 20 Seiten) |
 
 ### Webhooks bei Störungen (#836)
 

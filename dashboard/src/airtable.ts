@@ -8,7 +8,7 @@
 
 import { COST_CONFIG_KEYS } from './costs.ts';
 import type {
-  Action, AlertsExtra, Appointment, Call, CallQualityExtra, Campaign, CampaignCall, CampaignExtra, CostRun, ErrorRow, FollowUp, JobGroupsExtra, JobReport, Lead, LeadRule, Offer, Payment,
+  Action, AlertsExtra, Appointment, Call, CallQualityExtra, Campaign, CampaignCall, CampaignExtra, CostRun, ErrorRow, EvaluationCall, EvaluationExtra, FollowUp, JobGroupsExtra, JobReport, Lead, LeadRule, Offer, Payment,
   Proposal, QualityCall, Raw, RuleTerms, ScheduleExtra, ScrapingExtra, SourceRun,
 } from './types.ts';
 
@@ -86,6 +86,8 @@ export const MAX_PAGES = {
   qualityCalls: 20,
   // Seite „Termine“ (#833): Termine und Follow-ups, je höchstens 500 Datensätze.
   appointments: 5, followups: 5,
+  // Seite „Auswertung“ (#834): alle Anrufe für Quote und Zuordnung, höchstens 2000 (wie die Seite „Kampagnen“).
+  evaluationCalls: 20,
 } as const;
 
 /** Name der Abfrage der Quell-Läufe für die Kosten in "truncated". */
@@ -285,7 +287,7 @@ export const toCall = ({ id, fields: f }: AirtableRecord): Call => ({
 
 export const toOffer = ({ id, fields: f }: AirtableRecord): Offer => ({
   id, status: text(f, 'Status'), finalPrice: num(f, 'Endpreis'), validUntil: date(f, 'Gültig bis'), test: flag(f, 'Testdaten'),
-  campaign: link(f, 'Kampagne'), lead: link(f, 'Lead'), hasPrice: numOrNull(f, 'Endpreis') !== null,
+  campaign: link(f, 'Kampagne'), lead: link(f, 'Lead'), call: link(f, 'Anruf'), hasPrice: numOrNull(f, 'Endpreis') !== null,
 });
 
 export const toPayment = ({ id, fields: f }: AirtableRecord): Payment => ({
@@ -348,7 +350,7 @@ export async function loadRaw(client: Client, now: Date): Promise<Raw> {
     maxPages: MAX_PAGES.calls,
   });
   const offers = await all(TABLES.offers, 'Angebote', {
-    fields: ['Status', 'Endpreis', 'Gültig bis', 'Testdaten', 'Kampagne', 'Lead'], maxPages: MAX_PAGES.offers,
+    fields: ['Status', 'Endpreis', 'Gültig bis', 'Testdaten', 'Kampagne', 'Lead', 'Anruf'], maxPages: MAX_PAGES.offers,
   });
   const payments = await all(TABLES.payments, 'Zahlungen', {
     fields: ['Status', 'Betrag erwartet', 'Betrag erhalten', 'Testdaten', 'Angebot', 'Lead', 'Bezahlt am'], maxPages: MAX_PAGES.payments,
@@ -607,6 +609,36 @@ export async function loadAlertsExtra(client: Client, now: Date): Promise<Alerts
     maxPages: MAX_PAGES.resolved,
   });
   return { fetchedAt: now.toISOString(), resolved: resolved.records.map(toErrorRow), truncated: resolved.truncated ? ['Fehler-Log (erledigt)'] : [] };
+}
+
+// ---- Seite Auswertung (#834) ----
+
+/** Name der Abfrage der Anrufe für die Auswertung in "truncated". */
+export const EVALUATION_CALLS_LABEL = 'Anrufe (Auswertung)';
+
+export const toEvaluationCall = ({ id, fields: f }: AirtableRecord): EvaluationCall => ({
+  id,
+  start: date(f, 'Start'),
+  agent: text(f, 'Agent'),
+  type: text(f, 'Typ'),
+  test: flag(f, 'Testdaten'),
+});
+
+/**
+ * Seite „Auswertung“: alle Anrufe (neueste zuerst) für Richtung, Agent und Abschlussquote nach Anrufmonat.
+ * Nur die vier Eckdaten; Angebote mit `Anruf`-Verknüpfung und Zahlungen kommen aus dem Grundstand.
+ */
+export async function loadEvaluationExtra(client: Client, now: Date): Promise<EvaluationExtra> {
+  const calls = await client.list(TABLES.calls, EVALUATION_CALLS_LABEL, {
+    fields: ['Start', 'Agent', 'Typ', 'Testdaten'],
+    sort: [{ field: 'Start', direction: 'desc' }],
+    maxPages: MAX_PAGES.evaluationCalls,
+  });
+  return {
+    fetchedAt: now.toISOString(),
+    calls: calls.records.map(toEvaluationCall),
+    truncated: calls.truncated ? [EVALUATION_CALLS_LABEL] : [],
+  };
 }
 
 // ---- Seite Berufsgruppen (#284, ADR-0031) ----

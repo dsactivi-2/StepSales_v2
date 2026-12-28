@@ -3,11 +3,11 @@
 // /api/scraping, /api/alerts, /api/jobgroups, /api/calls und /api/transcript. Alle Werte aus den Antworten gehen über textContent in die Seite, nie als HTML.
 'use strict';
 
-const PAGES = ['overview', 'campaigns', 'leads', 'schedule', 'calls', 'scraping', 'alerts', 'jobgroups'];
+const PAGES = ['overview', 'campaigns', 'leads', 'schedule', 'calls', 'evaluation', 'scraping', 'alerts', 'jobgroups'];
 // Bereiche der neuen Navigation (#826): Seiten werden logisch geordnet, ohne ihre Adressen zu ändern.
-const PAGE_AREA = { overview: 'start', campaigns: 'sales', leads: 'sales', schedule: 'sales', calls: 'talks', scraping: 'tech', alerts: 'tech', jobgroups: 'tech' };
+const PAGE_AREA = { overview: 'start', campaigns: 'sales', leads: 'sales', schedule: 'sales', calls: 'talks', evaluation: 'reports', scraping: 'tech', alerts: 'tech', jobgroups: 'tech' };
 const AREA_PAGES = { sales: ['campaigns', 'leads', 'schedule'], tech: ['scraping', 'alerts', 'jobgroups'] };
-const AREA_HOME = { start: 'overview', sales: 'campaigns', talks: 'calls', tech: 'alerts' };
+const AREA_HOME = { start: 'overview', sales: 'campaigns', talks: 'calls', reports: 'evaluation', tech: 'alerts' };
 const PHASE_BADGE = {
   running: ['good', '✓'], test_running: ['warning', '!'], draft: ['neutral', '○'], paused: ['neutral', '⏸'], finished: ['neutral', '■'],
   no_legal_basis: ['critical', '✕'], no_start: ['serious', '?'], not_started: ['neutral', '…'], ended: ['neutral', '■'], unknown: ['serious', '?'],
@@ -23,6 +23,8 @@ const view = {
   transcriptId: '', transcript: null, transcriptError: '', transcriptScope: '',
   // Alarmzentrale: Eintrag aus #alerts?entry=…, zu dem schon einmal gescrollt wurde (#829).
   focusedEntry: '',
+  // Auswertung (#834): gewählter Monat JJJJ-MM; leer = laufender Monat in der Zeitzone der Daten.
+  evaluationMonth: '',
 };
 /** Kennzeichen, mit dem die Warteschlange load() in app.js wirklich laufen lässt. */
 const LOAD_NOW = Symbol('load-now');
@@ -45,6 +47,7 @@ const pageData = (page) => (page === 'overview' ? state.data : view.data[page]);
 function pageUrl(page) {
   const params = new URLSearchParams({ scope: state.scope });
   if (page === 'leads') for (const [key, value] of Object.entries(view.query)) if (value) params.set(key, value);
+  if (page === 'evaluation' && view.evaluationMonth) params.set('month', view.evaluationMonth);
   return `/api/${page}?${params}`;
 }
 
@@ -933,9 +936,95 @@ function renderSchedule(d) {
   ])) : [emptyRow(5, t('schedule.emptyFollowups'))]);
 }
 
+// --- Auswertung (#834) -----------------------------------------------------
+
+const monthLabel = (month) => utcDay(`${month}-01`, { month: 'long', year: 'numeric' });
+const signedInt = (value) => `${value > 0 ? '+' : ''}${int.format(value)}`;
+const signedEuro = (value) => (value > 0 ? `+${euro(value)}` : euro(value));
+const quotaText = (quota) => (quota === null || quota === undefined ? '–' : pct.format(quota));
+
+function renderEvaluation(d) {
+  const monthInput = $('evaluation-month');
+  if (monthInput && document.activeElement !== monthInput && monthInput.value !== d.month) monthInput.value = d.month;
+  setText('evaluation-sub', t('eval.sub', {
+    month: monthLabel(d.month), prev: monthLabel(d.previousMonth), tz: d.timezone,
+  }));
+
+  const cur = d.current;
+  const prev = d.previous;
+  const missing = (money) => (money.missing ? ` ${t('eval.missing', { n: int.format(money.missing) })}` : '');
+  const tiles = [
+    tile(t('eval.paid'), int.format(cur.paid.count), t('eval.tile.paidNote', {
+      revenue: euro(cur.paid.amount), prevCount: int.format(prev.paid.count), prevRevenue: euro(prev.paid.amount),
+      deltaCount: signedInt(cur.paid.count - prev.paid.count), deltaRevenue: signedEuro(cur.paid.amount - prev.paid.amount),
+    }) + missing(cur.paid)),
+    tile(t('eval.unassigned'), int.format(cur.unassigned.count), t('eval.tile.unassignedNote', {
+      revenue: euro(cur.unassigned.amount), prevCount: int.format(prev.unassigned.count), prevRevenue: euro(prev.unassigned.amount),
+    }) + missing(cur.unassigned)),
+    tile(t('eval.refunded'), int.format(cur.refunded.count), t('eval.tile.refundedNote', {
+      amount: euro(cur.refunded.amount), prevCount: int.format(prev.refunded.count),
+    }) + missing(cur.refunded)),
+    tile(t('eval.mismatch'), int.format(cur.mismatch.count), t('eval.tile.mismatchNote', {
+      amount: euro(cur.mismatch.amount), prevCount: int.format(prev.mismatch.count),
+    }) + missing(cur.mismatch)),
+    tile(t('eval.calls'), int.format(cur.calls), t('eval.tile.callsNote', {
+      quota: quotaText(cur.quota), prevCalls: int.format(prev.calls), prevQuota: quotaText(prev.quota),
+      open: cur.open ? t('eval.open') : t('eval.closed'),
+    })),
+  ];
+  fill('evaluation-tiles', tiles);
+
+  setText('evaluation-agents-count', inBrackets(d.agents.length));
+  fill('evaluation-agents', d.agents.length ? d.agents.map((r) => {
+    const direction = r.direction === 'inbound' ? t('quality.role.inbound') : t('quality.role.outbound');
+    const quotaCell = el('td', { class: 'num' }, [
+      document.createTextNode(quotaText(r.quota)),
+      cur.open ? el('div', {}, badge('warning', '…', t('eval.open'))) : null,
+      el('div', { class: 'muted', text: t('eval.prevQuota', { quota: quotaText(r.previous.quota) }) }),
+    ]);
+    return el('tr', {}, [
+      el('td', { class: 'num', text: r.rank === null ? '–' : int.format(r.rank) }),
+      el('td', { text: direction }),
+      el('td', { text: r.agent }),
+      el('td', { class: 'num', text: int.format(r.calls) }),
+      quotaCell,
+      el('td', { class: 'num', text: int.format(r.paid.count) }),
+      el('td', { class: 'num', text: euro(r.paid.amount) }),
+      el('td', { class: 'num', text: int.format(r.previous.paid.count) }),
+      el('td', { class: 'num', text: euro(r.previous.paid.amount) }),
+    ]);
+  }) : [emptyRow(9, t('eval.emptyAgents'))]);
+
+  const withCalls = d.agents.some((r) => r.calls > 0);
+  const ranked = d.canRank && (d.canRank.outbound || d.canRank.inbound);
+  setText('evaluation-rank-note', !withCalls ? '' : ranked
+    ? t('eval.rankNote', { min: int.format(d.minCalls) })
+    : cur.open
+      ? t('eval.rankOpen', { days: int.format(d.openDays) })
+      : t('eval.rankFew', { min: int.format(d.minCalls) }));
+
+  const anyUndated = d.undated.paid || d.undated.refunded || d.undated.mismatch;
+  setText('evaluation-undated', anyUndated ? t('eval.undated', {
+    paid: int.format(d.undated.paid), refunded: int.format(d.undated.refunded), mismatch: int.format(d.undated.mismatch),
+  }) : '');
+
+  fill('evaluation-trend', (d.trend || []).map((m) => el('tr', {}, [
+    el('td', { class: 'nowrap', text: monthLabel(m.month) }),
+    el('td', {}, badge(m.open ? 'warning' : 'good', m.open ? '…' : '✓', t(m.open ? 'eval.open' : 'eval.closed'))),
+    el('td', { class: 'num', text: int.format(m.outbound.calls) }),
+    el('td', { class: 'num', text: int.format(m.outbound.closed) }),
+    el('td', { class: 'num', text: quotaText(m.outbound.quota) }),
+    el('td', { class: 'num', text: int.format(m.inbound.calls) }),
+    el('td', { class: 'num', text: int.format(m.inbound.closed) }),
+    el('td', { class: 'num', text: quotaText(m.inbound.quota) }),
+  ])));
+
+  setText('evaluation-note', t('eval.note', { min: int.format(d.minCalls), days: int.format(d.openDays) }));
+}
+
 // --- Seitenwechsel ---------------------------------------------------------
 
-const PAGE_RENDER = { campaigns: renderCampaigns, leads: renderLeads, schedule: renderSchedule, calls: renderCalls, scraping: renderScraping, alerts: renderAlerts, jobgroups: renderJobGroups };
+const PAGE_RENDER = { campaigns: renderCampaigns, leads: renderLeads, schedule: renderSchedule, calls: renderCalls, evaluation: renderEvaluation, scraping: renderScraping, alerts: renderAlerts, jobgroups: renderJobGroups };
 
 /** Zeichnet eine Seite aus ihrer Antwort; die Übersicht zeichnet app.js selbst. */
 function renderPage(page, d) {
@@ -1038,6 +1127,11 @@ function initPages() {
   $('leads-campaign').addEventListener('change', () => searchLeads(true));
   $('history-close').addEventListener('click', closeLead);
   $('transcript-close').addEventListener('click', closeTranscript);
+  const monthInput = $('evaluation-month');
+  if (monthInput) monthInput.addEventListener('change', () => {
+    view.evaluationMonth = monthInput.value;
+    if (view.page === 'evaluation') load();
+  });
   const createButton = $('schedule-create');
   if (createButton) createButton.addEventListener('click', () => {
     const leadId = ($('schedule-lead') || {}).value || '';

@@ -374,6 +374,8 @@ td.nowrap { white-space: nowrap; font-variant-numeric: tabular-nums; }
 a.ext { margin-left: 6px; color: var(--text-2); text-decoration: none; }
 tr.selected td { background: var(--series-wash); }
 .card h3 { margin: 14px 0 0; font-size: 13px; font-weight: 600; }
+.evaluation-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+.evaluation-controls input { padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: inherit; font: inherit; }
 .card .phase { margin-top: 10px; }
 .kv { margin-top: 10px; }
 .kv td:last-child { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; padding-right: 0; }
@@ -434,7 +436,7 @@ tr.selected td { background: var(--series-wash); }
     bottom: 0;
     z-index: 30;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 2px;
     padding: 4px 6px calc(4px + env(safe-area-inset-bottom, 0px));
     background: var(--surface);

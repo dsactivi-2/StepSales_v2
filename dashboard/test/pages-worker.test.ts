@@ -8,7 +8,7 @@ import { handle, resetStateForTests } from '../src/index.ts';
 import { CONTENT_MARKERS, makeEnv, makeKeys, mockAirtable, SECRET_MARKERS, type Keys } from './helpers.ts';
 
 const START = new Date('2026-12-01T09:00:00.000Z');
-const PAGE_PATHS = ['/api/campaigns', '/api/leads', '/api/scraping', '/api/alerts', '/api/jobgroups', '/api/calls', '/api/quality', '/api/schedule'];
+const PAGE_PATHS = ['/api/campaigns', '/api/leads', '/api/scraping', '/api/alerts', '/api/jobgroups', '/api/calls', '/api/quality', '/api/schedule', '/api/evaluation'];
 const LEAD_PATH = '/api/lead?id=recTESTLEAD000001';
 // Config, Kanäle, Leads (2 Seiten), Anrufe, Angebote, Zahlungen, Fehler-Log, Kampagnen: der Grundstand der Übersicht.
 const BASE = [TABLES.config, TABLES.channels, TABLES.leads, TABLES.leads, TABLES.calls, TABLES.offers, TABLES.payments, TABLES.errors, TABLES.campaigns];
@@ -939,4 +939,34 @@ test('Grundstand: wird während des Lesens das Wählen ausgeschaltet, zeigt die 
   assert.equal(JSON.stringify(await during).includes('"dialEnabled":true'), false);
   await old;
   assert.equal(JSON.stringify(await get()).includes('"dialEnabled":true'), false);
+});
+
+test('Auswertung: Monat streng geprüft, Anrufe der Auswertung nur bei offener Seite, Testdaten bleiben draußen', async () => {
+  const t = setup();
+  assert.equal((await t.get('/api/evaluation?month=2026-13')).status, 400);
+  assert.equal((await t.get('/api/evaluation?month=2026-10-01')).status, 400);
+  assert.equal(t.airtable.calls.length, 0);
+
+  const body = await t.body('/api/evaluation');
+  assert.deepEqual(t.tables(), [...BASE, TABLES.calls]);
+  const callQuery = t.airtable.calls.at(-1)!;
+  assert.deepEqual(callQuery.body.fields, ['Start', 'Agent', 'Typ', 'Testdaten']);
+  assert.deepEqual(callQuery.body.sort, [{ field: 'Start', direction: 'desc' }]);
+  assert.equal(body.page, 'evaluation');
+  assert.equal(body.month, '2026-12');
+  assert.equal(body.previousMonth, '2026-11');
+  assert.equal(body.scope, 'real');
+  // Alle Fixtures tragen Testdaten: die Auswertung zählt nichts davon.
+  assert.equal(body.current.calls, 0);
+  assert.deepEqual(body.current.paid, { count: 0, amount: 0, missing: 0 });
+  assert.deepEqual(body.current.unassigned, { count: 0, amount: 0, missing: 0 });
+  assert.equal(body.trend.length, 6);
+  assert.deepEqual(body.canRank, { outbound: false, inbound: false });
+
+  // Anderer Monat im selben Grundstand und denselben Anrufen: keine weitere Airtable-Anfrage.
+  const before = t.airtable.calls.length;
+  const october = await t.body('/api/evaluation?month=2026-10');
+  assert.equal(october.month, '2026-10');
+  assert.equal(october.previousMonth, '2026-09');
+  assert.equal(t.airtable.calls.length, before);
 });

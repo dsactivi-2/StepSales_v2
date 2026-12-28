@@ -38,7 +38,7 @@ const call = (over: Partial<CampaignCall> = {}): CampaignCall => ({
   agent: 'stepsales-gptlive', callId: '', ...over,
 });
 const offer = (over: Partial<Offer> = {}): Offer => ({
-  id: next('OFFER'), status: 'sent', finalPrice: 790, validUntil: '2026-12-20', test: false, campaign: K1, lead: null, hasPrice: true, ...over,
+  id: next('OFFER'), status: 'sent', finalPrice: 790, validUntil: '2026-12-20', test: false, campaign: K1, lead: null, call: null, hasPrice: true, ...over,
 });
 const payment = (over: Partial<Payment> = {}): Payment => ({
   id: next('PAY'), status: 'pending', expected: 790, received: 0, test: false, offer: null, lead: null, hasExpected: true,
@@ -560,7 +560,7 @@ test('Typen: jeder Wert des Felds page einer Antwort steht in PageName', () => {
   const types = readFileSync(new URL('../src/types.ts', import.meta.url), 'utf8');
   const names = /export type PageName = ([^;]+);/.exec(types)?.[1].match(/'([a-z]+)'/g)?.map((x) => x.slice(1, -1)) ?? [];
   const used = [...types.matchAll(/^ {2}page: '([a-z]+)';$/gm)].map((m) => m[1]);
-  assert.deepEqual(used.sort(), ['alerts', 'calls', 'campaigns', 'jobgroups', 'lead', 'leads', 'quality', 'schedule', 'scraping', 'transcript']);
+  assert.deepEqual(used.sort(), ['alerts', 'calls', 'campaigns', 'evaluation', 'jobgroups', 'lead', 'leads', 'quality', 'schedule', 'scraping', 'transcript']);
   for (const page of used) assert.ok(names.includes(page), `page: '${page}' fehlt in PageName`);
   // Jede Antwort baut auf PageBase auf; ein eigenes Feld page außerhalb von PageName gibt es nicht.
   assert.match(types, /export interface LeadDetail extends PageBase \{/);

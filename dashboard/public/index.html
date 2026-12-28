@@ -48,6 +48,10 @@
           <a href="#calls" data-page="calls" data-i18n="nav.calls">Gespräche</a>
         </div>
         <div class="nav-group">
+          <p class="nav-heading" data-i18n="nav.group.reports">Auswertung</p>
+          <a href="#evaluation" data-page="evaluation" data-i18n="nav.evaluation">Auswertung</a>
+        </div>
+        <div class="nav-group">
           <p class="nav-heading" data-i18n="nav.group.tech">Technik</p>
           <a href="#scraping" data-page="scraping" data-i18n="nav.scraping">Lead-Suche</a>
           <a href="#alerts" data-page="alerts" data-i18n="nav.alerts">Fehler und Alerts</a>
@@ -487,6 +491,60 @@
         <p class="page-note" data-i18n="calls.note">Transkripte enthalten Gesprächsinhalte und personenbezogene Daten. Nur für die Arbeit am Gespräch lesen, nicht kopieren oder weitergeben. Jedes Öffnen wird protokolliert.</p>
       </main>
 
+      <main id="page-evaluation" hidden>
+        <section class="card">
+          <h2 data-i18n="eval.title">Auswertung: bezahlte Abschlüsse</h2>
+          <p class="card-sub" id="evaluation-sub"></p>
+          <div class="evaluation-controls">
+            <label><span data-i18n="eval.month">Zeitraum</span> <input type="month" id="evaluation-month"></label>
+          </div>
+          <p class="note" data-i18n="eval.scopeNote">Testdaten bleiben draußen; der Filter Alle / Echtdaten / Testdaten gilt hier nicht. Bezahlt ist nur Status paid, gezählt nach Zahlungsdatum; die Abschlussquote zählt nach dem Monat des Anrufs.</p>
+        </section>
+        <section class="tiles" id="evaluation-tiles" data-i18n-aria="eval.summaryAria"></section>
+        <section class="card">
+          <h2><span data-i18n="eval.agentsTitle">Nach Agent und Richtung</span> <span class="count" id="evaluation-agents-count"></span></h2>
+          <p class="card-sub" data-i18n="eval.agentsSub">Anrufe im Anrufmonat, bezahlte Abschlüsse und Umsatz nach Zahlungsdatum. Abschlussquote = bezahlte Abschlüsse mit Anruf im Monat ÷ Anrufe im Monat.</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr>
+                <th data-i18n="eval.col.rank">Rang</th>
+                <th data-i18n="eval.col.direction">Richtung</th>
+                <th data-i18n="eval.col.agent">Agent</th>
+                <th class="num" data-i18n="eval.col.calls">Anrufe</th>
+                <th class="num" data-i18n="eval.col.quota">Abschlussquote</th>
+                <th class="num" data-i18n="eval.col.paid">Bezahlt</th>
+                <th class="num" data-i18n="eval.col.revenue">Umsatz</th>
+                <th class="num" data-i18n="eval.col.prevPaid">Vormonat bezahlt</th>
+                <th class="num" data-i18n="eval.col.prevRevenue">Vormonat Umsatz</th>
+              </tr></thead>
+              <tbody id="evaluation-agents"></tbody>
+            </table>
+          </div>
+          <p class="note" id="evaluation-rank-note"></p>
+          <p class="note" id="evaluation-undated"></p>
+        </section>
+        <section class="card">
+          <h2 data-i18n="eval.trendTitle">Abschlussquote nach Anrufmonat</h2>
+          <p class="card-sub" data-i18n="eval.trendSub">Bezahlte Abschlüsse mit Anruf im jeweiligen Monat, unabhängig vom Zahlungsdatum. Neuere Monate können noch Zahlungen nachbekommen.</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr>
+                <th data-i18n="eval.col.month">Monat</th>
+                <th data-i18n="eval.col.state">Stand</th>
+                <th class="num" data-i18n="eval.trend.outCalls">Ausgehend Anrufe</th>
+                <th class="num" data-i18n="eval.trend.outClosed">Ausgehend Abschlüsse</th>
+                <th class="num" data-i18n="eval.trend.outQuota">Ausgehend Quote</th>
+                <th class="num" data-i18n="eval.trend.inCalls">Eingehend Anrufe</th>
+                <th class="num" data-i18n="eval.trend.inClosed">Eingehend Abschlüsse</th>
+                <th class="num" data-i18n="eval.trend.inQuota">Eingehend Quote</th>
+              </tr></thead>
+              <tbody id="evaluation-trend"></tbody>
+            </table>
+          </div>
+        </section>
+        <p class="page-note" id="evaluation-note"></p>
+      </main>
+
       <main id="page-scraping" hidden>
         <section class="card">
           <h2 data-i18n="scrape.title">Lead-Suche</h2>
@@ -711,6 +769,7 @@
     <a href="#overview" data-area="start"><span class="bottom-icon" aria-hidden="true">⌂</span><span data-i18n="nav.start">Start</span></a>
     <a href="#campaigns" data-area="sales"><span class="bottom-icon" aria-hidden="true">◆</span><span data-i18n="nav.sales">Verkauf</span></a>
     <a href="#calls" data-area="talks"><span class="bottom-icon" aria-hidden="true">☎</span><span data-i18n="nav.talks">Gespräche</span></a>
+    <a href="#evaluation" data-area="reports"><span class="bottom-icon" aria-hidden="true">▤</span><span data-i18n="nav.reports">Auswertung</span></a>
     <a href="#alerts" data-area="tech"><span class="bottom-icon" aria-hidden="true">⚙</span><span data-i18n="nav.tech">Technik</span></a>
   </nav>
 
