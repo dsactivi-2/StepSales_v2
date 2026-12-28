@@ -59,11 +59,14 @@ jobs:
           startsWith(github.event.comment.body, '/oce ') || github.event.comment.body == '/oce' ||
           startsWith(github.event.comment.body, 'bestätige Empfehlung') ||
           startsWith(github.event.comment.body, 'Bestätige Empfehlung')) &&
-         contains(fromJSON('["OWNER","COLLABORATOR"]'), github.event.issue.author_association) &&
+         (contains(fromJSON('["OWNER","COLLABORATOR"]'), github.event.issue.author_association) ||
+          (github.event.issue.pull_request && github.event.issue.user.login == 'github-actions[bot]')) &&
          (!github.event.issue.pull_request ||
           (github.event.issue.user.login == github.actor &&
            github.event.issue.user.type == 'User' &&
-           github.event.issue.author_association == 'OWNER')))
+           github.event.issue.author_association == 'OWNER') ||
+          (github.event.issue.user.login == 'github-actions[bot]' &&
+           github.event.issue.user.type == 'Bot')))
       )
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -81,17 +84,24 @@ jobs:
           NR: ${{ github.event.issue.number || inputs.pr || inputs.issue }}
           EREIGNIS: ${{ github.event_name }}
           PR_INPUT: ${{ inputs.pr }}
+          BOT_PR: ${{ github.event.issue.pull_request && github.event.issue.user.login == 'github-actions[bot]' }}
         run: |
           set -euo pipefail
           nein() { echo "::notice::Issue #$NR startet nicht: $1"; exit 0; }
           ja() { echo "start=true" >> "$GITHUB_OUTPUT"; exit 0; }
-          # /oc ist ein ausdrücklicher Auftrag und gilt immer.
-          if [ "$EREIGNIS" = "issue_comment" ]; then ja; fi
+          # /oc ist ein ausdrücklicher Auftrag und gilt immer; bei PRs des Bots nur auf den Branches von OpenCode.
+          if [ "$EREIGNIS" = "issue_comment" ]; then
+            if [ "${BOT_PR:-}" = "true" ]; then
+              ref=$(gh api "repos/$GH_REPO/pulls/$NR" --jq '.head.ref') || { echo "::error::PR nicht lesbar"; exit 1; }
+              [[ "$ref" == opencode/* ]] || nein "PR des Bots ohne Branch opencode/…"
+            fi
+            ja
+          fi
           # Autofix per workflow_dispatch: nur offene eigene PRs aus demselben Repo, nie main/master.
           if [ "$EREIGNIS" = "workflow_dispatch" ] && [ -n "${PR_INPUT:-}" ]; then
             [[ "$PR_INPUT" =~ ^[0-9]+$ ]] || { echo "::error::Ungültige PR-Nummer"; exit 1; }
             pr=$(gh api "repos/$GH_REPO/pulls/$PR_INPUT") || { echo "::error::PR nicht lesbar"; exit 1; }
-            jq -e '.state == "open" and .merged != true and .draft != true and .user.login == "dsactivi-2" and .user.type == "User" and .base.repo.full_name == "dsactivi-2/StepSales_v2" and .head.repo.full_name == "dsactivi-2/StepSales_v2" and .head.ref != "main" and .head.ref != "master"' <<< "$pr" > /dev/null ||
+            jq -e '.state == "open" and .merged != true and .draft != true and ((.user.login == "dsactivi-2" and .user.type == "User") or (.user.login == "github-actions[bot]" and .user.type == "Bot" and (.head.ref | startswith("opencode/")))) and .base.repo.full_name == "dsactivi-2/StepSales_v2" and .head.repo.full_name == "dsactivi-2/StepSales_v2" and .head.ref != "main" and .head.ref != "master"' <<< "$pr" > /dev/null ||
               nein "kein offener eigener PR im Repo"
             ja
           fi

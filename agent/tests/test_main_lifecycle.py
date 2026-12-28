@@ -14,6 +14,7 @@ import asyncio
 import dataclasses
 import json
 import logging
+import threading
 from types import SimpleNamespace
 from typing import Any
 
@@ -282,6 +283,27 @@ async def test_promise_survives_hang_up(promises: dict[str, Any], outcome: str) 
     assert args.get("callback_iso") == promises.get("confirmed_callback_iso")
 
 
+async def test_hang_up_during_voicemail_detection_is_no_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Die Person legt auf, während die Mailbox-Erkennung noch läuft: Die Agentin durfte noch
+    nicht sprechen. Drei ``failed`` in Folge würden sonst das Wählen stoppen (#520)."""
+    ctx = FakeCtx(make_metadata())
+
+    async def leaves(_self: FakeAMD) -> Any:
+        ctx.room.remote_participants.clear()
+        return SimpleNamespace(category=AMDCategory.UNCERTAIN, reason="participant_disconnected")
+
+    monkeypatch.setattr(FakeAMD, "execute", leaves)
+    await main._run_call(ctx, _settings())  # type: ignore[arg-type]
+    FakeSession.instances[0].hang_up()
+    await ctx.finish()
+    assert ctx.shutdown_reasons == ["session closed"]
+    [(tool, args)] = Recorder.created[0][1].sent
+    assert tool == "log_call_outcome" and args["technical"] is True
+    assert args["outcome"] == "no_answer"
+
+
 def test_close_during_voicemail_detection_and_other_reasons() -> None:
     # Während der Mailbox-Erkennung darf die Agentin noch nicht sprechen: Auflegen ist kein Fehler.
     early = {"outcome": "failed", "reason": "x"}
@@ -463,9 +485,15 @@ async def _run_role(
 
     ctx.wait_for_participant = join  # type: ignore[method-assign]
     monkeypatch.setattr(main, "InboundClient", lambda **_k: Lookup())
-    inbound = _settings(role="inbound", inbound_test_numbers=(CALLER,), **settings)
+    inbound = _settings(**{"role": "inbound", "inbound_test_numbers": (CALLER,), **settings})
     await main._run_inbound(ctx, inbound)  # type: ignore[arg-type]
     return ctx
+
+
+async def test_rejected_inbound_caller_is_hung_up(monkeypatch: pytest.MonkeyPatch) -> None:
+    ctx = await _run_role(monkeypatch, "inbound", inbound_test_numbers=("+4930000000099",))
+    assert ctx.shutdown_reasons == ["inbound test numbers only"]
+    assert ctx.deleted == 1 and ctx.lookups == [] and not FakeSession.instances
 
 
 async def test_first_lookup_names_the_called_number(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -532,11 +560,16 @@ async def test_both_roles_trace_to_langfuse(
 ) -> None:
     traced: list[dict[str, Any]] = []
     flushed: list[int] = []
+    threads: list[int] = []
+
+    def flush() -> None:
+        flushed.append(ctx.deleted)
+        threads.append(threading.get_ident())
 
     def setup(metadata: dict[str, Any]) -> Any:
         assert not FakeSession.instances, "Tracing muss vor der Session stehen"
         traced.append(metadata)
-        return SimpleNamespace(force_flush=lambda: flushed.append(ctx.deleted))
+        return SimpleNamespace(force_flush=flush)
 
     monkeypatch.setattr(main, "setup_langfuse", setup)
     ctx = await _run_role(
@@ -557,8 +590,10 @@ async def test_both_roles_trace_to_langfuse(
         }
     ]
     await ctx.finish()
-    # Inbound wartet erst nach dem Auflegen auf Langfuse
-    assert flushed == [1 if role == "inbound" else 0]
+    # erst nach dem Auflegen: force_flush wartet bei einer Störung von Langfuse
+    assert flushed == [1]
+    # im eigenen Thread, damit das Warten den Event-Loop nicht anhält
+    assert threads != [threading.get_ident()]
 
 
 @pytest.mark.parametrize("role", ["outbound", "inbound"])

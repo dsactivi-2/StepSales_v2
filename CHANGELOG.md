@@ -178,6 +178,52 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 - #498, #494, #204 (2026-12-17, n8n; Freigabe Denis im Chat 20:00 Uhr): „Lead-Quellen (TheirStack)“, „Leads aus Firmen“ und „Lead-Quellen (Apify)“ in n8n auf `main` `14c5b25` gebracht (Branchenfilter, `lead-core` `2026-12-17.7`, 46 Suchbegriffe). Alle drei inaktiv, nichts ausgeführt; Vergleich und Versionen in `n8n/workflows/README.md`, Abschnitt „Lead-Workflows auf `main` `14c5b25`“.
 
 ### Fixed
+- Audit vor dem ersten Anruf (2026-12-26, nur Quelltext/Doku; nicht deployt, nichts in n8n übernommen): Sechs Befunde behoben.
+  - Gesprächsergebnis und Zweittermin: Scheitert das Lead-Update, holt die Wiederholung es nach (`repaired: true`), statt Erfolg zu melden; kein zweiter Termin, kein zweiter Kalendereintrag. Beide Lead-Updates versuchen es bei Fehlern erneut.
+  - Auflegen während der Mailbox-Erkennung zählt als `no_answer`, nicht als `failed`.
+  - Die Mailbox-Erkennung wartet nicht mehr unbegrenzt auf das Ende einer Ansage.
+  - Dispatcher: Eine Kampagne am Tageslimit (oder mit Anteil 0 %, noch nicht begonnen, beendet) belegt nicht mehr alle 50 Plätze; „Find more leads“ liest dann die übrigen Kampagnen nach (eine Airtable-Anfrage, nur in diesem Fall).
+  - Mail senden: „Store sent follow-up“ versucht es bei Fehlern erneut, damit eine gesendete Mail nicht noch einmal rausgeht.
+  - Not-Stopp nach abgelehntem LiveKit-Auftrag durch Test abgesichert (Code unverändert).
+- Audit vor dem ersten Anruf, Teil 2 (2026-12-26, nur Quelltext/Doku; nicht deployt, nichts in n8n übernommen): Elf weitere Befunde behoben.
+  - Eingehend: Eine nicht zugelassene Nummer wird wirklich aufgelegt (Raum gelöscht), nicht nur der Agent beendet.
+  - Ausgehend: Langfuse wird erst nach dem Auflegen abgewartet, wie schon eingehend.
+  - `log_call_outcome`: Behält n8n ein früheres Ergebnis, bekommt die Agentin einen Tool-Fehler statt „gespeichert“.
+  - Inbound: Eine Wiederholung von `create_inbound_lead` legt keinen zweiten Lead an, auch bei unterdrückter Nummer.
+  - TheirStack-Import: Ein wiederholter Anhang zählt keinen zweiten Credit; nach 24 Stunden ohne Erfolg gibt der Import auf, statt Plätze zu belegen.
+  - Lead-Quellen (Apify und TheirStack): Bekannte und neue Firmen laufen nacheinander; vorher liefen alle Schritte danach doppelt, wenn ein Lauf beide enthielt.
+  - Mail senden: Auch Leads mit Status `dnc` ohne Haken `DNC` bekommen keine Mail (wie in „Zahlung“).
+  - Voice Control: Ein Abruf, der vor einem Schalterwechsel begann, zeigt danach nicht mehr den alten Stand als frisch. „Bezahlt diesen Monat“ rechnet in Berliner Zeit.
+  - OpenCode: `/oc` und Autofix arbeiten auch auf PRs, die OpenCode selbst geöffnet hat (`github-actions`, Branch `opencode/…`).
+  - Agent: drei doppelte Blöcke in `main.py` zusammengelegt, zwei ungenutzte Konstanten gelöscht (Verhalten unverändert).
+- Audit vor dem ersten Anruf, Teil 3 (2026-12-26, nur Quelltext/Doku; nicht deployt, nichts in n8n übernommen; Entscheidungen Denis im Chat): Die letzten drei Befunde und zwei Review-Hinweise.
+  - Löschfrist: Auch ein eingehender Anruf verlängert die Frist ab letztem Kontakt; Leads mit künftigem Termin werden übersprungen (ADR-0026, Punkt 9). Neuer Node „Find appointments“, eine Airtable-Anfrage je Nacht.
+  - Angebote: Erinnerungen und Rechnungen gibt es nur noch zum neuesten verschickten Angebot eines Leads (neuer Fehlercode `offer_superseded`, eine Airtable-Anfrage mehr je Rechnung).
+  - Kampagnen: Der Wechsel eines Leads bei pausierter Kampagne ist gewollt; `docs/runbooks/kampagnen-betrieb.md` berichtigt, Code unverändert.
+  - Zweittermin: Eine Wiederholung mit anderer Uhrzeit behält die eingetragene Zeit; sonst passten Airtable und Kalender nicht zusammen.
+  - Dispatcher: „Find more leads“ liest bei gleichnamigen Kampagnen nicht noch einmal dieselben Leads.
+- Audit vor dem ersten Anruf, Teil 4 (2026-12-26, nur Quelltext/Doku; nicht deployt, nichts in n8n übernommen; Freigabe Denis im Chat): sechs Funde aus dem zweiten Durchgang.
+  - Sperrwunsch: Scheitert das Speichern und legt die Person auf, meldet der Agent am Ende trotzdem `dnc_requested` und setzt das Merkmal am Raum; vorher „nicht erreicht“ mit neuem Anruf. „Ich will nie wieder von Ihnen hören“ wird erkannt.
+  - Rechnung: Die Meldung zu `offer_superseded` lässt den Kunden fragen, welches Angebot gilt.
+  - Angebote: Auch ein abgelehntes oder abgelaufenes neueres Angebot überholt das ältere, bei Erinnerungen und Rechnungen.
+  - Formular nach der Zahlung: Vor dem Speichern wird der Status neu gelesen; ein zweites Absenden überschreibt nichts mehr (eine Airtable-Anfrage mehr je Formular).
+  - Test für „Invoice: find lead offers“ (Anschluss und Suchformel).
+- Audit vor dem ersten Anruf, Review-Nachträge (2026-12-28, nur Quelltext/Doku; nicht deployt, nichts in n8n übernommen): Graphify- und Bugbot-Hinweise zu PR #848 geprüft und behoben, soweit zutreffend.
+  - Langfuse: `force_flush` läuft beim Beenden in einem Worker-Thread und hält den Event-Loop nicht an (beide Rollen).
+  - Dispatcher: Bei gleichnamigen Kampagnen liest „Find more leads“ alle passenden noch nicht gelesenen Leads (Airtable-Limit bleibt 50, sonst `returnAll`); die Auswahl weist gesperrte Kampagnen weiter über die Datensatz-ID aus.
+  - Löschfrist: „Find calls“ liest auch Anrufe ohne Nummer und Zusammenfassung innerhalb der Frist; ADR-0026 Punkt 9 berichtigt.
+  - TheirStack-Import: Credits ohne eigenen Fundort (`job.closed`, nicht gespeicherte und doppelt gelieferte Anzeigen) zählen in einem Lauf `ohne_fundort`; die Monatssumme der Läufe gleicht die Übersicht. `job.closed` fehlt nicht mehr in den Läufen.
+  - Zahlung und Follow-up: Bei gleicher Sendezeit gewinnt die höhere Datensatz-ID; nur ein Angebot bleibt das neueste.
+  - Nach Zahlung: Eine Vormerkung in `Antworten` mit fünf Sekunden Wartezeit und Rücklesen lässt bei zwei gleichzeitigen Absendungen nur eine speichern; Speichern versucht es bei Fehlern dreimal.
+  - Agent-Tools: Eine Wiederholung von `callback_agreed` nach gescheitertem Lead-Update übernimmt die vereinbarte Zeit aus der Zusammenfassung des Anrufs, die dafür beim ersten Speichern mitgeschrieben wird.
+  - OpenCode: `/oc` unter Bot-PRs gilt nur für Branches `opencode/…`; Autofix fragt je Autor (`dsactivi-2`, `app/github-actions`) vor dem Limit von 100 PRs ab.
+  - Tests: Zweittermin-Test heißt „Lead ist frei“ statt fälschlich „done“ (schon in Teil 3 berichtigt); „Find more leads“ prüft `returnAll` und das echte Limit 50.
+- Audit vor dem ersten Anruf, Review-Nachträge 2 (2026-12-28, nur Quelltext/Doku; nicht deployt, nichts in n8n übernommen): Graphify- und Bugbot-Hinweise aus dem zweiten Review zu PR #848.
+  - Follow-up: Das neueste Angebot je Lead wird einmal vorberechnet statt für jedes Angebot die ganze Liste zu durchsuchen.
+  - TheirStack-Import: Ein Retry eines schon gelieferten `job.new` zählt vor der Dublettenprüfung als Wiederholung und damit nicht als neuer Credit.
+  - Nach Zahlung: Scheitert „Save answers“ nach den Wiederholungen, gibt der Lauf die Vormerkung frei und zeigt einen Hinweis zum erneuten Absenden; kein Blockieren für zwei Minuten.
+  - Agent-Tools: Die gespeicherte Rückrufzeit wird aus der letzten gültigen Marker-Zeile der Zusammenfassung gelesen; gleichlautender Modelltext davor täuscht sie nicht mehr.
+  - Doku: Airtable kennt kein Compare-and-Swap; das theoretische Restfenster der Formular-Vormerkung bei stark verzögerten parallelen Absendungen ist dokumentiert und als Owner-Ausnahme nach AGENTS.md §4 in PR #848 festgehalten.
 - #258 (2026-12-25, Quelltext und Tests; in n8n seit 2026-12-25, „bestätige“ Adel, Version `3bc2ef74-55a2-48cc-bb87-8a92427a1d57`; Signaturtest offen): „TheirStack-Eingang“ hätte sehr wahrscheinlich auch echte Zustellungen mit `403` abgelehnt, weil „Check signature“ den Rohtext erst hinter dem Crypto-Node „Sign body“ las und dieser das Binary nicht weitergibt (gleicher Fehler wie #532). Neuer Node „Read body“ liest ihn direkt nach dem Webhook. Der neue Test in `test_n8n_webhook_auth.py` bildet den Crypto-Node ohne Binary nach und schlägt mit der alten Reihenfolge fehl. In TheirStack ist laut #258 noch kein Webhook angelegt.
 - #532, Nachtrag (2026-12-25, Quelltext und Tests; Korrektur noch nicht in n8n): „Check signature“ in „LiveKit-Ereignisse“ lehnte auch echte Ereignisse ab, weil der JWT-Node die Claims unter `payload` ablegt. Gefunden mit einem leeren Testraum nach dem Eintragen des Webhooks in LiveKit („bestätige“ Adel). Version `7a1e56c8` mit PR #813 ist in n8n.
 - #532 (2026-12-25, Quelltext und Tests; Korrektur noch nicht in n8n): „LiveKit-Ereignisse“ verwarf jedes Ereignis, weil der Crypto-Node „Hash body“ das Binary nicht weitergibt und „Check event“ dahinter keinen Rohtext fand. „Check event“ läuft jetzt direkt nach dem Webhook. Gefunden beim Veröffentlichen von `2fe39083` („bestätige“ Adel); in LiveKit ist noch kein Webhook eingetragen, es ging also nichts verloren.

@@ -135,3 +135,32 @@ def config_rows(**values: str) -> list[dict[str, Any]]:
         {"id": f"recCFG{i:08d}", "Schlüssel": key, "Wert": val}
         for i, (key, val) in enumerate(values.items(), 1)
     ]
+
+
+def read_edges(filename: str, folder: Path) -> dict[tuple[str, int], str]:
+    """Verbindungen aus dem Quelltext, gelesen mit compare_export.mjs gegen einen leeren Export.
+
+    Bricht mit Absicht ab, wenn ein Ausgang zu mehreren Nodes führt: In den geprüften Workflows
+    liefen die Schritte danach dann doppelt (Audit, Lead-Quellen)."""
+    ensure_luxon()
+    export = folder / "export.json"
+    dummy = {"name": "Dummy", "type": "n8n-nodes-base.noOp", "typeVersion": 1, "parameters": {}}
+    export.write_text(json.dumps({"nodes": [dummy], "connections": {}}), encoding="utf-8")
+    script = N8N_DIR / "scripts" / "compare_export.mjs"
+    source = SRC_DIR / filename
+    proc = subprocess.run(
+        ["node", str(script), "--export", str(export), "--source", str(source), "--json"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 1, proc.stderr
+    pattern = re.compile(r"nur im Quelltext: (.+) \[main (\d+)\] → (.+) \[main 0\]")
+    found: dict[tuple[str, int], str] = {}
+    for finding in json.loads(proc.stdout)["findings"]:
+        match = pattern.fullmatch(finding["text"])
+        if match:
+            key = (match[1], int(match[2]))
+            assert key not in found, f"{key} verzweigt parallel"
+            found[key] = match[3]
+    return found

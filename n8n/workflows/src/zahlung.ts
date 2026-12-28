@@ -84,6 +84,18 @@ const invFindLead = node({
   output: [{ json: { id: 'recTESTLEAD000001', Firma: 'TEST Musterbau GmbH', Status: 'proposal_pending', Testdaten: true } }]
 });
 
+// Nur das neueste Angebot zählt: Angebote desselben Leads über ihre Datensatz-IDs (der Lead-Name wäre nicht eindeutig)
+const invFindLeadOffers = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Invoice: find lead offers', executeOnce: true, alwaysOutputData: true,
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANGEBOTE, returnAll: true, filterByFormula: expr("OR(FALSE(){{ [].concat(($('Invoice: get lead').first().json.fields || $('Invoice: get lead').first().json)['Angebote'] || []).map((id) => \", RECORD_ID()='\" + id + \"'\").join('') }})"), options: { fields: ['Angebot-ID', 'Gesendet am'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recOFFER000000001', 'Angebot-ID': 'call-TEST-0001:create_offer:2', Status: 'sent', 'Gesendet am': '2026-11-20T10:00:00.000Z' } }]
+});
+
 const invPrepare = node({
   type: 'n8n-nodes-base.code',
   version: 2,
@@ -114,6 +126,11 @@ const email = String(input.email || '').trim();
 if (!/^[^@\\s]+@[^@\\s]+[.][^@\\s]+$/.test(email)) return fail('invalid_email', 'E-Mail ungültig');
 // #640: Der Webhook schreibt das Angebot vor der Zahlung. Dazwischen steht die Zahlung noch auf „pending“, bezahlt ist trotzdem.
 if (offer['Status'] === 'paid') return fail('already_paid', 'Angebot ist bereits bezahlt');
+// Nur das neueste verschickte Angebot zählt (Entscheidung Denis, 2026-12-26), gleich welcher Status. Entwürfe haben kein „Gesendet am“.
+// Gleiche Sendezeit: Die höhere Datensatz-ID gewinnt, wie in „Follow-up-Sequenz“.
+const later = (o) => Date.parse(o['Gesendet am']) - Date.parse(offer['Gesendet am']);
+const newer = rows('Invoice: find lead offers').find((o) => later(o) > 0 || (later(o) === 0 && o.id > offer.id));
+if (newer) return fail('offer_superseded', 'Für diesen Lead wurde später ein anderes Angebot verschickt (' + newer['Angebot-ID'] + '). Rechnungen gibt es nur zum zuletzt verschickten. Kunden fragen, welches gilt. Will er dieses hier, zuerst mit send_followup (followup_type offer) erneut senden, dann send_payment_link erneut aufrufen.');
 // #522 (M15): nur Zahlungen genau dieses Angebots (Verknüpfung), nicht „…:2“ in „…:20“
 const payments = rows('Invoice: find payment').filter((p) => [].concat(p['Angebot'] || []).includes(offer.id));
 const open = payments.find((p) => p['Status'] === 'pending' && p['Zahlungslink']);
@@ -878,7 +895,7 @@ const note = sticky('## StepSales – Zahlung (#20)\nA) Sub-Workflow „Create i
 
 export default workflow('stepsales-zahlung', 'StepSales – Zahlung')
   .add(createInvoice)
-  .to(invLoadConfig.to(invFindOffer.to(invFindPayment.to(invFindFollowup.to(invFindLead.to(invPrepare.to(invCanCreate
+  .to(invLoadConfig.to(invFindOffer.to(invFindPayment.to(invFindFollowup.to(invFindLead.to(invFindLeadOffers.to(invPrepare.to(invCanCreate
     .onTrue(invCustomer.to(invCheckMode.to(invInvoice.to(invItems.to(invItem.to(invFinalize.to(invRecheck.to(invRecord.to(invPaymentPayload.to(invStorePayment.to(invOfferNeeded
       .onTrue(invOfferPayload.to(invUpdateOffer.to(invLeadNeeded
         .onTrue(invLeadPayload.to(invUpdateLead.to(invSend)))
@@ -886,7 +903,7 @@ export default workflow('stepsales-zahlung', 'StepSales – Zahlung')
       .onFalse(invSend))))))))))))
     .onFalse(invBlocked
       .onTrue(invBlockLogPayload.to(invBlockLog.to(invReply)))
-      .onFalse(invReply)))))))))
+      .onFalse(invReply))))))))))
   .add(invSend)
   .to(invAfterSend.to(invFuPayload.to(invStoreFu.to(invSendOk
     .onTrue(invResult)

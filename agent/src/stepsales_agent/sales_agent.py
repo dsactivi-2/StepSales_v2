@@ -147,6 +147,8 @@ class CallState:
     # #637: Person will einen Menschen sprechen; reported = n8n hat den Wunsch gespeichert
     human_requested: bool = False
     human_reported: bool = False
+    # Das Modell hat einen Sperrwunsch gemeldet; gilt auch, wenn das Speichern scheitert
+    dnc_requested: bool = False
     payment_link_sent: bool = False
     # nur Inbound: geprüfte Kampagnen-ID nach der Zuordnung (Session Tag am Ende, #327)
     campaign_id: str | None = None
@@ -711,6 +713,8 @@ class SalesAgent(Agent):
         if human_requested:
             # vor dem Speichern merken: Scheitert es, meldet der Code den Wunsch am Ende (#637)
             self._state.human_requested = True
+        if outcome == "dnc_requested":
+            self._state.dnc_requested = True  # ebenso
         human = self._state.human_requested and outcome != "dnc_requested"
         if outcome == "callback_agreed" and not (human and not self._state.confirmed_callback_iso):
             # #592: „Rückruf vereinbart“ nur mit im Gespräch bestätigter Zeit, sonst keine
@@ -735,6 +739,17 @@ class SalesAgent(Agent):
         )
         # erst nach bestätigtem Schreiben als erledigt markieren
         self._state.outcome_logged = True
+        kept = data.get("outcome")
+        if kept and kept != outcome:
+            # n8n behält das erste Ergebnis (nur dnc_requested geht vor)
+            self._state.outcome = kept
+            self._state.human_reported = bool(data.get("human_requested"))
+            wish = " Der Wunsch nach einem Menschen ist gespeichert."
+            raise ToolError(
+                f"Nicht gespeichert: Für diesen Anruf gilt schon das Ergebnis {kept}. "
+                f"{outcome} wurde nicht übernommen. Sage nichts zu, was davon abhängt."
+                + (wish if self._state.human_reported else "")
+            )
         self._state.outcome = outcome
         self._state.human_reported = human
         return data

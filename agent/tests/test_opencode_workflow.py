@@ -31,6 +31,7 @@ while [ $# -gt 0 ]; do
 done
 case "$path" in
   */issues/7) file=issue ;;
+  */pulls/7) file=pull ;;
   *) exit 2 ;;
 esac
 jq -r "$jq_filter" "$FAKE/$file"
@@ -60,11 +61,14 @@ def test_new_owner_issues_and_oc_comments_start_a_run() -> None:
         # PR-Kommentare nur bei eigenen PRs des Owners, nicht bei fremden PRs.
         "(!github.event.issue.pull_request ||",
         "github.event.issue.user.login == github.actor &&",
-        "github.event.issue.author_association == 'OWNER')))",
+        "github.event.issue.author_association == 'OWNER') ||",
+        # PRs, die OpenCode selbst geöffnet hat
+        "(github.event.issue.user.login == 'github-actions[bot]' &&",
+        "github.event.issue.user.type == 'Bot')))",
     ):
         assert part in CONDITION
     assert "!github.event.issue.pull_request &&" not in CONDITION
-    assert CONDITION.count("||") == 11
+    assert CONDITION.count("||") == 13
     assert CONDITION.count("github.actor == 'dsactivi-2' &&") == 2
     assert """'["github-actions[bot]","dsactivi-2"]'), github.actor)""" in CONDITION
 
@@ -79,6 +83,9 @@ def test_new_owner_issues_and_oc_comments_start_a_run() -> None:
         ({"author": "fremd"}, False),
         # /oc ist ein ausdrücklicher Auftrag und gilt auch im Backlog
         ({"event": "issue_comment", "labels": ["Backlog 3"]}, True),
+        # PRs des Bots nur auf den Branches von OpenCode, wie beim Autofix
+        ({"event": "issue_comment", "bot_ref": "opencode/258-1"}, True),
+        ({"event": "issue_comment", "bot_ref": "renovate/ws-8.x"}, False),
     ],
 )
 def test_owner_issue_starts_only_without_a_backlog_label(
@@ -90,6 +97,7 @@ def test_owner_issue_starts_only_without_a_backlog_label(
             "user": {"login": change.get("author", "dsactivi-2")},
             "labels": [{"name": name} for name in change.get("labels", [])],
         },
+        "pull": {"head": {"ref": change.get("bot_ref", "")}},
     }
     for name, answer in answers.items():
         (tmp_path / name).write_text(json.dumps(answer), encoding="utf-8")
@@ -105,6 +113,7 @@ def test_owner_issue_starts_only_without_a_backlog_label(
         "GITHUB_OUTPUT": str(output),
         "NR": "7",
         "EREIGNIS": change.get("event", "issues"),
+        "BOT_PR": "true" if "bot_ref" in change else "false",
     }
     script = textwrap.dedent(GUARD.split("run: |\n")[1].split("\n  # Hier läuft")[0])
     subprocess.run(["bash", "-c", script], env=env, check=True)  # noqa: S603, S607

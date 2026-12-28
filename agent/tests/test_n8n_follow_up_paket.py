@@ -11,6 +11,7 @@ import pytest
 from n8n_code import config_rows, extract_js, load_src, run_node
 
 NOW = "2026-12-08T10:00:00+01:00"
+OFFER_SENT_AT = "2026-12-01T10:00:00.000Z"
 
 
 @pytest.fixture(scope="module")
@@ -27,11 +28,13 @@ def _plan(
     actions: list[dict[str, Any]] | None = None,
     sent_stages: tuple[str, ...] = (),
     without_new_nodes: bool = False,
+    more_offers: tuple[dict[str, Any], ...] = (),
 ) -> list[dict[str, Any]]:
     base = {
         "id": "recO",
         "Angebot-ID": "call-1:create_offer:1",
-        "Gesendet am": "2026-12-01T10:00:00.000Z",
+        "Status": "sent",
+        "Gesendet am": OFFER_SENT_AT,
         "Gültig bis": "2026-12-31",
         "Lead": ["recL"],
         "Positionen": json.dumps([{"kanal_id": "recK1", "name": "StepStone"}]),
@@ -49,7 +52,7 @@ def _plan(
     ]
     nodes = {
         "Load config": config_rows(fu_abstand_tage="2,4,7"),
-        "Find sent offers": [base],
+        "Find sent offers": [base, *more_offers],
         "Find follow-ups": fus,
         "Find open leads": [{"id": "recL", **(lead or {})}],
     }
@@ -355,3 +358,26 @@ def test_new_nodes_do_not_name_fields_missing_in_airtable(src: str) -> None:
     actions = _node_block(src, "Find actions")
     assert "fields: ['Aktion', 'Aktiv', 'Gültig bis']" in actions
     assert "name: 'Plan due follow-ups'" not in actions  # Block endet vor dem nächsten Node
+
+
+@pytest.mark.parametrize(
+    ("status", "sent_at", "count"),
+    [
+        ("sent", "2026-12-02T10:00:00.000Z", 0),
+        ("accepted", "2026-12-02T10:00:00.000Z", 0),
+        ("paid", "2026-12-02T10:00:00.000Z", 0),
+        ("rejected", "2026-12-02T10:00:00.000Z", 0),  # weckt das ältere nicht wieder auf
+        ("sent", "2026-11-30T10:00:00.000Z", 1),  # älter
+        ("sent", None, 0),  # gleiche Sendezeit: die höhere Datensatz-ID (recO2) gewinnt
+    ],
+)
+def test_follow_up_only_for_the_newest_offer(
+    src: str, status: str, sent_at: str | None, count: int
+) -> None:
+    """Audit Fund 7 (Entscheidung Denis, 2026-12-26)."""
+    sent_at = sent_at or OFFER_SENT_AT
+    other = {"id": "recO2", "Lead": ["recL"], "Status": status, "Gesendet am": sent_at}
+    out = _plan(src, {}, more_offers=(other,))
+    assert len(out) == count and all(o["angebot_id"] == "recO" for o in out)
+    # alle verschickten Angebote, gleich welcher Status: auch ein abgelehntes überholt das ältere
+    assert 'filterByFormula: "{Gesendet am}!=BLANK()"' in _node_block(src, "Find sent offers")

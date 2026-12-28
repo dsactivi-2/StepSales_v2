@@ -398,12 +398,12 @@ _DISP_LEADS = (
 )
 _DISP_FULL = (
     *_DISP_LEADS,
+    Step("Find calls today", pages="pc"),
     "Find priority leads",
     "Find due appointments",
     "Find guides",
     "Find actions",
     "Find channels",
-    Step("Find calls today", pages="pc"),
     "Find blocked leads",
     "Find blocked companies",
 )
@@ -443,6 +443,7 @@ _INVOICE = (
     "Invoice: find payment",
     "Invoice: find follow-up",
     "Invoice: get lead",
+    "Invoice: find lead offers",
 )
 _INVOICE_DONE = (
     *_INVOICE,
@@ -528,6 +529,11 @@ PATHS: dict[str, dict[str, Route]] = {
         "no_lead": _p("Anrufzeit, kein wählbarer Lead", *_DISP_LEADS),
         "lines_full": _p("Anrufzeit, alle Leitungen belegt", *_DISP_FULL),
         "dial": _p("wählt k Leads", *_DISP_DIAL),
+        "refill": _p(
+            "wählt k Leads, 50 Leads einer Kampagne am Tageslimit",
+            *_DISP_DIAL,
+            "Find more leads",
+        ),
         "dial_failed": _p(
             "wählt, LiveKit lehnt ab (danach Fehler-Stopp)",
             *_DISP_DIAL,
@@ -697,6 +703,9 @@ PATHS: dict[str, dict[str, Route]] = {
             "Form: load config",
             "Form: find submission",
             "Form: find questions",
+            "Form: recheck submission",
+            "Form: claim submission",
+            "Form: read claim",
             "Save answers",
             Http("Upload file", items="f"),
         ),
@@ -705,9 +714,24 @@ PATHS: dict[str, dict[str, Route]] = {
             "Form: load config",
             "Form: find submission",
             "Form: find questions",
+            "Form: recheck submission",
+            "Form: claim submission",
+            "Form: read claim",
             "Save answers",
             Http("Upload file", items="f"),
             "Form: write warning",
+        ),
+        "form_save_failed": _p(
+            "Formular ausgefüllt, Speichern endgültig gescheitert",
+            "Form: load config",
+            "Form: find submission",
+            "Form: find questions",
+            "Form: recheck submission",
+            "Form: claim submission",
+            "Form: read claim",
+            "Save answers",
+            "Form: save error read",
+            "Form: release claim",
         ),
     },
     "zahlung.ts": {
@@ -772,6 +796,7 @@ PATHS: dict[str, dict[str, Route]] = {
             Step("Find ads", pages="pa"),
             "Find calls",
             "Find follow-ups",
+            "Find appointments",
             "Log run",
         ),
         "delete": _p(
@@ -781,6 +806,7 @@ PATHS: dict[str, dict[str, Route]] = {
             Step("Find ads", pages="pa"),
             "Find calls",
             "Find follow-ups",
+            "Find appointments",
             "Log run",
             Step("Clear ad data", items="n"),
             Step("Clear personal data", items="n"),
@@ -1037,12 +1063,12 @@ EXAMPLE_VARS: dict[str, dict[str, int]] = {
         "ads": 268,
     },
     # Voller Sammel-Import (#258): 100 job.new von 90 Firmen, davon 10 bekannt, 3 Fundorte,
-    # 10 job.closed für gespeicherte Anzeigen. Keine Doppelung von pf_again und ads: jede Stufe
-    # läuft genau einmal (README, „TheirStack-Import“).
+    # 10 job.closed für gespeicherte Anzeigen (vierter Lauf ohne Fundort). Keine Doppelung von
+    # pf_again und ads: jede Stufe läuft genau einmal (README, „TheirStack-Import“).
     "theirstack-import.ts": {
         "pa": 3,
         "pf": 3,
-        "runs": 3,
+        "runs": 4,
         "known": 10,
         "new": 80,
         "pf_again": 3,

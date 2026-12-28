@@ -176,6 +176,7 @@ def test_new_ad_is_mapped_through_lead_core() -> None:
             "fundort": "indeed",
             "run_id": "indeed:tswh-20261211-100700",
             "gelesen": 1,
+            "credits": 1,
             "gueltig": 1,
             "errors": [],
         }
@@ -360,6 +361,7 @@ def test_empty_stage_passes_a_skip_marker(name: str) -> None:
         "companies": [],
         "raw": {},
         "close_rows": [],
+        "count": {"credits": 0},
     }
     nodes = {
         "Aufbereiten": [empty],
@@ -438,6 +440,86 @@ def test_failed_upload_leaves_its_event_open() -> None:
     assert [(o["event_id"], o["processed"]) for o in out] == [("1", True), ("2", False)]
     assert out[1]["processed_at"] == "" and "nächster Lauf" in out[1]["result"]
     assert "value: { processed: expr('{{ $json.processed }}')" in IMPORT
+
+
+RETRY = "Anhang nicht hochgeladen, nächster Lauf versucht es wieder"
+
+
+def test_a_repeated_upload_costs_no_second_credit() -> None:
+    b = build(
+        [
+            event(70, "job.new", ts_item(id=170), result=RETRY),
+            event(71, "job.new", ts_item(id=171)),
+        ]
+    )
+    nodes = {"Aufbereiten": [b], "Datensatz hochladen": []}
+    runs = jsons(run_node(extract_js(IMPORT, "Läufe vorbereiten"), nodes=nodes, now=NOW))
+    assert sum(r["Credits verbraucht"] for r in runs) == 1
+    assert sum(r["Anzeigen gelesen"] for r in runs) == 2
+    out = jsons(run_node(extract_js(IMPORT, "Übersicht"), nodes=nodes, now=NOW))[0]
+    assert "Credits (gerechnet): 1 " in out["Meldung"]
+
+
+@pytest.mark.parametrize(
+    ("result", "received", "open_again"),
+    [
+        (RETRY, "2026-01-01T00:00:00.000Z", False),  # seit Tagen erfolglos: aufgeben
+        ("", "2026-01-01T00:00:00.000Z", True),  # erster Versuch, auch nach langer Pause
+        (RETRY, None, True),  # gerade erst eingegangen
+    ],
+)
+def test_upload_gives_up_after_a_day(result: str, received: str | None, open_again: bool) -> None:
+    b = build([event(72, "job.new", ts_item(id=172), result=result, received_at=received or NOW)])
+    key = next(iter(b["event_of"]))
+    nodes = {
+        "Aufbereiten": [b],
+        "Anhänge vorbereiten": [{"record_id": "recAD000000000001", "anzeigen_key": key}],
+        "Datensatz hochladen": [{"error": {"message": "TEST"}}],
+    }
+    [out] = jsons(
+        run_node(
+            extract_js(IMPORT, "Puffer-Ergebnis"),
+            nodes=nodes,
+            paired={"Datensatz hochladen": [0]},
+            now=NOW,
+        )
+    )
+    assert out["processed"] is not open_again
+    if not open_again:
+        assert "aufgegeben" in out["result"] and out["processed_at"]
+
+
+def test_runs_and_overview_count_the_same_credits() -> None:
+    """Auch job.closed, nicht gespeicherte und doppelt gelieferte Anzeigen sind bezahlt."""
+    foreign = "https://jobs.example.com/x"
+    b = build(
+        [
+            event(80, "job.new", ts_item(id=180)),
+            event(81, "job.new", ts_item(id=180)),
+            event(82, "job.new", ts_item(id=182, url=foreign, source_url=foreign)),
+            event(83, "job.closed", {"id": 183, "closed_at": "2026-12-10"}),
+            event(84, "job.new", ts_item(id=184), result=RETRY),
+        ]
+    )
+    nodes = {"Aufbereiten": [b], "Datensatz hochladen": []}
+    runs = jsons(run_node(extract_js(IMPORT, "Läufe vorbereiten"), nodes=nodes, now=NOW))
+    assert [r["Credits verbraucht"] for r in runs] == [1, 3]
+    assert runs[1]["Lauf-ID"] == "ohne_fundort:tswh-20261211-100700"
+    assert "Quelle" not in runs[1] and runs[1]["Provider"] == "theirstack"
+    out = jsons(run_node(extract_js(IMPORT, "Übersicht"), nodes=nodes, now=NOW))[0]
+    assert "Credits (gerechnet): 4 " in out["Meldung"]
+
+
+def test_duplicate_retry_of_the_same_ad_does_not_add_credit() -> None:
+    """Ein Retry desselben job.new in derselben Runde zählt keinen zweiten Credit."""
+    b = build(
+        [
+            event(90, "job.new", ts_item(id=190)),
+            event(91, "job.new", ts_item(id=190), result=RETRY),
+        ]
+    )
+    assert b["count"]["credits"] == 1
+    assert [r["result"] for r in b["results"]] == ["gespeichert", "Anzeige doppelt geliefert"]
 
 
 def test_overview_counts_credits_per_delivery() -> None:
