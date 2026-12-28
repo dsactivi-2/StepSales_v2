@@ -399,3 +399,22 @@ test('TextLock: ein stockender Anfrage-Rumpf hält die Warteschlange nicht auf',
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('Scheitert das Auflisten des Verlaufs beim Speichern, wird der vorige Stand trotzdem gesichert und ist wiederherstellbar', async () => {
+  const memory = memoryStore();
+  let failList = true;
+  const store: WatchStore = {
+    ...memory.store,
+    list: async (options) => {
+      if (failList) { failList = false; throw new Error('kv list down'); }
+      return memory.store.list(options);
+    },
+  };
+  const mock = mockAirtable(mailSeed);
+  const env = envWith(store, mock.fetchImpl);
+  const saved = await runTextAction(saveReq(textVersion(OLD_MAIL), { betreff: 'Neu {{firma}}' }), env, 'denis@example.com', NOW, mock.fetchImpl);
+  assert.deepEqual(saved, { ok: true, changed: true, values: { betreff: 'Neu {{firma}}', text: 'Alt {{ansprechpartner}}' }, historySaved: true });
+  const restored = await runTextAction(restoreReq(mailVersion(mock)), env, 'denis@example.com', NOW3, mock.fetchImpl);
+  assert.deepEqual(restored, { ok: true, changed: true, values: OLD_MAIL });
+});

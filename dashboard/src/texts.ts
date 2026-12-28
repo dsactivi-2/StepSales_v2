@@ -352,11 +352,15 @@ export async function runTextActionDirect(
       if (env.WATCH_STATE) {
         try {
           // Streng aufsteigender Zeitstempel: auch zwei Speicherungen in derselben Millisekunde bekommen eine
-          // eindeutige Reihenfolge, damit „Wiederherstellen“ den unmittelbar vorherigen Stand nimmt.
+          // eindeutige Reihenfolge, damit „Wiederherstellen“ den unmittelbar vorherigen Stand nimmt. Scheitert
+          // nur das Auflisten, wird der Eintrag trotzdem mit dem jetzigen Zeitstempel geschrieben.
           const prefix = textHistoryPrefix(req.kind, req.id);
-          const existing = await listHistoryKeys(env.WATCH_STATE, prefix);
-          const latestTime = existing.reduce((max, key) => Math.max(max, historyTimeOf(prefix, key)), 0);
-          const keyTime = Math.max(now.getTime(), latestTime + 1);
+          let keyTime = now.getTime();
+          try {
+            const existing = await listHistoryKeys(env.WATCH_STATE, prefix);
+            const latestTime = existing.reduce((max, key) => Math.max(max, historyTimeOf(prefix, key)), 0);
+            keyTime = Math.max(keyTime, latestTime + 1);
+          } catch { /* Bestand nicht lesbar: Eintrag trotzdem sichern */ }
           await env.WATCH_STATE.put(historyKey(req.kind, req.id, keyTime), JSON.stringify({ at, by: viewer, fields: current }));
           historySaved = true;
           try { await pruneHistory(env.WATCH_STATE, req.kind, req.id); } catch { /* alte Stände bleiben dann länger liegen */ }
