@@ -4,7 +4,7 @@
 // Berichtigung: Hat ein Monat live Aktivität, wird sein gespeicherter Stand überschrieben (späte Zahlungen und
 // Erstattungen). Ist live nichts mehr da (Daten gelöscht), bleibt der gespeicherte Stand als Archiv erhalten.
 
-import { buildEvaluationMonthSnapshot, evaluationSnapshotHasActivity } from './pages.ts';
+import { buildEvaluationMonthSnapshots, evaluationSnapshotHasActivity } from './pages.ts';
 import type { EvaluationExtra, EvaluationMonthGroup, EvaluationMonthSnapshot, EvaluationMoney, Raw, WatchStore } from './types.ts';
 
 export const EVALUATION_MONTH_PREFIX = 'evaluation_month:';
@@ -78,11 +78,15 @@ export async function syncEvaluationMonths(
 ): Promise<EvaluationMonthSnapshot[]> {
   if (!store) return [];
   const unique = [...new Set(months)];
+  // Gekürzte oder unvollständige Live-Daten dürfen einen vollständigen archivierten Monat nicht verkleinern.
+  const incomplete = extra.truncated.length > 0 || raw.truncated.some((label) => label === 'Angebote' || label === 'Zahlungen');
+  if (incomplete) return [];
   const existing = await loadEvaluationMonths(store, unique);
+  const snapshots = buildEvaluationMonthSnapshots(raw, extra, unique, now);
   const updated: EvaluationMonthSnapshot[] = [];
   for (const month of unique) {
-    const live = buildEvaluationMonthSnapshot(raw, extra, month, now);
-    if (!evaluationSnapshotHasActivity(live)) continue;
+    const live = snapshots[month];
+    if (!live || !evaluationSnapshotHasActivity(live)) continue;
     const old = existing[month];
     if (old && JSON.stringify(old) === JSON.stringify(live)) continue;
     try {

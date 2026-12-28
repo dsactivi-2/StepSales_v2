@@ -627,7 +627,8 @@ export const toEvaluationCall = ({ id, fields: f }: AirtableRecord): EvaluationC
 
 /**
  * Seite „Auswertung“: alle Anrufe (neueste zuerst) für Richtung, Agent und Abschlussquote nach Anrufmonat.
- * Nur die vier Eckdaten; Angebote mit `Anruf`-Verknüpfung und Zahlungen kommen aus dem Grundstand.
+ * Nur die fünf Eckdaten (inklusive Kampagne für den Monatsspeicher, #838); Angebote mit `Anruf`-Verknüpfung
+ * und Zahlungen kommen aus dem Grundstand.
  */
 export async function loadEvaluationExtra(client: Client, now: Date): Promise<EvaluationExtra> {
   const calls = await client.list(TABLES.calls, EVALUATION_CALLS_LABEL, {

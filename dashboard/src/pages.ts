@@ -580,8 +580,7 @@ const moneySum = (items: EvaluationMoney[]): EvaluationMoney => {
  * System-/Agentnamen, Richtung und Kampagnen-ID – keine Personendaten, keine Anruf-, Lead- oder Zahlungskennungen.
  * Es gelten dieselben Regeln wie in `buildEvaluation` (Testdaten draußen, Status paid, Anrufmonat für closed).
  */
-export function buildEvaluationMonthSnapshot(raw: Raw, extra: EvaluationExtra, month: string, now: Date): EvaluationMonthSnapshot {
-  const ctx = evaluationContext(raw, extra, now);
+function snapshotFromContext(ctx: EvaluationContext, month: string): EvaluationMonthSnapshot {
   const map = new Map<string, EvaluationMonthGroup>();
   const group = (agent: string, direction: EvaluationDirection, campaign: string): EvaluationMonthGroup => {
     const key = `${direction}\u0000${agent}\u0000${campaign}`;
@@ -617,6 +616,23 @@ export function buildEvaluationMonthSnapshot(raw: Raw, extra: EvaluationExtra, m
     groups: [...map.values()].sort((a, b) => a.direction.localeCompare(b.direction) || a.agent.localeCompare(b.agent) || a.campaign.localeCompare(b.campaign)),
     unassigned,
   };
+}
+
+/**
+ * Monatsspeicher (#838): Summen eines Monats je Agent, Richtung und Kampagne. Enthält absichtlich nur Zahlen,
+ * System-/Agentnamen, Richtung und Kampagnen-ID – keine Personendaten, keine Anruf-, Lead- oder Zahlungskennungen.
+ * Es gelten dieselben Regeln wie in `buildEvaluation` (Testdaten draußen, Status paid, Anrufmonat für closed).
+ */
+export function buildEvaluationMonthSnapshot(raw: Raw, extra: EvaluationExtra, month: string, now: Date): EvaluationMonthSnapshot {
+  return snapshotFromContext(evaluationContext(raw, extra, now), month);
+}
+
+/** Mehrere Monatssummen mit einem gemeinsamen Kontext (eine Kette je Zahlung, nicht je Monat). */
+export function buildEvaluationMonthSnapshots(raw: Raw, extra: EvaluationExtra, months: string[], now: Date): Record<string, EvaluationMonthSnapshot> {
+  const ctx = evaluationContext(raw, extra, now);
+  const out: Record<string, EvaluationMonthSnapshot> = {};
+  for (const month of [...new Set(months)]) out[month] = snapshotFromContext(ctx, month);
+  return out;
 }
 
 const moneyHas = (money: EvaluationMoney): boolean => money.count !== 0 || money.amount !== 0 || money.missing !== 0;
@@ -709,15 +725,9 @@ export function buildEvaluation(
   const ctx = evaluationContext(raw, extra, now);
   const previousMonth = shiftMonth(month, -1);
   const trendMonths = Array.from({ length: EVALUATION_TREND_MONTHS }, (_, index) => shiftMonth(ctx.currentMonth, -index));
-  const live = new Map<string, EvaluationMonthSnapshot>();
-  const liveSnapshot = (m: string): EvaluationMonthSnapshot => {
-    let snapshot = live.get(m);
-    if (!snapshot) {
-      snapshot = buildEvaluationMonthSnapshot(raw, extra, m, now);
-      live.set(m, snapshot);
-    }
-    return snapshot;
-  };
+  // Einen gemeinsamen Kontext für alle Monate bauen (statt je Monat alle Zahlungen und Anrufe neu zu scannen).
+  const liveSnapshots = buildEvaluationMonthSnapshots(raw, extra, [month, previousMonth, ...trendMonths], now);
+  const liveSnapshot = (m: string): EvaluationMonthSnapshot => liveSnapshots[m] ?? buildEvaluationMonthSnapshot(raw, extra, m, now);
   const snapshotOf = (m: string): EvaluationMonthSnapshot => {
     const liveSnap = liveSnapshot(m);
     if (evaluationSnapshotHasActivity(liveSnap)) return liveSnap;

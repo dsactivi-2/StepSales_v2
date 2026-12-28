@@ -293,7 +293,8 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
     // live gerechnete Monate fortschreiben (späte Zahlungen/Erstattungen berichtigen den gespeicherten Monat).
     const stored = await loadEvaluationMonths(env.WATCH_STATE, months);
     const page = Object.keys(stored).length ? buildEvaluation(raw, extra.data, month, now, stored) : livePage;
-    await syncEvaluationMonths(env.WATCH_STATE, raw, extra.data, months, now);
+    // Nur frische, vollständige Daten schreiben: ein gekürzter oder veralteter Stand darf den Archivmonat nicht verkleinern.
+    if (!base.error.code && !extra.error.code) await syncEvaluationMonths(env.WATCH_STATE, raw, extra.data, months, now);
     return done(page, extra.error);
   }
   if (name === 'schedule') {

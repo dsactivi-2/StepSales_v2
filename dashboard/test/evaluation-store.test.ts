@@ -155,3 +155,20 @@ test('Späte Zahlungen und Erstattungen berichtigen den gespeicherten Monat; die
   const sepPage = buildEvaluation(lateForSep, sepExtra, '2026-09', NOW, await loadEvaluationMonths(memory.store, ['2026-09']));
   assert.deepEqual([sepPage.current.calls, sepPage.current.closed, sepPage.current.quota, sepPage.current.paid.count], [1, 1, 1, 0]);
 });
+
+test('gekürzte oder unvollständige Live-Daten überschreiben keinen vollständigen gespeicherten Monat', async () => {
+  const memory = memoryStore();
+  const c = call('recCALLOCT000001');
+  const o = offer('recOFFEROCT00001', c.id);
+  const extra = extraOf([c]);
+  const complete = rawOf([o], [payment('recPAYOCT0000001', { offer: o.id, received: 1000, paidAt: '2026-10-20T10:00:00.000Z' })]);
+  await syncEvaluationMonths(memory.store, complete, extra, ['2026-10'], NOW);
+  const before = memory.data[`${EVALUATION_MONTH_PREFIX}2026-10`];
+  const partialPayment = payment('recPAYOCT0000002', { offer: o.id, received: 100, paidAt: '2026-10-21T10:00:00.000Z' });
+  const partialRaw = rawOf([o], [partialPayment]);
+  // Gekürzte Anrufliste (extra.truncated) und gekürzte Grunddaten (Angebote/Zahlungen) werden nicht geschrieben.
+  assert.deepEqual(await syncEvaluationMonths(memory.store, partialRaw, { ...extra, truncated: ['Anrufe (Auswertung)'] }, ['2026-10'], NOW), []);
+  assert.deepEqual(await syncEvaluationMonths(memory.store, { ...partialRaw, truncated: ['Zahlungen'] }, extra, ['2026-10'], NOW), []);
+  assert.deepEqual(await syncEvaluationMonths(memory.store, { ...partialRaw, truncated: ['Angebote'] }, extra, ['2026-10'], NOW), []);
+  assert.equal(memory.data[`${EVALUATION_MONTH_PREFIX}2026-10`], before);
+});
