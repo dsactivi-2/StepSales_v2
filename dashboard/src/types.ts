@@ -382,6 +382,54 @@ export interface AlertsExtra {
   truncated: string[];
 }
 
+/** Minimaler KV-Speicher wie WATCH_STATE (Cloudflare KV); Tests setzen einen eigenen ein. */
+export interface WatchStore {
+  get(key: string): Promise<string | null>;
+  put(key: string, value: string): Promise<void>;
+  delete(key: string): Promise<void>;
+  /** Wie Cloudflare KV: Schlüssel nach Präfix auflisten (für Aktionsereignisse). */
+  list(options?: { prefix?: string; cursor?: string }): Promise<{ keys: Array<{ name: string }>; list_complete?: boolean; cursor?: string }>;
+}
+
+export interface WatchHistoryEntry {
+  at: string;
+  /** Person (E-Mail aus der Anmeldung) oder „Wächter“. */
+  by: string;
+  action: 'created' | 'notified' | 'ended' | 'resolved' | 'reopened' | 'assigned' | 'note';
+  detail?: string;
+}
+
+/** Ein Eintrag der Alarmzentrale (#829): Beginn, Ende, Dauer, Zustand und Protokoll einer Wächter-Meldung. */
+export interface WatchIncident {
+  id: string;
+  name: string;
+  problem: string;
+  start: string;
+  end: string | null;
+  notifiedAt: string | null;
+  resolvedAt: string | null;
+  resolvedBy: string | null;
+  assignee: string | null;
+  note: string;
+  history: WatchHistoryEntry[];
+  updatedAt: string;
+}
+
+/** Tagesbericht des Wächters (#829); ältere Tage bleiben nachlesbar. */
+export interface WatchDailyReport {
+  date: string;
+  generatedAt: string;
+  started: number;
+  ended: number;
+  open: number;
+  text: string;
+}
+
+export interface WatchData {
+  incidents: WatchIncident[];
+  reports: WatchDailyReport[];
+}
+
 export type CampaignPhase =
   | 'running' | 'test_running' | 'draft' | 'paused' | 'finished' | 'no_legal_basis' | 'no_start' | 'not_started' | 'ended' | 'unknown';
 
@@ -581,6 +629,10 @@ export interface AlertsPage extends PageBase {
   items: Omit<ErrorRow, 'test'>[];
   resolvedCount: number;
   resolved: Omit<ErrorRow, 'test'>[];
+  /** Alarmzentrale (#829): Meldungen des Wächters und Tagesberichte; fehlt ohne KV-Bindung. */
+  watch?: WatchData;
+  /** KV-Speicher des Wächters nicht lesbar; die Seite zeigt das statt „keine Meldungen“. */
+  watchError?: string;
 }
 
 // ---- Seite Berufsgruppen (#284, ADR-0031): nur Anzeige ----

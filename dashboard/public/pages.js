@@ -21,13 +21,23 @@ const view = {
   page: 'overview', data: {}, query: { q: '', status: '', campaign: '' }, detailId: '', detail: null, detailError: '', detailScope: '', searchTimer: null, pending: null, problem: null,
   // Seite „Gespräche“: geöffnetes Transkript (Record-ID des Anrufs), seine Antwort, Fehlertext, Filter beim Öffnen.
   transcriptId: '', transcript: null, transcriptError: '', transcriptScope: '',
+  // Alarmzentrale: Eintrag aus #alerts?entry=…, zu dem schon einmal gescrollt wurde (#829).
+  focusedEntry: '',
 };
 /** Kennzeichen, mit dem die Warteschlange load() in app.js wirklich laufen lässt. */
 const LOAD_NOW = Symbol('load-now');
 
 const pageFromHash = () => {
-  const name = location.hash.replace(/^#\/?/, '');
+  const name = location.hash.replace(/^#\/?/, '').split('?')[0];
   return PAGES.includes(name) ? name : 'overview';
+};
+/** Eintrag der Alarmzentrale aus einer Adresse wie #alerts?entry=w-… (#829). */
+const entryFromHash = () => {
+  const hash = location.hash.replace(/^#\/?/, '');
+  const query = hash.indexOf('?') >= 0 ? hash.slice(hash.indexOf('?') + 1) : '';
+  const match = /(?:^|&)entry=([^&]+)/.exec(query);
+  if (!match) return '';
+  try { return decodeURIComponent(match[1]); } catch { return ''; }
 };
 const pageView = (page) => $(page === 'overview' ? 'content' : `page-${page}`);
 const pageData = (page) => (page === 'overview' ? state.data : view.data[page]);
@@ -646,7 +656,84 @@ function logRow(e) {
   ]);
 }
 
+const WATCH_HISTORY_KEYS = { created: 'watch.action.created', notified: 'watch.action.notified', ended: 'watch.action.ended', resolved: 'watch.action.resolved', reopened: 'watch.action.reopened', assigned: 'watch.action.assigned', note: 'watch.action.note' };
+
+/** Dauer eines Wächter-Eintrags; andauernde zählen bis jetzt. */
+function watchDuration(incident) {
+  const ms = Math.max(0, Date.parse(incident.end || new Date().toISOString()) - Date.parse(incident.start));
+  if (!Number.isFinite(ms)) return '–';
+  const minutes = Math.floor(ms / 60000);
+  if (minutes < 1) return t('watch.lessMin');
+  if (minutes < 60) return t('watch.min', { n: int.format(minutes) });
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return t('watch.hoursMin', { h: int.format(hours), m: int.format(minutes % 60) });
+  return t('watch.daysHours', { d: int.format(Math.floor(hours / 24)), h: int.format(hours % 24) });
+}
+
+function watchHistoryLine(entry) {
+  const key = ownOr(WATCH_HISTORY_KEYS, entry.action, '');
+  const action = key ? t(key) : String(entry.action || '');
+  const detail = entry.detail ? `: ${entry.detail}` : '';
+  return `${dateTime(entry.at)} · ${entry.by} · ${action}${detail}`;
+}
+
+function watchIncidentRow(incident) {
+  const done = !!incident.resolvedAt;
+  const [kind, icon, labelKey] = done ? ['good', '✓', 'watch.resolved'] : incident.end === null ? ['critical', '!', 'watch.ongoing'] : ['neutral', '■', 'watch.ended'];
+  const buttons = [
+    controlButton(t(done ? 'watch.reopen' : 'watch.resolve'), () => sendWatchAction(incident, done ? 'reopen' : 'resolve', undefined, t(done ? 'watch.confirmReopen' : 'watch.confirmResolve')), state.watchBusy),
+    controlButton(t('watch.assign'), () => {
+      const value = window.prompt(t('watch.assignPrompt'), incident.assignee || '');
+      if (value !== null) sendWatchAction(incident, 'assign', value.trim(), t('watch.confirmAssign'));
+    }, state.watchBusy),
+    controlButton(t('watch.note'), () => {
+      const value = window.prompt(t('watch.notePrompt'), incident.note || '');
+      if (value !== null) sendWatchAction(incident, 'note', value, t('watch.confirmNote'));
+    }, state.watchBusy),
+  ];
+  const history = (incident.history || []).slice(-6);
+  return el('tr', { id: `watch-${incident.id}` }, [
+    el('td', { class: 'nowrap', text: dateTime(incident.start) }),
+    el('td', { class: 'nowrap', text: watchDuration(incident) }),
+    el('td', { class: 'nowrap', text: incident.end ? dateTime(incident.end) : t('watch.noEnd') }),
+    el('td', { class: 'wide' }, [el('strong', { text: incident.name }), el('div', { text: incident.problem })]),
+    el('td', {}, badge(kind, icon, t(labelKey))),
+    el('td', { class: 'wide' }, [
+      el('div', { text: incident.assignee ? t('watch.assignedTo', { who: incident.assignee }) : t('watch.unassigned') }),
+      incident.note ? el('div', { text: t('watch.noteLine', { text: incident.note }) }) : null,
+      el('div', { class: 'muted', text: t('watch.protocol') }),
+      ...history.map((entry) => el('div', { class: 'muted', text: watchHistoryLine(entry) })),
+    ]),
+    el('td', {}, el('span', { class: 'control-actions' }, buttons)),
+  ]);
+}
+
+function renderWatch(d) {
+  const watch = d.watch || { incidents: [], reports: [] };
+  const incidents = watch.incidents || [];
+  const reports = watch.reports || [];
+  const open = incidents.filter((incident) => !incident.resolvedAt).length;
+  const ongoing = incidents.filter((incident) => incident.end === null && !incident.resolvedAt).length;
+  const ended = incidents.filter((incident) => incident.end !== null).length;
+  const errorText = d.watchError ? t('watch.storeFailed') : '';
+  fill('watch-tiles', [
+    tile(t('watch.openIncidents'), errorText ? '–' : int.format(open), errorText || t('watch.openIncidentsNote')),
+    tile(t('watch.ongoing'), errorText ? '–' : int.format(ongoing), errorText || t('watch.ongoingNote')),
+    tile(t('watch.ended'), errorText ? '–' : int.format(ended), errorText || t('watch.endedNote')),
+  ]);
+  fill('watch-incidents', incidents.length ? incidents.map(watchIncidentRow) : [emptyRow(7, errorText || t('watch.none'))]);
+  const message = state.watchMessage;
+  setText('watch-status', message ? t(message.key, message.params) : errorText);
+  fill('watch-reports', reports.length
+    ? reports.map((report) => el('article', { class: 'watch-report tile' }, [
+      el('h3', { text: report.date }),
+      el('pre', { class: 'note', text: report.text }),
+    ]))
+    : [el('p', { class: 'note', text: errorText || t('watch.reportsEmpty') })]);
+}
+
 function renderAlerts(d) {
+  renderWatch(d);
   fill('alerts-tiles', [
     tile(t('level.critical'), int.format(d.open.critical), t('alerts.openNote')),
     tile(t('level.error'), int.format(d.open.error), t('alerts.openNote')),
@@ -767,6 +854,20 @@ function renderPage(page, d) {
     else renderTranscript();
   }
   pageView(page).hidden = false;
+  if (page === 'alerts') {
+    const entry = entryFromHash();
+    if (entry) {
+      const row = document.getElementById(`watch-${entry}`);
+      if (row) {
+        row.className = `${row.className || ''} watch-target`.trim();
+        // Nur beim ersten Ankommen scrollen; spätere Aktualisierungen lassen die Ansicht stehen.
+        if (view.focusedEntry !== entry) {
+          view.focusedEntry = entry;
+          if (typeof row.scrollIntoView === 'function') row.scrollIntoView({ block: 'center' });
+        }
+      }
+    }
+  }
 }
 
 /** Blendet genau die offene Seite ein (sofern sie Daten hat) und markiert sie in der Navigation. */
@@ -814,7 +915,9 @@ function afterLang() {
 
 /** Stellt die Seite aus der Adresse (#campaigns …) dar und lädt ihre Daten. */
 function showPage() {
-  view.page = pageFromHash();
+  const nextPage = pageFromHash();
+  if (nextPage !== view.page || !location.hash.includes('entry=')) view.focusedEntry = '';
+  view.page = nextPage;
   view.problem = null; // die Meldung gehört zur vorigen Seite
   const data = pageData(view.page);
   syncViews();

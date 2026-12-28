@@ -183,7 +183,9 @@ Wie weit eine Regel ihren Monatsdeckel ausgeschöpft hat, lässt sich nicht zeig
 | Alert gesendet | offene Einträge, zu denen schon eine Nachricht kam |
 | Erledigt | in den letzten 7 Tagen in Airtable als erledigt markiert |
 
-Darunter: offen nach Quelle und nach Workflow, die Liste der offenen und der erledigten Einträge. **Erledigt wird ein Eintrag in Airtable** (Tabelle `Fehler-Log`, Häkchen `Erledigt`), nicht hier. Vorgehen: [03 Alerts und Tagesbericht](03-alerts-und-tagesbericht.md).
+Darunter: offen nach Quelle und nach Workflow, die Liste der offenen und der erledigten Einträge. **Ein Eintrag im Fehler-Log wird in Airtable erledigt** (Tabelle `Fehler-Log`, Häkchen `Erledigt`), nicht hier.
+
+**Alarmzentrale (#829):** Die Meldungen des Wächters (n8n, LiveKit, Stripe, Apify, Alarm-Workflow) stehen oben mit Beginn, Dauer, Ende und Zustand. Ein Klick auf „Erledigt“, „Zuweisen“ oder „Notiz“ speichert die Änderung im Dashboard; das Protokoll nennt die angemeldete Person. Ein Telegram-Link `#alerts?entry=…` springt direkt zum Eintrag. Darunter stehen die Tagesberichte des Wächters, ältere Tage bleiben nachlesbar.
 
 ## Was Voice Control nicht kann
 

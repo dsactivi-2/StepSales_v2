@@ -17,7 +17,7 @@ const MODE = {
 };
 const LEVEL_BADGE = { critical: ['critical', '✕'], error: ['critical', '!'], warn: ['warning', '!'], info: ['neutral', 'i'] };
 
-const state = { scope: 'all', lang: 'de', data: null, dataAt: null, loaded: false, fetchError: '', timer: null, timezone: 'Europe/Berlin', viewer: '', live: undefined, control: null, controlMessage: '', proposals: null, proposalsAt: 0, quality: null, qualityStale: false };
+const state = { scope: 'all', lang: 'de', data: null, dataAt: null, loaded: false, fetchError: '', timer: null, timezone: 'Europe/Berlin', viewer: '', live: undefined, control: null, controlMessage: '', proposals: null, proposalsAt: 0, quality: null, qualityStale: false, watchBusy: false, watchMessage: null, watchMessageNo: 0 };
 
 const store = {
   get(key) { try { return localStorage.getItem(key); } catch { return null; } },
@@ -395,6 +395,47 @@ async function sendReview(r, value, question) {
   } finally {
     state.reviewBusy = false;
     if (state.data) drawOverview(state.data);
+  }
+}
+
+// --- Alarmzentrale (#829) --------------------------------------------------
+
+/** Führt eine Aktion am Wächter-Eintrag aus (gleicher POST-Weg wie die Schalter) und lädt die Seite neu. */
+async function sendWatchAction(incident, op, value, question) {
+  if (state.watchBusy || (question && !window.confirm(question))) return;
+  state.watchBusy = true;
+  const body = { action: 'watch_incident', id: incident.id, op };
+  if (value !== undefined) body.value = value;
+  try {
+    let message;
+    try {
+      message = await postControl(body);
+    } catch {
+      message = { key: 'control.failed', params: { code: 'network' } };
+    }
+    const saved = message.key === 'control.done' || message.key === 'control.doneNoLog' || message.key === 'control.unchanged';
+    state.watchMessage = saved
+      ? { key: 'watch.saved' }
+      : message.key === 'banner.session'
+        ? message
+        : { key: 'watch.failed', params: message.params || { code: 'error' } };
+    const shown = (state.watchMessageNo = (state.watchMessageNo || 0) + 1);
+    setTimeout(() => {
+      if (state.watchMessageNo !== shown) return;
+      state.watchMessage = null;
+      if (view.page === 'alerts') setText('watch-status', '');
+    }, 30000);
+    // Sperre bis nach dem Neuladen: Solange die Knöpfe den alten Stand zeigen, darf kein zweiter Klick kommen.
+    await load();
+  } finally {
+    state.watchBusy = false;
+    if (view.page === 'alerts' && view.data && view.data.alerts) {
+      try {
+        renderPage('alerts', view.data.alerts);
+      } catch (error) {
+        console.error('renderPage', 'alerts', error);
+      }
+    }
   }
 }
 

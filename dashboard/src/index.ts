@@ -9,9 +9,9 @@ import { hardLimitOf, LEAD_RULES_TABLE, parseControl, runControl } from './contr
 import { isStaleReview, runReview } from './review.ts';
 import { IMPORT_MAX_BYTES, parseImport, runImport, type ImportEnv } from './campaign-import.ts';
 import { buildSummary } from './summary.ts';
-import { runWatch, type WatchEnv } from './watch.ts';
+import { parseWatchAction, runWatch, runWatchAction, type WatchEnv } from './watch.ts';
 import { buildStatus, type StatusEnv } from './status.ts';
-import type { Lang, Raw, Scope } from './types.ts';
+import type { Lang, Raw, Scope, WatchStore } from './types.ts';
 import { handleOpenProposals, handlePage, resetPagesForTests, type PageSource } from './page-routes.ts';
 import { INFLIGHT_WAIT_MS, shareInflight } from './inflight.ts';
 
@@ -275,9 +275,17 @@ async function ownJson(request: Request, maxLength = Infinity): Promise<unknown>
 async function control(request: Request, env: Env, deps: Deps, viewer: string): Promise<Response> {
   const body = await ownJson(request);
   if (body instanceof Response) return body;
+  const now = (deps.now ?? (() => new Date()))();
+  // #829: Alarmzentrale, nur KV-Speicher des Wächters; der Schreib-Token von Airtable ist dafür nicht nötig.
+  if (body && typeof body === 'object' && (body as { action?: unknown }).action === 'watch_incident') {
+    const action = parseWatchAction(body);
+    if (typeof action === 'string') return json({ ok: false, code: action }, 400);
+    const result = await runWatchAction(action, (env as unknown as { WATCH_STATE?: WatchStore }).WATCH_STATE, viewer, now);
+    log(result.ok ? 'log' : 'error', { message: 'watch_action', viewer, id: action.id, op: action.op, ...(result.ok ? { changed: result.changed } : { code: result.code }) });
+    return json(result, result.ok ? 200 : result.status);
+  }
   const parsed = parseControl(body);
   if (typeof parsed === 'string') return json({ ok: false, code: parsed }, 400);
-  const now = (deps.now ?? (() => new Date()))();
   const writeEnv = env as unknown as Parameters<typeof runControl>[1];
   const doFetch = deps.fetchImpl ?? fetch;
   const result = parsed.action === 'review'
