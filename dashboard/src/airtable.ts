@@ -8,8 +8,8 @@
 
 import { COST_CONFIG_KEYS } from './costs.ts';
 import type {
-  Action, AlertsExtra, Call, CallQualityExtra, Campaign, CampaignCall, CampaignExtra, CostRun, ErrorRow, JobGroupsExtra, JobReport, Lead, LeadRule, Offer, Payment,
-  Proposal, QualityCall, Raw, RuleTerms, ScrapingExtra, SourceRun,
+  Action, AlertsExtra, Appointment, Call, CallQualityExtra, Campaign, CampaignCall, CampaignExtra, CostRun, ErrorRow, FollowUp, JobGroupsExtra, JobReport, Lead, LeadRule, Offer, Payment,
+  Proposal, QualityCall, Raw, RuleTerms, ScheduleExtra, ScrapingExtra, SourceRun,
 } from './types.ts';
 
 /**
@@ -34,6 +34,8 @@ export const TABLES = {
   runs: 'tbl0K4k27sAczQhtM',
   proposals: 'tblNHhlFqTheKuzhK',
   reports: 'tblaOE1GWoLvJMkhw',
+  appointments: 'tbl4lisj3qqeg8fwV',
+  followups: 'tblTnWina3R6xUidx',
 } as const;
 
 /** Nur diese Config-Schlüssel verlassen die Abfrage; der Rest (Absender, Kalender …) wird verworfen. */
@@ -82,6 +84,8 @@ export const MAX_PAGES = {
   costRuns: 5,
   // Kachel „Gesprächsqualität“ (#313): Anrufe der letzten 8 Tage mit Qualitätsfeldern.
   qualityCalls: 20,
+  // Seite „Termine“ (#833): Termine und Follow-ups, je höchstens 500 Datensätze.
+  appointments: 5, followups: 5,
 } as const;
 
 /** Name der Abfrage der Quell-Läufe für die Kosten in "truncated". */
@@ -565,6 +569,36 @@ export async function loadScrapingExtra(client: Client, now: Date): Promise<Scra
 }
 
 /** Seite „Fehler und Alerts“: erledigte Einträge der letzten 7 Tage (die offenen stehen schon in Raw). */
+const toAppointment = ({ id, fields: f }: AirtableRecord): Appointment => ({
+  id, key: text(f, 'Termin-ID'), start: date(f, 'Start'), durationMin: typeof f['Dauer Min'] === 'number' ? f['Dauer Min'] : null,
+  execution: text(f, 'Durchführung'), status: text(f, 'Status'), lead: link(f, 'Lead'), test: flag(f, 'Testdaten'),
+});
+
+const toFollowUp = ({ id, fields: f }: AirtableRecord): FollowUp => ({
+  id, key: text(f, 'FU-ID'), stage: text(f, 'Stufe'), status: text(f, 'Status'), scheduledAt: date(f, 'Geplant für'),
+  sentAt: date(f, 'Gesendet am'), lead: link(f, 'Lead'), test: flag(f, 'Testdaten'),
+});
+
+/** Seite „Termine“ (#833): Termine und Follow-ups. `Empfänger`, `Fehler` und `Kontext für Agent` werden nicht gelesen. */
+export async function loadScheduleExtra(client: Client, now: Date): Promise<ScheduleExtra> {
+  const truncated: string[] = [];
+  const appointments = await client.list(TABLES.appointments, 'Termine', {
+    fields: ['Termin-ID', 'Start', 'Dauer Min', 'Durchführung', 'Status', 'Lead', 'Testdaten'],
+    sort: [{ field: 'Start', direction: 'asc' }],
+    maxPages: MAX_PAGES.appointments,
+  });
+  if (appointments.truncated) truncated.push('Termine');
+  const followups = await client.list(TABLES.followups, 'Follow-ups', {
+    fields: ['FU-ID', 'Stufe', 'Status', 'Geplant für', 'Gesendet am', 'Lead', 'Testdaten'],
+    sort: [{ field: 'Geplant für', direction: 'asc' }],
+    maxPages: MAX_PAGES.followups,
+  });
+  if (followups.truncated) truncated.push('Follow-ups');
+  return {
+    fetchedAt: now.toISOString(), appointments: appointments.records.map(toAppointment), followups: followups.records.map(toFollowUp), truncated,
+  };
+}
+
 export async function loadAlertsExtra(client: Client, now: Date): Promise<AlertsExtra> {
   const resolved = await client.list(TABLES.errors, 'Fehler-Log (erledigt)', {
     fields: ERROR_FIELDS,

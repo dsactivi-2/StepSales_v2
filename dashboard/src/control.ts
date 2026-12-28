@@ -163,6 +163,13 @@ export function writer(env: ControlEnv, doFetch: typeof fetch, pace?: () => Prom
     async get(table: string, id: string): Promise<Rec> {
       return call(`${table}/${id}`, 'GET');
     },
+    /** Legt einen Datensatz an und gibt ihn mit der neuen Record-ID zurück. */
+    async create(table: string, fields: Record<string, unknown>): Promise<Rec> {
+      const body = await call(table, 'POST', { records: [{ fields }] });
+      const rec = body?.records?.[0];
+      if (!rec?.id || !rec.fields) throw new WriteError(0);
+      return rec as Rec;
+    },
     /** Gibt den Datensatz zurück, wie Airtable ihn danach gespeichert hat; null, wenn die Antwort ihn nicht nennt. */
     async patch(table: string, id: string, fields: Record<string, unknown>): Promise<Rec | null> {
       const body = await call(table, 'PATCH', { records: [{ id, fields }] });

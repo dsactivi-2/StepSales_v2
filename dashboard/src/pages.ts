@@ -17,9 +17,9 @@ import {
   byScope, callStats, campaignRunsOn, countBy, DEFAULT_TZ, formatter, LEAD_STATUS_ORDER, localTime, OFFER_OPEN, stuckAfter, time,
 } from './summary.ts';
 import type {
-  AlertsExtra, AlertsPage, CallRow, CallsPage, Campaign, CampaignCall, CampaignExtra, CampaignPhase, CampaignRow, CampaignsPage, ErrorRow, JobGroupsExtra, JobGroupsPage, Lead,
+  AlertsExtra, AlertsPage, Appointment, CallRow, CallsPage, Campaign, CampaignCall, CampaignExtra, CampaignPhase, CampaignRow, CampaignsPage, ErrorRow, FollowUp, JobGroupsExtra, JobGroupsPage, Lead,
   LeadDetail, LeadItem, LeadsPage, LeadsQuery, MoneyStats, Offer, PageBase, PageName, Payment, Proposal, ProposalRow, ProposalStatus, QualityCall,
-  QualityPage, QualityRole, QualityRow, Raw, RunTotals, Scope, ScrapingExtra, ScrapingPage, SourceRun,
+  QualityPage, QualityRole, QualityRow, Raw, RunTotals, ScheduleExtra, SchedulePage, Scope, ScrapingExtra, ScrapingPage, SourceRun,
 } from './types.ts';
 
 export const LEADS_LIMIT = 100;
@@ -338,6 +338,35 @@ export function buildScraping(raw: Raw, extra: ScrapingExtra, now: Date, scope: 
     rules: [...extra.rules]
       .sort((a, b) => a.name.localeCompare(b.name, 'de'))
       .map(({ campaign, ...r }) => ({ ...r, campaignName: nameOf(campaign) })),
+  };
+}
+
+// ---- Termine und Follow-ups (#833) ----
+
+const timeValue = (value: string | null): number => (value ? Date.parse(value) || 0 : 0);
+
+export function buildSchedule(raw: Raw, extra: ScheduleExtra, now: Date, scope: Scope): SchedulePage {
+  const leads = new Map(raw.leads.map((lead) => [lead.id, lead]));
+  const leadInfo = (id: string | null) => {
+    const lead = id ? leads.get(id) : undefined;
+    return {
+      leadName: lead ? lead.firma || id || '' : id ?? '',
+      leadDnc: !!lead?.dnc || lead?.status === 'dnc',
+      leadStatus: lead?.status ?? '',
+    };
+  };
+  const appointments = byScope(extra.appointments, scope)
+    .map((item: Appointment) => ({ ...item, ...leadInfo(item.lead) }))
+    .sort((a, b) => timeValue(a.start) - timeValue(b.start));
+  const followups = byScope(extra.followups, scope)
+    .map((item: FollowUp) => ({ ...item, ...leadInfo(item.lead) }))
+    .sort((a, b) => timeValue(a.scheduledAt) - timeValue(b.scheduledAt));
+  return {
+    ...base('schedule', raw, now, scope, extra),
+    page: 'schedule',
+    appointments,
+    followups,
+    leads: raw.leads.map((lead) => ({ id: lead.id, firma: lead.firma || lead.id, dnc: lead.dnc || lead.status === 'dnc' })),
   };
 }
 

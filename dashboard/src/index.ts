@@ -12,7 +12,8 @@ import { buildSummary } from './summary.ts';
 import { runWatch, type WatchEnv } from './watch.ts';
 import { buildStatus, type StatusEnv } from './status.ts';
 import type { Lang, Raw, Scope } from './types.ts';
-import { handleOpenProposals, handlePage, resetPagesForTests, type PageSource } from './page-routes.ts';
+import { handleOpenProposals, handlePage, invalidateScheduleCache, resetPagesForTests, type PageSource } from './page-routes.ts';
+import { parseScheduleAction, runScheduleAction } from './schedule.ts';
 import { INFLIGHT_WAIT_MS, shareInflight } from './inflight.ts';
 
 type KeyResolver = Parameters<typeof authenticate>[2];
@@ -275,9 +276,23 @@ async function ownJson(request: Request, maxLength = Infinity): Promise<unknown>
 async function control(request: Request, env: Env, deps: Deps, viewer: string): Promise<Response> {
   const body = await ownJson(request);
   if (body instanceof Response) return body;
+  const now = (deps.now ?? (() => new Date()))();
+  const actionName = body && typeof body === 'object' ? (body as { action?: unknown }).action : undefined;
+  // #833: Termine und Follow-ups in Airtable; gleicher Schutz und Schreib-Token wie die Schalter.
+  if (actionName === 'appointment_create' || actionName === 'appointment_update' || actionName === 'followup_update') {
+    const action = parseScheduleAction(body);
+    if (typeof action === 'string') return json({ ok: false, code: action }, 400);
+    const writeEnv = env as unknown as Parameters<typeof runScheduleAction>[1];
+    const result = await runScheduleAction(action, writeEnv, viewer, now, deps.fetchImpl ?? fetch);
+    log(result.ok ? 'log' : 'error', { message: 'schedule', viewer, action: action.action, ...(result.ok ? { changed: result.changed } : { code: result.code }) });
+    if (result.ok && result.changed) {
+      markStale();
+      invalidateScheduleCache();
+    }
+    return json(result, result.ok ? 200 : result.status);
+  }
   const parsed = parseControl(body);
   if (typeof parsed === 'string') return json({ ok: false, code: parsed }, 400);
-  const now = (deps.now ?? (() => new Date()))();
   const writeEnv = env as unknown as Parameters<typeof runControl>[1];
   const doFetch = deps.fetchImpl ?? fetch;
   const result = parsed.action === 'review'

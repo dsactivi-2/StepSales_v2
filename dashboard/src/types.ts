@@ -225,7 +225,7 @@ export interface Summary {
 // ---- Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222) ----
 
 /** Jede Antwort einer Seite nennt sich im Feld page; „lead“ ist die Historie eines Leads. */
-export type PageName = 'campaigns' | 'leads' | 'lead' | 'scraping' | 'alerts' | 'jobgroups' | 'calls' | 'transcript' | 'quality';
+export type PageName = 'campaigns' | 'leads' | 'lead' | 'scraping' | 'alerts' | 'jobgroups' | 'calls' | 'transcript' | 'quality' | 'schedule';
 
 /**
  * Ein Anruf für die Zahlen je Kampagne und die Historie eines Leads: alle Anrufe bis zur Seitengrenze,
@@ -581,6 +581,62 @@ export interface AlertsPage extends PageBase {
   items: Omit<ErrorRow, 'test'>[];
   resolvedCount: number;
   resolved: Omit<ErrorRow, 'test'>[];
+}
+
+
+// ---- Termine und Follow-ups (#833) ----
+
+export interface Appointment {
+  id: string;
+  key: string;
+  start: string | null;
+  durationMin: number | null;
+  /** agent | mensch | '' */
+  execution: string;
+  /** scheduled | done | no_show | rescheduled | cancelled | '' */
+  status: string;
+  lead: string | null;
+  test: boolean;
+}
+
+export interface FollowUp {
+  id: string;
+  key: string;
+  /** offer | recap | material | fu1 | fu2 | fu3 | payment_link | payment_confirmation | post_sale_request | appointment_confirmation | '' */
+  stage: string;
+  /** planned | sent | failed | cancelled | '' */
+  status: string;
+  scheduledAt: string | null;
+  sentAt: string | null;
+  lead: string | null;
+  test: boolean;
+}
+
+export interface ScheduleExtra {
+  fetchedAt: string;
+  appointments: Appointment[];
+  followups: FollowUp[];
+  truncated: string[];
+}
+
+export interface ScheduleAppointmentRow extends Appointment {
+  leadName: string;
+  leadDnc: boolean;
+  leadStatus: string;
+}
+
+export interface ScheduleFollowUpRow extends FollowUp {
+  leadName: string;
+  leadDnc: boolean;
+  leadStatus: string;
+}
+
+export interface SchedulePage extends PageBase {
+  page: 'schedule';
+  appointments: ScheduleAppointmentRow[];
+  followups: ScheduleFollowUpRow[];
+  /** Alle Leads für die Auswahl beim Anlegen, nur die sicheren Felder. */
+  leads: { id: string; firma: string; dnc: boolean }[];
 }
 
 // ---- Seite Berufsgruppen (#284, ADR-0031): nur Anzeige ----

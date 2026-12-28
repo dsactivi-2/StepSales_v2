@@ -1,0 +1,249 @@
+// Termine und Follow-ups in Voice Control (#833): anlegen, verschieben, Status ändern.
+// Jede Änderung wird zuerst im Fehler-Log protokolliert (wer, wann, was, alt, neu) und danach in Airtable geschrieben.
+// Termine außerhalb der Anrufzeiten werden abgelehnt; gesperrte Leads (DNC) bekommen keinen neuen Termin.
+
+import { TABLES } from './airtable.ts';
+import { writer, WriteError, type ControlEnv } from './control.ts';
+
+const RECORD_ID = /^rec[A-Za-z0-9]{14}$/;
+const EXECUTIONS = new Set(['agent', 'mensch']);
+const APPOINTMENT_STATUS = new Set(['scheduled', 'done', 'no_show', 'rescheduled', 'cancelled']);
+const FOLLOWUP_STATUS = new Set(['planned', 'sent', 'failed', 'cancelled']);
+const DEFAULT_TZ = 'Europe/Berlin';
+const WEEKDAYS: Record<string, number> = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
+
+export type ScheduleRequest =
+  | { action: 'appointment_create'; leadId: string; start: string; durationMin: number; execution: string }
+  | { action: 'appointment_update'; id: string; start?: string; durationMin?: number; execution?: string; status?: string }
+  | { action: 'followup_update'; id: string; scheduledAt?: string; status?: string };
+
+export type ScheduleResult =
+  | { ok: true; changed: boolean; action: string; newId?: string }
+  | { ok: false; status: number; code: string };
+
+const fail = (status: number, code: string): ScheduleResult => ({ ok: false, status, code });
+
+function isoDate(value: unknown): string | null {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+}
+
+/** Prüft den Rumpf; alle schreibenden Aktionen brauchen confirm: true. */
+export function parseScheduleAction(body: unknown): ScheduleRequest | string {
+  if (!body || typeof body !== 'object') return 'bad_body';
+  const b = body as Record<string, unknown>;
+  if (b.confirm !== true) return 'confirm_missing';
+  if (b.action === 'appointment_create') {
+    if (typeof b.leadId !== 'string' || !RECORD_ID.test(b.leadId)) return 'bad_id';
+    const start = isoDate(b.start);
+    if (!start) return 'bad_start';
+    if (!Number.isInteger(b.durationMin) || (b.durationMin as number) < 5 || (b.durationMin as number) > 480) return 'bad_duration';
+    if (typeof b.execution !== 'string' || !EXECUTIONS.has(b.execution)) return 'bad_execution';
+    return { action: 'appointment_create', leadId: b.leadId, start, durationMin: b.durationMin as number, execution: b.execution };
+  }
+  if (b.action === 'appointment_update') {
+    if (typeof b.id !== 'string' || !RECORD_ID.test(b.id)) return 'bad_id';
+    const result: ScheduleRequest = { action: 'appointment_update', id: b.id };
+    if (b.start !== undefined) {
+      const start = isoDate(b.start);
+      if (!start) return 'bad_start';
+      result.start = start;
+    }
+    if (b.durationMin !== undefined) {
+      if (!Number.isInteger(b.durationMin) || (b.durationMin as number) < 5 || (b.durationMin as number) > 480) return 'bad_duration';
+      result.durationMin = b.durationMin as number;
+    }
+    if (b.execution !== undefined) {
+      if (typeof b.execution !== 'string' || !EXECUTIONS.has(b.execution)) return 'bad_execution';
+      result.execution = b.execution;
+    }
+    if (b.status !== undefined) {
+      if (typeof b.status !== 'string' || !APPOINTMENT_STATUS.has(b.status)) return 'bad_status';
+      result.status = b.status;
+    }
+    if (result.start === undefined && result.durationMin === undefined && result.execution === undefined && result.status === undefined) return 'no_change';
+    return result;
+  }
+  if (b.action === 'followup_update') {
+    if (typeof b.id !== 'string' || !RECORD_ID.test(b.id)) return 'bad_id';
+    const result: ScheduleRequest = { action: 'followup_update', id: b.id };
+    if (b.scheduledAt !== undefined) {
+      const scheduledAt = isoDate(b.scheduledAt);
+      if (!scheduledAt) return 'bad_start';
+      result.scheduledAt = scheduledAt;
+    }
+    if (b.status !== undefined) {
+      if (typeof b.status !== 'string' || !FOLLOWUP_STATUS.has(b.status)) return 'bad_status';
+      result.status = b.status;
+    }
+    if (result.scheduledAt === undefined && result.status === undefined) return 'no_change';
+    return result;
+  }
+  return 'bad_action';
+}
+
+function localParts(iso: string, timezone: string): { day: number; minutes: number } | null {
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: timezone, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).formatToParts(new Date(iso));
+    const get = (type: string) => parts.find((part) => part.type === type)?.value ?? '';
+    const day = WEEKDAYS[get('weekday')];
+    const hours = Number(get('hour'));
+    const minutes = Number(get('minute'));
+    if (!day || !Number.isFinite(hours) || !Number.isFinite(minutes)) return null;
+    return { day, minutes: hours * 60 + minutes };
+  } catch {
+    return null;
+  }
+}
+
+function hm(value: string, fallback: number): number {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
+  if (!match) return fallback;
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+/** Prüft, ob Start (und Ende mit Dauer) in den Anrufzeiten aus Config liegen. */
+export function withinCallWindow(startIso: string, durationMin: number, cfg: Record<string, string>): boolean {
+  const timezone = cfg.timezone || DEFAULT_TZ;
+  const days = (cfg.call_days || '1,2,3,4,5').split(',').map((part) => Number(part.trim())).filter((day) => Number.isInteger(day));
+  if (!days.length) return false;
+  const local = localParts(startIso, timezone);
+  if (!local) return false;
+  const from = hm(cfg.call_window_start || '09:00', 9 * 60);
+  const to = hm(cfg.call_window_end || '17:00', 17 * 60);
+  return days.includes(local.day) && local.minutes >= from && local.minutes + durationMin <= to;
+}
+
+function configValue(rows: { fields: Record<string, unknown> }[], key: string): string {
+  const row = rows.filter((item) => item.fields['Schlüssel'] === key).at(-1);
+  const value = row?.fields['Wert'];
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function protocol(short: string, details: Record<string, unknown>, level = 'info'): Record<string, unknown> {
+  return {
+    Kurztext: short.slice(0, 250),
+    Zeit: details.wann,
+    Stufe: level,
+    Workflow: 'Voice Control (Dashboard)',
+    Meldung: JSON.stringify(details),
+    Erledigt: level === 'info',
+    'Erledigt von': 'Voice Control',
+  };
+}
+
+function failureCode(error: unknown): string {
+  const status = error instanceof WriteError ? error.status : -1;
+  return status === 401 || status === 403 ? 'auth' : status === 429 ? 'rate_limit' : 'airtable_error';
+}
+
+export async function runScheduleAction(
+  req: ScheduleRequest,
+  env: ControlEnv,
+  viewer: string,
+  now: Date,
+  doFetch: typeof fetch,
+): Promise<ScheduleResult> {
+  if (!env.AIRTABLE_WRITE_TOKEN || !env.AIRTABLE_BASE_ID || !env.AIRTABLE_API_URL) return fail(503, 'not_configured');
+  const w = writer(env, doFetch);
+  const stamp = now.toISOString();
+  try {
+    if (req.action === 'appointment_create') {
+      const cfgRows = await w.configRows(['timezone', 'call_days', 'call_window_start', 'call_window_end']);
+      const cfg = {
+        timezone: configValue(cfgRows, 'timezone'), call_days: configValue(cfgRows, 'call_days'),
+        call_window_start: configValue(cfgRows, 'call_window_start'), call_window_end: configValue(cfgRows, 'call_window_end'),
+      };
+      if (!withinCallWindow(req.start, req.durationMin, cfg)) return fail(422, 'outside_call_hours');
+      const lead = await w.get(TABLES.leads, req.leadId);
+      if (lead.fields['DNC'] === true || lead.fields['Status'] === 'dnc') return fail(409, 'lead_dnc');
+      const key = `T-${stamp.slice(0, 10).replace(/-/g, '')}-${crypto.randomUUID().slice(0, 8)}`;
+      const fields = {
+        'Termin-ID': key, Start: req.start, 'Dauer Min': req.durationMin, Durchführung: req.execution,
+        Status: 'scheduled', Lead: [req.leadId], Testdaten: lead.fields['Testdaten'] === true,
+      };
+      await w.log(protocol(`Termin anlegen: ${key} (${viewer})`, {
+        wer: viewer, wann: stamp, was: 'Termin angelegt', tabelle: 'Termine', termin: key, lead: req.leadId, neu: fields,
+      }));
+      try {
+        const created = await w.create(TABLES.appointments, fields);
+        return { ok: true, changed: true, action: req.action, newId: created.id };
+      } catch (error) {
+        await w.log(protocol(`Termin anlegen fehlgeschlagen: ${key}`, {
+          wer: viewer, wann: stamp, was: 'Termin anlegen fehlgeschlagen', tabelle: 'Termine', termin: key, fehler: failureCode(error),
+        }, 'error')).catch(() => undefined);
+        return fail(502, failureCode(error));
+      }
+    }
+    if (req.action === 'appointment_update') {
+      const rec = await w.get(TABLES.appointments, req.id);
+      const patch: Record<string, unknown> = {};
+      const old: Record<string, unknown> = {};
+      if (req.start !== undefined && req.start !== rec.fields['Start']) {
+        const durationMin = req.durationMin ?? (typeof rec.fields['Dauer Min'] === 'number' ? (rec.fields['Dauer Min'] as number) : 15);
+        const cfgRows = await w.configRows(['timezone', 'call_days', 'call_window_start', 'call_window_end']);
+        const cfg = {
+          timezone: configValue(cfgRows, 'timezone'), call_days: configValue(cfgRows, 'call_days'),
+          call_window_start: configValue(cfgRows, 'call_window_start'), call_window_end: configValue(cfgRows, 'call_window_end'),
+        };
+        if (!withinCallWindow(req.start, durationMin, cfg)) return fail(422, 'outside_call_hours');
+        old.Start = rec.fields['Start']; patch.Start = req.start;
+      }
+      if (req.durationMin !== undefined && req.durationMin !== rec.fields['Dauer Min']) {
+        old['Dauer Min'] = rec.fields['Dauer Min']; patch['Dauer Min'] = req.durationMin;
+      }
+      if (req.execution !== undefined && req.execution !== rec.fields['Durchführung']) {
+        old['Durchführung'] = rec.fields['Durchführung']; patch['Durchführung'] = req.execution;
+      }
+      if (req.status !== undefined && req.status !== rec.fields['Status']) {
+        old.Status = rec.fields['Status']; patch.Status = req.status;
+      }
+      if (!Object.keys(patch).length) return { ok: true, changed: false, action: req.action };
+      await w.log(protocol(`Termin ändern: ${String(rec.fields['Termin-ID'] ?? req.id)} (${viewer})`, {
+        wer: viewer, wann: stamp, was: 'Termin geändert', tabelle: 'Termine', id: req.id, alt: old, neu: patch,
+      }));
+      try {
+        await w.patch(TABLES.appointments, req.id, patch);
+        return { ok: true, changed: true, action: req.action };
+      } catch (error) {
+        await w.log(protocol(`Termin ändern fehlgeschlagen: ${req.id}`, {
+          wer: viewer, wann: stamp, was: 'Termin ändern fehlgeschlagen', tabelle: 'Termine', id: req.id, fehler: failureCode(error),
+        }, 'error')).catch(() => undefined);
+        return fail(502, failureCode(error));
+      }
+    }
+    // followup_update
+    const rec = await w.get(TABLES.followups, req.id);
+    const patch: Record<string, unknown> = {};
+    const old: Record<string, unknown> = {};
+    if (req.scheduledAt !== undefined && req.scheduledAt !== rec.fields['Geplant für']) {
+      old['Geplant für'] = rec.fields['Geplant für']; patch['Geplant für'] = req.scheduledAt;
+    }
+    if (req.status !== undefined && req.status !== rec.fields['Status']) {
+      old.Status = rec.fields['Status']; patch.Status = req.status;
+      if (req.status === 'sent') patch['Gesendet am'] = stamp;
+    }
+    if (!Object.keys(patch).length) return { ok: true, changed: false, action: req.action };
+    await w.log(protocol(`Follow-up ändern: ${String(rec.fields['FU-ID'] ?? req.id)} (${viewer})`, {
+      wer: viewer, wann: stamp, was: 'Follow-up geändert', tabelle: 'Follow-ups', id: req.id, alt: old, neu: patch,
+    }));
+    try {
+      await w.patch(TABLES.followups, req.id, patch);
+      return { ok: true, changed: true, action: req.action };
+    } catch (error) {
+      await w.log(protocol(`Follow-up ändern fehlgeschlagen: ${req.id}`, {
+        wer: viewer, wann: stamp, was: 'Follow-up ändern fehlgeschlagen', tabelle: 'Follow-ups', id: req.id, fehler: failureCode(error),
+      }, 'error')).catch(() => undefined);
+      return fail(502, failureCode(error));
+    }
+  } catch (error) {
+    if (error instanceof WriteError) {
+      if (error.status === 404) return fail(404, 'record_not_found');
+      return fail(502, failureCode(error));
+    }
+    return fail(502, 'airtable_error');
+  }
+}

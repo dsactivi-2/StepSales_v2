@@ -41,6 +41,7 @@
           <p class="nav-heading" data-i18n="nav.group.sales">Verkauf</p>
           <a href="#campaigns" data-page="campaigns" data-i18n="nav.campaigns">Kampagnen</a>
           <a href="#leads" data-page="leads" data-i18n="nav.leads">Leads</a>
+          <a href="#schedule" data-page="schedule" data-i18n="nav.schedule">Termine</a>
         </div>
         <div class="nav-group">
           <p class="nav-heading" data-i18n="nav.group.talks">Gespräche</p>
@@ -79,6 +80,7 @@
       <nav class="subnav" id="subnav-sales" data-i18n-aria="nav.group.sales" hidden>
         <a href="#campaigns" data-subpage="campaigns" data-i18n="nav.campaigns">Kampagnen</a>
         <a href="#leads" data-subpage="leads" data-i18n="nav.leads">Leads</a>
+        <a href="#schedule" data-subpage="schedule" data-i18n="nav.schedule">Termine</a>
       </nav>
       <nav class="subnav" id="subnav-tech" data-i18n-aria="nav.group.tech" hidden>
         <a href="#scraping" data-subpage="scraping" data-i18n="nav.scraping">Lead-Suche</a>
@@ -408,6 +410,52 @@
           <p class="history-actions"><button type="button" id="history-close" class="button" data-i18n="history.close">Historie schließen</button></p>
         </section>
         <p class="page-note" data-i18n="leads.note">Die Historie zeigt Eckdaten der Anrufe, keine Gesprächsinhalte und keine Kontaktdaten. Leads in Prüfung stehen auf der Startseite.</p>
+      </main>
+
+      <main id="page-schedule" hidden>
+        <section class="card">
+          <h2 data-i18n="schedule.title">Termine und Follow-ups</h2>
+          <p class="card-sub" data-i18n="schedule.sub">Termine anlegen, verschieben und abhaken; Follow-ups verschieben und abhaken. Jede Änderung wird protokolliert.</p>
+          <div class="control-row">
+            <label class="select"><span data-i18n="schedule.lead">Lead</span><select id="schedule-lead"></select></label>
+            <label><span data-i18n="schedule.start">Beginn</span> <input type="datetime-local" id="schedule-start"></label>
+            <label><span data-i18n="schedule.duration">Dauer (Min.)</span> <input type="number" id="schedule-duration" min="5" max="480" value="15"></label>
+            <label class="select"><span data-i18n="schedule.execution">Durchführung</span><select id="schedule-execution"><option value="agent" data-i18n="schedule.exec.agent">Agent</option><option value="mensch" data-i18n="schedule.exec.human">Mensch</option></select></label>
+            <button type="button" class="button" id="schedule-create" data-i18n="schedule.create">Termin anlegen</button>
+          </div>
+          <p class="note" id="schedule-status" aria-live="polite"></p>
+        </section>
+        <section class="card">
+          <h2 data-i18n="schedule.appointmentsTitle">Termine</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr>
+                <th data-i18n="schedule.col.start">Beginn</th>
+                <th data-i18n="schedule.col.duration">Dauer</th>
+                <th data-i18n="schedule.col.execution">Durchführung</th>
+                <th data-i18n="schedule.col.status">Status</th>
+                <th data-i18n="schedule.col.lead">Lead</th>
+                <th data-i18n="schedule.col.actions">Aktionen</th>
+              </tr></thead>
+              <tbody id="schedule-appointments"></tbody>
+            </table>
+          </div>
+        </section>
+        <section class="card">
+          <h2 data-i18n="schedule.followupsTitle">Follow-ups</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr>
+                <th data-i18n="schedule.col.scheduled">Geplant für</th>
+                <th data-i18n="schedule.col.stage">Stufe</th>
+                <th data-i18n="schedule.col.status">Status</th>
+                <th data-i18n="schedule.col.lead">Lead</th>
+                <th data-i18n="schedule.col.actions">Aktionen</th>
+              </tr></thead>
+              <tbody id="schedule-followups"></tbody>
+            </table>
+          </div>
+        </section>
       </main>
 
       <main id="page-calls" hidden>

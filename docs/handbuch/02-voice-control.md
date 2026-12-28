@@ -185,6 +185,10 @@ Wie weit eine Regel ihren Monatsdeckel ausgeschöpft hat, lässt sich nicht zeig
 
 Darunter: offen nach Quelle und nach Workflow, die Liste der offenen und der erledigten Einträge. **Erledigt wird ein Eintrag in Airtable** (Tabelle `Fehler-Log`, Häkchen `Erledigt`), nicht hier. Vorgehen: [03 Alerts und Tagesbericht](03-alerts-und-tagesbericht.md).
 
+## Seite „Termine“ (#833)
+
+Unter **Verkauf → Termine** stehen Termine und Follow-ups an einer Stelle. Termine lassen sich mit Lead, Beginn, Dauer und Durchführung anlegen sowie verschieben, als erledigt markieren oder absagen; Follow-ups lassen sich verschieben, als gesendet markieren oder absagen. Jede Änderung fragt nach und steht im Fehler-Log mit Person und alt/neu. Termine außerhalb der Anrufzeiten und neue Termine für gesperrte Leads (DNC) werden mit verständlicher Meldung abgelehnt. Die Oberfläche zeigt keine Empfänger-E-Mail und keinen Agenten-Kontext.
+
 ## Was Voice Control nicht kann
 
 - Kampagnen anlegen, Leitfäden oder Aktionen ändern: im Airtable-Interface.

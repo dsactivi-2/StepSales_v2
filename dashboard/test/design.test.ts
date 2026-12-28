@@ -19,12 +19,12 @@ test('Navigation ist nach Bereichen geordnet; Bereiche ohne fertige Funktion ble
   }
   // Am Handy: vier Bereiche unten, Unterpunkte für Verkauf und Technik darüber.
   for (const area of ['start', 'sales', 'talks', 'tech']) assert.ok(html.includes(`data-area="${area}"`), area);
-  for (const page of ['campaigns', 'leads', 'scraping', 'alerts', 'jobgroups']) assert.ok(html.includes(`data-subpage="${page}"`), page);
+  for (const page of ['campaigns', 'leads', 'schedule', 'scraping', 'alerts', 'jobgroups']) assert.ok(html.includes(`data-subpage="${page}"`), page);
   for (const key of ['nav.start', 'nav.sales', 'nav.talks', 'nav.tech', 'nav.areas', 'nav.skip']) {
     for (const lang of ['de', 'en', 'bs']) assert.ok(I18N[lang][key], `${lang}:${key}`);
   }
   const pages = read('pages.js');
-  assert.ok(pages.includes("const PAGE_AREA = { overview: 'start', campaigns: 'sales', leads: 'sales', calls: 'talks', scraping: 'tech', alerts: 'tech', jobgroups: 'tech' };"));
+  assert.ok(pages.includes("const PAGE_AREA = { overview: 'start', campaigns: 'sales', leads: 'sales', schedule: 'sales', calls: 'talks', scraping: 'tech', alerts: 'tech', jobgroups: 'tech' };"));
   assert.ok(pages.includes('bottom-nav a') && pages.includes('subnav-sales') && pages.includes('subnav-tech'));
 });
 
