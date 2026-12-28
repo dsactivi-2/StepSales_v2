@@ -590,6 +590,23 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
     hangup.start()
 
 
+def _amd(session: AgentSession, *, participant_identity: str) -> AMD:
+    """AMD für einen Anruf (livekit-agents 1.9.7).
+
+    Die maschinellen Stufen (Voicemail, IVR, Rufsiebung) sind im SDK so eingestellt, dass AMD
+    dort ohne Antwort der Agentin endet (#495: auflegen statt Nachricht hinterlassen). Die
+    Sprachausgabe wird bis zur Einordnung des Zugs zurückgehalten; nach ``human`` antwortet
+    das Modell selbst, nach Stille stößt ``_after_detection`` die Eröffnung an.
+    """
+    return AMD(
+        session,
+        participant_identity=participant_identity,
+        screening_instructions=None,
+        voicemail_instructions=None,
+        ivr_instructions=None,
+    )
+
+
 async def _open_web_test(
     ctx: JobContext, session: AgentSession, technical: dict[str, str], participant: Any
 ) -> bool:
@@ -600,9 +617,7 @@ async def _open_web_test(
         # Telefonie-Betrieb: Die Agentin bleibt stumm, bis abgenommen ist und sich jemand
         # gemeldet hat (oder die Stille-Frist abläuft).
         logger.info("web test participant joined by phone")
-        async with AMD(
-            session, participant_identity=participant.identity, wait_until_finished=False
-        ) as detector:
+        async with _amd(session, participant_identity=participant.identity) as detector:
             result = await detector.execute()
         return _after_detection(ctx, session, technical, result)
     logger.info("web test participant joined")
@@ -619,11 +634,7 @@ async def _dial_and_detect(
     technical: dict[str, str],
 ) -> bool:
     """SIP-Anruf mit AMD. False = Anruf beendet (Grund steht in ``technical``)."""
-    # wait_until_finished=False: Sonst hält eine Ansage ohne Pause die Leitung ohne Grenze, denn der
-    # Wächter für die Gesprächsdauer startet erst nach der Erkennung.
-    async with AMD(
-        session, participant_identity=CALLEE_IDENTITY, wait_until_finished=False
-    ) as detector:
+    async with _amd(session, participant_identity=CALLEE_IDENTITY) as detector:
         try:
             await ctx.api.sip.create_sip_participant(
                 api.CreateSIPParticipantRequest(
@@ -663,24 +674,28 @@ async def _dial_and_detect(
 def _after_detection(
     ctx: JobContext, session: AgentSession, technical: dict[str, str], result: Any
 ) -> bool:
-    """Ergebnis der Mailbox-Erkennung anwenden. False = Anruf beendet.
+    """Ergebnis der AMD-Erkennung anwenden. False = Anruf beendet.
 
-    Bis zu diesem Ergebnis hält das SDK die Sprachausgabe der Agentin zurück (``AMD.execute``:
-    „speech playout authorization is locked“, livekit-agents 1.8.13). Meldet sich ein Mensch,
-    antwortet das Modell von selbst auf dessen Begrüßung; angestoßen wird nur bei Stille.
-
-    Vor einem Upgrade des SDK prüfen (Doku „Answering machine detection“, gelesen 2026-12-17):
-    Die neuere Erkennung über mehrere Turns verlangt für ein Realtime-Modell mit eigener
-    Turn-Erkennung ``gate_replies=False`` und hält dann keine Antwort mehr zurück; den Grund
-    ``no_speech_timeout`` gibt es dort nicht mehr. Die Sperre und der Anstoß bei Stille wären
-    dann neu zu bauen (#495)."""
-    logger.info("amd result", extra={"category": result.category.value, "reason": result.reason})
-    if result.category in (AMDCategory.MACHINE_VM, AMDCategory.MACHINE_UNAVAILABLE):
+    ``AMD`` (livekit-agents 1.9.7, Doku „Answering machine detection“, gelesen 2026-12-28)
+    hält jede Antwort zurück, bis der Zug eingeordnet ist. Für die maschinellen Stufen ist
+    keine Antwort gesetzt, deshalb endet AMD dort sofort und bricht eine wartende Antwort ab.
+    Bei ``human`` antwortet das Modell selbst auf die Begrüßung. Schweigt die Person nach
+    dem Abnehmen, endet AMD nach ``idle_timeout``; erst dann darf die Agentin eröffnen.
+    """
+    reason = getattr(result.reason, "value", result.reason)
+    logger.info("amd result", extra={"category": result.category.value, "reason": reason})
+    machine = (
+        AMDCategory.MACHINE_VM,
+        AMDCategory.MACHINE_UNAVAILABLE,
+        AMDCategory.MACHINE_IVR,
+        AMDCategory.MACHINE_SCREENING,
+    )
+    if result.category in machine:
         # Entscheidung offen, ob Nachrichten hinterlassen werden – bis dahin: auflegen
-        technical.update(outcome="voicemail", reason=f"Mailbox erkannt ({result.reason})")
+        technical.update(outcome="voicemail", reason=f"Mailbox erkannt ({reason})")
         ctx.shutdown("voicemail")
         return False
-    if result.category == AMDCategory.UNCERTAIN and result.reason == "no_speech_timeout":
+    if result.category == AMDCategory.UNCERTAIN and reason == "idle_timeout":
         # Person schweigt nach Annahme -> Agent eröffnet
         session.generate_reply(instructions=OPENING_NUDGE.format(situation=SILENT_AFTER_ANSWER))
     return True
