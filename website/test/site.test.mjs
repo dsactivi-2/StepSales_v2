@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 
 const pub = join(dirname(fileURLToPath(import.meta.url)), "..", "public");
@@ -59,4 +60,26 @@ test("styles.css: Schriften und Bilder nur aus eigenen Dateien, die es gibt", ()
   const urls = [...read("styles.css").matchAll(/url\("([^"]+)"\)/g)].map((m) => m[1]);
   assert.ok(urls.length >= 2);
   for (const url of urls) assert.ok(url.startsWith("/") && existsSync(join(pub, url)), url);
+});
+
+test("app.js: scheitert der Aufbau der Bewegung, bleibt nichts versteckt (Klasse „js“ fällt weg)", () => {
+  const classes = new Set(["js"]);
+  const classList = { remove: (c) => classes.delete(c), toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)) };
+  const cleared = [];
+  let aborted = false;
+  class Off extends AbortController { abort() { aborted = true; super.abort(); } }
+  const gsap = {
+    registerPlugin() {},
+    matchMedia: () => ({ add: (_, setup) => setup({ conditions: { motion: true, wide: true, mouse: false } }) }),
+    set: (target, vars) => cleared.push([target, vars]),
+    to() {},
+    timeline() { throw new Error("Probe"); },
+    globalTimeline: { clear() {} },
+  };
+  const window = { gsap, ScrollTrigger: { getAll: () => [], refresh() {} } };
+  const document = { documentElement: { classList }, querySelector: () => ({ childNodes: [] }), querySelectorAll: () => [] };
+  vm.runInNewContext(read("app.js"), { window, document, console: { error() {} }, AbortController: Off });
+  assert.ok(aborted, "Listener des abgebrochenen Aufbaus bleiben hängen");
+  assert.equal(classes.has("js"), false);
+  assert.equal(JSON.stringify(cleared.at(-1)), JSON.stringify(["*", { clearProps: "all" }])); // Objekt stammt aus dem vm-Kontext
 });

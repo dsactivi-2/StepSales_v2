@@ -35,18 +35,32 @@
   };
   const heroWords = splitWords(one(".hero h1"));
 
-  // Schriften und aufgeklappte Fragen ändern die Seitenhöhe: Auslösepunkte neu messen
+  // Nachgeladene Schriften ändern die Seitenhöhe: Auslösepunkte neu messen
   document.fonts?.ready.then(() => ScrollTrigger.refresh());
-  all("details").forEach((d) => d.addEventListener("toggle", () => ScrollTrigger.refresh()));
+
+  // Scheitert der Aufbau der Bewegung, darf nichts versteckt bleiben: alles zurücksetzen und die Seite ohne Bewegung zeigen.
+  let off; // Listener des laufenden Aufbaus
+  const safely = (setup) => (ctx) => {
+    try {
+      return setup(ctx);
+    } catch (err) {
+      off?.abort();
+      ScrollTrigger.getAll().forEach((t) => t.kill(true));
+      gsap.globalTimeline.clear();
+      gsap.set("*", { clearProps: "all" });
+      root.classList.remove("js");
+      console.error(err);
+    }
+  };
 
   gsap.matchMedia().add(
     { always: "all", motion: "(prefers-reduced-motion: no-preference)", wide: "(min-width: 54rem)", mouse: "(hover: hover) and (pointer: fine)" },
-    (ctx) => {
+    safely((ctx) => {
       const { motion, wide, mouse } = ctx.conditions;
       root.classList.toggle("js", motion);
       if (!motion) return;
 
-      const off = new AbortController();
+      off = new AbortController();
       const on = (el, type, fn) => el.addEventListener(type, fn, { signal: off.signal, passive: type !== "click" });
       const show = { autoAlpha: 1, x: 0, y: 0, scale: 1 };
 
@@ -60,6 +74,9 @@
           history.pushState(null, "", a.hash);
         }),
       );
+
+      // Aufgeklappte Fragen ändern die Seitenhöhe: Auslösepunkte neu messen
+      all("details").forEach((d) => on(d, "toggle", () => ScrollTrigger.refresh()));
 
       // Fortschritt oben
       gsap.to(".progress", { scaleX: 1, ease: "none", scrollTrigger: { start: 0, end: "max", scrub: 0.3 } });
@@ -147,6 +164,6 @@
       }
 
       return () => off.abort();
-    },
+    }),
   );
 })();
