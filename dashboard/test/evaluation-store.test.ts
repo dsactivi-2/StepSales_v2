@@ -172,3 +172,38 @@ test('gekürzte oder unvollständige Live-Daten überschreiben keinen vollständ
   assert.deepEqual(await syncEvaluationMonths(memory.store, { ...partialRaw, truncated: ['Angebote'] }, extra, ['2026-10'], NOW), []);
   assert.equal(memory.data[`${EVALUATION_MONTH_PREFIX}2026-10`], before);
 });
+
+test('Lesefehler im Monatsspeicher überschreibt kein Archiv; gekürzte Live-Daten zeigen den gespeicherten Monat', async () => {
+  const memory = memoryStore();
+  const c1 = call('recCALLOCT000001');
+  const c2 = call('recCALLOCT000002');
+  const o1 = offer('recOFFEROCT00001', c1.id);
+  const o2 = offer('recOFFEROCT00002', c2.id);
+  const fullExtra = extraOf([c1, c2]);
+  const fullRaw = rawOf([o1, o2], [payment('recPAYOCT0000001', { offer: o1.id, received: 1000, paidAt: '2026-10-20T10:00:00.000Z' })]);
+  await syncEvaluationMonths(memory.store, fullRaw, fullExtra, ['2026-10'], NOW);
+  const before = memory.data[`${EVALUATION_MONTH_PREFIX}2026-10`];
+
+  // Lesefehler: sync schreibt nichts (kein put), der Archivwert bleibt unverändert.
+  const putsBefore = memory.puts.length;
+  const brokenStore: WatchStore = { ...memory.store, get: async () => { throw new Error('KV nicht erreichbar'); } };
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    assert.deepEqual(await syncEvaluationMonths(brokenStore, fullRaw, fullExtra, ['2026-10'], NOW), []);
+    assert.equal(memory.puts.length, putsBefore);
+    assert.equal(memory.data[`${EVALUATION_MONTH_PREFIX}2026-10`], before);
+    await assert.rejects(() => loadEvaluationMonths(brokenStore, ['2026-10']));
+  } finally {
+    console.error = originalError;
+  }
+
+  // Gekürzte Live-Daten (nur noch ein Anruf): Anzeige nutzt den vollständigen gespeicherten Monat.
+  const stored = await loadEvaluationMonths(memory.store, ['2026-10']);
+  const truncatedExtra = { ...extraOf([c1]), truncated: ['Anrufe (Auswertung)'] };
+  const livePartialRaw = rawOf([o1], [payment('recPAYOCT0000001', { offer: o1.id, received: 1000, paidAt: '2026-10-20T10:00:00.000Z' })]);
+  const truncatedPage = buildEvaluation(livePartialRaw, truncatedExtra, '2026-10', NOW, stored);
+  assert.deepEqual([truncatedPage.current.calls, truncatedPage.current.paid.count], [2, 1]);
+  assert.equal(truncatedPage.agents[0].calls, 2);
+  assert.ok(truncatedPage.truncated.includes('Anrufe (Auswertung)'));
+});

@@ -64,6 +64,8 @@ export async function loadEvaluationMonths(
       if (snapshot) out[month] = snapshot;
     } catch (error) {
       console.error(JSON.stringify({ message: 'evaluation_store_read', ok: false, error: error instanceof Error ? error.name : 'unknown' }));
+      // Lesefehler ist nicht dasselbe wie ein fehlender Monat: Aufrufer dürfen den Archivstand nicht überschreiben.
+      throw error;
     }
   }
   return out;
@@ -81,7 +83,12 @@ export async function syncEvaluationMonths(
   // Gekürzte oder unvollständige Live-Daten dürfen einen vollständigen archivierten Monat nicht verkleinern.
   const incomplete = extra.truncated.length > 0 || raw.truncated.some((label) => label === 'Angebote' || label === 'Zahlungen');
   if (incomplete) return [];
-  const existing = await loadEvaluationMonths(store, unique);
+  let existing: Record<string, EvaluationMonthSnapshot>;
+  try {
+    existing = await loadEvaluationMonths(store, unique);
+  } catch {
+    return []; // Archiv nicht lesbar: nichts überschreiben, Seite bleibt mit Live-Stand lesbar.
+  }
   const snapshots = buildEvaluationMonthSnapshots(raw, extra, unique, now);
   const updated: EvaluationMonthSnapshot[] = [];
   for (const month of unique) {

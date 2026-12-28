@@ -728,8 +728,11 @@ export function buildEvaluation(
   // Einen gemeinsamen Kontext für alle Monate bauen (statt je Monat alle Zahlungen und Anrufe neu zu scannen).
   const liveSnapshots = buildEvaluationMonthSnapshots(raw, extra, [month, previousMonth, ...trendMonths], now);
   const liveSnapshot = (m: string): EvaluationMonthSnapshot => liveSnapshots[m] ?? buildEvaluationMonthSnapshot(raw, extra, m, now);
+  // Gekürzte Live-Daten (Anrufe, Angebote oder Zahlungen) sind unvollständig: Wo ein Archivstand existiert, gilt er.
+  const liveIncomplete = extra.truncated.length > 0 || raw.truncated.some((label) => label === 'Angebote' || label === 'Zahlungen');
   const snapshotOf = (m: string): EvaluationMonthSnapshot => {
     const liveSnap = liveSnapshot(m);
+    if (liveIncomplete && stored[m]) return stored[m];
     if (evaluationSnapshotHasActivity(liveSnap)) return liveSnap;
     return stored[m] ?? liveSnap;
   };

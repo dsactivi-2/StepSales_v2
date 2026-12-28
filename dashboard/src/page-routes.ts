@@ -16,7 +16,7 @@ import { loadEvaluationMonths, syncEvaluationMonths } from './evaluation-store.t
 import { DEFAULT_TZ, formatter, localTime } from './summary.ts';
 import { readTranscript, type TranscriptStore } from './transcripts.ts';
 import { loadWatchData } from './watch.ts';
-import type { AlertsExtra, CallQualityExtra, CampaignExtra, EvaluationExtra, JobGroupsExtra, PageName, Raw, ScheduleExtra, Scope, ScrapingExtra, WatchStore } from './types.ts';
+import type { AlertsExtra, CallQualityExtra, CampaignExtra, EvaluationExtra, EvaluationMonthSnapshot, JobGroupsExtra, PageName, Raw, ScheduleExtra, Scope, ScrapingExtra, WatchStore } from './types.ts';
 
 /** Fehler als Code, gleich aufgebaut wie in index.ts; die Oberfläche übersetzt ihn (Schlüssel source.*). */
 interface SourceError {
@@ -291,7 +291,12 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
     const months = [month, livePage.previousMonth, ...livePage.trend.map((entry) => entry.month)];
     // Monatsspeicher (#838): archivierte Monate, deren Live-Daten fehlen, als Vergleich heranziehen; danach
     // live gerechnete Monate fortschreiben (späte Zahlungen/Erstattungen berichtigen den gespeicherten Monat).
-    const stored = await loadEvaluationMonths(env.WATCH_STATE, months);
+    let stored: Record<string, EvaluationMonthSnapshot> = {};
+    try {
+      stored = await loadEvaluationMonths(env.WATCH_STATE, months);
+    } catch {
+      stored = {}; // Lesefehler schon geloggt: Seite mit Live-Stand zeigen, nichts überschreiben.
+    }
     const page = Object.keys(stored).length ? buildEvaluation(raw, extra.data, month, now, stored) : livePage;
     // Nur frische, vollständige Daten schreiben: ein gekürzter oder veralteter Stand darf den Archivmonat nicht verkleinern.
     if (!base.error.code && !extra.error.code) await syncEvaluationMonths(env.WATCH_STATE, raw, extra.data, months, now);
