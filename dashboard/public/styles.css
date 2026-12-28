@@ -439,7 +439,7 @@ tr.selected td { background: var(--series-wash); }
     bottom: 0;
     z-index: 30;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 2px;
     padding: 4px 6px calc(4px + env(safe-area-inset-bottom, 0px));
     background: var(--surface);
@@ -526,3 +526,8 @@ tr.selected td { background: var(--series-wash); }
 .watch-report { margin-top: 12px; }
 .watch-report .note { white-space: pre-wrap; margin: 6px 0 0; }
 tr.watch-target { outline: 2px solid var(--warning); outline-offset: -2px; }
+
+#texts-fields { display: grid; gap: 10px; margin-top: 12px; }
+#texts-fields label { display: grid; gap: 4px; font-size: 13px; }
+#texts-fields textarea { width: 100%; min-height: 90px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: inherit; font: inherit; }
+#texts-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: 8px 0; }
