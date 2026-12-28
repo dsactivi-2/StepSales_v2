@@ -361,6 +361,32 @@ Kontrolle nach dem Deploy:
 | „Anruf öffnen“ (#837) | Detailkarte zeigt Zusammenfassung (oder „Zusammenfassung fehlt.“), Transkript (aus der R2-Ablage; sonst Zustand wie bei „Gespräche“), Langfuse-Link (nur http/https) oder „Langfuse-Link fehlt.“, Angebote und Termine. Log `evaluation_call_read` mit `call`, `transcript`, `hasSummary`, ohne Inhalt |
 | Testdaten in Drill/Detail | Testanrufe und Testzahlungen erscheinen nie; `id` eines Testanrufs beantwortet `/api/evaluation/call` mit 404 vor jeder Detailabfrage |
 
+### Webhooks bei Störungen (#836)
+
+Der Wächterlauf (alle 5 Minuten) schickt bei Dienstausfällen, Abstürzen, `Fehler-Log`-Einträgen der Stufen `error`/`critical`, Alarm-Workflow-Ausfall und Entwarnung signierte Aufträge an den Ingenieur-Agenten (#844). Vertrag und Inhalt: [`docs/contracts/engineer-webhook.md`](../../docs/contracts/engineer-webhook.md). Ohne die beiden Secrets ist die Zustellung aus (kein KV-, kein Airtable-Zugriff). Sind beide gesetzt, liest der Wächterlauf zusätzlich offene `error`/`critical`-Einträge im `Fehler-Log` (nur `Stufe`, `Zeit`, `Quelle`, höchstens 2 Seiten à 100) und legt den Zustand im KV `WATCH_STATE` unter `engineer_webhooks` ab.
+
+Einrichten (Owner, einmalig; derselbe Secret-Wert steht beim Empfänger):
+
+```bash
+npx wrangler secret put ENGINEER_WEBHOOK_URL
+npx wrangler secret put ENGINEER_WEBHOOK_SECRET
+```
+
+`ENGINEER_WEBHOOK_URL` ist `https://…` ohne Zugangsdaten; `ENGINEER_WEBHOOK_SECRET` mindestens 16 Zeichen. Abschalten: beide Secrets löschen (`npx wrangler secret delete …`); offene Aufträge und `active` bleiben im KV liegen.
+
+Kontrolle nach dem Deploy und Einrichten:
+
+| Prüfung | Erwartet |
+| --- | --- |
+| Workers-Logs: `{"message":"watch_webhooks",…}` | je Lauf mit `delivered`, `failed`, `pending`, `deferred`; ohne Konfiguration fehlt die Zeile |
+| Testausfall (Dienst kurz stören) | im ersten fehlgeschlagenen Lauf noch kein Auftrag; im zweiten Lauf genau **ein** `POST` an die konfigurierte Adresse mit `X-StepSales-Signature: t=…,v1=…`, `kind: fault`, `system`, `level`, `time` (= Beginn), `link`; kein Fehlertext. Weitere Läufe während der Störung senden keinen zweiten Auftrag. `time` bleibt der Beginn, auch wenn der Dienst schon vor dem Einschalten des Webhooks ausfiel |
+| Entwarnung (Dienst wieder `ok`) | genau ein weiterer Auftrag mit `kind: recovery`, `level: info`, gleicher Bereich |
+| Signatur am Empfänger mit falschem Secret oder 301 Sekunden alter Zeit | abgewiesen (`invalid` bzw. `expired`); Referenzprüfung: `dashboard/src/webhooks.ts`, `verifyWebhookSignature` |
+| Empfänger antwortet 500 | derselbe Auftrag (gleiche `id`) in den nächsten Läufen erneut, höchstens 3 Versuche; danach eine Telegram-Meldung „Webhook-Auftrag nicht zugestellt“ und keine weiteren Versuche |
+| Mehr als 10 neue Störungen in einer Stunde | höchstens 10 Zustellversuche in dieser Kalenderstunde (UTC); der Rest `pending`/`deferred`, in der nächsten Stunde |
+| KV `WATCH_STATE` → `engineer_webhooks` | `active`, `pending`, `hour`, `attemptsThisHour`, `notices` (höchstens 20); zum Zurücksetzen Schlüssel löschen |
+| Secret `ENGINEER_WEBHOOK_SECRET` | steht nie in Logs, Aufträgen oder Fehlermeldungen |
+
 ## Wächter (Issue #696)
 
 Was er prüft: [`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Wächter“. Stand 2026-12-23: deployt mit Version `b96c7e06` (siehe „Deploy-Verlauf“), beide Secrets gesetzt, Probe der Nachricht bestanden.

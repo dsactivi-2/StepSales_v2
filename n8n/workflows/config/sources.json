@@ -6,6 +6,7 @@
     "aktiv": true,
     "zweck": "Erster Lauf mit echten Daten: wenige Anzeigen, kleiner Kostendeckel (< 0,50 $ gesamt). Nach geprüftem Ergebnis auf false setzen und neu generieren.",
     "max_suchbegriffe": 3,
+    "suchbegriffe": [],
     "quellen": {
       "stellenanzeigen": {
         "max_cost_usd": 0.3,
