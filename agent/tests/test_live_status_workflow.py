@@ -137,7 +137,7 @@ def test_workflow_hat_knoepfe_zeitplan_und_fester_issue_nummer() -> None:
     text = WORKFLOW.read_text(encoding="utf-8")
     assert "workflow_dispatch:" in text
     assert "schedule:" in text
-    assert "cron: '0 6 * * *'" in text
+    assert "cron: '0 */8 * * *'" in text
     assert "issues: write" in text
     assert "CF_ACCESS_CLIENT_ID" in text and "CF_ACCESS_CLIENT_SECRET" in text
     assert "bash dashboard/scripts/live-status.sh" in text
