@@ -9,7 +9,7 @@
 import { COST_CONFIG_KEYS } from './costs.ts';
 import type {
   Action, AlertsExtra, Appointment, Call, CallQualityExtra, Campaign, CampaignCall, CampaignExtra, CostRun, ErrorRow, EvaluationAppointment, EvaluationCall, EvaluationCallRecord, EvaluationExtra, FollowUp, JobGroupsExtra, JobReport, Lead, LeadRule, Offer, Payment,
-  Proposal, QualityCall, Raw, RuleTerms, ScheduleExtra, ScrapingExtra, SourceRun,
+  Proposal, QualityCall, Raw, RuleTerms, ScheduleExtra, ScrapingExtra, SourceRun, TextEntry, TextsExtra,
 } from './types.ts';
 
 /**
@@ -36,6 +36,10 @@ export const TABLES = {
   reports: 'tblaOE1GWoLvJMkhw',
   appointments: 'tbl4lisj3qqeg8fwV',
   followups: 'tblTnWina3R6xUidx',
+  // Texte (#839): Leitfäden, Mail-Vorlagen, Marketing-Aussagen.
+  leitfaeden: 'tbl7dLbcDiAVM7ync',
+  mailTemplates: 'tblLxwddcbRNedW31',
+  statements: 'tbldRL9ECYi3fxhWK',
 } as const;
 
 /** Nur diese Config-Schlüssel verlassen die Abfrage; der Rest (Absender, Kalender …) wird verworfen. */
@@ -88,6 +92,8 @@ export const MAX_PAGES = {
   appointments: 5, followups: 5,
   // Seite „Auswertung“ (#834): alle Anrufe für Quote und Zuordnung, höchstens 2000 (wie die Seite „Kampagnen“).
   evaluationCalls: 20,
+  // Seite „Texte“ (#839): Leitfäden, Mail-Vorlagen, Marketing-Aussagen, je höchstens 300 Datensätze.
+  texts: 3,
 } as const;
 
 /** Name der Abfrage der Quell-Läufe für die Kosten in "truncated". */
@@ -793,4 +799,56 @@ export async function loadJobGroupsExtra(client: Client, now: Date): Promise<Job
     fetchedAt: now.toISOString(), reports: reports.records.map(toReport), proposals: proposals.records.map(toProposal),
     rules: rules.records.map(toRuleTerms), truncated,
   };
+}
+
+
+// ---- Seite Texte (#839): Leitfäden, Mail-Vorlagen, Marketing-Aussagen ----
+
+export async function loadTextsExtra(client: Client, now: Date): Promise<TextsExtra> {
+  const truncated: string[] = [];
+  const leitfaeden = await client.list(TABLES.leitfaeden, 'Leitfäden', {
+    fields: ['Leitfaden', 'Einsatz', 'Status', 'Version', 'Ziel', 'Einstieg', 'Fragen', 'Positionierung', 'Einwände', 'Verboten'],
+    sort: [{ field: 'Leitfaden', direction: 'asc' }],
+    maxPages: MAX_PAGES.texts,
+  });
+  if (leitfaeden.truncated) truncated.push('Leitfäden');
+  const mails = await client.list(TABLES.mailTemplates, 'Mail-Vorlagen', {
+    fields: ['Vorlagen-ID', 'Zweck', 'Betreff', 'Text', 'Aktiv'],
+    sort: [{ field: 'Vorlagen-ID', direction: 'asc' }],
+    maxPages: MAX_PAGES.texts,
+  });
+  if (mails.truncated) truncated.push('Mail-Vorlagen');
+  const statements = await client.list(TABLES.statements, 'Marketing-Aussagen', {
+    fields: ['Aussage', 'Art', 'Quelle Name', 'Quelle URL', 'Gültig bis', 'Aktiv'],
+    sort: [{ field: 'Aussage', direction: 'asc' }],
+    maxPages: MAX_PAGES.texts,
+  });
+  if (statements.truncated) truncated.push('Marketing-Aussagen');
+  const entries: TextEntry[] = [];
+  for (const { id, fields: f } of leitfaeden.records) {
+    entries.push({
+      id, kind: 'leitfaden', title: text(f, 'Leitfaden') || id,
+      meta: [text(f, 'Einsatz'), text(f, 'Status'), text(f, 'Version')].filter(Boolean).join(' · '),
+      fields: {
+        ziel: text(f, 'Ziel'), einstieg: text(f, 'Einstieg'), fragen: text(f, 'Fragen'),
+        positionierung: text(f, 'Positionierung'), einwaende: text(f, 'Einwände'), verboten: text(f, 'Verboten'),
+      },
+    });
+  }
+  for (const { id, fields: f } of mails.records) {
+    entries.push({
+      id, kind: 'mail', title: text(f, 'Vorlagen-ID') || id,
+      meta: [text(f, 'Zweck'), flag(f, 'Aktiv') ? 'aktiv' : 'inaktiv'].filter(Boolean).join(' · '),
+      fields: { betreff: text(f, 'Betreff'), text: text(f, 'Text') },
+    });
+  }
+  for (const { id, fields: f } of statements.records) {
+    const aussage = text(f, 'Aussage');
+    entries.push({
+      id, kind: 'statement', title: (aussage || id).slice(0, 90),
+      meta: [text(f, 'Art'), text(f, 'Quelle Name'), date(f, 'Gültig bis') ? `gültig bis ${date(f, 'Gültig bis')}` : '', flag(f, 'Aktiv') ? 'aktiv' : 'inaktiv'].filter(Boolean).join(' · '),
+      fields: { aussage },
+    });
+  }
+  return { fetchedAt: now.toISOString(), entries, truncated };
 }

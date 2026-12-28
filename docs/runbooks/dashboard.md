@@ -129,7 +129,7 @@ Reihenfolge bei einer neuen Sprachangabe: erst die Version deployen, die das For
 
 Stand 2026-12-14: deployt mit Version `96a0e429` (siehe „Deploy-Verlauf“). Die Kontrolle unten nach der Anmeldung steht noch aus.
 
-Seit #222 hat das Dashboard die Seiten Übersicht, Kampagnen, Leads, Scraping, Fehler und Alerts; seit #284 dazu „Berufsgruppen“, seit #833 „Termine“, seit #834 „Auswertung“ (eigene Abschnitte unten) ([`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Seiten“). Alle lesen nur. Es braucht **kein neues Secret**: Der vorhandene Lese-Token (`data.records:read` auf die Base „StepSales“) reicht auch für `Kampagnen`, `Aktionen`, `Lead-Regeln`, `Quell-Läufe`, `Termine`, `Follow-ups` und `Anrufe` der Auswertung.
+Seit #222 hat das Dashboard die Seiten Übersicht, Kampagnen, Leads, Scraping, Fehler und Alerts; seit #284 dazu „Berufsgruppen“, seit #833 „Termine“, seit #834 „Auswertung“, seit #836 Webhooks bei Störungen, seit #839 „Texte“ (eigene Abschnitte unten) ([`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Seiten“). Alle lesen nur. Es braucht **kein neues Secret**: Der vorhandene Lese-Token (`data.records:read` auf die Base „StepSales“) reicht auch für `Kampagnen`, `Aktionen`, `Lead-Regeln`, `Quell-Läufe`, `Termine`, `Follow-ups` und `Anrufe` der Auswertung.
 
 Kontrolle nach dem Deploy, zusätzlich zu „Kontrolle danach“:
 
@@ -386,6 +386,21 @@ Kontrolle nach dem Deploy und Einrichten:
 | Mehr als 10 neue Störungen in einer Stunde | höchstens 10 Zustellversuche in dieser Kalenderstunde (UTC); der Rest `pending`/`deferred`, in der nächsten Stunde |
 | KV `WATCH_STATE` → `engineer_webhooks` | `active`, `pending`, `hour`, `attemptsThisHour`, `notices` (höchstens 20); zum Zurücksetzen Schlüssel löschen |
 | Secret `ENGINEER_WEBHOOK_SECRET` | steht nie in Logs, Aufträgen oder Fehlermeldungen |
+
+### Seite „Texte“ (#839)
+
+Unter **Einstellungen → Texte** (`#texts`, `/api/texts`) liest Voice Control `Leitfäden` (Feldtexte), `Mail-Vorlagen` (`Betreff`, `Text`) und `Marketing-Aussagen` (`Aussage`) mit dem Lese-Token; kein neues Secret. Schreiben geht über `/api/control` (`action: 'text_save'` oder `'text_restore'`, `confirm: true`, gleicher Origin-/JSON-/Token-Schutz wie die Schalter) mit `AIRTABLE_WRITE_TOKEN` nur in die drei Texttabellen und nur in die bearbeitbaren Felder. Jede Änderung wird zuerst im `Fehler-Log` protokolliert (Stufe `info`, Workflow „Voice Control (Dashboard)“, `Meldung` mit Person, Zeit, Art/Kennung, alt/neu), dann nach Airtable geschrieben; scheitert das Protokoll, wird nichts geschrieben. Unbekannte Platzhalter in Mail-Vorlagen (`{{…}}`, bekannt sind die 20 aus `src/texts.ts` mit fiktiven Beispieldaten) lehnen das Speichern mit 422 `placeholder_missing` ab. Der vorige Stand liegt im KV `WATCH_STATE` unter `text_history:<art>:<record-id>` (Stapel, höchstens 20); „Vorigen Stand wiederherstellen“ schreibt ihn erneut protokolliert zurück und entfernt ihn vom Stapel. Nach jeder Änderung wird der Seitenspeicher geleert.
+
+Kontrolle nach dem Deploy:
+
+| Prüfung | Erwartet |
+| --- | --- |
+| Seite über Einstellungen → Texte öffnen | Leitfäden, Mail-Vorlagen und Marketing-Aussagen stehen zur Auswahl; Vorschau zeigt Mail-Vorlagen mit Beispieldaten (z. B. `TEST Musterbau GmbH`), Filter Alle/Echtdaten/Testdaten ändert nichts |
+| Mail-Vorlage mit `{{unbekannt}}` speichern | Oberfläche sperrt Speichern und nennt den fehlenden Platzhalter; `POST /api/control` antwortet 422 `placeholder_missing`, kein Airtable-Schreibzugriff, kein Fehler-Log-Eintrag |
+| Text ändern und speichern | Fehler-Log-Eintrag „Voice Control: Text geändert …“ steht vor dem Airtable-Patch; Airtable enthält nur die bearbeitbaren Felder geändert; Oberfläche zeigt neuen Text nach dem Neuladen |
+| „Vorigen Stand wiederherstellen“ | Fehler-Log-Eintrag „Voice Control: Text wiederhergestellt …“; Airtable hat den vorigen Text; erneutes Wiederherstellen nimmt den davor liegenden Stand; ohne Verlauf 409 `no_history` |
+| Ohne Schreib-Token | Lesen bleibt möglich; Speichern/Wiederherstellen antwortet 503 `not_configured` |
+| KV `WATCH_STATE` → `text_history:*` | höchstens 20 Stände je Text, mit Person und Zeit; keine Tokens |
 
 ## Wächter (Issue #696)
 

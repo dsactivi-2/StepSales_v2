@@ -799,6 +799,40 @@ async function sendScheduleAction(body, question) {
   }
 }
 
+// --- Texte (#839) -----------------------------------------------------------
+
+async function sendTextAction(body, question) {
+  if (view.textsBusy || !window.confirm(question)) return;
+  view.textsBusy = true;
+  renderTextPreview();
+  let result = null;
+  try {
+    const response = await fetch('/api/control', {
+      method: 'POST', redirect: 'manual', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...body, confirm: true }),
+    });
+    result = await response.json().catch(() => null);
+    if (!response.ok) result = result && typeof result === 'object' ? { ...result, ok: false } : { ok: false, code: String(response.status) };
+  } catch {
+    result = { ok: false, code: 'network' };
+  }
+  view.textsBusy = false;
+  if (result && result.ok) {
+    const saved = body.action === 'text_restore' ? (result.changed ? 'texts.restored' : 'texts.unchanged') : (result.changed ? 'texts.saved' : 'texts.unchanged');
+    view.textsMessage = { key: saved };
+    view.textsFormKey = '';
+    if (result.changed && view.page === 'texts') load();
+    else if (view.data.texts) renderTexts(view.data.texts);
+    return;
+  }
+  const code = result && typeof result.code === 'string' ? result.code : 'error';
+  const missing = result && Array.isArray(result.missing) ? result.missing.join(', ') : '';
+  view.textsMessage = { key: 'texts.failed', params: { code: missing ? `${code} (${missing})` : code } };
+  if (view.data.texts) renderTexts(view.data.texts);
+}
+
+
 // --- „Braucht dich“ auf der Startseite (#826) ---------------------------------
 
 function needItem(item) {

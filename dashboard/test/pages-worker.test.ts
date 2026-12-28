@@ -8,7 +8,7 @@ import { handle, resetStateForTests } from '../src/index.ts';
 import { CONTENT_MARKERS, makeEnv, makeKeys, mockAirtable, SECRET_MARKERS, type Keys } from './helpers.ts';
 
 const START = new Date('2026-12-01T09:00:00.000Z');
-const PAGE_PATHS = ['/api/campaigns', '/api/leads', '/api/scraping', '/api/alerts', '/api/jobgroups', '/api/calls', '/api/quality', '/api/schedule', '/api/evaluation'];
+const PAGE_PATHS = ['/api/campaigns', '/api/leads', '/api/scraping', '/api/alerts', '/api/jobgroups', '/api/calls', '/api/quality', '/api/schedule', '/api/evaluation', '/api/texts'];
 const LEAD_PATH = '/api/lead?id=recTESTLEAD000001';
 // Config, Kanäle, Leads (2 Seiten), Anrufe, Angebote, Zahlungen, Fehler-Log, Kampagnen: der Grundstand der Übersicht.
 const BASE = [TABLES.config, TABLES.channels, TABLES.leads, TABLES.leads, TABLES.calls, TABLES.offers, TABLES.payments, TABLES.errors, TABLES.campaigns];
@@ -1032,4 +1032,28 @@ test('Auswertung-Anrufliste und Anrufdetails: Klick-Zahlen, Zusammenfassung, Tra
   const before = t.tables().length;
   assert.equal((await t.get('/api/evaluation/call?id=recUNBEKANNT00001')).status, 404);
   assert.equal(t.tables().length, before);
+});
+
+
+test('Texte: Leitfäden, Mail-Vorlagen und Marketing-Aussagen mit Beispieldaten; Filter ändert nichts', async () => {
+  const t = setup({}, (fixtures) => {
+    fixtures[TABLES.leitfaeden] = [[{ id: 'recLEITFADEN0001', fields: { Leitfaden: 'TEST Leitfaden', Einsatz: 'standard', Status: 'Aktiv', Version: 'v1', Ziel: 'TEST Ziel', Einstieg: 'TEST Einstieg', Fragen: 'TEST Fragen', Positionierung: 'TEST Positionierung', Einwände: 'TEST Einwand', Verboten: 'TEST Verbot' } }]];
+    fixtures[TABLES.mailTemplates] = [[{ id: 'recMAILVORLAGE001', fields: { 'Vorlagen-ID': 'TEST_v1', Zweck: 'offer', Betreff: 'TEST Betreff {{firma}}', Text: 'TEST Text {{ansprechpartner}}', Aktiv: true } }]];
+    fixtures[TABLES.statements] = [[{ id: 'recAUSSAGE000001', fields: { Aussage: 'TEST Aussage', Art: 'eigene_aussage', 'Quelle Name': 'TEST Quelle', Aktiv: true } }]];
+  });
+  const body = await t.body('/api/texts');
+  assert.equal(body.page, 'texts');
+  assert.equal(body.entries.length, 3);
+  const guide = body.entries.find((e: any) => e.id === 'recLEITFADEN0001');
+  assert.deepEqual(guide, {
+    id: 'recLEITFADEN0001', kind: 'leitfaden', title: 'TEST Leitfaden', meta: 'standard · Aktiv · v1',
+    fields: { ziel: 'TEST Ziel', einstieg: 'TEST Einstieg', fragen: 'TEST Fragen', positionierung: 'TEST Positionierung', einwaende: 'TEST Einwand', verboten: 'TEST Verbot' },
+  });
+  assert.deepEqual(body.entries.find((e: any) => e.kind === 'mail').fields, { betreff: 'TEST Betreff {{firma}}', text: 'TEST Text {{ansprechpartner}}' });
+  assert.deepEqual(body.entries.find((e: any) => e.kind === 'statement').fields, { aussage: 'TEST Aussage' });
+  assert.equal(body.examples.firma, 'TEST Musterbau GmbH');
+  assert.ok(body.placeholders.includes('aktion_name'));
+  // Filter Alle / Echtdaten / Testdaten wirkt nicht (Tabellen ohne Testdaten).
+  assert.deepEqual((await t.body('/api/texts?scope=real')).entries, body.entries);
+  assert.deepEqual((await t.body('/api/texts?scope=test')).entries, body.entries);
 });

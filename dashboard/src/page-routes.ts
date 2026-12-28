@@ -4,7 +4,7 @@
 
 import {
   AirtableError, createClient, isRecordId, loadAlertsExtra, loadCallQualityExtra, loadCampaignExtra, loadEvaluationCallDetail, loadEvaluationExtra, loadJobGroupsExtra, loadOpenProposals,
-  loadScheduleExtra, loadScrapingExtra, resetPacingForTests, TABLES,
+  loadScheduleExtra, loadScrapingExtra, loadTextsExtra, resetPacingForTests, TABLES,
   type Client,
 } from './airtable.ts';
 import { INFLIGHT_WAIT_MS, resetInflightForTests, shareInflight } from './inflight.ts';
@@ -15,7 +15,8 @@ import {
 import { DEFAULT_TZ, formatter, localTime } from './summary.ts';
 import { readTranscript, type TranscriptStore } from './transcripts.ts';
 import { loadWatchData } from './watch.ts';
-import type { AlertsExtra, CallQualityExtra, CampaignExtra, EvaluationExtra, JobGroupsExtra, PageName, Raw, ScheduleExtra, Scope, ScrapingExtra, WatchStore } from './types.ts';
+import { buildTextsPage } from './texts.ts';
+import type { AlertsExtra, CallQualityExtra, CampaignExtra, EvaluationExtra, JobGroupsExtra, PageName, Raw, ScheduleExtra, Scope, ScrapingExtra, TextsExtra, WatchStore } from './types.ts';
 
 /** Fehler als Code, gleich aufgebaut wie in index.ts; die Oberfläche übersetzt ihn (Schlüssel source.*). */
 interface SourceError {
@@ -58,6 +59,7 @@ const PAGES = new Map<string, PageName>([
   ['/api/evaluation', 'evaluation'],
   ['/api/evaluation/drill', 'evaluationdrill'],
   ['/api/evaluation/call', 'evaluationcall'],
+  ['/api/texts', 'texts'],
 ]);
 
 /** Wie in index.ts: höchstens 3 Anfragen pro Sekunde (der Takt selbst gilt für alle Clients, airtable.ts); nach einem 429 sperrt Airtable die Base 30 Sekunden. */
@@ -77,8 +79,8 @@ interface Slot<T> {
 // Zwischenspeicher je Worker-Instanz, wie der Grundstand: bereits reduzierte Daten, für alle Angemeldeten gleich.
 const held: {
   campaigns: Held<CampaignExtra> | null; scraping: Held<ScrapingExtra> | null; alerts: Held<AlertsExtra> | null; jobgroups: Held<JobGroupsExtra> | null;
-  quality: Held<CallQualityExtra> | null; schedule: Held<ScheduleExtra> | null; evaluation: Held<EvaluationExtra> | null;
-} = { campaigns: null, scraping: null, alerts: null, jobgroups: null, quality: null, schedule: null, evaluation: null };
+  quality: Held<CallQualityExtra> | null; schedule: Held<ScheduleExtra> | null; evaluation: Held<EvaluationExtra> | null; texts: Held<TextsExtra> | null;
+} = { campaigns: null, scraping: null, alerts: null, jobgroups: null, quality: null, schedule: null, evaluation: null, texts: null };
 
 /**
  * Zahl der offenen Vorschläge zu den Suchbegriffen für die Übersicht (#284). Die Vorschläge entstehen einmal im
@@ -101,8 +103,14 @@ export function resetPagesForTests(): void {
   held.quality = null;
   held.schedule = null;
   held.evaluation = null;
+  held.texts = null;
   resetInflightForTests();
   resetPacingForTests();
+}
+
+/** Nach einer Schreibaktion auf Texte: den Zwischenspeicher der Seite leeren. */
+export function invalidateTextsCache(): void {
+  held.texts = null;
 }
 
 /** Nach einer Schreibaktion auf Termine/Follow-ups: den Zwischenspeicher der Seite leeren. */
@@ -305,6 +313,10 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
     // Wie beim Transkript: nur die Kennung und der Zustand ins Log, nie der Inhalt.
     log('log', { message: 'evaluation_call_read', viewer, call: id, transcript: transcript.state, hasSummary: detail.call.summary.trim() !== '' });
     return done(buildEvaluationCallDetail(raw, extra.data, detail, transcript, now), extra.error);
+  }
+  if (name === 'texts') {
+    const extra = await extraOf('texts', { get: () => held.texts, set: (next) => { held.texts = next; } }, () => loadTextsExtra(client, now));
+    return extra.data ? done(buildTextsPage(raw, extra.data, now, scope), extra.error) : failed(extra.error);
   }
   if (name === 'schedule') {
     let version = scheduleVersion;

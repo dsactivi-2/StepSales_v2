@@ -61,9 +61,9 @@ function boot(options: { hash?: string; withPages?: boolean; respond?: Respond; 
     return elements.get(id);
   };
   // Wie in index.html: alle Bereiche sind zu Beginn verborgen.
-  for (const id of ['content', 'page-campaigns', 'page-leads', 'page-schedule', 'page-calls', 'page-evaluation', 'page-scraping', 'page-alerts', 'page-jobgroups', 'lead-detail', 'call-transcript']) byId(id).hidden = true;
+  for (const id of ['content', 'page-campaigns', 'page-leads', 'page-schedule', 'page-calls', 'page-evaluation', 'page-texts', 'page-scraping', 'page-alerts', 'page-jobgroups', 'lead-detail', 'call-transcript']) byId(id).hidden = true;
   const nav = fakeElement();
-  const links = ['overview', 'campaigns', 'leads', 'schedule', 'calls', 'evaluation', 'scraping', 'alerts', 'jobgroups'].map((page) => Object.assign(fakeElement(), { dataset: { page } }));
+  const links = ['overview', 'campaigns', 'leads', 'schedule', 'calls', 'evaluation', 'texts', 'scraping', 'alerts', 'jobgroups'].map((page) => Object.assign(fakeElement(), { dataset: { page } }));
   const errors: unknown[][] = [];
   const fetched: string[] = [];
   const intervals: number[] = [];
@@ -488,6 +488,17 @@ test('Auswertung: Seite zeigt Monat, Kacheln, Agententabelle und Verlauf; Testda
   assert.ok(textOf(ui.byId('evaluation-tiles')).includes('Paid deals'));
   assert.ok(textOf(ui.byId('evaluation-trend')).includes('still open'));
   assert.deepEqual(ui.errors, []);
+});
+
+test('Texte: Seite zeigt Arten und Auswahl, ohne Fehler beim Zeichnen; Filter ändert nichts', async () => {
+  const ui = boot({ hash: '#texts' });
+  await ui.settled();
+  assert.deepEqual(ui.errors, []);
+  assert.equal(ui.byId('page-texts').hidden, false);
+  assert.ok(ui.fetched.some((path) => path.startsWith('/api/texts?scope=')), ui.fetched.join(' '));
+  assert.ok(textOf(ui.byId('texts-kind')).includes('Leitfäden'), textOf(ui.byId('texts-kind')));
+  assert.ok(textOf(ui.byId('texts-fields')).includes('Keine Einträge'), textOf(ui.byId('texts-fields')));
+  assert.equal(ui.byId('texts-save').disabled, false);
 });
 
 // ---- Karte „Steuerung“ (#221): Rückmeldung nach einem Klick ----

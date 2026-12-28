@@ -23,7 +23,7 @@ Kommt kein Code oder steht dort „Kein Zugriff“: [05 Fehlerfälle](05-fehlerf
 | --- | --- |
 | Datenstand | Zeitpunkt der Zahlen. Das Dashboard liest Airtable höchstens einmal je Minute |
 | Anrufe stoppen | Schaltet den Wählbetrieb sofort aus, auf jeder Seite oben. Derselbe Schalter wie „Ausschalten“ in der Karte „Steuerung“ |
-| Navigation | Seit #826 nach Bereichen geordnet: Start, Verkauf (Kampagnen, Leads, Termine), Gespräche, Auswertung (#834), Technik (Lead-Suche, Fehler und Alerts, Berufsgruppen; Berufsgruppen nur Anzeige: Monatsbericht, Vorschläge zu den Suchbegriffen, Suchbegriffe je Lead-Regel). Am Handy liegt die Navigation unten, mit Unterpunkten für Verkauf und Technik. Einstellungen kommen erst mit ihrer Funktion dazu |
+| Navigation | Seit #826 nach Bereichen geordnet: Start, Verkauf (Kampagnen, Leads, Termine), Gespräche, Auswertung (#834), Technik (Lead-Suche, Fehler und Alerts, Berufsgruppen; Berufsgruppen nur Anzeige: Monatsbericht, Vorschläge zu den Suchbegriffen, Suchbegriffe je Lead-Regel), Einstellungen (Texte, #839). Am Handy liegt die Navigation unten, mit Unterpunkten für Verkauf und Technik |
 | Alle / Echtdaten / Testdaten | Filter nach dem Häkchen `Testdaten`. Gilt für alles außer den Leitungen |
 | Aktualisieren | Zahlen neu holen |
 | Sprache | Deutsch, Englisch, Bosnisch. Inhalte aus Airtable (Firmennamen, Fehlernotizen) werden nicht übersetzt |
@@ -201,6 +201,10 @@ Unter **Auswertung** (`#evaluation`) steht ein Monat zur Wahl (Vorgabe: laufende
 - **Verlauf:** die letzten sechs Anrufmonate mit Anrufen, Abschlüssen und Quote je Richtung; neuere Monate sind als „noch offen“ markiert.
 - **Anrufe hinter einer Zahl (#837):** Jede Zahl in Kacheln, Agententabelle und Verlauf lässt sich anklicken. Darunter erscheint die genaue Liste der gezählten Anrufe mit Dauer, Einwand, Antwortzeit, Tool-Fehlern, Prompt-Version und Angeboten; fehlende Messwerte stehen als „fehlt“, nie als 0. Bei Zahlungszahlen steht daneben, wie viele Zahlungen ohne Anruf sind.
 - **Anrufdetails (#837):** „Anruf öffnen“ zeigt Zusammenfassung, Transkript, Link zur Auswertung in Langfuse, Angebote und Termine des Anrufs sowie alle Messwerte. Diese Inhalte werden erst beim Öffnen geladen; Summary und Transkript können Gesprächsinhalte und Personendaten enthalten (jedes Öffnen wird protokolliert).
+
+## Seite „Texte“ (#839)
+
+Unter **Einstellungen → Texte** lassen sich Leitfäden, Mail-Vorlagen und Marketing-Aussagen lesen und mit Vorschau bearbeiten. Die Vorschau der Mail-Vorlagen setzt bekannte Platzhalter mit fiktiven Beispieldaten ein; unbekannte Platzhalter werden genannt und verhindern das Speichern. Jede Änderung wird zuerst im Fehler-Log protokolliert und dann in Airtable geschrieben. Den vorigen Stand holt „Vorigen Stand wiederherstellen“ zurück; weitere Klicks gehen im Verlauf bis zu 20 Schritte zurück. Der Wortlaut bleibt deine Entscheidung; die Seite schreibt nur, was du bestätigst. Filter und Sprache ändern an den Texten nichts.
 
 ## Was Voice Control nicht kann
 
