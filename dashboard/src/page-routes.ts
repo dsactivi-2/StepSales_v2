@@ -3,18 +3,19 @@
 // hier liegen nur die Tabellen, die eine Seite zusätzlich braucht. Sie werden erst gelesen, wenn die Seite offen ist.
 
 import {
-  AirtableError, createClient, isRecordId, loadAlertsExtra, loadCallQualityExtra, loadCampaignExtra, loadJobGroupsExtra, loadOpenProposals,
+  AirtableError, createClient, isRecordId, loadAlertsExtra, loadCallQualityExtra, loadCampaignExtra, loadEvaluationExtra, loadJobGroupsExtra, loadOpenProposals,
   loadScheduleExtra, loadScrapingExtra, resetPacingForTests, TABLES,
   type Client,
 } from './airtable.ts';
 import { INFLIGHT_WAIT_MS, resetInflightForTests, shareInflight } from './inflight.ts';
 import {
-  buildAlerts, buildCallQuality, buildCalls, buildCampaigns, buildJobGroups, buildLeadDetail, buildLeads, buildSchedule, buildScraping, findCall, parseLeadsQuery,
-  transcriptBase,
+  buildAlerts, buildCallQuality, buildCalls, buildCampaigns, buildEvaluation, buildJobGroups, buildLeadDetail, buildLeads, buildSchedule, buildScraping, findCall, parseEvaluationMonth,
+  parseLeadsQuery, transcriptBase,
 } from './pages.ts';
+import { DEFAULT_TZ, formatter, localTime } from './summary.ts';
 import { readTranscript, type TranscriptStore } from './transcripts.ts';
 import { loadWatchData } from './watch.ts';
-import type { AlertsExtra, CallQualityExtra, CampaignExtra, JobGroupsExtra, PageName, Raw, ScheduleExtra, Scope, ScrapingExtra, WatchStore } from './types.ts';
+import type { AlertsExtra, CallQualityExtra, CampaignExtra, EvaluationExtra, JobGroupsExtra, PageName, Raw, ScheduleExtra, Scope, ScrapingExtra, WatchStore } from './types.ts';
 
 /** Fehler als Code, gleich aufgebaut wie in index.ts; die Oberfläche übersetzt ihn (Schlüssel source.*). */
 interface SourceError {
@@ -54,6 +55,7 @@ const PAGES = new Map<string, PageName>([
   ['/api/campaigns', 'campaigns'], ['/api/leads', 'leads'], ['/api/lead', 'lead'], ['/api/scraping', 'scraping'], ['/api/alerts', 'alerts'],
   ['/api/jobgroups', 'jobgroups'], ['/api/calls', 'calls'], ['/api/transcript', 'transcript'], ['/api/quality', 'quality'],
   ['/api/schedule', 'schedule'],
+  ['/api/evaluation', 'evaluation'],
 ]);
 
 /** Wie in index.ts: höchstens 3 Anfragen pro Sekunde (der Takt selbst gilt für alle Clients, airtable.ts); nach einem 429 sperrt Airtable die Base 30 Sekunden. */
@@ -73,8 +75,8 @@ interface Slot<T> {
 // Zwischenspeicher je Worker-Instanz, wie der Grundstand: bereits reduzierte Daten, für alle Angemeldeten gleich.
 const held: {
   campaigns: Held<CampaignExtra> | null; scraping: Held<ScrapingExtra> | null; alerts: Held<AlertsExtra> | null; jobgroups: Held<JobGroupsExtra> | null;
-  quality: Held<CallQualityExtra> | null; schedule: Held<ScheduleExtra> | null;
-} = { campaigns: null, scraping: null, alerts: null, jobgroups: null, quality: null, schedule: null };
+  quality: Held<CallQualityExtra> | null; schedule: Held<ScheduleExtra> | null; evaluation: Held<EvaluationExtra> | null;
+} = { campaigns: null, scraping: null, alerts: null, jobgroups: null, quality: null, schedule: null, evaluation: null };
 
 /**
  * Zahl der offenen Vorschläge zu den Suchbegriffen für die Übersicht (#284). Die Vorschläge entstehen einmal im
@@ -96,6 +98,7 @@ export function resetPagesForTests(): void {
   held.jobgroups = null;
   held.quality = null;
   held.schedule = null;
+  held.evaluation = null;
   resetInflightForTests();
   resetPacingForTests();
 }
@@ -224,6 +227,8 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
   const url = new URL(request.url);
   const leadId = url.searchParams.get('id');
   if ((name === 'lead' || name === 'transcript') && !isRecordId(leadId)) return { status: 400, body: { error: 'bad_request' } };
+  const monthParam = url.searchParams.get('month');
+  if (name === 'evaluation' && parseEvaluationMonth(monthParam, '2000-01') === null) return { status: 400, body: { error: 'bad_request' } };
 
   const now = (deps.now ?? (() => new Date()))();
   const base = await source.raw(now);
@@ -275,6 +280,12 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
       log('error', { message: 'watch_store_read', ok: false, error: error instanceof Error ? error.message : String(error) });
       return done({ ...page, watchError: 'watch_store' }, extra.error);
     }
+  }
+  if (name === 'evaluation') {
+    const fallbackMonth = localTime(formatter(raw.config.timezone || DEFAULT_TZ), now).date.slice(0, 7);
+    const month = parseEvaluationMonth(monthParam, fallbackMonth) as string;
+    const extra = await extraOf('evaluation', { get: () => held.evaluation, set: (next) => { held.evaluation = next; } }, () => loadEvaluationExtra(client, now));
+    return extra.data ? done(buildEvaluation(raw, extra.data, month, now), extra.error) : failed(extra.error);
   }
   if (name === 'schedule') {
     let version = scheduleVersion;
