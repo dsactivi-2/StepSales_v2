@@ -406,27 +406,37 @@ async function sendWatchAction(incident, op, value, question) {
   state.watchBusy = true;
   const body = { action: 'watch_incident', id: incident.id, op };
   if (value !== undefined) body.value = value;
-  let message;
   try {
-    message = await postControl(body);
-  } catch {
-    message = { key: 'control.failed', params: { code: 'network' } };
+    let message;
+    try {
+      message = await postControl(body);
+    } catch {
+      message = { key: 'control.failed', params: { code: 'network' } };
+    }
+    const saved = message.key === 'control.done' || message.key === 'control.doneNoLog' || message.key === 'control.unchanged';
+    state.watchMessage = saved
+      ? { key: 'watch.saved' }
+      : message.key === 'banner.session'
+        ? message
+        : { key: 'watch.failed', params: message.params || { code: 'error' } };
+    const shown = (state.watchMessageNo = (state.watchMessageNo || 0) + 1);
+    setTimeout(() => {
+      if (state.watchMessageNo !== shown) return;
+      state.watchMessage = null;
+      if (view.page === 'alerts') setText('watch-status', '');
+    }, 30000);
+    // Sperre bis nach dem Neuladen: Solange die Knöpfe den alten Stand zeigen, darf kein zweiter Klick kommen.
+    await load();
   } finally {
     state.watchBusy = false;
+    if (view.page === 'alerts' && view.data && view.data.alerts) {
+      try {
+        renderPage('alerts', view.data.alerts);
+      } catch (error) {
+        console.error('renderPage', 'alerts', error);
+      }
+    }
   }
-  const saved = message.key === 'control.done' || message.key === 'control.doneNoLog' || message.key === 'control.unchanged';
-  state.watchMessage = saved
-    ? { key: 'watch.saved' }
-    : message.key === 'banner.session'
-      ? message
-      : { key: 'watch.failed', params: message.params || { code: 'error' } };
-  const shown = (state.watchMessageNo = (state.watchMessageNo || 0) + 1);
-  setTimeout(() => {
-    if (state.watchMessageNo !== shown) return;
-    state.watchMessage = null;
-    if (view.page === 'alerts') setText('watch-status', '');
-  }, 30000);
-  await load();
 }
 
 const kv = (id, rows, emptyText) => fill(id, rows.length

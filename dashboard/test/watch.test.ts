@@ -47,7 +47,7 @@ function setup() {
     if (url.searchParams.get('workflowId') === 'wA') return Response.json({ data: [{ startedAt: new Date(now - world.alertAgeMin * 60_000).toISOString() }] });
     return Response.json({ data: world.failed.filter((e) => e.status === url.searchParams.get('status')) });
   }) as unknown as typeof fetch;
-  const run = async () => { await runWatch(env, fetchImpl, new Date(now)); now += 5 * 60_000; };
+  const run = async () => { try { await runWatch(env, fetchImpl, new Date(now)); } finally { now += 5 * 60_000; } };
   const advance = (ms: number) => { now += ms; };
   const watchData = async () => JSON.parse((await env.WATCH_STATE.get('incidents')) ?? '[]') as any[];
   const reports = async () => JSON.parse((await env.WATCH_STATE.get('reports')) ?? '[]') as any[];
@@ -300,16 +300,19 @@ test('Alarmzentrale: Aktion während des Wächterlaufs geht nicht verloren; zwei
   const [incident] = await watchData();
   assert.ok(incident);
   let release!: () => void;
+  let enter!: () => void;
+  const entered = new Promise<void>((resolve) => { enter = resolve; });
   let blocked = false;
   const gate = new Promise<void>((resolve) => { release = resolve; });
   world.liveHook = async () => {
     if (blocked) return;
     blocked = true;
+    enter();
     await gate;
   };
   const watcher = run(); // 11:10 hängt in der Live-Abfrage, bevor er Einträge liest/schreibt
   try {
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await entered;
     await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'assign', value: 'adel@example.com' }, env.WATCH_STATE, 'denis@example.com', new Date(START + 10 * 60_000));
   } finally {
     release();
