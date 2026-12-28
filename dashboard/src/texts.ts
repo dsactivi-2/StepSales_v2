@@ -265,7 +265,7 @@ function sameValues(kind: TextKind, a: Record<string, string>, b: Record<string,
  * geschrieben (fail-closed), damit kein ungeschützter Nebenweg entsteht.
  */
 export async function runTextAction(
-  req: TextActionRequest, env: TextEnv, viewer: string, now: Date, _doFetch: typeof fetch = fetch,
+  req: TextActionRequest, env: TextEnv, viewer: string, now: Date,
 ): Promise<TextActionResult> {
   if (!env.AIRTABLE_WRITE_TOKEN || !env.AIRTABLE_BASE_ID || !env.AIRTABLE_API_URL) return { ok: false, status: 503, code: 'not_configured' };
   if (req.action === 'text_restore' && !env.WATCH_STATE) return { ok: false, status: 503, code: 'not_configured' };
@@ -351,7 +351,13 @@ export async function runTextActionDirect(
       let historySaved = false;
       if (env.WATCH_STATE) {
         try {
-          await env.WATCH_STATE.put(historyKey(req.kind, req.id, now.getTime()), JSON.stringify({ at, by: viewer, fields: current }));
+          // Streng aufsteigender Zeitstempel: auch zwei Speicherungen in derselben Millisekunde bekommen eine
+          // eindeutige Reihenfolge, damit „Wiederherstellen“ den unmittelbar vorherigen Stand nimmt.
+          const prefix = textHistoryPrefix(req.kind, req.id);
+          const existing = await listHistoryKeys(env.WATCH_STATE, prefix);
+          const latestTime = existing.reduce((max, key) => Math.max(max, historyTimeOf(prefix, key)), 0);
+          const keyTime = Math.max(now.getTime(), latestTime + 1);
+          await env.WATCH_STATE.put(historyKey(req.kind, req.id, keyTime), JSON.stringify({ at, by: viewer, fields: current }));
           historySaved = true;
           try { await pruneHistory(env.WATCH_STATE, req.kind, req.id); } catch { /* alte Stände bleiben dann länger liegen */ }
         } catch (error) {

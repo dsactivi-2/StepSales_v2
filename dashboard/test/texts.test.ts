@@ -316,3 +316,86 @@ test('TextLock (Durable Object) führt zwei gleichzeitige Speicherungen nacheina
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('Zwei Speicherungen in derselben Millisekunde behalten ihre Reihenfolge; Wiederherstellen nimmt den letzten Stand', async () => {
+  const memory = memoryStore();
+  const mock = mockAirtable(mailSeed);
+  const env = envWith(memory.store, mock.fetchImpl);
+  const originalRandom = Math.random;
+  const values = [0.999, 0.999, 0.001, 0.001];
+  let call = 0;
+  Math.random = () => values[Math.min(call++, values.length - 1)];
+  try {
+    await runTextAction(saveReq(mailVersion(mock), { betreff: 'Stand 1 {{firma}}', text: 'Text 1' }), env, 'x', NOW, mock.fetchImpl);
+    await runTextAction(saveReq(mailVersion(mock), { betreff: 'Stand 2 {{firma}}', text: 'Text 2' }), env, 'x', NOW, mock.fetchImpl);
+  } finally {
+    Math.random = originalRandom;
+  }
+  const prefix = textHistoryPrefix('mail', MAIL_ID);
+  const times = Object.keys(memory.data).filter((key) => key.startsWith(prefix)).map((key) => Number(key.slice(prefix.length).split(':')[0])).sort((a, b) => a - b);
+  assert.equal(times.length, 2);
+  assert.ok(times[1] > times[0], `Zeitstempel müssen aufsteigen: ${times.join(', ')}`);
+  const restored = await runTextAction(restoreReq(mailVersion(mock)), env, 'x', NOW, mock.fetchImpl);
+  assert.deepEqual(restored, { ok: true, changed: true, values: { betreff: 'Stand 1 {{firma}}', text: 'Text 1' } });
+});
+
+test('TextLock: eine hängende Aktion läuft in das Zeitlimit und blockiert die nächste nicht', async () => {
+  const memory = memoryStore();
+  const mock = mockAirtable(mailSeed);
+  const env = envWith(memory.store, mock.fetchImpl);
+  const originalFetch = globalThis.fetch;
+  let first = true;
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const table = new URL(String(input)).pathname.split('/')[3];
+    if (first && table === TABLES.mailTemplates) {
+      first = false;
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+      });
+    }
+    return mock.fetchImpl(input, init);
+  }) as typeof fetch;
+  const keepAlive = setTimeout(() => {}, 100);
+  try {
+    const lock = new TextLock({}, env, 20);
+    const make = (betreff: string) => new Request('https://text-lock/run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ req: saveReq(textVersion(OLD_MAIL), { betreff }), viewer: 'x', now: NOW.toISOString() }),
+    });
+    const [hung, next] = await Promise.all([
+      lock.fetch(make('Hängt {{firma}}')).then((r) => r.json()),
+      lock.fetch(make('Danach {{firma}}')).then((r) => r.json()),
+    ]);
+    assert.deepEqual(hung, { ok: false, status: 502, code: 'read_failed' });
+    assert.equal(next.ok, true);
+    assert.equal((mock.rows.get(`${TABLES.mailTemplates}:${MAIL_ID}`)!.fields as any).Betreff, 'Danach {{firma}}');
+  } finally {
+    clearTimeout(keepAlive);
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('TextLock: ein stockender Anfrage-Rumpf hält die Warteschlange nicht auf', async () => {
+  const memory = memoryStore();
+  const mock = mockAirtable(mailSeed);
+  const env = envWith(memory.store, mock.fetchImpl);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = mock.fetchImpl;
+  try {
+    const lock = new TextLock({}, env, 1_000);
+    let bodyController!: ReadableStreamDefaultController<Uint8Array>;
+    const stream = new ReadableStream<Uint8Array>({ start(controller) { bodyController = controller; } });
+    const stalled = new Request('https://text-lock/run', { method: 'POST', body: stream, duplex: 'half' } as RequestInit);
+    const stalledResponse = lock.fetch(stalled).then((r) => r.json());
+    const good = await lock.fetch(new Request('https://text-lock/run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ req: saveReq(textVersion(OLD_MAIL), { betreff: 'Schnell {{firma}}' }), viewer: 'x', now: NOW.toISOString() }),
+    })).then((r) => r.json());
+    assert.equal(good.ok, true);
+    bodyController.close();
+    assert.deepEqual(await stalledResponse, { ok: false, status: 400, code: 'bad_lock_request' });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

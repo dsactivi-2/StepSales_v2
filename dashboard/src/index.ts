@@ -294,7 +294,7 @@ async function control(request: Request, env: Env, deps: Deps, viewer: string): 
   if (actionName === 'text_save' || actionName === 'text_restore') {
     const action = parseTextAction(body);
     if (typeof action === 'string') return json({ ok: false, code: action }, 400);
-    const result = await runTextAction(action, env as unknown as TextEnv, viewer, now, deps.fetchImpl ?? fetch);
+    const result = await runTextAction(action, env as unknown as TextEnv, viewer, now);
     log(result.ok ? 'log' : 'error', { message: 'texts', viewer, action: action.action, kind: action.kind, id: action.id, ...(result.ok ? { changed: result.changed } : { code: result.code }) });
     if (result.ok && result.changed) invalidateTextsCache();
     return json(result, result.ok ? 200 : result.status);
