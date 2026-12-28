@@ -3,10 +3,10 @@
 // /api/scraping, /api/alerts, /api/jobgroups, /api/calls und /api/transcript. Alle Werte aus den Antworten gehen über textContent in die Seite, nie als HTML.
 'use strict';
 
-const PAGES = ['overview', 'campaigns', 'leads', 'calls', 'scraping', 'alerts', 'jobgroups'];
+const PAGES = ['overview', 'campaigns', 'leads', 'schedule', 'calls', 'scraping', 'alerts', 'jobgroups'];
 // Bereiche der neuen Navigation (#826): Seiten werden logisch geordnet, ohne ihre Adressen zu ändern.
-const PAGE_AREA = { overview: 'start', campaigns: 'sales', leads: 'sales', calls: 'talks', scraping: 'tech', alerts: 'tech', jobgroups: 'tech' };
-const AREA_PAGES = { sales: ['campaigns', 'leads'], tech: ['scraping', 'alerts', 'jobgroups'] };
+const PAGE_AREA = { overview: 'start', campaigns: 'sales', leads: 'sales', schedule: 'sales', calls: 'talks', scraping: 'tech', alerts: 'tech', jobgroups: 'tech' };
+const AREA_PAGES = { sales: ['campaigns', 'leads', 'schedule'], tech: ['scraping', 'alerts', 'jobgroups'] };
 const AREA_HOME = { start: 'overview', sales: 'campaigns', talks: 'calls', tech: 'alerts' };
 const PHASE_BADGE = {
   running: ['good', '✓'], test_running: ['warning', '!'], draft: ['neutral', '○'], paused: ['neutral', '⏸'], finished: ['neutral', '■'],
@@ -836,9 +836,106 @@ function renderJobGroups(d) {
     : [emptyRow(4, t('jobs.termsEmpty'))]);
 }
 
+// --- Termine und Follow-ups (#833) ------------------------------------------
+
+const SCHEDULE_STATUS_KEYS = {
+  scheduled: 'schedule.status.scheduled', done: 'schedule.status.done', no_show: 'schedule.status.no_show',
+  rescheduled: 'schedule.status.rescheduled', cancelled: 'schedule.status.cancelled',
+  planned: 'schedule.status.planned', sent: 'schedule.status.sent', failed: 'schedule.status.failed',
+};
+const scheduleStatus = (status) => t(ownOr(SCHEDULE_STATUS_KEYS, status, 'schedule.status.unknown'));
+const scheduleDate = (iso) => (iso ? dateTime(iso) : '–');
+
+function scheduleErrorText(code) {
+  const own = code ? `schedule.error.${code}` : '';
+  return own && own in I18N.de ? t(own) : t('schedule.failed', { code: code || 'error' });
+}
+
+/** Wandelt eine wanduhrzeit aus datetime-local in einen ISO-Zeitpunkt in der Zeitzone der Seite um. */
+function zonedWallToIso(value, timezone) {
+  const base = Date.parse(`${value}Z`);
+  if (!Number.isFinite(base)) return null;
+  try {
+    const fmt = new Intl.DateTimeFormat('en-CA', {
+      timeZone: timezone || 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+    });
+    let guess = base;
+    for (let i = 0; i < 2; i += 1) {
+      const parts = fmt.formatToParts(new Date(guess));
+      const get = (type) => Number(parts.find((part) => part.type === type)?.value ?? 0);
+      const asUtc = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'));
+      guess -= asUtc - base;
+    }
+    return new Date(guess).toISOString();
+  } catch {
+    return new Date(base).toISOString();
+  }
+}
+
+function toIsoInput(raw) {
+  const value = String(raw || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)) return null;
+  if (/[zZ]$|[+-]\d{2}:\d{2}$/.test(value)) {
+    const ms = Date.parse(value);
+    return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+  }
+  return zonedWallToIso(value, state.timezone || 'Europe/Berlin');
+}
+
+function scheduleButtons(row, kind) {
+  const busy = !!state.scheduleBusy;
+  const move = controlButton(t('schedule.move'), () => {
+    const input = window.prompt(t('schedule.movePrompt'), row.start || row.scheduledAt || '');
+    if (input === null) return;
+    const iso = toIsoInput(input);
+    if (!iso) { state.scheduleMessage = { error: 'bad_start' }; renderSchedule(view.data.schedule || {}); return; }
+    if (kind === 'appointment') sendScheduleAction({ action: 'appointment_update', id: row.id, start: iso }, t('schedule.confirmMove'));
+    else sendScheduleAction({ action: 'followup_update', id: row.id, scheduledAt: iso }, t('schedule.confirmMove'));
+  }, busy);
+  if (kind === 'appointment') {
+    return [
+      move,
+      controlButton(t('schedule.done'), () => sendScheduleAction({ action: 'appointment_update', id: row.id, status: 'done' }, t('schedule.confirmDone')), busy || row.status === 'done' || row.status === 'cancelled'),
+      controlButton(t('schedule.cancel'), () => sendScheduleAction({ action: 'appointment_update', id: row.id, status: 'cancelled' }, t('schedule.confirmCancel')), busy || row.status === 'cancelled' || row.status === 'done'),
+    ];
+  }
+  return [
+    move,
+    controlButton(t('schedule.markSent'), () => sendScheduleAction({ action: 'followup_update', id: row.id, status: 'sent' }, t('schedule.confirmDone')), busy || row.status === 'sent'),
+    controlButton(t('schedule.cancel'), () => sendScheduleAction({ action: 'followup_update', id: row.id, status: 'cancelled' }, t('schedule.confirmCancel')), busy || row.status === 'cancelled'),
+  ];
+}
+
+function renderSchedule(d) {
+  const leadSelect = $('schedule-lead');
+  if (leadSelect) {
+    const current = leadSelect.value;
+    fill('schedule-lead', (d.leads || []).map((lead) => el('option', { value: lead.id, text: lead.dnc ? `${lead.firma} (DNC)` : lead.firma })));
+    if (current) leadSelect.value = current;
+  }
+  const message = state.scheduleMessage;
+  setText('schedule-status', message ? (message.error ? scheduleErrorText(message.error) : t(message.key, message.params)) : t('schedule.protectedHint'));
+  fill('schedule-appointments', (d.appointments || []).length ? d.appointments.map((row) => el('tr', {}, [
+    el('td', { class: 'nowrap', text: scheduleDate(row.start) }),
+    el('td', { class: 'num', text: row.durationMin === null ? '–' : t('schedule.min', { n: int.format(row.durationMin) }) }),
+    el('td', { text: t(row.execution === 'mensch' ? 'schedule.exec.human' : 'schedule.exec.agent') }),
+    el('td', {}, badge(row.status === 'cancelled' ? 'critical' : row.status === 'done' ? 'good' : 'neutral', '●', scheduleStatus(row.status))),
+    el('td', { text: `${row.leadName || '–'}${row.leadDnc ? ` · ${t('schedule.dnc')}` : ''}` }),
+    el('td', {}, el('span', { class: 'control-actions' }, scheduleButtons(row, 'appointment'))),
+  ])) : [emptyRow(6, t('schedule.emptyAppointments'))]);
+  fill('schedule-followups', (d.followups || []).length ? d.followups.map((row) => el('tr', {}, [
+    el('td', { class: 'nowrap', text: scheduleDate(row.scheduledAt) }),
+    el('td', { text: row.stage || '–' }),
+    el('td', {}, badge(row.status === 'cancelled' || row.status === 'failed' ? 'critical' : row.status === 'sent' ? 'good' : 'neutral', '●', scheduleStatus(row.status))),
+    el('td', { text: `${row.leadName || '–'}${row.leadDnc ? ` · ${t('schedule.dnc')}` : ''}` }),
+    el('td', {}, el('span', { class: 'control-actions' }, scheduleButtons(row, 'followup'))),
+  ])) : [emptyRow(5, t('schedule.emptyFollowups'))]);
+}
+
 // --- Seitenwechsel ---------------------------------------------------------
 
-const PAGE_RENDER = { campaigns: renderCampaigns, leads: renderLeads, calls: renderCalls, scraping: renderScraping, alerts: renderAlerts, jobgroups: renderJobGroups };
+const PAGE_RENDER = { campaigns: renderCampaigns, leads: renderLeads, schedule: renderSchedule, calls: renderCalls, scraping: renderScraping, alerts: renderAlerts, jobgroups: renderJobGroups };
 
 /** Zeichnet eine Seite aus ihrer Antwort; die Übersicht zeichnet app.js selbst. */
 function renderPage(page, d) {
@@ -941,6 +1038,17 @@ function initPages() {
   $('leads-campaign').addEventListener('change', () => searchLeads(true));
   $('history-close').addEventListener('click', closeLead);
   $('transcript-close').addEventListener('click', closeTranscript);
+  const createButton = $('schedule-create');
+  if (createButton) createButton.addEventListener('click', () => {
+    const leadId = ($('schedule-lead') || {}).value || '';
+    const start = toIsoInput(($('schedule-start') || {}).value || '');
+    const durationMin = Number((($('schedule-duration') || {}).value || '15').trim());
+    const execution = ($('schedule-execution') || {}).value || 'agent';
+    if (!leadId) { state.scheduleMessage = { error: 'bad_id' }; renderSchedule(view.data.schedule || {}); return; }
+    if (!start) { state.scheduleMessage = { error: 'bad_start' }; renderSchedule(view.data.schedule || {}); return; }
+    if (!Number.isInteger(durationMin)) { state.scheduleMessage = { error: 'bad_duration' }; renderSchedule(view.data.schedule || {}); return; }
+    sendScheduleAction({ action: 'appointment_create', leadId, start, durationMin, execution }, t('schedule.confirmCreate'));
+  });
   for (const name of PAGES) if (!pageView(name)) throw new Error(`Bereich der Seite „${name}“ fehlt in index.html`);
   window.addEventListener('hashchange', showPage);
   view.page = pageFromHash();

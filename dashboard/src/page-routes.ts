@@ -4,17 +4,17 @@
 
 import {
   AirtableError, createClient, isRecordId, loadAlertsExtra, loadCallQualityExtra, loadCampaignExtra, loadJobGroupsExtra, loadOpenProposals,
-  loadScrapingExtra, resetPacingForTests, TABLES,
+  loadScheduleExtra, loadScrapingExtra, resetPacingForTests, TABLES,
   type Client,
 } from './airtable.ts';
 import { INFLIGHT_WAIT_MS, resetInflightForTests, shareInflight } from './inflight.ts';
 import {
-  buildAlerts, buildCallQuality, buildCalls, buildCampaigns, buildJobGroups, buildLeadDetail, buildLeads, buildScraping, findCall, parseLeadsQuery,
+  buildAlerts, buildCallQuality, buildCalls, buildCampaigns, buildJobGroups, buildLeadDetail, buildLeads, buildSchedule, buildScraping, findCall, parseLeadsQuery,
   transcriptBase,
 } from './pages.ts';
 import { readTranscript, type TranscriptStore } from './transcripts.ts';
 import { loadWatchData } from './watch.ts';
-import type { AlertsExtra, CallQualityExtra, CampaignExtra, JobGroupsExtra, PageName, Raw, Scope, ScrapingExtra, WatchStore } from './types.ts';
+import type { AlertsExtra, CallQualityExtra, CampaignExtra, JobGroupsExtra, PageName, Raw, ScheduleExtra, Scope, ScrapingExtra, WatchStore } from './types.ts';
 
 /** Fehler als Code, gleich aufgebaut wie in index.ts; die Oberfläche übersetzt ihn (Schlüssel source.*). */
 interface SourceError {
@@ -53,6 +53,7 @@ export interface PageSource {
 const PAGES = new Map<string, PageName>([
   ['/api/campaigns', 'campaigns'], ['/api/leads', 'leads'], ['/api/lead', 'lead'], ['/api/scraping', 'scraping'], ['/api/alerts', 'alerts'],
   ['/api/jobgroups', 'jobgroups'], ['/api/calls', 'calls'], ['/api/transcript', 'transcript'], ['/api/quality', 'quality'],
+  ['/api/schedule', 'schedule'],
 ]);
 
 /** Wie in index.ts: höchstens 3 Anfragen pro Sekunde (der Takt selbst gilt für alle Clients, airtable.ts); nach einem 429 sperrt Airtable die Base 30 Sekunden. */
@@ -72,8 +73,8 @@ interface Slot<T> {
 // Zwischenspeicher je Worker-Instanz, wie der Grundstand: bereits reduzierte Daten, für alle Angemeldeten gleich.
 const held: {
   campaigns: Held<CampaignExtra> | null; scraping: Held<ScrapingExtra> | null; alerts: Held<AlertsExtra> | null; jobgroups: Held<JobGroupsExtra> | null;
-  quality: Held<CallQualityExtra> | null;
-} = { campaigns: null, scraping: null, alerts: null, jobgroups: null, quality: null };
+  quality: Held<CallQualityExtra> | null; schedule: Held<ScheduleExtra> | null;
+} = { campaigns: null, scraping: null, alerts: null, jobgroups: null, quality: null, schedule: null };
 
 /**
  * Zahl der offenen Vorschläge zu den Suchbegriffen für die Übersicht (#284). Die Vorschläge entstehen einmal im
@@ -94,9 +95,17 @@ export function resetPagesForTests(): void {
   held.alerts = null;
   held.jobgroups = null;
   held.quality = null;
+  held.schedule = null;
   resetInflightForTests();
   resetPacingForTests();
 }
+
+/** Nach einer Schreibaktion auf Termine/Follow-ups: den Zwischenspeicher der Seite leeren. */
+export function invalidateScheduleCache(): void {
+  scheduleVersion += 1;
+  held.schedule = null;
+}
+let scheduleVersion = 0;
 
 const log = (level: 'log' | 'error', data: Record<string, unknown>): void => console[level](JSON.stringify(data));
 
@@ -266,6 +275,20 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
       log('error', { message: 'watch_store_read', ok: false, error: error instanceof Error ? error.message : String(error) });
       return done({ ...page, watchError: 'watch_store' }, extra.error);
     }
+  }
+  if (name === 'schedule') {
+    let version = scheduleVersion;
+    let extra;
+    // Ein Schreibvorgang während eines Abrufs darf keinen älteren Stand in den Zwischenspeicher legen; nach dem
+    // Schreiben wird so lange mit der neuen Version frisch geladen, bis kein Schreibvorgang mehr dazwischenkam.
+    for (;;) {
+      const current = version;
+      const slot = { get: () => held.schedule, set: (next: Held<ScheduleExtra>) => { if (current === scheduleVersion) held.schedule = next; } };
+      extra = await extraOf(`schedule:${current}`, slot, () => loadScheduleExtra(client, now));
+      if (current === scheduleVersion) break;
+      version = scheduleVersion;
+    }
+    return extra.data ? done(buildSchedule(raw, extra.data, now, scope), extra.error) : failed(extra.error);
   }
   if (name === 'jobgroups') {
     const extra = await extraOf('jobgroups', {

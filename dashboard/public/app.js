@@ -17,7 +17,7 @@ const MODE = {
 };
 const LEVEL_BADGE = { critical: ['critical', '✕'], error: ['critical', '!'], warn: ['warning', '!'], info: ['neutral', 'i'] };
 
-const state = { scope: 'all', lang: 'de', data: null, dataAt: null, loaded: false, fetchError: '', timer: null, timezone: 'Europe/Berlin', viewer: '', live: undefined, control: null, controlMessage: '', proposals: null, proposalsAt: 0, quality: null, qualityStale: false, watchBusy: false, watchMessage: null, watchMessageNo: 0 };
+const state = { scope: 'all', lang: 'de', data: null, dataAt: null, loaded: false, fetchError: '', timer: null, timezone: 'Europe/Berlin', viewer: '', live: undefined, control: null, controlMessage: '', proposals: null, proposalsAt: 0, quality: null, qualityStale: false, scheduleBusy: false, scheduleMessage: null, scheduleMessageNo: 0, watchBusy: false, watchMessage: null, watchMessageNo: 0 };
 
 const store = {
   get(key) { try { return localStorage.getItem(key); } catch { return null; } },
@@ -753,6 +753,50 @@ function jumpTo(id) {
   if (typeof target.scrollIntoView === 'function') target.scrollIntoView({ block: 'start' });
   target.setAttribute('tabindex', '-1');
   if (typeof target.focus === 'function') target.focus();
+}
+
+// --- Termine und Follow-ups (#833) -----------------------------------------
+
+/** Schickt eine Termin-/Follow-up-Änderung über /api/control und lädt die Seite neu. */
+async function sendScheduleAction(body, question) {
+  if (state.scheduleBusy || !window.confirm(question)) return;
+  state.scheduleBusy = true;
+  const createButton = $('schedule-create');
+  if (createButton) createButton.disabled = true;
+  try {
+    let message;
+    try {
+      message = await postControl(body);
+    } catch {
+      message = { key: 'control.failed', params: { code: 'network' } };
+    }
+    if (message.key === 'control.done' || message.key === 'control.doneNoLog' || message.key === 'control.unchanged') {
+      state.scheduleMessage = { key: 'schedule.saved' };
+    } else if (message.key === 'control.failed' && message.params && message.params.code) {
+      state.scheduleMessage = { error: message.params.code };
+    } else if (message.key === 'banner.session') {
+      state.scheduleMessage = { key: 'banner.session' };
+    } else {
+      state.scheduleMessage = { error: 'error' };
+    }
+    const shown = (state.scheduleMessageNo = (state.scheduleMessageNo || 0) + 1);
+    setTimeout(() => {
+      if (state.scheduleMessageNo !== shown) return;
+      state.scheduleMessage = null;
+      if (view.page === 'schedule') setText('schedule-status', '');
+    }, 30000);
+    await load();
+  } finally {
+    state.scheduleBusy = false;
+    if (createButton) createButton.disabled = false;
+    if (view.page === 'schedule' && view.data && view.data.schedule) {
+      try {
+        drawPage('schedule', view.data.schedule);
+      } catch (error) {
+        console.error('renderPage', 'schedule', error);
+      }
+    }
+  }
 }
 
 // --- „Braucht dich“ auf der Startseite (#826) ---------------------------------

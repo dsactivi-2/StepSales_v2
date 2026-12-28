@@ -10,6 +10,17 @@ Gemeinsame Sicht für Denis und Adel auf den Betrieb, mit fünf Schaltern. „Vo
 
 Dazu kommen die Seiten je Bereich (#222, Abschnitt „Seiten“). Betrieb, Secrets und Kontrolle aller Stufen stehen im Runbook [`docs/runbooks/dashboard.md`](../docs/runbooks/dashboard.md); dieses README beschreibt den Quelltext.
 
+
+## Seite „Termine“ (#833)
+
+Die Seite **Termine** (`#schedule`, Verkauf) zeigt Termine und Follow-ups an einer Stelle. Gelesen werden nur die sicheren Felder: `Termine` (Termin-ID, Start, Dauer Min, Durchführung, Status, Lead, Testdaten), `Follow-ups` (FU-ID, Stufe, Status, Geplant für, Gesendet am, Lead, Testdaten). `Kontext für Agent`, `Empfänger` und `Fehler` gehen nie an die Oberfläche.
+
+Schreiben geht über `/api/control` (gleicher Origin-, JSON-, Bestätigungs- und Token-Schutz wie die Schalter):
+
+- `appointment_create` (Lead, Start, Dauer 5–480 Min., Durchführung): prüft zuerst die Anrufzeiten aus `Config` (`timezone`, `call_days`, `call_window_start`, `call_window_end`; Ablehnung 422 `outside_call_hours`) und, dass der Lead nicht `DNC`/Status `dnc` ist (409 `lead_dnc`). Neue Termine sind immer `scheduled`, übernehmen `Testdaten` des Leads und bekommen eine neue `Termin-ID`.
+- `appointment_update` (Start, Dauer, Durchführung oder Status) und `followup_update` (Geplant für, Status; bei `sent` wird `Gesendet am` gesetzt).
+- Jede Änderung schreibt **zuerst** einen Eintrag ins `Fehler-Log` (Stufe `info`, Workflow `Voice Control (Dashboard)`, JSON mit Person, Zeit, Tabelle, alt/neu) und erst danach nach Airtable; scheitert Airtable, folgt ein Fehlereintrag. Tests: `test/schedule.test.ts`, Seite: `test/client-errors.test.ts`.
+
 ## Generator: Typen, Feldlisten und einfache Formulare (#828)
 
 `scripts/generate-schema.mjs` liest [`airtable/schema.json`](../airtable/schema.json) und erzeugt zwei Dateien, die nicht von Hand geändert werden:
@@ -72,6 +83,7 @@ Die Navigation (am Rechner links, am Handy unten; seit #826 nach Bereichen geord
 | Leads | Suche nach Firma, Auswahl nach Status und Kampagne, höchstens 100 Zeilen. Ein Klick auf die Firma öffnet die Historie: Anrufe (Zeit, Art, Ergebnis, Dauer, Agent, Kampagne), Angebote, Zahlungen | `Leads`, `Anrufe`, `Angebote`, `Zahlungen`, `Kampagnen` | `/api/leads`, `/api/lead?id=…` |
 | Scraping | Läufe des Monats, Anzeigen gelesen und gültig, Kosten in US-Dollar bzw. Credits, je Quelle; Lead-Regeln mit Limit je Lauf und Kostendeckeln; die neuesten 50 Läufe | `Quell-Läufe`, `Lead-Regeln`, `Kampagnen` | `/api/scraping` |
 | Fehler und Alerts | offene Einträge nach Stufe, Quelle und Workflow; „Alert steht aus“ und „Alert gesendet“; erledigte Einträge der letzten 7 Tage | `Fehler-Log` | `/api/alerts` |
+| Termine (#833) | Termine und Follow-ups mit Beginn, Dauer, Durchführung, Status und Lead; Anlegen, Verschieben, Erledigt/Absagen und Follow-up-Status mit Rückfrage und Protokoll im Fehler-Log. Termine außerhalb der Anrufzeiten und neue Termine für DNC-Leads werden abgelehnt. Liest keine `Empfänger`-E-Mail, keinen `Fehler`-Text und keinen `Kontext für Agent` | `Termine`, `Follow-ups`, `Leads`, `Config` | `/api/schedule` |
 | Berufsgruppen (#284, nur Anzeige) | letzter Monatsbericht (Datenstand, Kurzfassung, Hinweis bei veralteten Daten), offene Vorschläge zu den Suchbegriffen mit Regel, Kampagne, Kennzahlen, Begründung und Verfallsdatum, Verlauf (angenommen, abgelehnt, verfallen, umgesetzt), aktive Suchbegriffe je Lead-Regel. Der Begriff führt zur Zeile in Airtable; angenommen und abgelehnt wird dort | `Berufsgruppen-Berichte`, `Suchbegriff-Vorschläge`, `Lead-Regeln`, `Kampagnen` | `/api/jobgroups` |
 
 Nicht auf diesen Seiten: die Liste „Leads in Prüfung“ mit Freigabe (#288), die Schalter (#221); beide stehen auf der Startseite.

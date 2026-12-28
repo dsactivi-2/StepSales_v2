@@ -91,6 +91,8 @@ export function fixtures(now: Date): Record<string, { id: string; fields: Record
       { id: 'recTESTVORSCHL03', fields: { Vorschlag: 'TEST 3', Begriff: 'TEST Vorschlag Umgesetzt', Art: 'aufnehmen', 'Lead-Regel': ['recTESTREGEL0001'], Status: 'umgesetzt', 'Entschieden am': at(-3000), 'Umgesetzt am': at(-2900), 'Entschieden von': 'TEST Person' } },
       { id: 'recTESTVORSCHL04', fields: { Vorschlag: 'TEST 4', Begriff: 'TEST Vorschlag Abgelehnt', Art: 'aufnehmen', Status: 'abgelehnt', 'Entschieden am': at(-100) } },
     ]],
+    [TABLES.appointments]: [[]],
+    [TABLES.followups]: [[]],
     [TABLES.runs]: [[
       { id: 'recTESTLAUF00001', fields: { Quelle: 'indeed', Provider: 'theirstack', Status: 'succeeded', Gestartet: at(-120), Beendet: at(-118), 'Anzeigen vorhanden': 300, 'Anzeigen gelesen': 134, 'Anzeigen gültig': 90, 'Credits geplant': 134, 'Credits verbraucht': 134, Topf: 'TEST Topf', Kampagne: ['recTESTKAMPAGNE1'], Testdaten: true } },
       { id: 'recTESTLAUF00002', fields: { Quelle: 'stepstone', Provider: 'apify', Status: 'failed', Gestartet: at(-240), 'Anzeigen gelesen': 0, 'Anzeigen gültig': 0, 'Kostendeckel USD': 1, Fehler: 'TEST Fehler im Lauf', Testdaten: true } },

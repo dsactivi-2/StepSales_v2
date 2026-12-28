@@ -17,6 +17,7 @@ const T = {
   offers: 'tblysTSwcnTCjcd9p', payments: 'tbltUaSlEoArrQpgW', errors: 'tbl4Bi56YZstrhe6i', campaigns: 'tbl0U04ayfsMry4mc',
   actions: 'tbltwhCG15ttfQ8aY', rules: 'tbl9o4exgU3Wq1DoX', runs: 'tbl0K4k27sAczQhtM',
   companies: 'tbl2TL3aK8ttn5hGe', proposals: 'tblNHhlFqTheKuzhK', reports: 'tblaOE1GWoLvJMkhw',
+  appointments: 'tbl4lisj3qqeg8fwV', followups: 'tblTnWina3R6xUidx',
 };
 
 // Fester Startwert: jede Ausführung zeigt dieselben Zahlen.
@@ -155,7 +156,14 @@ function build() {
   }));
   rules[0].fields.Suchbegriffe = 'TEST Bauleiter\nTEST Polier\nTEST Maurer';
 
+  const appointments = [
+    { id: id('APPT', 1), fields: { 'Termin-ID': 'TEST-T-1', Start: at(60), 'Dauer Min': 30, 'Durchführung': 'agent', Status: 'scheduled', Lead: [leads[0].id], Testdaten: true } },
+  ];
+  const followups = [
+    { id: id('FUP', 1), fields: { 'FU-ID': 'TEST-FU-1', Stufe: 'fu1', Status: 'planned', 'Geplant für': at(120), Lead: [leads[0].id], Testdaten: true } },
+  ];
   return {
+    [T.appointments]: appointments, [T.followups]: followups,
     [T.companies]: companies, [T.proposals]: proposals, [T.reports]: reports,
     [T.config]: config, [T.packages]: [{ id: id('PKG', 1), fields: { Platzhalter: true } }], [T.leads]: leads, [T.calls]: calls, [T.offers]: offers,
     [T.payments]: payments, [T.errors]: errors, [T.campaigns]: campaigns, [T.actions]: actions, [T.rules]: rules, [T.runs]: runs,
@@ -172,8 +180,9 @@ function record(request, send, table, recordId) {
   request.on('data', (chunk) => { raw += chunk; });
   request.on('end', () => {
     const records = raw ? JSON.parse(raw).records || [] : [];
-    if (request.method === 'POST' && table === T.errors) {
-      const added = records.map(({ fields }, i) => ({ id: id('NEW', data[table].length + i + 1), fields }));
+    if (request.method === 'POST' && (table === T.errors || (table === T.appointments && !recordId))) {
+      const prefix = table === T.appointments ? 'NEWAPPT' : 'NEW';
+      const added = records.map(({ fields }, i) => ({ id: id(prefix, data[table].length + i + 1), fields }));
       data[table].push(...added);
       return send(200, { records: added });
     }
@@ -209,6 +218,11 @@ createServer((request, response) => {
         return send(422, { error: { type: 'MOCK_UNKNOWN_FORMULA', message: `Der Airtable-Ersatz kennt diese Formel für das Fehler-Log nicht: ${formula}` } });
       }
       all = all.filter((record) => (record.fields.Erledigt === true) === resolved);
+    }
+    if (match[1] === T.appointments && body.filterByFormula !== undefined) {
+      const wanted = /\{Termin-ID\}='([^']+)'/.exec(String(body.filterByFormula))?.[1];
+      if (wanted) all = all.filter((record) => record.fields['Termin-ID'] === wanted);
+      else return send(422, { error: { type: 'MOCK_UNKNOWN_FORMULA', message: `Der Airtable-Ersatz kennt diese Formel für Termine nicht: ${body.filterByFormula}` } });
     }
     if (match[1] === T.proposals && body.filterByFormula !== undefined) {
       // Zahl der offenen Vorschläge für die Übersicht (#284): die einzige Formel, die das Dashboard hier schickt.

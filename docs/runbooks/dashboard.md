@@ -337,6 +337,10 @@ npx wrangler secret put KAMPAGNEN_IMPORT_PERSONEN
 
 Zurücknehmen: `npx wrangler secret delete KAMPAGNEN_IMPORT_SECRET` oder den Workflow in n8n abschalten.
 
+### Termine und Follow-ups schreiben (#833)
+
+Die Seite **Termine** (`#schedule`) nutzt `/api/control` mit den Aktionen `appointment_create`, `appointment_update` und `followup_update` und schreibt mit `AIRTABLE_WRITE_TOKEN` in die Tabellen `Termine` und `Follow-ups`. Jede Änderung wird zuerst im `Fehler-Log` protokolliert (Stufe `info`, Workflow `Voice Control (Dashboard)`, Person in `Meldung`), danach nach Airtable geschrieben. `appointment_create` und das Verschieben eines Termins prüfen die Anrufzeiten aus `Config` (`timezone`, `call_days`, `call_window_start`, `call_window_end`) und lehnen Termine außerhalb mit 422 `outside_call_hours` ab; DNC-Leads bekommen keinen neuen Termin (409 `lead_dnc`). Neue Termine sind immer `scheduled` und übernehmen `Testdaten` des Leads. Gelesen werden keine `Empfänger`-E-Mails, kein `Kontext für Agent` und kein `Fehler`-Text. Ohne Schreib-Token bleibt die Seite lesbar, Schreibaktionen antworten 503.
+
 ## Wächter (Issue #696)
 
 Was er prüft: [`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Wächter“. Stand 2026-12-23: deployt mit Version `b96c7e06` (siehe „Deploy-Verlauf“), beide Secrets gesetzt, Probe der Nachricht bestanden.
