@@ -227,7 +227,7 @@ export interface Summary {
 // ---- Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222) ----
 
 /** Jede Antwort einer Seite nennt sich im Feld page; „lead“ ist die Historie eines Leads. */
-export type PageName = 'campaigns' | 'leads' | 'lead' | 'scraping' | 'alerts' | 'jobgroups' | 'calls' | 'transcript' | 'quality' | 'schedule' | 'evaluation';
+export type PageName = 'campaigns' | 'leads' | 'lead' | 'scraping' | 'alerts' | 'jobgroups' | 'calls' | 'transcript' | 'quality' | 'schedule' | 'evaluation' | 'evaluationdrill' | 'evaluationcall';
 
 /**
  * Ein Anruf für die Zahlen je Kampagne und die Historie eines Leads: alle Anrufe bis zur Seitengrenze,
@@ -697,7 +697,7 @@ export interface SchedulePage extends PageBase {
 
 export type EvaluationDirection = 'outbound' | 'inbound';
 
-/** Anruf, soweit die Auswertung ihn braucht: Zuordnung (Agent, Richtung, Kampagne) und Quote nach Anrufmonat. */
+/** Anruf, soweit die Auswertung ihn braucht: Zuordnung (Agent, Richtung, Kampagne), Quote und erklärende Werte (#837, #838). */
 export interface EvaluationCall {
   id: string;
   start: string | null;
@@ -706,6 +706,105 @@ export interface EvaluationCall {
   test: boolean;
   /** Record-ID aus Anrufe.Kampagne; null = keine. Dimension des Monatsspeichers (#838). */
   campaign: string | null;
+  outcome: string;
+  durationSec: number | null;
+  /** Anrufe.Einwand-Typ; leer = fehlt. */
+  objection: string;
+  responseMedianMs: number | null;
+  responseMaxMs: number | null;
+  responseMeasurements: number | null;
+  assistantMessages: number | null;
+  overlaps: number | null;
+  toolErrors: number | null;
+  toolFailures: number | null;
+  promptVersion: string;
+}
+
+/** Anruf mit Gesprächsinhalt für die Detailansicht (#837); nur auf ausdrücklichen Klick eines Anrufs gelesen. */
+export interface EvaluationCallRecord extends EvaluationCall {
+  callId: string;
+  summary: string;
+  langfuseUrl: string;
+}
+
+/** Termin, soweit er als Ursache zu einem Anruf gehört (#837). */
+export interface EvaluationAppointment {
+  id: string;
+  start: string | null;
+  status: string;
+  execution: string;
+  test: boolean;
+  call: string | null;
+}
+
+export type EvaluationDrillMetric = 'calls' | 'paid' | 'closed' | 'unassigned' | 'refunded' | 'mismatch';
+
+/** Eine Zeile der Anrufliste hinter einer Zahl: ein Anruf, mit den erklärenden Werten. */
+export interface EvaluationDrillRow {
+  id: string;
+  start: string | null;
+  agent: string;
+  direction: EvaluationDirection;
+  type: string;
+  outcome: string;
+  durationSec: number | null;
+  objection: string;
+  responseMedianMs: number | null;
+  responseMaxMs: number | null;
+  responseMeasurements: number | null;
+  assistantMessages: number | null;
+  overlaps: number | null;
+  toolErrors: number | null;
+  toolFailures: number | null;
+  promptVersion: string;
+  /** Zahl der nicht gelöschten Angebote zu diesem Anruf (nur echte Daten). */
+  offers: number;
+  /** Zahl der hinter dieser Zeile gezählten Zahlungen (bei Zahlungs-Metriken; sonst 1 bei calls). */
+  payments: number;
+  /** Summe Betrag erhalten der gezählten Zahlungen; null ohne Zahlungs-Metrik. */
+  amount: number | null;
+}
+
+export interface EvaluationDrillPage extends PageBase {
+  page: 'evaluationdrill';
+  month: string;
+  metric: EvaluationDrillMetric;
+  direction: EvaluationDirection | null;
+  agent: string | null;
+  rows: EvaluationDrillRow[];
+  /** Gezählte Einheiten: Anrufe bei calls, sonst Zahlungen (kann über rows.length liegen). */
+  transactions: number;
+  /** Passende Zahlungen ohne Anruf (ohne Zuordnung oder Kette fehlt); nicht in rows. */
+  withoutCall: number;
+}
+
+export interface EvaluationCallDetailPage extends PageBase {
+  page: 'evaluationcall';
+  call: {
+    id: string;
+    start: string | null;
+    agent: string;
+    direction: EvaluationDirection;
+    type: string;
+    outcome: string;
+    durationSec: number | null;
+    objection: string;
+    responseMedianMs: number | null;
+    responseMaxMs: number | null;
+    responseMeasurements: number | null;
+    assistantMessages: number | null;
+    overlaps: number | null;
+    toolErrors: number | null;
+    toolFailures: number | null;
+    promptVersion: string;
+    /** null = leer/fehlt; nie erfunden. */
+    summary: string | null;
+    /** Nur https/http; sonst null (kein unsicheres Schema). */
+    langfuseUrl: string | null;
+    transcript: { state: TranscriptState; items: TranscriptItem[]; itemCount: number };
+    offers: { id: string; status: string; finalPrice: number | null; validUntil: string | null }[];
+    appointments: { id: string; start: string | null; status: string; execution: string }[];
+  };
 }
 
 export interface EvaluationExtra {

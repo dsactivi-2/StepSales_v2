@@ -950,7 +950,10 @@ test('Auswertung: Monat streng geprüft, Anrufe der Auswertung nur bei offener S
   const body = await t.body('/api/evaluation');
   assert.deepEqual(t.tables(), [...BASE, TABLES.calls]);
   const callQuery = t.airtable.calls.at(-1)!;
-  assert.deepEqual(callQuery.body.fields, ['Start', 'Agent', 'Typ', 'Testdaten', 'Kampagne']);
+  assert.deepEqual(callQuery.body.fields, [
+    'Start', 'Agent', 'Typ', 'Testdaten', 'Kampagne', 'Ergebnis', 'Dauer Sek', 'Einwand-Typ', 'Antwortzeit Median ms',
+    'Antwortzeit Max ms', 'Antwortzeit Messwerte', 'Antworten Agentin', 'Überlappungen', 'Tool-Fehler', 'Tool-Ausfälle', 'Prompt-Version',
+  ]);
   assert.deepEqual(callQuery.body.sort, [{ field: 'Start', direction: 'desc' }]);
   assert.equal(body.page, 'evaluation');
   assert.equal(body.month, '2026-12');
@@ -1038,4 +1041,64 @@ test('Monatsspeicher: KV-Lesefehler verhindert jeden Schreibzugriff, die Seite b
   } finally {
     console.error = original;
   }
+});
+
+test('Auswertung-Anrufliste und Anrufdetails: Klick-Zahlen, Zusammenfassung, Transkript, Langfuse (#837)', async () => {
+  const realCall = 'recREALCALL000001';
+  const realOffer = 'recREALOFFER00001';
+  const realPayment = 'recREALPAY0000001';
+  const transcriptStore = {
+    get: async (key: string) => (key === 'transkripte/v1/call-REAL-1.json'
+      ? { size: 100, text: async () => JSON.stringify({ version: 1, call_id: 'call-REAL-1', items: [{ role: 'agent', text: 'TEST Transkript', at: '2026-11-15T10:00:02.000Z' }] }) }
+      : null),
+  };
+  const t = setup({ TRANSCRIPTS: transcriptStore }, (data) => {
+    data[TABLES.calls] = [[{
+      id: realCall,
+      fields: {
+        Start: '2026-11-15T10:00:00.000Z', Agent: 'stepsales-gptlive', Typ: 'erstgespraech', Ergebnis: 'offer_promised', Testdaten: false,
+        'Dauer Sek': 120, 'Einwand-Typ': 'price', 'Antwortzeit Median ms': 1200, 'Antwortzeit Max ms': 1600, 'Antwortzeit Messwerte': 2,
+        'Antworten Agentin': 3, 'Überlappungen': 1, 'Tool-Fehler': 0, 'Prompt-Version': 'v1', 'Call-ID': 'call-REAL-1',
+        Zusammenfassung: 'TEST Echte Zusammenfassung', 'Langfuse Trace': 'https://cloud.langfuse.com/trace/abc',
+        'Anrufer-Nummer': '+4930123456789',
+      },
+    }]];
+    data[TABLES.offers] = [[{ id: realOffer, fields: { Status: 'paid', Endpreis: 1000, Testdaten: false, Anruf: [realCall] } }]];
+    data[TABLES.payments] = [[{ id: realPayment, fields: { Status: 'paid', 'Betrag erhalten': 1000, 'Betrag erwartet': 1000, 'Bezahlt am': '2026-11-20T10:00:00.000Z', Testdaten: false, Angebot: [realOffer] } }]];
+    data[TABLES.appointments] = [[{ id: 'recREALAPPT000001', fields: { Start: '2026-11-16T10:00:00.000Z', Status: 'scheduled', Durchführung: 'agent', Testdaten: false, Erstgespräch: [realCall] } }]];
+  });
+
+  // Ungültige Eingaben: 400 vor jeder Airtable-Anfrage.
+  for (const path of ['/api/evaluation/drill?month=2026-11&metric=zahlen', '/api/evaluation/drill?month=2026-11&metric=calls&direction=quer', '/api/evaluation/call?id=', '/api/evaluation/call?id=rec123']) {
+    assert.equal((await t.get(path)).status, 400, path);
+  }
+  assert.equal(t.airtable.calls.length, 0);
+
+  const drill = await t.body('/api/evaluation/drill?month=2026-11&metric=paid');
+  assert.equal(drill.page, 'evaluationdrill');
+  assert.deepEqual([drill.metric, drill.month, drill.transactions, drill.withoutCall], ['paid', '2026-11', 1, 0]);
+  assert.equal(drill.rows.length, 1);
+  const row = drill.rows[0];
+  assert.deepEqual(
+    [row.id, row.direction, row.agent, row.durationSec, row.objection, row.responseMedianMs, row.toolErrors, row.toolFailures, row.promptVersion, row.offers, row.payments, row.amount],
+    [realCall, 'outbound', 'stepsales-gptlive', 120, 'price', 1200, 0, null, 'v1', 1, 1, 1000],
+  );
+  // Die Liste enthält keine Zusammenfassung und keine Nummer.
+  assert.ok(!JSON.stringify(drill).includes('TEST Echte Zusammenfassung'));
+  assert.ok(!JSON.stringify(drill).includes('+4930123456789'));
+
+  const detail = await t.body(`/api/evaluation/call?id=${realCall}`);
+  assert.equal(detail.page, 'evaluationcall');
+  assert.deepEqual([detail.call.id, detail.call.summary, detail.call.langfuseUrl, detail.call.toolFailures], [
+    realCall, 'TEST Echte Zusammenfassung', 'https://cloud.langfuse.com/trace/abc', null,
+  ]);
+  assert.deepEqual([detail.call.transcript.state, detail.call.transcript.items.length, detail.call.transcript.items[0].text], ['ok', 1, 'TEST Transkript']);
+  assert.deepEqual(detail.call.offers.map((o: any) => [o.id, o.status, o.finalPrice]), [[realOffer, 'paid', 1000]]);
+  assert.deepEqual(detail.call.appointments.map((a: any) => [a.status, a.execution]), [['scheduled', 'agent']]);
+  assert.ok(!JSON.stringify(detail).includes('+4930123456789'));
+
+  // Unbekannter Anruf: 404, ohne Anrufdetail- oder Terminabfrage (Bestand aus dem Zwischenspeicher).
+  const before = t.tables().length;
+  assert.equal((await t.get('/api/evaluation/call?id=recUNBEKANNT00001')).status, 404);
+  assert.equal(t.tables().length, before);
 });

@@ -17,10 +17,12 @@ import {
   byScope, callStats, campaignRunsOn, countBy, DEFAULT_TZ, formatter, LEAD_STATUS_ORDER, localTime, OFFER_OPEN, stuckAfter, time,
 } from './summary.ts';
 import type {
-  AlertsExtra, AlertsPage, Appointment, CallRow, CallsPage, Campaign, CampaignCall, CampaignExtra, CampaignPhase, CampaignRow, CampaignsPage, ErrorRow, EvaluationAgentRow, EvaluationCall,
-  EvaluationDirection, EvaluationDirectionSummary, EvaluationExtra, EvaluationMoney, EvaluationMonthGroup, EvaluationMonthSnapshot, EvaluationPage, EvaluationPeriodSummary, FollowUp, JobGroupsExtra, JobGroupsPage, Lead,
+  AlertsExtra, AlertsPage, Appointment, CallRow, CallsPage, Campaign, CampaignCall, CampaignExtra, CampaignPhase, CampaignRow, CampaignsPage, ErrorRow, EvaluationAgentRow, EvaluationAppointment, EvaluationCall,
+  EvaluationCallDetailPage, EvaluationCallRecord, EvaluationDirection, EvaluationDirectionSummary, EvaluationDrillMetric, EvaluationDrillPage, EvaluationDrillRow, EvaluationExtra, EvaluationMoney, EvaluationMonthGroup, EvaluationMonthSnapshot, EvaluationPage,
+  EvaluationPeriodSummary, FollowUp, JobGroupsExtra, JobGroupsPage, Lead,
   LeadDetail, LeadItem, LeadsPage, LeadsQuery, MoneyStats, Offer, PageBase, PageName, Payment, Proposal, ProposalRow, ProposalStatus, QualityCall,
   QualityPage, QualityRole, QualityRow, Raw, RunTotals, ScheduleExtra, SchedulePage, Scope, ScrapingExtra, ScrapingPage, SourceRun,
+  TranscriptItem, TranscriptState,
 } from './types.ts';
 
 export const LEADS_LIMIT = 100;
@@ -818,7 +820,182 @@ export function buildEvaluation(
   };
 }
 
-// ---- Berufsgruppen (#284, ADR-0031): nur Anzeige ----
+// ---- Seite Auswertung: Anrufdetails und Ursachen (#837) ----
+
+export const EVALUATION_DRILL_METRICS: readonly EvaluationDrillMetric[] = ['calls', 'paid', 'closed', 'unassigned', 'refunded', 'mismatch'];
+
+/** Eingaben der Anrufliste hinter einer Zahl; `null` = ungültig (400). Keine Eingabe wird zu einer Airtable-Formel. */
+export function parseEvaluationDrillQuery(params: URLSearchParams): { metric: EvaluationDrillMetric; direction: EvaluationDirection | null; agent: string | null } | null {
+  const metric = (params.get('metric') ?? '').trim();
+  if (!(EVALUATION_DRILL_METRICS as readonly string[]).includes(metric)) return null;
+  const dir = (params.get('direction') ?? '').trim();
+  if (dir && dir !== 'outbound' && dir !== 'inbound') return null;
+  const agent = (params.get('agent') ?? '').trim().slice(0, 100);
+  return { metric: metric as EvaluationDrillMetric, direction: dir ? (dir as EvaluationDirection) : null, agent: agent || null };
+}
+
+/**
+ * Anrufe hinter einer Zahl (#837). Es gelten dieselben Regeln wie in `buildEvaluation`: Testdaten draußen,
+ * Bezahlung nur Status `paid` nach `Bezahlt am`, Quote/Abschlüsse nach dem Monat des Anrufs, Zuordnung nur
+ * über Zahlung → Angebot → Anruf → Agent. Eine Zeile je Anruf; `payments` nennt, wie viele gezählte Zahlungen
+ * dahinterstehen (Summe der `payments` = `transactions`). Zahlungen ohne Anruf stehen in `withoutCall`.
+ */
+export function buildEvaluationDrill(
+  raw: Raw, extra: EvaluationExtra, month: string, query: { metric: EvaluationDrillMetric; direction: EvaluationDirection | null; agent: string | null }, now: Date,
+): EvaluationDrillPage {
+  const ctx = evaluationContext(raw, extra, now);
+  const offersByCall = new Map<string, number>();
+  for (const offer of raw.offers) {
+    if (offer.test || !offer.call) continue;
+    offersByCall.set(offer.call, (offersByCall.get(offer.call) ?? 0) + 1);
+  }
+  const rows = new Map<string, EvaluationDrillRow>();
+  const matchesFilter = (agent: string, direction: EvaluationDirection): boolean =>
+    (!query.direction || direction === query.direction) && (!query.agent || agent.trim() === query.agent);
+  const addRow = (call: EvaluationCall, direction: EvaluationDirection, payment?: Payment, counted = true): void => {
+    let row = rows.get(call.id);
+    if (!row) {
+      row = {
+        id: call.id,
+        start: call.start,
+        agent: call.agent.trim(),
+        direction,
+        type: call.type,
+        outcome: call.outcome,
+        durationSec: call.durationSec,
+        objection: call.objection,
+        responseMedianMs: call.responseMedianMs,
+        responseMaxMs: call.responseMaxMs,
+        responseMeasurements: call.responseMeasurements,
+        assistantMessages: call.assistantMessages,
+        overlaps: call.overlaps,
+        toolErrors: call.toolErrors,
+        toolFailures: call.toolFailures,
+        promptVersion: call.promptVersion,
+        offers: offersByCall.get(call.id) ?? 0,
+        payments: 0,
+        amount: payment ? 0 : null,
+      };
+      rows.set(call.id, row);
+    }
+    if (!counted) return;
+    row.payments += 1;
+    if (row.amount !== null && payment) row.amount = roundMoney(row.amount + (payment.hasReceived ? payment.received : 0));
+  };
+
+  let transactions = 0;
+  let withoutCall = 0;
+  const globalFilter = !query.direction && !query.agent;
+
+  if (query.metric === 'calls') {
+    for (const entry of ctx.calls) {
+      if (entry.month !== month || !matchesFilter(entry.call.agent, entry.direction)) continue;
+      addRow(entry.call, entry.direction, undefined, true);
+    }
+    transactions = [...rows.values()].reduce((sum, row) => sum + row.payments, 0);
+  } else if (query.metric === 'unassigned') {
+    // Ohne Anruf: diese Zahl lässt sich nicht als Anrufliste zeigen; die Zahl der Zahlungen bleibt sichtbar.
+    const count = ctx.payments.filter(({ payment, paidMonth, chain }) => payment.status === 'paid' && paidMonth === month && !chain).length;
+    transactions = count;
+    withoutCall = count;
+  } else {
+    for (const { payment, paidMonth, chain } of ctx.payments) {
+      if (query.metric === 'closed') {
+        if (payment.status !== 'paid' || !chain || chain.callMonth !== month) continue;
+        if (!matchesFilter(chain.agent, chain.direction)) continue;
+        addRow(chain.call, chain.direction, payment);
+      } else if (query.metric === 'paid') {
+        if (payment.status !== 'paid' || paidMonth !== month) continue;
+        if (!chain) {
+          if (globalFilter) withoutCall += 1;
+          continue;
+        }
+        if (!matchesFilter(chain.agent, chain.direction)) continue;
+        addRow(chain.call, chain.direction, payment);
+      } else {
+        const wanted = query.metric === 'mismatch' ? 'amount_mismatch' : query.metric;
+        if (payment.status !== wanted || paidMonth !== month) continue;
+        if (!chain) {
+          if (globalFilter) withoutCall += 1;
+          continue;
+        }
+        if (!matchesFilter(chain.agent, chain.direction)) continue;
+        addRow(chain.call, chain.direction, payment);
+      }
+    }
+    transactions = [...rows.values()].reduce((sum, row) => sum + row.payments, 0);
+  }
+
+  const ordered = [...rows.values()].sort((a, b) => (time(b.start) || 0) - (time(a.start) || 0) || a.id.localeCompare(b.id));
+  return {
+    ...base('evaluationdrill', raw, now, 'real', extra),
+    page: 'evaluationdrill',
+    month,
+    metric: query.metric,
+    direction: query.direction,
+    agent: query.agent,
+    rows: ordered,
+    transactions,
+    withoutCall,
+  };
+}
+
+/** Nur http(s)-Adressen als Link; alles andere (leer, javascript:, data:) bleibt null. */
+function safeHttpUrl(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  try {
+    const url = new URL(trimmed);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? trimmed : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Ein Anruf mit Zusammenfassung, Transkript und Langfuse-Link (#837). Zusammenfassung und Call-ID werden erst
+ * hier gelesen (nicht in der Liste); Testdaten sind bereits ausgeschlossen. Fehlende Werte bleiben null und
+ * werden in der Oberfläche als „fehlt“ angezeigt, nie als 0.
+ */
+export function buildEvaluationCallDetail(
+  raw: Raw, extra: EvaluationExtra, detail: { call: EvaluationCallRecord; appointments: EvaluationAppointment[]; truncated: string[] },
+  transcript: { state: TranscriptState; items: TranscriptItem[]; itemCount: number }, now: Date,
+): EvaluationCallDetailPage {
+  const call = detail.call;
+  const offers = raw.offers
+    .filter((offer) => !offer.test && offer.call === call.id)
+    .map((offer) => ({ id: offer.id, status: offer.status, finalPrice: offer.hasPrice ? offer.finalPrice : null, validUntil: offer.validUntil }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+  return {
+    ...base('evaluationcall', raw, now, 'real', { fetchedAt: extra.fetchedAt, truncated: [...extra.truncated, ...detail.truncated] }),
+    page: 'evaluationcall',
+    call: {
+      id: call.id,
+      start: call.start,
+      agent: call.agent.trim(),
+      direction: callDirection(call),
+      type: call.type,
+      outcome: call.outcome,
+      durationSec: call.durationSec,
+      objection: call.objection,
+      responseMedianMs: call.responseMedianMs,
+      responseMaxMs: call.responseMaxMs,
+      responseMeasurements: call.responseMeasurements,
+      assistantMessages: call.assistantMessages,
+      overlaps: call.overlaps,
+      toolErrors: call.toolErrors,
+      toolFailures: call.toolFailures,
+      promptVersion: call.promptVersion,
+      summary: call.summary.trim() ? call.summary : null,
+      langfuseUrl: safeHttpUrl(call.langfuseUrl),
+      transcript,
+      offers,
+      appointments: detail.appointments.map(({ id, start, status, execution }) => ({ id, start, status, execution })),
+    },
+  };
+}
+
+// ---- Seite Berufsgruppen (#284, ADR-0031): nur Anzeige ----
 
 const PROPOSAL_STATUSES: ProposalStatus[] = ['vorgeschlagen', 'angenommen', 'abgelehnt', 'verfallen', 'umgesetzt'];
 const isProposalStatus = (value: string): value is ProposalStatus => (PROPOSAL_STATUSES as string[]).includes(value);

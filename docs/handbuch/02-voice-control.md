@@ -200,6 +200,8 @@ Unter **Auswertung** (`#evaluation`) steht ein Monat zur Wahl (Vorgabe: laufende
 - **Noch offen:** Ein Anrufmonat gilt als noch offen, solange er läuft oder sein Ende weniger als 30 Tage her ist; dann können noch Zahlungen nachkommen. Ein **Rang** erscheint nur bei geschlossenem Monat und mindestens 30 Anrufen je Agent und Richtung, sonst steht dort „–“ mit Hinweis.
 - **Verlauf:** die letzten sechs Anrufmonate mit Anrufen, Abschlüssen und Quote je Richtung; neuere Monate sind als „noch offen“ markiert.
 - **Monatsspeicher (#838):** Voice Control merkt sich je Monat nur Summen (Anrufe, Abschlüsse, bezahlt/erstattet/falscher Betrag) je Agent, Richtung und Kampagne – keine Namen, Nummern, E-Mails oder Gesprächsinhalte. So bleiben Vergleich und Verlauf auch dann möglich, wenn Kontaktdaten nach der Löschfrist geleert sind. Späte Zahlungen und Erstattungen berichtigen den gespeicherten Monat beim nächsten Öffnen der Auswertung.
+- **Anrufe hinter einer Zahl (#837):** Jede Zahl in Kacheln, Agententabelle und Verlauf lässt sich anklicken. Darunter erscheint die genaue Liste der gezählten Anrufe mit Dauer, Einwand, Antwortzeit, Tool-Fehlern, Prompt-Version und Angeboten; fehlende Messwerte stehen als „fehlt", nie als 0. Bei Zahlungszahlen steht daneben, wie viele Zahlungen ohne Anruf sind.
+- **Anrufdetails (#837):** „Anruf öffnen" zeigt Zusammenfassung, Transkript, Link zur Auswertung in Langfuse, Angebote und Termine des Anrufs sowie alle Messwerte. Diese Inhalte werden erst beim Öffnen geladen; Summary und Transkript können Gesprächsinhalte und Personendaten enthalten (jedes Öffnen wird protokolliert).
 
 ## Was Voice Control nicht kann
 

@@ -3,14 +3,14 @@
 // hier liegen nur die Tabellen, die eine Seite zusätzlich braucht. Sie werden erst gelesen, wenn die Seite offen ist.
 
 import {
-  AirtableError, createClient, isRecordId, loadAlertsExtra, loadCallQualityExtra, loadCampaignExtra, loadEvaluationExtra, loadJobGroupsExtra, loadOpenProposals,
+  AirtableError, createClient, isRecordId, loadAlertsExtra, loadCallQualityExtra, loadCampaignExtra, loadEvaluationCallDetail, loadEvaluationExtra, loadJobGroupsExtra, loadOpenProposals,
   loadScheduleExtra, loadScrapingExtra, resetPacingForTests, TABLES,
   type Client,
 } from './airtable.ts';
 import { INFLIGHT_WAIT_MS, resetInflightForTests, shareInflight } from './inflight.ts';
 import {
-  buildAlerts, buildCallQuality, buildCalls, buildCampaigns, buildEvaluation, buildJobGroups, buildLeadDetail, buildLeads, buildSchedule, buildScraping, findCall, parseEvaluationMonth,
-  parseLeadsQuery, transcriptBase,
+  buildAlerts, buildCallQuality, buildCalls, buildCampaigns, buildEvaluation, buildEvaluationCallDetail, buildEvaluationDrill, buildJobGroups, buildLeadDetail, buildLeads, buildSchedule,
+  buildScraping, findCall, parseEvaluationDrillQuery, parseEvaluationMonth, parseLeadsQuery, transcriptBase,
 } from './pages.ts';
 import { loadEvaluationMonths, syncEvaluationMonths } from './evaluation-store.ts';
 import { DEFAULT_TZ, formatter, localTime } from './summary.ts';
@@ -57,6 +57,8 @@ const PAGES = new Map<string, PageName>([
   ['/api/jobgroups', 'jobgroups'], ['/api/calls', 'calls'], ['/api/transcript', 'transcript'], ['/api/quality', 'quality'],
   ['/api/schedule', 'schedule'],
   ['/api/evaluation', 'evaluation'],
+  ['/api/evaluation/drill', 'evaluationdrill'],
+  ['/api/evaluation/call', 'evaluationcall'],
 ]);
 
 /** Wie in index.ts: höchstens 3 Anfragen pro Sekunde (der Takt selbst gilt für alle Clients, airtable.ts); nach einem 429 sperrt Airtable die Base 30 Sekunden. */
@@ -227,9 +229,11 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
   }
   const url = new URL(request.url);
   const leadId = url.searchParams.get('id');
-  if ((name === 'lead' || name === 'transcript') && !isRecordId(leadId)) return { status: 400, body: { error: 'bad_request' } };
+  if ((name === 'lead' || name === 'transcript' || name === 'evaluationcall') && !isRecordId(leadId)) return { status: 400, body: { error: 'bad_request' } };
   const monthParam = url.searchParams.get('month');
-  if (name === 'evaluation' && parseEvaluationMonth(monthParam, '2000-01') === null) return { status: 400, body: { error: 'bad_request' } };
+  if ((name === 'evaluation' || name === 'evaluationdrill') && parseEvaluationMonth(monthParam, '2000-01') === null) return { status: 400, body: { error: 'bad_request' } };
+  const drillQuery = name === 'evaluationdrill' ? parseEvaluationDrillQuery(url.searchParams) : null;
+  if (name === 'evaluationdrill' && drillQuery === null) return { status: 400, body: { error: 'bad_request' } };
 
   const now = (deps.now ?? (() => new Date()))();
   const base = await source.raw(now);
@@ -282,11 +286,12 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
       return done({ ...page, watchError: 'watch_store' }, extra.error);
     }
   }
-  if (name === 'evaluation') {
+  if (name === 'evaluation' || name === 'evaluationdrill') {
     const fallbackMonth = localTime(formatter(raw.config.timezone || DEFAULT_TZ), now).date.slice(0, 7);
     const month = parseEvaluationMonth(monthParam, fallbackMonth) as string;
     const extra = await extraOf('evaluation', { get: () => held.evaluation, set: (next) => { held.evaluation = next; } }, () => loadEvaluationExtra(client, now));
     if (!extra.data) return failed(extra.error);
+    if (name === 'evaluationdrill') return done(buildEvaluationDrill(raw, extra.data, month, drillQuery as NonNullable<typeof drillQuery>, now), extra.error);
     const livePage = buildEvaluation(raw, extra.data, month, now);
     const months = [month, livePage.previousMonth, ...livePage.trend.map((entry) => entry.month)];
     // Monatsspeicher (#838): archivierte Monate, deren Live-Daten fehlen, als Vergleich heranziehen; danach
@@ -303,6 +308,19 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
     // Archivmonat nicht verkleinern.
     if (archiveReadable && !base.error.code && !extra.error.code) await syncEvaluationMonths(env.WATCH_STATE, raw, extra.data, months, now);
     return done(page, extra.error);
+  }
+  if (name === 'evaluationcall') {
+    const id = leadId as string;
+    const extra = await extraOf('evaluation', { get: () => held.evaluation, set: (next) => { held.evaluation = next; } }, () => loadEvaluationExtra(client, now));
+    if (!extra.data) return failed(extra.error);
+    // Nur echte Anrufe aus demselben Bestand wie die Auswertung; Testdaten und unbekannte IDs 404 ohne Detailabfrage.
+    if (!extra.data.calls.some((call) => call.id === id && !call.test)) return { status: 404, body: { error: 'not_found' } };
+    const detail = await loadEvaluationCallDetail(client, id);
+    if (!detail) return { status: 404, body: { error: 'not_found' } };
+    const transcript = await readTranscript(env.TRANSCRIPTS, detail.call.callId);
+    // Wie beim Transkript: nur die Kennung und der Zustand ins Log, nie der Inhalt.
+    log('log', { message: 'evaluation_call_read', viewer, call: id, transcript: transcript.state, hasSummary: detail.call.summary.trim() !== '' });
+    return done(buildEvaluationCallDetail(raw, extra.data, detail, transcript, now), extra.error);
   }
   if (name === 'schedule') {
     let version = scheduleVersion;
