@@ -9,8 +9,11 @@ Kurze Visitenkarte für StepSales, eine Marke der Step2Job GmbH. Nur statische D
 | Wann (Europe/Sarajevo) | Von | Version | Wer |
 | --- | --- | --- | --- |
 | 2026-12-25, etwa 17:00 Uhr | `main` `ae04491` | `bfb236a2-624e-4fbf-b18b-75a821d67ed3` | `wrangler deploy` 4.173.1 von Claude in der Sitzung von Adel; „bestätige“ Adel im Chat. Erster Deploy, keine Rücknahme-Version; Rückweg ist `wrangler delete` |
+| 2026-12-28, etwa 10:15 Uhr | `main` `e35ccf3` (Website-Stand aus PR 824, `ca6fed7`) | `cdf6d154-54db-46cf-a1f1-ba644917d052` | `wrangler deploy` von Claude in der Sitzung von Adel; „bestätige“ Adel im Chat (2026-12-25, für PR 824). Neue Startseite nach der Vorlage von Adel. Rückweg: `wrangler rollback bfb236a2-624e-4fbf-b18b-75a821d67ed3` |
 
 Nach dem Deploy geprüft (2026-12-25): alle vier Seiten, Logo und Skripte liefern 200, eine unbekannte Adresse 404; CSP-Kopfzeile gesetzt; kein `Set-Cookie`, im Browser weder Cookies noch `localStorage`; MX (`smtp.google.com`) und SPF unverändert. Nicht geprüft: Testmail an `info@stepsales.net`, Safari und Firefox.
+
+Nach dem Deploy vom 2026-12-28 geprüft: alle vier Seiten, Logo, Skripte, Bild und beide Schriften liefern 200, eine unbekannte Adresse 404; CSP mit `font-src 'self'` gesetzt; kein `Set-Cookie`, im Browser weder Cookies noch `localStorage`, nichts von fremden Servern, beide Schriften geladen, Konsole leer; kein „BITTE ERGÄNZEN“ im HTML; MX und SPF unverändert. Nicht geprüft: Safari, Firefox.
 
 **Cloudflare „Web Analytics“ (RUM) ist für die Zone aus** (2026-12-25, von Claude im Dashboard in der Sitzung von Adel, Auftrag Adel im Chat: Speed → Real user monitoring → „Disable completely“; Anzeige danach: „RUM is currently disabled for this zone“). Vorher fügte die Zone im Browser `static.cloudflareinsights.com/beacon.min.js` ein; die CSP hat es blockiert, gemessen wurde nichts. Nach dem Abschalten geprüft: Startseite und die drei Rechtstexte enthalten kein fremdes Skript mehr, die Konsole ist leer. Rückweg: dort „Exclude EU“ oder „Enable Globally“; dann stimmt „keine Reichweitenmessung“ in der Datenschutzerklärung nur noch wegen der CSP.
 
