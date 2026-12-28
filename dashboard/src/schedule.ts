@@ -146,7 +146,18 @@ function failure(error: unknown): ScheduleResult {
   return fail(error instanceof WriteError && error.status === 404 ? 404 : 502, failureCode(error));
 }
 
-export async function runScheduleAction(
+// Serialisiert Schreibvorgänge innerhalb eines Isolates, damit Doppelklicks oder gleichzeitige Anfragen
+// nicht beide dieselbe deterministische Termin-ID anlegen. Zusätzlich verhindert die Vorabprüfung der
+// Termin-ID Wiederholungen nach einem früheren erfolgreichen Anlegen.
+let scheduleQueue: Promise<unknown> = Promise.resolve();
+export function runScheduleAction(req: ScheduleRequest, env: ControlEnv, viewer: string, now: Date, doFetch: typeof fetch): Promise<ScheduleResult> {
+  const job = () => runScheduleActionNow(req, env, viewer, now, doFetch);
+  const next = scheduleQueue.then(job, job);
+  scheduleQueue = next.catch(() => undefined);
+  return next;
+}
+
+async function runScheduleActionNow(
   req: ScheduleRequest,
   env: ControlEnv,
   viewer: string,
