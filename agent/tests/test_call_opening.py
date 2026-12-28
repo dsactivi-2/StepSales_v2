@@ -7,14 +7,15 @@ steht, was der eigene Code mit dem Ergebnis macht und wann er die Erkennung übe
 from __future__ import annotations
 
 import asyncio
+import json
+import time
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from conftest import ROOM, make_metadata, make_settings
 from livekit import api, rtc
-from livekit.agents import AMD, AMDCategory, llm
-from livekit.agents.voice.amd.classifier import AMDPredictionEvent
+from livekit.agents import AMD, AMDCategory, AMDCompletedEvent, AMDLifecycle, AMDReason, llm
 
 from stepsales_agent import main
 from stepsales_agent.call_context import parse_metadata
@@ -45,13 +46,14 @@ class FakeSession:
         self.nudges.append(instructions)
 
 
-def prediction(category: AMDCategory, reason: str, transcript: str = "") -> AMDPredictionEvent:
-    return AMDPredictionEvent(
-        speech_duration=0.0, category=category, reason=reason, transcript=transcript, delay=0.0
-    )
+def completed(
+    category: AMDCategory,
+    reason: AMDReason = AMDReason.FINISHED,
+) -> AMDCompletedEvent:
+    return AMDCompletedEvent(category=category, reason=reason)
 
 
-def run(result: AMDPredictionEvent) -> tuple[bool, FakeCtx, FakeSession, dict[str, str]]:
+def run(result: AMDCompletedEvent) -> tuple[bool, FakeCtx, FakeSession, dict[str, str]]:
     ctx, session = FakeCtx(), FakeSession()
     technical = {"outcome": "failed", "reason": "x"}
     go_on = _after_detection(ctx, session, technical, result)  # type: ignore[arg-type]
@@ -59,30 +61,41 @@ def run(result: AMDPredictionEvent) -> tuple[bool, FakeCtx, FakeSession, dict[st
 
 
 def test_human_greeting_is_answered_by_the_model_without_a_nudge() -> None:
-    go_on, ctx, session, _ = run(prediction(AMDCategory.HUMAN, "short_greeting", "Hallo?"))
+    go_on, ctx, session, _ = run(completed(AMDCategory.HUMAN))
     assert go_on is True
     assert session.nudges == []
     assert ctx.shutdown_reasons == []
 
 
 def test_silence_after_pickup_lets_the_agent_open() -> None:
-    go_on, ctx, session, _ = run(prediction(AMDCategory.UNCERTAIN, "no_speech_timeout"))
+    go_on, ctx, session, _ = run(completed(AMDCategory.UNCERTAIN, AMDReason.IDLE_TIMEOUT))
     assert go_on is True
     assert len(session.nudges) == 1
     assert SILENT_AFTER_ANSWER in session.nudges[0]
     assert ctx.shutdown_reasons == []
 
 
-@pytest.mark.parametrize("reason", ["detection_timeout", "participant_disconnected"])
-def test_other_uncertain_results_do_not_trigger_an_opening(reason: str) -> None:
-    go_on, _, session, _ = run(prediction(AMDCategory.UNCERTAIN, reason))
+@pytest.mark.parametrize(
+    "reason",
+    [AMDReason.TIMEOUT, AMDReason.PARTICIPANT_DISCONNECTED, AMDReason.MAX_UNCERTAIN_TURNS],
+)
+def test_other_uncertain_results_do_not_trigger_an_opening(reason: AMDReason) -> None:
+    go_on, _, session, _ = run(completed(AMDCategory.UNCERTAIN, reason))
     assert go_on is True
     assert session.nudges == []
 
 
-@pytest.mark.parametrize("category", [AMDCategory.MACHINE_VM, AMDCategory.MACHINE_UNAVAILABLE])
+@pytest.mark.parametrize(
+    "category",
+    [
+        AMDCategory.MACHINE_VM,
+        AMDCategory.MACHINE_UNAVAILABLE,
+        AMDCategory.MACHINE_IVR,
+        AMDCategory.MACHINE_SCREENING,
+    ],
+)
 def test_mailbox_ends_the_call_without_speaking(category: AMDCategory) -> None:
-    go_on, ctx, session, technical = run(prediction(category, "voicemail_greeting"))
+    go_on, ctx, session, technical = run(completed(category))
     assert go_on is False
     assert session.nudges == []
     assert ctx.shutdown_reasons == ["voicemail"]
@@ -111,7 +124,7 @@ class FakeAMD:
     """Steht für die Erkennung des SDK: merkt sich den Aufruf und liefert ein festes Ergebnis."""
 
     started: list[tuple[object, str]] = []
-    result: AMDPredictionEvent
+    result: AMDCompletedEvent
 
     def __init__(self, session: object, *, participant_identity: str, **_options: Any) -> None:
         FakeAMD.started.append((session, participant_identity))
@@ -122,7 +135,7 @@ class FakeAMD:
     async def __aexit__(self, *exc: object) -> None:
         return None
 
-    async def execute(self) -> AMDPredictionEvent:
+    async def execute(self) -> AMDCompletedEvent:
         return FakeAMD.result
 
 
@@ -154,7 +167,7 @@ async def test_web_test_in_browser_opens_at_once_without_detection(
 async def test_web_test_by_phone_stays_silent_until_someone_answers(
     fake_amd: type[FakeAMD],
 ) -> None:
-    fake_amd.result = prediction(AMDCategory.HUMAN, "short_greeting", "Hallo?")
+    fake_amd.result = completed(AMDCategory.HUMAN)
     go_on, ctx, session, _ = await open_web_test(rtc.ParticipantKind.PARTICIPANT_KIND_SIP)
     assert go_on is True
     assert [identity for _, identity in fake_amd.started] == ["p"]
@@ -164,7 +177,7 @@ async def test_web_test_by_phone_stays_silent_until_someone_answers(
 
 
 async def test_web_test_by_phone_opens_after_silence(fake_amd: type[FakeAMD]) -> None:
-    fake_amd.result = prediction(AMDCategory.UNCERTAIN, "no_speech_timeout")
+    fake_amd.result = completed(AMDCategory.UNCERTAIN, AMDReason.IDLE_TIMEOUT)
     go_on, _, session, _ = await open_web_test(rtc.ParticipantKind.PARTICIPANT_KIND_SIP)
     assert go_on is True
     assert len(session.nudges) == 1
@@ -172,7 +185,7 @@ async def test_web_test_by_phone_opens_after_silence(fake_amd: type[FakeAMD]) ->
 
 
 async def test_web_test_by_phone_hangs_up_on_mailbox(fake_amd: type[FakeAMD]) -> None:
-    fake_amd.result = prediction(AMDCategory.MACHINE_VM, "voicemail_greeting")
+    fake_amd.result = completed(AMDCategory.MACHINE_VM)
     go_on, ctx, session, technical = await open_web_test(rtc.ParticipantKind.PARTICIPANT_KIND_SIP)
     assert go_on is False
     assert session.nudges == []
@@ -190,6 +203,7 @@ class DialCtx(FakeCtx):
         super().__init__()
         self.steps: list[str] = []
         self.requests: list[tuple[api.CreateSIPParticipantRequest, dict[str, Any]]] = []
+        self.amd_options: dict[str, Any] = {}
         self.room: Any = SimpleNamespace(name=ROOM, remote_participants={})
         self.api = SimpleNamespace(sip=SimpleNamespace(create_sip_participant=self.dial))
         self._error = error
@@ -205,11 +219,15 @@ class DialCtx(FakeCtx):
 
 
 async def dial(
-    monkeypatch: pytest.MonkeyPatch, ctx: DialCtx, result: AMDPredictionEvent, **metadata: Any
+    monkeypatch: pytest.MonkeyPatch, ctx: DialCtx, result: AMDCompletedEvent, **metadata: Any
 ) -> tuple[bool, FakeSession, dict[str, str]]:
     class StepAMD:
-        def __init__(self, _session: object, *, participant_identity: str, **_: Any) -> None:
+        options: dict[str, Any] = {}
+
+        def __init__(self, _session: object, *, participant_identity: str, **options: Any) -> None:
             self.identity = participant_identity
+            StepAMD.options = options
+            ctx.amd_options = options
 
         async def __aenter__(self) -> StepAMD:
             ctx.steps.append(f"amd on {self.identity}")
@@ -218,7 +236,7 @@ async def dial(
         async def __aexit__(self, *_exc: object) -> None:
             ctx.steps.append("amd off")
 
-        async def execute(self) -> AMDPredictionEvent:
+        async def execute(self) -> AMDCompletedEvent:
             ctx.steps.append("verdict")
             return result
 
@@ -229,7 +247,7 @@ async def dial(
     return go_on, session, technical
 
 
-HUMAN = prediction(AMDCategory.HUMAN, "short_greeting", "Hallo?")
+HUMAN = completed(AMDCategory.HUMAN)
 
 
 async def test_phone_call_dials_the_lead_with_detection_already_running(
@@ -240,6 +258,12 @@ async def test_phone_call_dials_the_lead_with_detection_already_running(
     assert go_on is True
     # Erkennung vor dem Wählen: sonst fehlt die Sperre, während es klingelt
     assert ctx.steps == [f"amd on {CALLEE_IDENTITY}", "dial", "verdict", "amd off"]
+    # #495: keine eigenen Antworten in Maschinen-Stufen (Mailbox, IVR, Rufsiebung)
+    assert ctx.amd_options == {
+        "screening_instructions": None,
+        "voicemail_instructions": None,
+        "ivr_instructions": None,
+    }
     [(request, options)] = ctx.requests
     assert request.room_name == ROOM
     assert request.sip_trunk_id == "ST_TEST"
@@ -255,7 +279,7 @@ async def test_phone_call_dials_the_lead_with_detection_already_running(
 
 async def test_phone_call_opens_after_silence(monkeypatch: pytest.MonkeyPatch) -> None:
     ctx = DialCtx()
-    silence = prediction(AMDCategory.UNCERTAIN, "no_speech_timeout")
+    silence = completed(AMDCategory.UNCERTAIN, AMDReason.IDLE_TIMEOUT)
     go_on, session, _ = await dial(monkeypatch, ctx, silence)
     assert go_on is True
     assert len(session.nudges) == 1
@@ -264,7 +288,7 @@ async def test_phone_call_opens_after_silence(monkeypatch: pytest.MonkeyPatch) -
 
 async def test_phone_call_hangs_up_on_mailbox(monkeypatch: pytest.MonkeyPatch) -> None:
     ctx = DialCtx()
-    mailbox = prediction(AMDCategory.MACHINE_VM, "llm", "Sie haben die Mailbox erreicht.")
+    mailbox = completed(AMDCategory.MACHINE_VM)
     go_on, session, technical = await dial(monkeypatch, ctx, mailbox)
     assert go_on is False
     assert session.nudges == []
@@ -311,11 +335,24 @@ async def test_failed_dial_ends_the_call_without_a_verdict(
 # mehr zurückhält, fällt damit auf (siehe ``_after_detection``).
 
 
-class NoLLM(llm.LLM):
-    """Ein kurzes „Hallo?“ und Stille entscheidet die Erkennung ohne Modell."""
+class ScriptedClassifier(llm.LLM):
+    """Antwortet der AMD-Klassifikation mit einer festen Kategorie, ohne Netz."""
+
+    def __init__(self, category: AMDCategory = AMDCategory.HUMAN) -> None:
+        super().__init__()
+        self.category = category
 
     def chat(self, **_kwargs: Any) -> llm.LLMStream:
-        raise AssertionError("kein Modellaufruf erwartet")
+        category = self.category
+
+        class Stream:
+            async def collect(self) -> Any:
+                call = SimpleNamespace(
+                    name="record_result", arguments=json.dumps({"category": category.value})
+                )
+                return SimpleNamespace(tool_calls=[call])
+
+        return Stream()  # type: ignore[return-value]
 
 
 class Callee(rtc.RemoteParticipant):
@@ -359,30 +396,91 @@ class PhoneRoom(rtc.EventEmitter[str]):
         self.emit("participant_attributes_changed", ["sip.callStatus"], callee)
 
 
-class PhoneSession(FakeSession):
+class PhoneSession(rtc.EventEmitter[str]):
     """Was ``AMD`` von der Session braucht. ``may_speak`` ist die Sperre der Sprachausgabe."""
 
-    def __init__(self, room: PhoneRoom) -> None:
+    def __init__(self, room: PhoneRoom, classifier: ScriptedClassifier) -> None:
         super().__init__()
+        self.nudges: list[str] = []
         self.may_speak = True
-        self.llm = NoLLM()
-        self.options = SimpleNamespace(ivr_detection=False)
-        self._room_io = SimpleNamespace(room=room)
+        self.pending_speeches_cancelled = 0
+        self.user_state = "listening"
+        self.options = SimpleNamespace(ivr_detection=False, interruption={"enabled": True})
+        self.conn_options = SimpleNamespace(stt_conn_options=None, llm_conn_options=None)
+        self.output = SimpleNamespace(audio=None)
+        self._closing = False
+        self._closing_task: Any = None
+        self._next_activity: Any = None
+        self._ivr_activity: Any = None
+        self._session_host: Any = None
+        self._root_span_context: Any = None
+        self._turn_hooks: Any = None
+        self._amd: AMD | None = None
+        self._room_io = SimpleNamespace(room=room, set_participant=lambda _identity: None)
         self._activity = SimpleNamespace(
-            max_endpointing_delay=0.0,
+            llm=classifier,
+            stt=None,
+            tts=None,
+            _rt_turn_detection_enabled=False,
+            _new_turns_blocked=False,
+            _speech_q=[],
+            current_speech=None,
+            _is_agent_busy=False,
+            agent=SimpleNamespace(
+                allow_interruptions=True,
+                _allow_interruptions=True,
+                _chat_ctx=llm.ChatContext(),
+            ),
             _pause_authorization=lambda: self._set(False),
             _resume_authorization=lambda: self._set(True),
+            _cancel_pending_speeches=lambda: self._cancel_pending(),
+            _cancel_preemptive_generation=lambda: None,
         )
-        self._ivr_activity = self._session_host = self._root_span_context = None
-        self._amd: AMD | None = None
+
+    @property
+    def amd(self) -> AMD | None:
+        return self._amd
+
+    @property
+    def current_agent(self) -> Any:
+        return self._activity.agent
 
     def _set(self, allowed: bool) -> None:
         self.may_speak = allowed
 
+    def _cancel_pending(self) -> None:
+        self.pending_speeches_cancelled += 1
+
+    def generate_reply(self, *, instructions: str = "") -> None:
+        self.nudges.append(instructions)
+
+    def _on_amd_prediction(self, _event: Any) -> None:
+        return None
+
+    def _on_amd_completed(self, _event: Any) -> None:
+        return None
+
+    def _conversation_item_added(self, _message: Any) -> None:
+        return None
+
+    def _speech(self, new_state: str, old_state: str) -> None:
+        self.user_state = new_state
+        self.emit(
+            "user_state_changed",
+            SimpleNamespace(new_state=new_state, old_state=old_state, speech_timestamp=time.time()),
+        )
+
+    def callee_says(self, transcript: str = "Hallo?") -> None:
+        self._speech("speaking", "listening")
+        self._speech("listening", "speaking")
+        assert self._turn_hooks is not None
+        self._turn_hooks.on_user_turn_committed(transcript, 0.0)
+
     def callee_says_hello(self) -> None:
-        assert self._amd is not None
-        self._amd._on_user_speech_started()
-        self._amd._on_user_speech_ended(0.0)
+        self.callee_says("Hallo?")
+
+    def callee_keeps_speaking(self) -> None:
+        self._speech("speaking", "listening")
 
 
 class PhoneCall:
@@ -394,25 +492,26 @@ class PhoneCall:
         way: str,
         silence_limit_s: float,
         detection_limit_s: float = 20.0,
+        category: AMDCategory = AMDCategory.HUMAN,
     ) -> None:
         # ohne Zugangsdaten wählt das SDK keine Modelle aus dem Netz
         for name in ("LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_INFERENCE_API_KEY"):
             monkeypatch.delenv(name, raising=False)
 
+        classifier = ScriptedClassifier(category)
+
         def real_amd(session: Any, **options: Any) -> AMD:
             return AMD(
                 session,
                 **options,
-                detection_options={
-                    "timeout": detection_limit_s,
-                    "no_speech_threshold": silence_limit_s,
-                    "human_silence_threshold": 0.0,
-                },
+                llm=classifier,
+                idle_timeout=silence_limit_s,
+                timeout=detection_limit_s,
             )
 
         monkeypatch.setattr(main, "AMD", real_amd)
         self.room = PhoneRoom()
-        self.session = PhoneSession(self.room)
+        self.session = PhoneSession(self.room, classifier)
         self.ctx = DialCtx()
         self.ctx.room = self.room
         self.ctx.api.sip.create_sip_participant = self._dial
@@ -438,7 +537,8 @@ class PhoneCall:
 
     def assert_agent_waits(self) -> None:
         assert not self.task.done()
-        assert self.session._amd is not None and self.session._amd.pending  # noch kein Ergebnis
+        assert self.session._amd is not None  # AMD läuft noch, kein Ergebnis
+        assert self.session._amd.lifecycle is not AMDLifecycle.FINISHED
         assert self.session.may_speak is False
         assert self.session.nudges == []
 
@@ -475,6 +575,21 @@ async def test_silence_limit_starts_at_pickup_not_while_ringing(
 
 
 @pytest.mark.parametrize("way", ["telephony", "web_test_by_phone"])
+async def test_mailbox_on_real_amd_ends_without_speaking(
+    monkeypatch: pytest.MonkeyPatch, way: str
+) -> None:
+    call = PhoneCall(monkeypatch, way, silence_limit_s=30, category=AMDCategory.MACHINE_VM)
+    await call.pass_time()
+    call.answer()
+    await call.pass_time()
+    call.session.callee_says("Sie haben die Mailbox erreicht.")
+    assert await asyncio.wait_for(call.task, 5) is False
+    assert call.session.nudges == []
+    assert call.session.pending_speeches_cancelled >= 1
+    assert call.ctx.shutdown_reasons == ["voicemail"]
+
+
+@pytest.mark.parametrize("way", ["telephony", "web_test_by_phone"])
 async def test_endless_announcement_does_not_hold_the_line(
     monkeypatch: pytest.MonkeyPatch, way: str
 ) -> None:
@@ -485,5 +600,5 @@ async def test_endless_announcement_does_not_hold_the_line(
     call.answer()
     await call.pass_time(0.01)
     assert call.session._amd is not None
-    call.session._amd._on_user_speech_started()  # hört nicht mehr auf
+    call.session.callee_keeps_speaking()  # hört nicht mehr auf
     assert await asyncio.wait_for(call.task, 2) is True

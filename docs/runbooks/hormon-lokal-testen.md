@@ -30,7 +30,7 @@ Den Agenten mit und ohne Hormon-Modul vergleichen, bevor etwas deployt wird. Lä
    ```
 4. Für reproduzierbare Läufe die Skripte in [`../testing/TESTER-HORMON-SKRIPTE.md`](../testing/TESTER-HORMON-SKRIPTE.md) verwenden, in beiden Läufen dieselben Sätze.
 
-Warum ein eigenes Deployment: Ohne `LIVEKIT_AGENT_DEPLOYMENT` meldet sich der lokale Agent als Produktion von `stepsales-gptlive` an, und Gespräche aus der Agent Console landen mal auf dem Rechner, mal beim Agenten in LiveKit Cloud. Laut LiveKit-Doku („Agent dispatch“, „Agent development“, gelesen 2026-12-13) meldet sich der Agent ab SDK 1.6 unter Agent-Name und Deployment an; im Repo ist 1.8.13.
+Warum ein eigenes Deployment: Ohne `LIVEKIT_AGENT_DEPLOYMENT` meldet sich der lokale Agent als Produktion von `stepsales-gptlive` an, und Gespräche aus der Agent Console landen mal auf dem Rechner, mal beim Agenten in LiveKit Cloud. Laut LiveKit-Doku („Agent dispatch“, „Agent development“, gelesen 2026-12-13) meldet sich der Agent ab SDK 1.6 unter Agent-Name und Deployment an; im Repo ist 1.9.7.
 
 ## Kontrolle danach
 
