@@ -327,6 +327,7 @@ export async function runWatch(env: WatchEnv, doFetch: typeof fetch, now: Date):
   }
 
   const crashFaults: WebhookFault[] = [];
+  let alarmKnown = false;
   if (live.n8n.data) {
     const alert = live.n8n.data.workflows.find((w) => w.name === ALERT_WORKFLOW);
     try {
@@ -337,22 +338,30 @@ export async function runWatch(env: WatchEnv, doFetch: typeof fetch, now: Date):
         const reachable = await airtable.configRows(['dial_enabled']).then(() => true, () => false);
         checks['Alarm-Workflow'] = `letzter Erfolg ${last ? clock(last) : 'unbekannt'}; Airtable ${reachable ? 'antwortet' : 'antwortet nicht'}`;
       }
+      alarmKnown = true;
     } catch {
-      // n8n fiel zwischen zwei Abfragen aus: Der nächste Lauf sieht es.
+      // n8n fiel zwischen zwei Abfragen aus: Der nächste Lauf sieht es. Der aktive Alarm-Fault bleibt so lange stehen.
     }
 
     const seen: string[] = [];
     const n8nBase = (env.N8N_API_URL ?? '').replace(/\/+$/, '');
     for (const w of live.n8n.data.workflows) {
+      // Webhook-Auftrag (#836): nur System, Zeit und Link auf die Ausführung, nie Fehlertext. Ein Absturz bleibt
+      // aktiv, solange die letzte Ausführung des Workflows fehlgeschlagen ist – auch wenn sie älter als 24 Stunden
+      // ist und nicht mehr in `lastFailed` steht; sonst käme eine falsche Entwarnung, obwohl niemand neu gestartet hat.
+      const failedAt = w.lastFailed?.at ?? ((w.lastStatus === 'error' || w.lastStatus === 'crashed') ? w.lastRun ?? at : null);
+      if (failedAt) {
+        crashFaults.push({
+          key: `crash:${w.id}`,
+          level: 'error',
+          system: `Workflow: ${w.name}`,
+          time: failedAt,
+          link: w.lastFailed && n8nBase
+            ? `${n8nBase}/workflow/${w.id}/executions/${w.lastFailed.id}`
+            : n8nBase ? `${n8nBase}/workflow/${w.id}` : `${DASHBOARD_URL}/#alerts`,
+        });
+      }
       if (!w.lastFailed) continue;
-      // Webhook-Auftrag (#836): nur System, Zeit und Link auf die Ausführung, nie Fehlertext.
-      crashFaults.push({
-        key: `crash:${w.id}`,
-        level: 'error',
-        system: `Workflow: ${w.name}`,
-        time: w.lastFailed.at,
-        link: n8nBase ? `${n8nBase}/workflow/${w.id}/executions/${w.lastFailed.id}` : `${DASHBOARD_URL}/#alerts`,
-      });
       // shortcut: ein Eintrag je Workflow und Tag; weitere Abstürze am selben Tag zeigt nur „Systeme live“.
       const title = `Workflow abgestürzt · ${w.name} · ${day(w.lastFailed.at)}`;
       if (!state.crashes.includes(title)) {
@@ -497,16 +506,27 @@ export async function runWatch(env: WatchEnv, doFetch: typeof fetch, now: Date):
   try {
     const serviceFaults: WebhookFault[] = [];
     for (const [name, problem] of Object.entries(checks)) {
-      if (problem === null) continue;
+      // Wie Telegram: erst eine im zweiten Lauf bestätigte Störung löst einen Webhook-Auftrag aus.
+      if (problem === null || down[name]?.sent !== true) continue;
       const since = down[name]?.since ?? state.down[name]?.since ?? at;
       serviceFaults.push({
         key: `service:${name}`,
         level: 'critical',
         system: name,
+        time: since,
         link: incidentLink(incidentId(name, since)),
       });
     }
-    const hooks = await runEngineerWebhooks(env as unknown as WebhookEnv, doFetch, now, [...serviceFaults, ...crashFaults], (text) => sendTelegram(env, text, doFetch));
+    // Was in diesem Lauf nicht lesbar war, darf keine Entwarnung für aktive Störungen dieser Quelle auslösen.
+    const preservePrefixes: string[] = [];
+    if (!live.n8n.data) preservePrefixes.push('crash:', 'service:Alarm-Workflow');
+    else {
+      if (!alarmKnown) preservePrefixes.push('service:Alarm-Workflow');
+      if (live.n8n.data.errorsPartial) preservePrefixes.push('crash:');
+    }
+    const hooks = await runEngineerWebhooks(
+      env as unknown as WebhookEnv, doFetch, now, [...serviceFaults, ...crashFaults], (text) => sendTelegram(env, text, doFetch), preservePrefixes,
+    );
     if (hooks) console.log(JSON.stringify({ message: 'watch_webhooks', ...hooks }));
   } catch (error) {
     console.error(JSON.stringify({ message: 'watch_webhooks', ok: false, error: error instanceof Error ? error.message : String(error) }));

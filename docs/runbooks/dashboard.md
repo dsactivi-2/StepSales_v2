@@ -374,12 +374,12 @@ Kontrolle nach dem Deploy und Einrichten:
 | Prüfung | Erwartet |
 | --- | --- |
 | Workers-Logs: `{"message":"watch_webhooks",…}` | je Lauf mit `delivered`, `failed`, `pending`, `deferred`; ohne Konfiguration fehlt die Zeile |
-| Testausfall (Dienst kurz stören) | genau **ein** `POST` an die konfigurierte Adresse mit `X-StepSales-Signature: t=…,v1=…`, `kind: fault`, `system`, `level`, `time`, `link`; kein Fehlertext. Weitere Läufe während der Störung senden keinen zweiten Auftrag |
+| Testausfall (Dienst kurz stören) | im ersten fehlgeschlagenen Lauf noch kein Auftrag; im zweiten Lauf genau **ein** `POST` an die konfigurierte Adresse mit `X-StepSales-Signature: t=…,v1=…`, `kind: fault`, `system`, `level`, `time` (= Beginn), `link`; kein Fehlertext. Weitere Läufe während der Störung senden keinen zweiten Auftrag. `time` bleibt der Beginn, auch wenn der Dienst schon vor dem Einschalten des Webhooks ausfiel |
 | Entwarnung (Dienst wieder `ok`) | genau ein weiterer Auftrag mit `kind: recovery`, `level: info`, gleicher Bereich |
 | Signatur am Empfänger mit falschem Secret oder 301 Sekunden alter Zeit | abgewiesen (`invalid` bzw. `expired`); Referenzprüfung: `dashboard/src/webhooks.ts`, `verifyWebhookSignature` |
 | Empfänger antwortet 500 | derselbe Auftrag (gleiche `id`) in den nächsten Läufen erneut, höchstens 3 Versuche; danach eine Telegram-Meldung „Webhook-Auftrag nicht zugestellt“ und keine weiteren Versuche |
 | Mehr als 10 neue Störungen in einer Stunde | höchstens 10 Zustellversuche in dieser Kalenderstunde (UTC); der Rest `pending`/`deferred`, in der nächsten Stunde |
-| KV `WATCH_STATE` → `engineer_webhooks` | `active`, `pending`, `hour`, `attemptsThisHour`, `notices`; zum Zurücksetzen Schlüssel löschen |
+| KV `WATCH_STATE` → `engineer_webhooks` | `active`, `pending`, `hour`, `attemptsThisHour`, `notices` (höchstens 20); zum Zurücksetzen Schlüssel löschen |
 | Secret `ENGINEER_WEBHOOK_SECRET` | steht nie in Logs, Aufträgen oder Fehlermeldungen |
 
 ## Wächter (Issue #696)

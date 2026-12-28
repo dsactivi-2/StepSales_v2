@@ -29,8 +29,15 @@ function memoryStore(stored: Record<string, string>) {
 /** Nachgestellter Empfänger: sammelt Anfragen und prüft die Signatur über den Rohtext. */
 function receiver() {
   return {
-    requests: [] as { headers: Headers; body: string; status: number }[],
+    requests: [] as { headers: Headers; body: string; status: number; redirect?: RequestRedirect }[],
   };
+}
+
+/** Zeitstempel `t` aus einer Signaturzeile. */
+function signatureTime(header: string | null): number {
+  const match = /(?:^|,)t=(\d+)(?:,|$)/.exec(header ?? '');
+  assert.ok(match, `Zeitstempel fehlt in ${header}`);
+  return Number(match[1]);
 }
 
 /** Nachgestellter Wächter-Lauf mit Webhook-Ziel, Telegram, n8n und Airtable. */
@@ -41,9 +48,11 @@ function setup() {
     hookThrow: false,
     telegram: 200 as number,
     errors: [] as { id: string; fields: Record<string, unknown> }[],
+    errorsTruncated: false,
     errorQueries: [] as Record<string, unknown>[],
     messages: [] as string[],
     failed: [] as { id: string; workflowId: string; status: string; mode: string; startedAt: string }[],
+    executions: [] as { id: string; workflowId: string; status: string; mode: string; startedAt: string }[],
     alertActive: true,
     alertAgeMin: 3,
   };
@@ -61,7 +70,7 @@ function setup() {
     const url = new URL(raw);
     if (url.host === 'hooks.test') {
       const body = String(init.body ?? '');
-      received.requests.push({ headers: new Headers(init.headers), body, status: world.hookStatus });
+      received.requests.push({ headers: new Headers(init.headers), body, status: world.hookStatus, redirect: init.redirect });
       if (world.hookThrow) throw new TypeError('fetch failed');
       return new Response('{}', { status: world.hookStatus });
     }
@@ -75,7 +84,7 @@ function setup() {
         if (url.pathname.endsWith(TABLES.errors)) return Response.json({ id: 'recERRORLOG000001', fields: {} });
         const body = JSON.parse(String(init.body ?? '{}')) as Record<string, unknown>;
         world.errorQueries.push(body);
-        return Response.json({ records: world.errors });
+        return Response.json({ records: world.errors, ...(world.errorsTruncated ? { offset: 'next' } : {}) });
       }
       return Response.json({ records: [] });
     }
@@ -85,7 +94,9 @@ function setup() {
         return Response.json({ data: [{ id: 'wA', name: 'StepSales – Alert', active: world.alertActive }, { id: 'wI', name: 'StepSales – Inbound', active: true }] });
       }
       if (url.searchParams.get('workflowId') === 'wA') return Response.json({ data: [{ startedAt: new Date(now - world.alertAgeMin * 60_000).toISOString() }] });
-      return Response.json({ data: world.failed.filter((e) => e.status === url.searchParams.get('status')) });
+      const status = url.searchParams.get('status');
+      if (status) return Response.json({ data: world.failed.filter((e) => e.status === status) });
+      return Response.json({ data: world.executions });
     }
     throw new Error(`unexpected host ${url.host}`);
   }) as unknown as typeof fetch;
@@ -116,18 +127,22 @@ test('Webhook-Signatur: eigene Signatur gilt, falsche, alte und fehlende werden 
   }
 });
 
-test('Testausfall erzeugt genau einen signierten Auftrag; Entwarnung einen zweiten; der Empfänger weist falsche und alte ab', async () => {
+test('Testausfall erzeugt nach Bestätigung genau einen signierten Auftrag; Entwarnung einen zweiten; falsche und alte Signatur werden abgewiesen', async () => {
   const s = setup();
   s.world.n8n = 502;
-  await s.run(); // erster Lauf: n8n fällt auf, sofort ein Auftrag
+  await s.run(); // erster Lauf: n8n fällt auf, wie Telegram wartet der Webhook auf den zweiten Lauf
+  assert.equal(s.received.requests.length, 0);
+  await s.run(); // zweiter Lauf: bestätigt, genau ein Auftrag
   assert.equal(s.received.requests.length, 1);
   const first = s.received.requests[0];
+  assert.equal(first.redirect, 'error'); // Weiterleitungen würden die Signatur an fremde Hosts tragen
   const header = first.headers.get(ENGINEER_WEBHOOK_SIGNATURE_HEADER);
   assert.ok(header && header.startsWith('t='));
+  const signedAt = signatureTime(header);
   // Der Empfänger prüft über den Rohtext mit seinem Secret.
-  assert.deepEqual(await verifyWebhookSignature(SECRET, first.body, header, Math.floor(START / 1000)), { ok: true });
-  assert.deepEqual(await verifyWebhookSignature('TEST-FALSCHES-SECRET-012345678', first.body, header, Math.floor(START / 1000)), { ok: false, code: 'invalid' });
-  assert.deepEqual(await verifyWebhookSignature(SECRET, first.body, header, Math.floor(START / 1000) + 301), { ok: false, code: 'expired' });
+  assert.deepEqual(await verifyWebhookSignature(SECRET, first.body, header, signedAt), { ok: true });
+  assert.deepEqual(await verifyWebhookSignature('TEST-FALSCHES-SECRET-012345678', first.body, header, signedAt), { ok: false, code: 'invalid' });
+  assert.deepEqual(await verifyWebhookSignature(SECRET, first.body, header, signedAt + 301), { ok: false, code: 'expired' });
   const order = payloadOf(first.body);
   assert.deepEqual(Object.keys(order).sort(), ['id', 'kind', 'level', 'link', 'system', 'time']);
   assert.deepEqual([order.kind, order.level, order.system, order.time], ['fault', 'critical', 'n8n', '2026-12-04T10:00:00.000Z']);
@@ -144,7 +159,8 @@ test('Testausfall erzeugt genau einen signierten Auftrag; Entwarnung einen zweit
   const recovery = payloadOf(s.received.requests[1].body);
   assert.deepEqual([recovery.kind, recovery.level, recovery.system], ['recovery', 'info', 'n8n']);
   assert.match(String(recovery.id), /-r$/);
-  assert.deepEqual(await verifyWebhookSignature(SECRET, s.received.requests[1].body, s.received.requests[1].headers.get(ENGINEER_WEBHOOK_SIGNATURE_HEADER), Math.floor((START + 15 * 60_000) / 1000)), { ok: true });
+  const recoveryHeader = s.received.requests[1].headers.get(ENGINEER_WEBHOOK_SIGNATURE_HEADER);
+  assert.deepEqual(await verifyWebhookSignature(SECRET, s.received.requests[1].body, recoveryHeader, signatureTime(recoveryHeader)), { ok: true });
   await s.run();
   assert.equal(s.received.requests.length, 2);
 });
@@ -185,6 +201,8 @@ test('Abgestürzter Workflow und Alarm-Workflow lösen je einen Auftrag aus; Les
   s.world.alertActive = false;
   s.world.failed = [{ id: '7', workflowId: 'wI', status: 'error', mode: 'webhook', startedAt: '2026-12-04T09:00:00.000Z' }];
   s.world.errors = [{ id: 'recERROR00000001', fields: { Stufe: 'error', Zeit: '2026-12-04T09:55:00.000Z', Quelle: 'n8n' } }];
+  await s.run(); // Absturz und offener Fehler sofort; Alarm-Workflow braucht den zweiten Lauf
+  assert.equal(s.received.requests.length, 2);
   await s.run();
   const orders = s.received.requests.map((r) => payloadOf(r.body));
   assert.equal(orders.length, 3);
@@ -295,6 +313,122 @@ test('Obergrenze je Stunde: höchstens 10 Zustellversuche, der Rest wartet auf d
   assert.deepEqual(third, { delivered: 5, failed: 0, pending: 0, deferred: 0 });
   const ids = requests.map((body) => payloadOf(body).id);
   assert.equal(new Set(ids).size, WEBHOOK_MAX_PER_HOUR + 5);
+});
+
+test('abgeschnittene Fehler-Log-Abfrage gilt als nicht lesbar und erzeugt keine falsche Entwarnung', async () => {
+  const s = setup();
+  s.world.errors = [{ id: 'recERROR00000001', fields: { Stufe: 'error', Zeit: '2026-12-04T09:55:00.000Z', Quelle: 'n8n' } }];
+  await s.run();
+  assert.equal(s.received.requests.length, 1);
+  s.world.errors = [];
+  s.world.errorsTruncated = true;
+  await s.run();
+  assert.equal(s.received.requests.length, 1, 'abgeschnittene Liste darf keinen Fehler als erledigt behandeln');
+  assert.ok(s.world.errorQueries.length >= 3);
+  s.world.errorsTruncated = false;
+  await s.run();
+  assert.equal(s.received.requests.length, 2);
+  assert.deepEqual([payloadOf(s.received.requests[1].body).kind, payloadOf(s.received.requests[1].body).system], ['recovery', 'Fehler-Log (n8n)']);
+});
+
+test('Absturz älter als 24 Stunden bleibt aktiv, bis ein erfolgreicher Lauf folgt', async () => {
+  const s = setup();
+  s.world.executions = [{ id: '7', workflowId: 'wI', status: 'error', mode: 'webhook', startedAt: '2026-12-03T09:00:00.000Z' }];
+  await s.run();
+  assert.equal(s.received.requests.length, 1);
+  const crash = payloadOf(s.received.requests[0].body);
+  assert.deepEqual([crash.kind, crash.level, crash.system, crash.time, crash.link], [
+    'fault', 'error', 'Workflow: StepSales – Inbound', '2026-12-03T09:00:00.000Z', 'https://n8n.test/workflow/wI',
+  ]);
+  await s.run();
+  assert.equal(s.received.requests.length, 1);
+  s.world.executions = [{ id: '8', workflowId: 'wI', status: 'success', mode: 'webhook', startedAt: '2026-12-04T10:15:00.000Z' }];
+  await s.run();
+  assert.equal(s.received.requests.length, 2);
+  assert.deepEqual([payloadOf(s.received.requests[1].body).kind, payloadOf(s.received.requests[1].body).system], ['recovery', 'Workflow: StepSales – Inbound']);
+});
+
+test('n8n nicht lesbar: aktive Absturz- und Alarm-Störung erhalten keine falsche Entwarnung', async () => {
+  const s = setup();
+  s.world.failed = [{ id: '7', workflowId: 'wI', status: 'error', mode: 'webhook', startedAt: '2026-12-04T09:00:00.000Z' }];
+  await s.run();
+  assert.equal(s.received.requests.length, 1); // Absturz
+  s.world.failed = [];
+  s.world.n8n = 502;
+  await s.run(); // n8n erster Ausfall: noch keine Bestätigung; Absturz bleibt aktiv
+  await s.run(); // n8n bestätigt: Auftrag für n8n; Absturz bekommt keine Entwarnung
+  const kinds = s.received.requests.map((r) => payloadOf(r.body));
+  assert.ok(kinds.some((o) => o.kind === 'fault' && o.system === 'n8n'));
+  assert.ok(!kinds.some((o) => o.kind === 'recovery' && o.system === 'Workflow: StepSales – Inbound'));
+  s.world.n8n = 200;
+  await s.run(); // wieder lesbar: jetzt Entwarnungen für n8n und den Absturz
+  const after = s.received.requests.map((r) => payloadOf(r.body));
+  assert.ok(after.some((o) => o.kind === 'recovery' && o.system === 'Workflow: StepSales – Inbound'));
+  assert.ok(after.some((o) => o.kind === 'recovery' && o.system === 'n8n'));
+});
+
+test('volle Warteschlange verliert keine neuen Störungen und keine Entwarnung', async () => {
+  const stored: Record<string, string> = {};
+  const hour = '2026-12-04T10';
+  const pending = Array.from({ length: 100 }, (_, i) => ({
+    order: { id: `wh-old-${i}`, kind: 'fault', level: 'error', system: `old-${i}`, time: '2026-12-04T09:00:00.000Z', link: 'https://vc.activi.io/#alerts?entry=w-old' }, attempts: 0,
+  }));
+  stored[ENGINEER_WEBHOOK_STATE_KEY] = JSON.stringify({ active: {}, pending, hour, attemptsThisHour: 0, notices: [] });
+  const env = { WATCH_STATE: memoryStore(stored), ENGINEER_WEBHOOK_URL: HOOK_URL, ENGINEER_WEBHOOK_SECRET: SECRET };
+  const requests: string[] = [];
+  const fetchImpl = (async (_url: string, init: RequestInit) => { requests.push(String(init.body)); return new Response('{}', { status: 200 }); }) as unknown as typeof fetch;
+  const fault: WebhookFault = { key: 'service:neu', level: 'critical', system: 'neu', link: 'https://vc.activi.io/#alerts?entry=w-neu' };
+  let now = Date.parse('2026-12-04T10:00:00.000Z');
+  const first = await runEngineerWebhooks(env, fetchImpl, new Date(now), [fault], async () => true);
+  assert.equal(first?.deferred, 91); // neue Störung + 90 wartende Aufträge über der Stundengrenze
+  assert.equal(requests.length, 10);
+  let state = JSON.parse(stored[ENGINEER_WEBHOOK_STATE_KEY]);
+  assert.equal(state.active['service:neu'], undefined, 'nicht eingereihte Störung bleibt unmarkiert und wird erneut versucht');
+  assert.equal(state.pending.length, 90);
+  now += 5 * 60_000;
+  await runEngineerWebhooks(env, fetchImpl, new Date(now), [fault], async () => true);
+  state = JSON.parse(stored[ENGINEER_WEBHOOK_STATE_KEY]);
+  assert.ok(state.active['service:neu'], 'im nächsten Lauf wird die Störung eingereiht');
+  assert.ok(state.pending.some((item: any) => item.order.system === 'neu' && item.order.kind === 'fault'));
+  assert.equal(requests.length, 10, 'Stundengrenze gilt auch im nächsten Lauf derselben Stunde');
+  assert.equal(state.pending.length, 91);
+  now += 60 * 60_000;
+  await runEngineerWebhooks(env, fetchImpl, new Date(now), [fault], async () => true);
+  assert.equal(requests.length, 20, 'in der nächsten Stunde werden wieder Aufträge zugestellt');
+  state = JSON.parse(stored[ENGINEER_WEBHOOK_STATE_KEY]);
+  assert.ok(state.pending.some((item: any) => item.order.system === 'neu'), 'die neue Störung bleibt in der Warteschlange, bis sie dran ist');
+});
+
+test('gleichzeitige Läufe senden denselben Auftrag nicht doppelt', async () => {
+  const stored: Record<string, string> = {};
+  const env = { WATCH_STATE: memoryStore(stored), ENGINEER_WEBHOOK_URL: HOOK_URL, ENGINEER_WEBHOOK_SECRET: SECRET };
+  const requests: string[] = [];
+  const fetchImpl = (async (_url: string, init: RequestInit) => {
+    requests.push(String(init.body));
+    await new Promise((resolve) => { setTimeout(resolve, 20); });
+    return new Response('{}', { status: 200 });
+  }) as unknown as typeof fetch;
+  const fault: WebhookFault = { key: 'service:n8n', level: 'critical', system: 'n8n', link: 'https://vc.activi.io/#alerts?entry=w-1' };
+  const [first, second] = await Promise.all([
+    runEngineerWebhooks(env, fetchImpl, new Date(START), [fault], async () => true),
+    runEngineerWebhooks(env, fetchImpl, new Date(START), [fault], async () => true),
+  ]);
+  assert.equal(requests.length, 1);
+  assert.deepEqual([first?.delivered, second?.delivered].sort(), [0, 1]);
+});
+
+test('Telegram-Hinweise wachsen nicht unbegrenzt', async () => {
+  const stored: Record<string, string> = {};
+  const notices = Array.from({ length: 30 }, (_, i) => ({ id: `n-${i}`, text: `Hinweis ${i}` }));
+  stored[ENGINEER_WEBHOOK_STATE_KEY] = JSON.stringify({
+    active: {}, pending: [], hour: '2026-12-04T10', attemptsThisHour: 0, notices,
+  });
+  const env = { WATCH_STATE: memoryStore(stored), ENGINEER_WEBHOOK_URL: HOOK_URL, ENGINEER_WEBHOOK_SECRET: SECRET };
+  const fetchImpl = (async () => { throw new Error('darf nicht aufgerufen werden'); }) as unknown as typeof fetch;
+  await runEngineerWebhooks(env, fetchImpl, new Date('2026-12-04T10:00:00.000Z'), [], async () => false);
+  const state = JSON.parse(stored[ENGINEER_WEBHOOK_STATE_KEY]);
+  assert.equal(state.notices.length, 20);
+  assert.equal(state.notices[0].id, 'n-10');
 });
 
 test('ohne Konfiguration oder mit ungültiger Konfiguration passiert nichts', async (t) => {

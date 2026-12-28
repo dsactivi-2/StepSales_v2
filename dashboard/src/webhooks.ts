@@ -21,6 +21,7 @@ export const WEBHOOK_MAX_ATTEMPTS = 3;
 export const WEBHOOK_TOLERANCE_SECONDS = 300;
 const REQUEST_TIMEOUT_MS = 8000;
 const MAX_PENDING = 100;
+const MAX_NOTICES = 20;
 
 export type WebhookKind = 'fault' | 'recovery';
 export type WebhookLevel = 'critical' | 'error' | 'warn' | 'info';
@@ -248,7 +249,12 @@ export async function loadOpenErrorFaults(env: WebhookEnv, doFetch: typeof fetch
       filterByFormula: "AND(NOT({Erledigt}), OR({Stufe}='error', {Stufe}='critical'))",
       maxPages: 2,
     });
-    if (result.truncated) logEvent('error', { ok: false, code: 'errors_truncated' });
+    if (result.truncated) {
+      // Abgeschnittene Liste ist keine vollständige Sicht: wie ein Lesefehler behandeln, damit keine
+      // offenen Fehler fälschlich als erledigt und keine falschen Entwarnungen verschickt werden.
+      logEvent('error', { ok: false, code: 'errors_truncated' });
+      return null;
+    }
     return result.records.flatMap(({ id, fields }) => {
       const level = fields.Stufe === 'critical' ? 'critical' : fields.Stufe === 'error' ? 'error' : null;
       if (!level) return [];
@@ -285,18 +291,38 @@ function hourKey(now: Date): string {
   return now.toISOString().slice(0, 13);
 }
 
+let webhookQueue: Promise<unknown> = Promise.resolve();
+
 /**
- * Verarbeitet die aktuell vorliegenden Störungen: neue Kosten? Nein: neue Störungen erzeugen genau einen Auftrag,
- * verschwundene eine Entwarnung; offene Aufträge werden je Lauf höchstens einmal versucht. Nach
- * WEBHOOK_MAX_ATTEMPTS Fehlversuchen wird der Auftrag verworfen und einmal per Telegram gemeldet. Jeder HTTP-Versuch
- * zählt gegen WEBHOOK_MAX_PER_HOUR der Kalenderstunde in UTC. Ohne Konfiguration passiert nichts (auch kein KV-Zugriff).
+ * Verarbeitet die aktuell vorliegenden Störungen: neue Störungen erzeugen genau einen Auftrag, verschwundene eine
+ * Entwarnung; offene Aufträge werden je Lauf höchstens einmal versucht. Nach WEBHOOK_MAX_ATTEMPTS Fehlversuchen
+ * wird der Auftrag verworfen und einmal per Telegram gemeldet. Jeder HTTP-Versuch zählt gegen
+ * WEBHOOK_MAX_PER_HOUR der Kalenderstunde in UTC. Ohne Konfiguration passiert nichts (auch kein KV-Zugriff).
+ * `preservePrefixes`: Schlüssel, deren Quelle in diesem Lauf nicht lesbar war; aktive Störungen dieser Präfixe
+ * bleiben stehen und erhalten keine falsche Entwarnung. Läufe innerhalb eines Isolates werden nacheinander
+ * ausgeführt, damit zwei gleichzeitige Läufe nicht denselben Auftrag doppelt senden und ihren Zustand überschreiben.
  */
-export async function runEngineerWebhooks(
+export function runEngineerWebhooks(
   env: WebhookEnv,
   doFetch: typeof fetch,
   now: Date,
   faults: WebhookFault[],
   notify: (text: string) => Promise<boolean>,
+  preservePrefixes: string[] = [],
+): Promise<WebhookDispatchResult | null> {
+  const job = (): Promise<WebhookDispatchResult | null> => runEngineerWebhooksUnlocked(env, doFetch, now, faults, notify, preservePrefixes);
+  const next = webhookQueue.then(job, job);
+  webhookQueue = next.catch(() => undefined);
+  return next;
+}
+
+async function runEngineerWebhooksUnlocked(
+  env: WebhookEnv,
+  doFetch: typeof fetch,
+  now: Date,
+  faults: WebhookFault[],
+  notify: (text: string) => Promise<boolean>,
+  preservePrefixes: string[],
 ): Promise<WebhookDispatchResult | null> {
   const config = engineerWebhookConfig(env);
   if (!config) return null;
@@ -327,18 +353,27 @@ export async function runEngineerWebhooks(
   } else {
     for (const fault of errorFaults) current.set(fault.key, fault);
   }
+  // Quellen, die in diesem Lauf nicht lesbar waren (n8n weg, Teilabfrage, Fehler-Log-Lesefehler): aktive Störungen
+  // dieser Präfixe bleiben aktiv, damit keine falsche Entwarnung hinausgeht.
+  for (const key of Object.keys(state.active)) {
+    if (current.has(key) || !preservePrefixes.some((prefix) => key.startsWith(prefix))) continue;
+    const item = state.active[key];
+    current.set(key, { key, level: item.level, system: item.system, link: item.link });
+  }
 
   const result: WebhookDispatchResult = { delivered: 0, failed: 0, pending: 0, deferred: 0 };
-  const enqueue = (order: WebhookOrder): void => {
+  const enqueue = (order: WebhookOrder): boolean => {
     if (state.pending.length >= MAX_PENDING) {
       result.deferred += 1;
-      logEvent('error', { ok: false, code: 'queue_full' });
-      return;
+      logEvent('error', { ok: false, code: 'queue_full', id: order.id });
+      return false;
     }
     state.pending.push({ order, attempts: 0 });
+    return true;
   };
 
-  // Neue Störungen: genau ein Auftrag je Störung und Beginn.
+  // Neue Störungen: genau ein Auftrag je Störung und Beginn. Ist die Warteschlange voll, bleibt die Störung
+  // unmarkiert und wird im nächsten Lauf erneut versucht (nie still verworfen).
   for (const [key, fault] of current) {
     if (state.active[key]) continue;
     const time = fault.time ?? at;
@@ -350,22 +385,24 @@ export async function runEngineerWebhooks(
       time,
       link: fault.link,
     };
+    if (!enqueue(order)) continue;
     state.active[key] = { orderId: order.id, level: order.level, system: order.system, link: order.link };
-    enqueue(order);
   }
-  // Entwarnung für alles, was nicht mehr vorliegt.
+  // Entwarnung für alles, was nicht mehr vorliegt. Auch sie bleibt bei voller Warteschlange offen und wird im
+  // nächsten Lauf erneut versucht; der aktive Eintrag wird erst nach erfolgreichem Einreihen entfernt.
   for (const key of Object.keys(state.active)) {
     if (current.has(key)) continue;
     const active = state.active[key];
-    delete state.active[key];
-    enqueue({
+    const recovery: WebhookOrder = {
       id: orderId(key, 'recovery', at),
       kind: 'recovery',
       level: 'info',
       system: active.system,
       time: at,
       link: active.link,
-    });
+    };
+    if (!enqueue(recovery)) continue;
+    delete state.active[key];
   }
 
   // Jeden offenen Auftrag in diesem Lauf höchstens einmal versuchen.
@@ -381,10 +418,13 @@ export async function runEngineerWebhooks(
     const body = JSON.stringify(item.order);
     let status = 0;
     try {
-      const timestampSec = Math.floor(now.getTime() / 1000);
+      // Signaturzeitpunkt beim Senden, nicht am Laufanfang: ein langer Lauf mit vielen Seiten kann sonst
+      // Signaturen erzeugen, die beim Empfänger schon als abgelaufen gelten.
+      const timestampSec = Math.floor(Date.now() / 1000);
       const signature = await signWebhookBody(config.secret, body, timestampSec);
       const response = await doFetch(config.url, {
         method: 'POST',
+        redirect: 'error',
         headers: { 'Content-Type': 'application/json', [ENGINEER_WEBHOOK_SIGNATURE_HEADER]: signature },
         body,
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -413,7 +453,8 @@ export async function runEngineerWebhooks(
   }
   state.pending = remaining;
   result.pending = state.pending.length;
-  state.notices.push(...failedNotices);
+  // Hinweise auf gescheiterte Zustellungen bleiben begrenzt (höchstens MAX_NOTICES, älteste fallen weg).
+  state.notices = [...state.notices, ...failedNotices].slice(-MAX_NOTICES);
 
   // Gescheiterte Zustellungen einmal per Telegram melden; klappt Telegram nicht, nächster Lauf erneut.
   const openNotices: { id: string; text: string }[] = [];
@@ -421,14 +462,12 @@ export async function runEngineerWebhooks(
     if (await notify(notice.text)) continue;
     openNotices.push(notice);
   }
-  state.notices = openNotices;
+  state.notices = openNotices.slice(-MAX_NOTICES);
 
   const after = JSON.stringify(state);
-  if (after !== (before ?? JSON.stringify(emptyState(hour))) || before === null) {
-    // Nur schreiben, wenn sich etwas geändert hat (ein leerer Erstlauf schreibt den leeren Zustand nicht).
-    if (before !== null || state.pending.length || state.notices.length || Object.keys(state.active).length) {
-      await store.put(ENGINEER_WEBHOOK_STATE_KEY, after);
-    }
+  // Nur schreiben, wenn sich etwas geändert hat (ein leerer Erstlauf schreibt den leeren Zustand nicht).
+  if (after !== (before ?? JSON.stringify(emptyState(hour))) && (before !== null || state.pending.length || state.notices.length || Object.keys(state.active).length)) {
+    await store.put(ENGINEER_WEBHOOK_STATE_KEY, after);
   }
   logEvent('log', { ok: true, delivered: result.delivered, failed: result.failed, pending: result.pending, deferred: result.deferred });
   return result;

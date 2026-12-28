@@ -6,12 +6,12 @@ Voice Control schickt bei einer Störung einen signierten Auftrag an den Ingenie
 
 Der Wächter prüft alle 5 Minuten. Ein **Auftrag** (`kind: "fault"`) entsteht je aktiver Störung genau einmal, auch wenn sie über mehrere Läufe anhält:
 
-- Ausfall eines Dienstes: n8n, LiveKit, Stripe oder Apify (Zustand nicht `ok` und nicht `not_configured`);
-- Alarm-Workflow steht: nicht aktiv oder letzter Erfolg älter als 25 Minuten;
-- abgestürzter Workflow: n8n meldet für einen StepSales-Workflow eine fehlgeschlagene Ausführung (`lastFailed`, keine Läufe von Hand);
+- Ausfall eines Dienstes: n8n, LiveKit, Stripe oder Apify (Zustand nicht `ok` und nicht `not_configured`). Wie bei Telegram zählt er erst nach zwei fehlgeschlagenen Läufen in Folge als bestätigt; `time` ist der Beginn (`since`), nicht der Lauf der Bestätigung;
+- Alarm-Workflow steht: nicht aktiv oder letzter Erfolg älter als 25 Minuten (ebenfalls nach zwei Läufen bestätigt);
+- abgestürzter Workflow: n8n meldet für einen StepSales-Workflow eine fehlgeschlagene Ausführung (`lastFailed`, keine Läufe von Hand) oder die letzte Ausführung steht noch als `error`/`crashed` – auch älter als 24 Stunden, bis wieder ein erfolgreicher Lauf folgt;
 - offener Eintrag im `Fehler-Log` der Stufe `error` oder `critical` (nicht `Erledigt`; gelesen werden nur `Stufe`, `Zeit`, `Quelle`).
 
-Verschwindet die Störung (Dienst wieder `ok`, Workflow ohne Absturz, Fehler-Eintrag erledigt oder weg), entsteht genau eine **Entwarnung** (`kind: "recovery"`) mit derselben Kennung des Bereichs. Ist das `Fehler-Log` in einem Lauf nicht lesbar, bleiben bestehende Fehler-Aufträge aktiv; es gibt dann keine falsche Entwarnung.
+Verschwindet die Störung (Dienst wieder `ok`, Workflow ohne Absturz, Fehler-Eintrag erledigt oder weg), entsteht genau eine **Entwarnung** (`kind: "recovery"`) mit derselben Kennung des Bereichs. Ist das `Fehler-Log` in einem Lauf nicht lesbar oder die Abfrage abgeschnitten (über 2 Seiten), bleiben bestehende Fehler-Aufträge aktiv. Ist n8n nicht lesbar oder die Ausführungsliste unvollständig (`errorsPartial`), bleiben aktive Absturz- und Alarm-Workflow-Aufträge aktiv; es gibt dann keine falsche Entwarnung.
 
 ## Auftrag (JSON-Körper)
 
@@ -53,12 +53,12 @@ Referenz: `verifyWebhookSignature(secret, rawBody, header, nowSec)` in `dashboar
 
 ## Wiederholung, Obergrenze und Meldung
 
-- **Wiederholung:** Jeder Auftrag wird sofort versucht und bei Fehler in den folgenden Wächterläufen (alle 5 Minuten) erneut, höchstens **3 Versuche** insgesamt (erster Versuch + zwei Wiederholungen). Jeder Versuch trägt eine frische Signatur mit aktuellem `t`, aber dieselbe `id` und denselben Inhalt.
-- **Nach 3 Fehlversuchen** wird der Auftrag verworfen und **einmal per Telegram** gemeldet (`⚠️ Webhook-Auftrag nicht zugestellt: <system> (<id>)` mit Link). Klappt Telegram nicht, versucht es der nächste Lauf erneut.
+- **Wiederholung:** Jeder Auftrag wird sofort versucht und bei Fehler in den folgenden Wächterläufen (alle 5 Minuten) erneut, höchstens **3 Versuche** insgesamt (erster Versuch + zwei Wiederholungen). Jeder Versuch trägt eine frische Signatur mit dem Zeitpunkt des Sendens, aber dieselbe `id` und denselben Inhalt. Weiterleitungen folgen nicht (`redirect: "error"`), damit die Signatur nie an einen anderen Host geht; nur `2xx` gilt als zugestellt.
+- **Nach 3 Fehlversuchen** wird der Auftrag verworfen und **einmal per Telegram** gemeldet (`⚠️ Webhook-Auftrag nicht zugestellt: <system> (<id>)` mit Link). Klappt Telegram nicht, versucht es der nächste Lauf erneut; höchstens 20 solche Hinweise werden behalten (älteste fallen weg).
 - **Obergrenze je Stunde:** höchstens **10 Zustellversuche** je Kalenderstunde in UTC, Wiederholungen zählen mit. Darüber hinaus wartende Aufträge bleiben bis zur nächsten Stunde offen; neue Störungen bleiben aktiv, ohne einen zweiten Auftrag zu erzeugen.
-- **Zustand:** KV `WATCH_STATE`, Schlüssel `engineer_webhooks` (`active`, `pending`, `hour`, `attemptsThisHour`, `notices`). Maximal 100 offene Aufträge; darüber wird ein neuer Auftrag nicht eingereiht und nur als Fehlercode geloggt.
+- **Zustand:** KV `WATCH_STATE`, Schlüssel `engineer_webhooks` (`active`, `pending`, `hour`, `attemptsThisHour`, `notices`). Maximal 100 offene Aufträge. Ist die Warteschlange voll, wird eine neue Störung nicht als aktiv markiert und eine Entwarnung nicht als erledigt entfernt; beide werden im nächsten Lauf erneut eingereiht, nie still verworfen. Gleichzeitige Läufe innerhalb eines Worker-Isolates laufen nacheinander, damit kein Auftrag doppelt gesendet und kein Zustand überschrieben wird.
 - **Ohne Konfiguration** (`ENGINEER_WEBHOOK_URL` und `ENGINEER_WEBHOOK_SECRET` leer) ist die Zustellung aus; es werden weder KV noch Airtable für Webhooks gelesen. Fehlt nur eines, ist das Secret kürzer als 16 Zeichen oder ist die Adresse nicht `https://` (ohne Zugangsdaten in der Adresse), wird nichts gesendet und ein Fehlercode (`config`, `config_url`) geloggt.
-- **Airtable:** Ist der Webhook konfiguriert, liest der Wächterlauf zusätzlich offene `error`/`critical`-Einträge im `Fehler-Log` (höchstens 2 Seiten à 100, Felder `Stufe`, `Zeit`, `Quelle`). Secrets, Adresse und Antwortinhalt des Empfängers stehen nie im Log.
+- **Airtable:** Ist der Webhook konfiguriert, liest der Wächterlauf zusätzlich offene `error`/`critical`-Einträge im `Fehler-Log` (höchstens 2 Seiten à 100, Felder `Stufe`, `Zeit`, `Quelle`). Eine abgeschnittene Abfrage gilt als nicht lesbar. Secrets, Adresse und Antwortinhalt des Empfängers stehen nie im Log.
 
 ## Einrichtung (Owner)
 
