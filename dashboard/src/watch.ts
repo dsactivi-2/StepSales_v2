@@ -33,6 +33,7 @@ const REASONS: Record<string, string> = { auth: 'Zugriff abgelehnt', unreachable
 const INCIDENTS_KEY = 'incidents';
 const REPORTS_KEY = 'reports';
 const ACT_PREFIX = 'act:';
+const AH_PREFIX = 'ah:';
 const ACTION_HISTORY_LIMIT = 20;
 const MAX_INCIDENTS = 200;
 const MAX_REPORTS = 60;
@@ -106,6 +107,11 @@ interface ActionResolve {
   changes?: ActionChange<boolean>[];
 }
 
+interface StoredHistory {
+  incidentId: string;
+  entry: WatchIncident['history'][number];
+}
+
 function parseJson<T>(raw: string | null): T | null {
   if (!raw) return null;
   try {
@@ -129,10 +135,10 @@ async function listKeys(store: WatchStore, prefix: string): Promise<string[]> {
 }
 
 /**
- * Mischt die getrennt gespeicherten menschlichen Änderungen (act:<id>:assign/note/resolve) in die
- * Wächter-Einträge. Jeder Schlüssel enthält den aktuellen Wert und seine letzten Änderungen als Protokoll.
- * Der Wächter schreibt nur `incidents`; Aktionen schreiben nur ihre eigenen act-Schlüssel, deshalb können
- * sich Wächterlauf und Aktionen auch in verschiedenen Worker-Isolates nicht überschreiben.
+ * Mischt die getrennt gespeicherten menschlichen Änderungen (act:<id>:assign/note/resolve) und die zugehörigen
+ * Protokolleinträge (ah:<id>:…) in die Wächter-Einträge. Der Wächter schreibt nur `incidents`; Aktionen schreiben
+ * nur ihre eigenen act-/ah-Schlüssel, deshalb können sich Wächterlauf und Aktionen auch in verschiedenen
+ * Worker-Isolates nicht überschreiben. Ohne KV.list wird das Protokoll aus den bounded changes im act-Schlüssel gebildet.
  */
 async function mergeIncidentActions(store: WatchStore, incidents: WatchIncident[]): Promise<WatchIncident[]> {
   const copies = incidents.map((incident) => ({ ...incident, history: Array.isArray(incident.history) ? [...incident.history] : [] }));
@@ -149,14 +155,29 @@ async function mergeIncidentActions(store: WatchStore, incidents: WatchIncident[
       if (raw !== null) entries.set(name, raw);
     })));
   }
+  const recorded = new Map<string, WatchIncident['history']>();
+  if (store.list) {
+    const historyKeys = await listKeys(store, AH_PREFIX);
+    const items = await Promise.all(historyKeys.map(async (name) => parseJson<StoredHistory>(await store.get(name))));
+    for (const item of items) {
+      if (!item || typeof item.incidentId !== 'string' || !item.entry) continue;
+      const list = recorded.get(item.incidentId) ?? [];
+      list.push(item.entry);
+      recorded.set(item.incidentId, list);
+    }
+  }
   return copies.map((incident) => {
     const assign = parseJson<ActionAssign>(entries.get(`${ACT_PREFIX}${incident.id}:assign`) ?? null);
     const note = parseJson<ActionNote>(entries.get(`${ACT_PREFIX}${incident.id}:note`) ?? null);
     const resolve = parseJson<ActionResolve>(entries.get(`${ACT_PREFIX}${incident.id}:resolve`) ?? null);
     const history = [...incident.history];
-    for (const change of assign?.changes ?? []) history.push({ at: change.at, by: change.by, action: 'assigned', detail: change.value ?? '–' });
-    for (const change of note?.changes ?? []) history.push({ at: change.at, by: change.by, action: 'note', detail: change.value.slice(0, 300) });
-    for (const change of resolve?.changes ?? []) history.push({ at: change.at, by: change.by, action: change.value ? 'resolved' : 'reopened' });
+    if (store.list) {
+      history.push(...(recorded.get(incident.id) ?? []));
+    } else {
+      for (const change of assign?.changes ?? []) history.push({ at: change.at, by: change.by, action: 'assigned', detail: change.value ?? '–' });
+      for (const change of note?.changes ?? []) history.push({ at: change.at, by: change.by, action: 'note', detail: change.value.slice(0, 300) });
+      for (const change of resolve?.changes ?? []) history.push({ at: change.at, by: change.by, action: change.value ? 'resolved' : 'reopened' });
+    }
     history.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
     return {
       ...incident,
@@ -468,7 +489,7 @@ export function parseWatchAction(body: unknown): WatchActionRequest | string {
   return { action: 'watch_incident', id: b.id, op: b.op };
 }
 
-/** Führt eine Aktion auf einem Wächter-Eintrag aus. Wert und Protokoll stehen zusammen im selben act-Schlüssel. */
+/** Führt eine Aktion auf einem Wächter-Eintrag aus. Wert (act:) und Protokolleintrag (ah:) sind getrennte Schlüssel. */
 export async function runWatchAction(
   req: WatchActionRequest,
   store: WatchStore | undefined,
@@ -483,6 +504,7 @@ export async function runWatchAction(
   let changed = false;
   let actionKey = '';
   let actionValue: unknown = null;
+  let entry: WatchIncident['history'][number] | null = null;
 
   if (req.op === 'resolve' || req.op === 'reopen') {
     actionKey = `${ACT_PREFIX}${req.id}:resolve`;
@@ -491,6 +513,7 @@ export async function runWatchAction(
     if ((previous?.resolved ?? false) !== resolved) {
       const changes = [...(previous?.changes ?? []), { at, by: viewer, value: resolved }].slice(-ACTION_HISTORY_LIMIT);
       actionValue = { resolved, at, by: viewer, changes } satisfies ActionResolve;
+      entry = { at, by: viewer, action: resolved ? 'resolved' : 'reopened' };
       changed = true;
     }
   } else if (req.op === 'assign') {
@@ -501,6 +524,7 @@ export async function runWatchAction(
     if (current !== next) {
       const changes = [...(previous?.changes ?? []), { at, by: viewer, value: next }].slice(-ACTION_HISTORY_LIMIT);
       actionValue = { value: next, at, by: viewer, changes } satisfies ActionAssign;
+      entry = { at, by: viewer, action: 'assigned', detail: next ?? '–' };
       changed = true;
     }
   } else if (req.op === 'note') {
@@ -511,9 +535,21 @@ export async function runWatchAction(
     if (current !== next) {
       const changes = [...(previous?.changes ?? []), { at, by: viewer, value: next }].slice(-ACTION_HISTORY_LIMIT);
       actionValue = { value: next, at, by: viewer, changes } satisfies ActionNote;
+      entry = { at, by: viewer, action: 'note', detail: next.slice(0, 300) };
       changed = true;
     }
   }
-  if (changed) await store.put(actionKey, JSON.stringify(actionValue));
+  if (changed) {
+    // Erst den Stand, dann das Protokoll: Ein Fehler beim ersten Schreibvorgang hinterlässt keinen Eintrag im Protokoll.
+    await store.put(actionKey, JSON.stringify(actionValue));
+    if (entry) {
+      const historyKey = `${AH_PREFIX}${req.id}:${Date.parse(at).toString(36)}-${crypto.randomUUID()}`;
+      try {
+        await store.put(historyKey, JSON.stringify({ incidentId: req.id, entry } satisfies StoredHistory));
+      } catch (error) {
+        console.error(JSON.stringify({ message: 'watch_history_write', id: req.id, error: error instanceof Error ? error.message : String(error) }));
+      }
+    }
+  }
   return { ok: true, changed };
 }

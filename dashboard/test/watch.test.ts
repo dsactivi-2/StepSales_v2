@@ -411,6 +411,24 @@ test('Alarmzentrale: gescheiterte Aktion hinterlässt keinen Protokolleintrag un
   assert.equal(updated.history.filter((entry) => entry.action === 'assigned').length, 1);
 });
 
+test('Alarmzentrale: zwei gleichzeitige Änderungen an demselben Feld verlieren keinen Protokolleintrag', async () => {
+  const { world, run, env, watchData } = setup();
+  world.n8n = 502;
+  await run();
+  await run();
+  const [incident] = await watchData();
+  const base = START + 10 * 60_000;
+  const results = await Promise.all([
+    runWatchAction({ action: 'watch_incident', id: incident.id, op: 'assign', value: 'eins@example.com' }, env.WATCH_STATE, 'a@example.com', new Date(base)),
+    runWatchAction({ action: 'watch_incident', id: incident.id, op: 'assign', value: 'zwei@example.com' }, env.WATCH_STATE, 'b@example.com', new Date(base + 1000)),
+  ]);
+  assert.ok(results.every((result) => result.ok));
+  const [updated] = await watchData();
+  const assigned = updated.history.filter((entry) => entry.action === 'assigned');
+  assert.equal(assigned.length, 2);
+  assert.deepEqual(assigned.map((entry) => entry.detail).sort(), ['eins@example.com', 'zwei@example.com']);
+});
+
 test('Alarmzentrale: Aktion wird wie die Schalter geprüft', () => {
   assert.equal(parseWatchAction({ action: 'watch_incident', id: 'w-a-1', op: 'resolve' }), 'confirm_missing');
   assert.equal(parseWatchAction({ action: 'watch_incident', id: 'falsch;drop', op: 'resolve', confirm: true }), 'bad_id');
