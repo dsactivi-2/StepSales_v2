@@ -628,6 +628,8 @@ export interface AlertsPage extends PageBase {
   resolved: Omit<ErrorRow, 'test'>[];
   /** Alarmzentrale (#829): Meldungen des Wächters und Tagesberichte; fehlt ohne KV-Bindung. */
   watch?: WatchData;
+  /** KV-Speicher des Wächters nicht lesbar; die Seite zeigt das statt „keine Meldungen“. */
+  watchError?: string;
 }
 
 // ---- Seite Berufsgruppen (#284, ADR-0031): nur Anzeige ----

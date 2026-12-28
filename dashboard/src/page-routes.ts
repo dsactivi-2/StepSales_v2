@@ -259,8 +259,13 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
     const extra = await extraOf('alerts', { get: () => held.alerts, set: (next) => { held.alerts = next; } }, () => loadAlertsExtra(client, now));
     if (!extra.data) return failed(extra.error);
     const page = buildAlerts(raw, extra.data, now, scope);
-    const watch = await loadWatchData(env.WATCH_STATE).catch(() => ({ incidents: [], reports: [] }));
-    return done({ ...page, watch }, extra.error);
+    try {
+      const watch = await loadWatchData(env.WATCH_STATE);
+      return done({ ...page, watch }, extra.error);
+    } catch (error) {
+      log('error', { message: 'watch_store_read', ok: false, error: error instanceof Error ? error.message : String(error) });
+      return done({ ...page, watchError: 'watch_store' }, extra.error);
+    }
   }
   if (name === 'jobgroups') {
     const extra = await extraOf('jobgroups', {

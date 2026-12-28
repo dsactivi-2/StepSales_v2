@@ -96,7 +96,7 @@ function reportForDay(date: string, incidents: WatchIncident[]): Omit<WatchDaily
     .filter((incident) => {
       const startDay = berlinDay(new Date(incident.start));
       const endDay = incident.end ? berlinDay(new Date(incident.end)) : null;
-      return startDay <= date && (endDay === null ? true : endDay >= date) && startDay <= date;
+      return startDay <= date && (endDay === null || endDay >= date);
     })
     .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
   const started = relevant.filter((incident) => berlinDay(new Date(incident.start)) === date).length;
@@ -136,15 +136,49 @@ async function sendTelegram(env: WatchEnv, text: string, doFetch: typeof fetch):
   return status === 200;
 }
 
+function cloneIncidents(raw: string | null): WatchIncident[] {
+  return parseList<WatchIncident>(raw).map((incident) => ({ ...incident, history: Array.isArray(incident.history) ? [...incident.history] : [] }));
+}
+
+function capIncidents(incidents: WatchIncident[]): WatchIncident[] {
+  // Offene Störungen nie wegkürzen, auch wenn der Verlauf lang ist.
+  const open = incidents.filter((incident) => incident.end === null);
+  const closed = newestIncidents(incidents.filter((incident) => incident.end !== null)).slice(0, Math.max(0, MAX_INCIDENTS - open.length));
+  return newestIncidents([...open, ...closed]);
+}
+
+/** Schreibt den Tagesbericht nur, wenn er sich inhaltlich geändert hat; liefert, ob geschrieben wurde. */
+async function updateReport(store: WatchStore, incidents: WatchIncident[], now: Date, at: string): Promise<boolean> {
+  const reports = parseList<WatchDailyReport>(await store.get(REPORTS_KEY));
+  const today = berlinDay(now);
+  const previous = reports.find((report) => report.date === today);
+  const computed = reportForDay(today, incidents);
+  if (previous && previous.text === computed.text && previous.started === computed.started && previous.ended === computed.ended && previous.open === computed.open) return false;
+  const next = [...reports.filter((report) => report.date !== today), { ...computed, generatedAt: at }]
+    .sort((a, b) => b.date.localeCompare(a.date)).slice(0, MAX_REPORTS);
+  await store.put(REPORTS_KEY, JSON.stringify(next));
+  return true;
+}
+
+interface PendingAlert {
+  name: string;
+  problem: string;
+  since: string;
+}
+
+// Alle Änderungen an incidents (Wächterlauf und Alarmzentrale) laufen nacheinander und lesen den Stand erst
+// innerhalb der Sperre; so überschreiben sich gleichzeitige Aktionen und der Zeitplan nicht gegenseitig.
+let incidentQueue: Promise<unknown> = Promise.resolve();
+function withIncidentLock<T>(job: () => Promise<T>): Promise<T> {
+  const next = incidentQueue.then(job, job);
+  incidentQueue = next.catch(() => undefined);
+  return next;
+}
+
 export async function runWatch(env: WatchEnv, doFetch: typeof fetch, now: Date): Promise<void> {
   const at = now.toISOString();
   const before = await env.WATCH_STATE.get('state');
   const state: State = before ? JSON.parse(before) : { down: {}, crashes: [] };
-  const rawIncidents = await env.WATCH_STATE.get(INCIDENTS_KEY);
-  const rawReports = await env.WATCH_STATE.get(REPORTS_KEY);
-  const storedIncidents = parseList<WatchIncident>(rawIncidents);
-  const incidents = storedIncidents.map((incident) => ({ ...incident, history: [...(incident.history ?? [])] }));
-  let incidentsChanged = false;
   const live = await loadLive(env, doFetch, now, 0);
   const airtable = writer(env, doFetch);
 
@@ -193,86 +227,115 @@ export async function runWatch(env: WatchEnv, doFetch: typeof fetch, now: Date):
 
   const down = { ...state.down };
   const news: string[] = [];
-  const notified: { incident: WatchIncident; entry: WatchIncident['history'][number] }[] = [];
+  const due: PendingAlert[] = [];
+  const ongoing: PendingAlert[] = [];
+  const recovered: string[] = [];
+  const recoveredSent: PendingAlert[] = [];
   for (const [name, problem] of Object.entries(checks)) {
     const known = state.down[name];
     if (problem === null) {
+      recovered.push(name);
       if (known?.sent) {
-        const incident = incidents.find((item) => item.name === name && item.start === known.since && item.end === null);
-        if (incident) {
-          incident.end = at;
-          incident.updatedAt = at;
-          appendHistory(incident, { at, by: 'Wächter', action: 'ended' });
-          incidentsChanged = true;
-        }
-        const link = incident ? incidentLink(incident.id) : incidentLink(incidentId(name, known.since));
+        const link = incidentLink(incidentId(name, known.since));
         news.push(`✅ ${name}: wieder in Ordnung (gestört seit ${clock(known.since)})\n${link}`);
+        recoveredSent.push({ name, problem: 'wieder in Ordnung', since: known.since });
       }
       delete down[name];
     } else if (!known) down[name] = { since: at, sent: false };
     else if (!known.sent) {
-      const id = incidentId(name, known.since);
-      let incident = incidents.find((item) => item.id === id);
-      if (!incident) {
-        incident = {
-          id, name, problem, start: known.since, end: null, notifiedAt: null, resolvedAt: null, resolvedBy: null,
-          assignee: null, note: '', history: [{ at, by: 'Wächter', action: 'created' }], updatedAt: at,
-        };
-        incidents.push(incident);
-        incidentsChanged = true;
-      } else if (incident.problem !== problem) {
-        incident.problem = problem;
-        incident.updatedAt = at;
-        incidentsChanged = true;
-      }
-      news.push(`🔴 ${name}: ${problem} (seit ${clock(known.since)})\n${incidentLink(id)}`);
-      notified.push({ incident, entry: { at, by: 'Wächter', action: 'notified' } });
+      due.push({ name, problem, since: known.since });
+      news.push(`🔴 ${name}: ${problem} (seit ${clock(known.since)})\n${incidentLink(incidentId(name, known.since))}`);
       down[name] = { ...known, sent: true };
     } else {
-      // Schon gemeldet: nur den aktuellen Text am Eintrag halten, ohne neue Meldung.
-      const incident = incidents.find((item) => item.name === name && item.start === known.since && item.end === null);
-      if (incident && incident.problem !== problem) {
-        incident.problem = problem;
-        incident.updatedAt = at;
-        incidentsChanged = true;
-      }
+      ongoing.push({ name, problem, since: known.since });
     }
   }
   const delivered = !news.length || (await sendTelegram(env, `StepSales Wächter\n\n${news.join('\n')}\n\nDashboard: ${DASHBOARD_URL}`, doFetch));
   // Nicht zugestellt: Bekanntes bleibt, wie es war, und wird erneut gemeldet; neu Entdecktes geht nicht verloren.
   state.down = delivered ? down : { ...down, ...state.down };
-  if (delivered) {
-    for (const { incident, entry } of notified) {
-      if (!incident.notifiedAt) {
+  const after = JSON.stringify(state);
+
+  await withIncidentLock(async () => {
+    const rawIncidents = await env.WATCH_STATE.get(INCIDENTS_KEY);
+    const incidents = cloneIncidents(rawIncidents);
+    let incidentsChanged = false;
+
+    const ensureIncident = (alert: PendingAlert, notified: boolean): WatchIncident => {
+      const id = incidentId(alert.name, alert.since);
+      let incident = incidents.find((item) => item.id === id);
+      if (!incident) {
+        incident = {
+          id, name: alert.name, problem: alert.problem, start: alert.since, end: null, notifiedAt: null, resolvedAt: null, resolvedBy: null,
+          assignee: null, note: '', history: [{ at, by: 'Wächter', action: 'created' }], updatedAt: at,
+        };
+        incidents.push(incident);
+        incidentsChanged = true;
+      }
+      if (incident.problem !== alert.problem) {
+        incident.problem = alert.problem;
+        incident.updatedAt = at;
+        incidentsChanged = true;
+      }
+      if (notified && !incident.notifiedAt) {
         incident.notifiedAt = at;
         incident.updatedAt = at;
-        appendHistory(incident, entry);
+        appendHistory(incident, { at, by: 'Wächter', action: 'notified' });
+        incidentsChanged = true;
+      }
+      return incident;
+    };
+
+    // Gemeldet (oder zur Meldung fällig): Eintrag anlegen oder aktualisieren. Bei gescheitertem Telegram bleibt
+    // notifiedAt leer, der nächste Lauf versucht die Meldung erneut. Bei known.sent wird ein fehlender Eintrag
+    // wiederhergestellt, damit ein früherer Schreibfehler einen Alert nicht dauerhaft unsichtbar macht.
+    for (const alert of due) ensureIncident(alert, delivered);
+    for (const alert of ongoing) {
+      const incident = ensureIncident(alert, true);
+      if (incident.end !== null) {
+        incident.end = null;
+        incident.updatedAt = at;
         incidentsChanged = true;
       }
     }
-  }
-  const after = JSON.stringify(state);
-  if (after !== before) await env.WATCH_STATE.put('state', after);
 
-  const capped = newestIncidents(incidents).slice(0, MAX_INCIDENTS);
-  const incidentText = JSON.stringify(capped);
-  if ((rawIncidents ?? '[]') !== incidentText) await env.WATCH_STATE.put(INCIDENTS_KEY, incidentText);
+    // Wieder in Ordnung: jeden offenen Eintrag dieses Namens schließen, auch wenn die rote Meldung nie rausging
+    // oder der Eintrag in einem früheren Lauf verloren ging. Grüne Meldungen brauchen einen Eintrag.
+    for (const name of recovered) {
+      for (const incident of incidents.filter((item) => item.name === name && item.end === null)) {
+        incident.end = at;
+        incident.updatedAt = at;
+        appendHistory(incident, { at, by: 'Wächter', action: 'ended' });
+        incidentsChanged = true;
+      }
+    }
+    for (const alert of recoveredSent) {
+      const id = incidentId(alert.name, alert.since);
+      const existing = incidents.find((item) => item.id === id);
+      if (!existing) {
+        incidents.push({
+          id, name: alert.name, problem: alert.problem, start: alert.since, end: at, notifiedAt: at, resolvedAt: null, resolvedBy: null,
+          assignee: null, note: '', history: [
+            { at, by: 'Wächter', action: 'created' }, { at, by: 'Wächter', action: 'notified' }, { at, by: 'Wächter', action: 'ended' },
+          ], updatedAt: at,
+        });
+        incidentsChanged = true;
+      } else if (existing.end === null) {
+        existing.end = at;
+        existing.updatedAt = at;
+        appendHistory(existing, { at, by: 'Wächter', action: 'ended' });
+        incidentsChanged = true;
+      }
+    }
 
-  // Tagesbericht für heute: nur neu schreiben, wenn er sich inhaltlich geändert hat oder neu ist.
-  const today = berlinDay(now);
-  const existingReports = parseList<WatchDailyReport>(rawReports);
-  const previous = existingReports.find((report) => report.date === today);
-  const computed = reportForDay(today, capped);
-  if (!previous || previous.text !== computed.text || previous.started !== computed.started || previous.ended !== computed.ended || previous.open !== computed.open) {
-    const nextReports = [...existingReports.filter((report) => report.date !== today), { ...computed, generatedAt: at }]
-      .sort((a, b) => b.date.localeCompare(a.date))
-      .slice(0, MAX_REPORTS);
-    await env.WATCH_STATE.put(REPORTS_KEY, JSON.stringify(nextReports));
-  }
-
-  console.log(JSON.stringify({
-    message: 'watch', down: Object.keys(state.down), crashes: state.crashes.length, incidents: incidentsChanged ? incidents.length : 0,
-  }));
+    const capped = capIncidents(incidents);
+    const incidentText = JSON.stringify(capped);
+    // Erst die Einträge, dann den Tagesbericht, zuletzt den Wächterzustand: Scheitert etwas, wird es wiederholt,
+    // statt einen Alert als gesendet zu merken, dessen Eintrag fehlt.
+    if ((rawIncidents ?? '[]') !== incidentText) await env.WATCH_STATE.put(INCIDENTS_KEY, incidentText);
+    await updateReport(env.WATCH_STATE, capped, now, at);
+    if (after !== before) await env.WATCH_STATE.put('state', after);
+    console.log(JSON.stringify({ message: 'watch', down: Object.keys(state.down), crashes: state.crashes.length, incidents: incidentsChanged ? capped.length : 0 }));
+  });
 }
 
 // ---- Alarmzentrale: Fehler erledigen, zuweisen, Notiz (#829) --------------
@@ -309,57 +372,49 @@ export async function runWatchAction(
   now: Date,
 ): Promise<WatchActionResult> {
   if (!store) return { ok: false, status: 503, code: 'not_configured' };
-  const raw = await store.get(INCIDENTS_KEY);
-  const incidents = parseList<WatchIncident>(raw);
-  const incident = incidents.find((item) => item.id === req.id);
-  if (!incident) return { ok: false, status: 404, code: 'not_found' };
-  const at = now.toISOString();
-  let changed = false;
-  incident.history = Array.isArray(incident.history) ? incident.history : [];
-  if (req.op === 'resolve') {
-    if (!incident.resolvedAt) {
-      incident.resolvedAt = at;
-      incident.resolvedBy = viewer;
-      appendHistory(incident, { at, by: viewer, action: 'resolved' });
-      changed = true;
-    }
-  } else if (req.op === 'reopen') {
-    if (incident.resolvedAt) {
-      incident.resolvedAt = null;
-      incident.resolvedBy = null;
-      appendHistory(incident, { at, by: viewer, action: 'reopened' });
-      changed = true;
-    }
-  } else if (req.op === 'assign') {
-    const next = req.value ? req.value : null;
-    if ((incident.assignee ?? null) !== next) {
-      incident.assignee = next;
-      appendHistory(incident, { at, by: viewer, action: 'assigned', detail: next ?? '–' });
-      changed = true;
-    }
-  } else if (req.op === 'note') {
-    const next = req.value ?? '';
-    if (incident.note !== next) {
-      incident.note = next;
-      appendHistory(incident, { at, by: viewer, action: 'note', detail: next.slice(0, 300) });
-      changed = true;
-    }
-  }
-  if (changed) {
-    incident.updatedAt = at;
-    await store.put(INCIDENTS_KEY, JSON.stringify(newestIncidents(incidents)));
-    // Den heutigen Tagesbericht nachziehen, damit Notiz/Erledigt dort auch steht.
-    const reports = parseList<WatchDailyReport>(await store.get(REPORTS_KEY));
-    const today = berlinDay(now);
-    const previous = reports.find((report) => report.date === today);
-    if (previous) {
-      const computed = reportForDay(today, incidents);
-      if (previous.text !== computed.text || previous.started !== computed.started || previous.ended !== computed.ended || previous.open !== computed.open) {
-        const next = [...reports.filter((report) => report.date !== today), { ...computed, generatedAt: at }]
-          .sort((a, b) => b.date.localeCompare(a.date)).slice(0, MAX_REPORTS);
-        await store.put(REPORTS_KEY, JSON.stringify(next));
+  return withIncidentLock(async () => {
+    const incidents = cloneIncidents(await store.get(INCIDENTS_KEY));
+    const incident = incidents.find((item) => item.id === req.id);
+    if (!incident) return { ok: false, status: 404, code: 'not_found' };
+    const at = now.toISOString();
+    let changed = false;
+    if (req.op === 'resolve') {
+      if (!incident.resolvedAt) {
+        incident.resolvedAt = at;
+        incident.resolvedBy = viewer;
+        appendHistory(incident, { at, by: viewer, action: 'resolved' });
+        changed = true;
+      }
+    } else if (req.op === 'reopen') {
+      if (incident.resolvedAt) {
+        incident.resolvedAt = null;
+        incident.resolvedBy = null;
+        appendHistory(incident, { at, by: viewer, action: 'reopened' });
+        changed = true;
+      }
+    } else if (req.op === 'assign') {
+      const next = req.value ? req.value : null;
+      if ((incident.assignee ?? null) !== next) {
+        incident.assignee = next;
+        appendHistory(incident, { at, by: viewer, action: 'assigned', detail: next ?? '–' });
+        changed = true;
+      }
+    } else if (req.op === 'note') {
+      const next = req.value ?? '';
+      if (incident.note !== next) {
+        incident.note = next;
+        appendHistory(incident, { at, by: viewer, action: 'note', detail: next.slice(0, 300) });
+        changed = true;
       }
     }
-  }
-  return { ok: true, changed };
+    if (changed) {
+      incident.updatedAt = at;
+      const capped = capIncidents(incidents);
+      await store.put(INCIDENTS_KEY, JSON.stringify(capped));
+      // Den heutigen Tagesbericht nachziehen, damit Notiz/Erledigt dort auch steht.
+      const reports = parseList<WatchDailyReport>(await store.get(REPORTS_KEY));
+      if (reports.some((report) => report.date === berlinDay(now))) await updateReport(store, capped, now, at);
+    }
+    return { ok: true, changed };
+  });
 }

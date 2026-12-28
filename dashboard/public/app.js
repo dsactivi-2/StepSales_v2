@@ -408,7 +408,8 @@ async function sendWatchAction(incident, op, value, question) {
   if (value !== undefined) body.value = value;
   const message = await postControl(body);
   state.watchBusy = false;
-  state.watchMessage = message.key === 'control.done'
+  const saved = message.key === 'control.done' || message.key === 'control.doneNoLog' || message.key === 'control.unchanged';
+  state.watchMessage = saved
     ? { key: 'watch.saved' }
     : message.key === 'banner.session'
       ? message

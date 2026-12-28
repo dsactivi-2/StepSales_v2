@@ -1,6 +1,7 @@
 // Alarmzentrale in Voice Control (#829): Wächter-Einträge und Tagesberichte auf /api/alerts, Aktionen über /api/control.
 // Alle Daten sind fiktiv.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { before, beforeEach, test } from 'node:test';
 
 import { handle, resetStateForTests } from '../src/index.ts';
@@ -22,14 +23,16 @@ before(async () => {
 });
 beforeEach(() => resetStateForTests());
 
-function setup(withStore = true) {
+function setup(storeMode: 'ok' | 'missing' | 'throwing' = 'ok') {
   const stored: Record<string, string> = {
     incidents: JSON.stringify([INCIDENT]),
     reports: JSON.stringify([{ date: '2026-12-04', generatedAt: START.toISOString(), started: 1, ended: 0, open: 1, text: 'Wächter-Bericht 2026-12-04: 1 begonnen, 0 beendet, 1 offen\n- 10:55–offen n8n: antwortet mit Fehler (502)' }]),
   };
-  const kv = { get: async (key: string) => stored[key] ?? null, put: async (key: string, value: string) => { stored[key] = value; } };
+  const kv = storeMode === 'throwing'
+    ? { get: async () => { throw new Error('KV nicht erreichbar'); }, put: async () => {} }
+    : { get: async (key: string) => stored[key] ?? null, put: async (key: string, value: string) => { stored[key] = value; } };
   const airtable = mockAirtable(START);
-  const { env } = makeEnv({ ...(withStore ? { WATCH_STATE: kv } : {}) });
+  const { env } = makeEnv({ ...(storeMode === 'missing' ? {} : { WATCH_STATE: kv }) });
   const deps = { now: () => START, fetchImpl: airtable.fetchImpl, sleep: async () => {}, keyResolver: keys.resolver };
   const get = (path: string) => handle(new Request(`${ORIGIN}${path}`, { headers: { 'Cf-Access-Jwt-Assertion': token } }), env, deps);
   const post = (body: unknown) =>
@@ -52,9 +55,28 @@ test('Seite Fehler und Alerts liefert Wächter-Einträge und Tagesberichte mit',
 });
 
 test('ohne KV-Bindung bleibt die Seite lesbar und zeigt keine Wächter-Einträge', async () => {
-  const t = setup(false);
+  const t = setup('missing');
   const body = (await (await t.get('/api/alerts')).json()) as any;
   assert.deepEqual(body.watch, { incidents: [], reports: [] });
+});
+
+test('nicht lesbarer KV-Speicher wird gemeldet statt als leer dargestellt', async () => {
+  const t = setup('throwing');
+  const response = await t.get('/api/alerts');
+  assert.equal(response.status, 200);
+  const body = (await response.json()) as any;
+  assert.equal(body.page, 'alerts');
+  assert.equal(body.watchError, 'watch_store');
+  assert.equal(body.watch, undefined);
+});
+
+test('Oberfläche: Treffer aus Telegram wird sichtbar gescrollt und nur einmal; gespeicherte Aktion gilt als Erfolg', () => {
+  const pages = readFileSync(new URL('../public/pages.js', import.meta.url), 'utf8');
+  assert.ok(pages.indexOf("pageView(page).hidden = false;") < pages.indexOf('row.scrollIntoView({ block: \'center\' })'));
+  assert.ok(pages.includes('if (view.focusedEntry !== entry)'));
+  assert.ok(pages.includes("watch.storeFailed"));
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.ok(app.includes("message.key === 'control.done' || message.key === 'control.doneNoLog' || message.key === 'control.unchanged'"));
 });
 
 test('Aktion über /api/control: erledigt, zuweist und Notiz mit Person im Protokoll', async () => {
@@ -80,6 +102,6 @@ test('Aktion braucht Bestätigung, gültige ID und den KV-Speicher', async () =>
   assert.equal((await t.post({ action: 'watch_incident', id: INCIDENT.id, op: 'resolve' })).status, 400);
   assert.equal((await t.post({ action: 'watch_incident', id: 'falsch', op: 'resolve', confirm: true })).status, 400);
   assert.equal((await t.post({ action: 'watch_incident', id: 'w-gibtsnicht-1', op: 'resolve', confirm: true })).status, 404);
-  const noStore = setup(false);
+  const noStore = setup('missing');
   assert.equal((await noStore.post({ action: 'watch_incident', id: INCIDENT.id, op: 'resolve', confirm: true })).status, 503);
 });

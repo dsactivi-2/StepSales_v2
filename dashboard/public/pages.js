@@ -21,6 +21,8 @@ const view = {
   page: 'overview', data: {}, query: { q: '', status: '', campaign: '' }, detailId: '', detail: null, detailError: '', detailScope: '', searchTimer: null, pending: null, problem: null,
   // Seite „Gespräche“: geöffnetes Transkript (Record-ID des Anrufs), seine Antwort, Fehlertext, Filter beim Öffnen.
   transcriptId: '', transcript: null, transcriptError: '', transcriptScope: '',
+  // Alarmzentrale: Eintrag aus #alerts?entry=…, zu dem schon einmal gescrollt wurde (#829).
+  focusedEntry: '',
 };
 /** Kennzeichen, mit dem die Warteschlange load() in app.js wirklich laufen lässt. */
 const LOAD_NOW = Symbol('load-now');
@@ -712,20 +714,21 @@ function renderWatch(d) {
   const reports = watch.reports || [];
   const open = incidents.filter((incident) => !incident.resolvedAt).length;
   const ongoing = incidents.filter((incident) => incident.end === null).length;
+  const errorText = d.watchError ? t('watch.storeFailed') : '';
   fill('watch-tiles', [
-    tile(t('watch.openIncidents'), int.format(open), t('watch.openIncidentsNote')),
-    tile(t('watch.ongoing'), int.format(ongoing), t('watch.ongoingNote')),
-    tile(t('watch.ended'), int.format(incidents.length - ongoing), t('watch.endedNote')),
+    tile(t('watch.openIncidents'), errorText ? '–' : int.format(open), errorText || t('watch.openIncidentsNote')),
+    tile(t('watch.ongoing'), errorText ? '–' : int.format(ongoing), errorText || t('watch.ongoingNote')),
+    tile(t('watch.ended'), errorText ? '–' : int.format(incidents.length - ongoing), errorText || t('watch.endedNote')),
   ]);
-  fill('watch-incidents', incidents.length ? incidents.map(watchIncidentRow) : [emptyRow(7, t('watch.none'))]);
+  fill('watch-incidents', incidents.length ? incidents.map(watchIncidentRow) : [emptyRow(7, errorText || t('watch.none'))]);
   const message = state.watchMessage;
-  setText('watch-status', message ? t(message.key, message.params) : '');
+  setText('watch-status', message ? t(message.key, message.params) : errorText);
   fill('watch-reports', reports.length
     ? reports.map((report) => el('article', { class: 'watch-report tile' }, [
       el('h3', { text: report.date }),
       el('pre', { class: 'note', text: report.text }),
     ]))
-    : [el('p', { class: 'note', text: t('watch.reportsEmpty') })]);
+    : [el('p', { class: 'note', text: errorText || t('watch.reportsEmpty') })]);
 }
 
 function renderAlerts(d) {
@@ -849,17 +852,21 @@ function renderPage(page, d) {
     if (view.transcriptId && view.transcriptScope !== state.scope) openTranscript(view.transcriptId);
     else renderTranscript();
   }
+  pageView(page).hidden = false;
   if (page === 'alerts') {
     const entry = entryFromHash();
     if (entry) {
       const row = document.getElementById(`watch-${entry}`);
       if (row) {
         row.className = `${row.className || ''} watch-target`.trim();
-        if (typeof row.scrollIntoView === 'function') row.scrollIntoView({ block: 'center' });
+        // Nur beim ersten Ankommen scrollen; spätere Aktualisierungen lassen die Ansicht stehen.
+        if (view.focusedEntry !== entry) {
+          view.focusedEntry = entry;
+          if (typeof row.scrollIntoView === 'function') row.scrollIntoView({ block: 'center' });
+        }
       }
     }
   }
-  pageView(page).hidden = false;
 }
 
 /** Blendet genau die offene Seite ein (sofern sie Daten hat) und markiert sie in der Navigation. */
@@ -907,7 +914,9 @@ function afterLang() {
 
 /** Stellt die Seite aus der Adresse (#campaigns …) dar und lädt ihre Daten. */
 function showPage() {
-  view.page = pageFromHash();
+  const nextPage = pageFromHash();
+  if (nextPage !== view.page) view.focusedEntry = '';
+  view.page = nextPage;
   view.problem = null; // die Meldung gehört zur vorigen Seite
   const data = pageData(view.page);
   syncViews();
