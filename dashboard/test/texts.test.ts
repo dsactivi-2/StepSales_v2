@@ -73,15 +73,20 @@ const mailSeed = [{ table: TABLES.mailTemplates, id: MAIL_ID, fields: { 'Vorlage
 const OLD_MAIL = { betreff: 'Alt {{firma}}', text: 'Alt {{ansprechpartner}}' };
 interface LockBody { req: TextActionRequest; viewer: string; now: string }
 /** Nachbau des Durable Objects: eine Warteschlange je Zeile, gemeinsam für alle aufrufenden Worker-Instanzen. */
-function makeLock(execute: (body: LockBody) => Promise<TextActionResult>): TextLockNamespace {
+function makeLock(execute: (body: LockBody, order: number) => Promise<TextActionResult>): TextLockNamespace {
   const queues = new Map<string, Promise<unknown>>();
+  const orders = new Map<string, number>();
   return {
     idFromName: (name: string) => name,
     get: (id: unknown) => ({
       fetch: async (_input: string, init?: RequestInit) => {
         const body = JSON.parse(String(init?.body)) as LockBody;
         const key = String(id);
-        const run = (queues.get(key) ?? Promise.resolve()).then(() => execute(body));
+        const run = (queues.get(key) ?? Promise.resolve()).then(() => {
+          const order = (orders.get(key) ?? 0) + 1;
+          orders.set(key, order);
+          return execute(body, order);
+        });
         queues.set(key, run.then(() => undefined, () => undefined));
         return Response.json(await run);
       },
@@ -90,7 +95,7 @@ function makeLock(execute: (body: LockBody) => Promise<TextActionResult>): TextL
 }
 function envWith(store: WatchStore | undefined, doFetch: typeof fetch): TextEnv {
   const env: TextEnv = { AIRTABLE_WRITE_TOKEN: 'x', AIRTABLE_BASE_ID: 'appTEST', AIRTABLE_API_URL: 'https://airtable.test', ...(store ? { WATCH_STATE: store } : {}) };
-  env.TEXT_LOCK = makeLock((body) => runTextActionDirect(body.req, env, body.viewer, new Date(body.now), doFetch));
+  env.TEXT_LOCK = makeLock((body, order) => runTextActionDirect(body.req, env, body.viewer, new Date(body.now), order, doFetch));
   return env;
 }
 const mailVersion = (mock: ReturnType<typeof mockAirtable>): string => {
@@ -318,24 +323,36 @@ test('TextLock (Durable Object) führt zwei gleichzeitige Speicherungen nacheina
 });
 
 
-test('Zwei Speicherungen in derselben Millisekunde behalten ihre Reihenfolge; Wiederherstellen nimmt den letzten Stand', async () => {
+test('Zwei Speicherungen in derselben Millisekunde behalten ihre Reihenfolge, auch wenn das Auflisten beim zweiten Mal scheitert', async () => {
   const memory = memoryStore();
+  let failList = false;
+  const store: WatchStore = {
+    ...memory.store,
+    list: async (options) => {
+      if (failList) throw new Error('kv list down');
+      return memory.store.list(options);
+    },
+  };
   const mock = mockAirtable(mailSeed);
-  const env = envWith(memory.store, mock.fetchImpl);
+  const env = envWith(store, mock.fetchImpl);
   const originalRandom = Math.random;
   const values = [0.999, 0.999, 0.001, 0.001];
   let call = 0;
   Math.random = () => values[Math.min(call++, values.length - 1)];
   try {
     await runTextAction(saveReq(mailVersion(mock), { betreff: 'Stand 1 {{firma}}', text: 'Text 1' }), env, 'x', NOW, mock.fetchImpl);
-    await runTextAction(saveReq(mailVersion(mock), { betreff: 'Stand 2 {{firma}}', text: 'Text 2' }), env, 'x', NOW, mock.fetchImpl);
+    failList = true; // die zweite Speicherung kann den Verlauf nicht auflisten
+    const second = await runTextAction(saveReq(mailVersion(mock), { betreff: 'Stand 2 {{firma}}', text: 'Text 2' }), env, 'x', NOW, mock.fetchImpl);
+    assert.equal(second.ok, true);
+    if (second.ok) assert.equal(second.historySaved, true);
   } finally {
     Math.random = originalRandom;
+    failList = false;
   }
   const prefix = textHistoryPrefix('mail', MAIL_ID);
-  const times = Object.keys(memory.data).filter((key) => key.startsWith(prefix)).map((key) => Number(key.slice(prefix.length).split(':')[0])).sort((a, b) => a - b);
-  assert.equal(times.length, 2);
-  assert.ok(times[1] > times[0], `Zeitstempel müssen aufsteigen: ${times.join(', ')}`);
+  const orders = Object.keys(memory.data).filter((key) => key.startsWith(prefix)).map((key) => Number(key.slice(prefix.length).split(':')[0])).sort((a, b) => a - b);
+  assert.equal(orders.length, 2);
+  assert.ok(orders[1] > orders[0], `Fortschrittsnummern müssen aufsteigen: ${orders.join(', ')}`);
   const restored = await runTextAction(restoreReq(mailVersion(mock)), env, 'x', NOW, mock.fetchImpl);
   assert.deepEqual(restored, { ok: true, changed: true, values: { betreff: 'Stand 1 {{firma}}', text: 'Text 1' } });
 });

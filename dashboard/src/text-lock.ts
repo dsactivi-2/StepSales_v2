@@ -16,14 +16,37 @@ interface LockRequest {
 
 const badRequest = (): Response => Response.json({ ok: false, status: 400, code: 'bad_lock_request' });
 
+interface LockStorage {
+  get<T>(key: string): Promise<T | undefined>;
+  put(key: string, value: number): Promise<void>;
+}
+interface LockState { storage?: LockStorage }
+
 export class TextLock {
   private queue: Promise<unknown> = Promise.resolve();
   private readonly env: TextEnv;
   private readonly fetchTimeoutMs: number;
+  private readonly state: LockState;
+  private nextOrder = 0;
 
-  constructor(_state: unknown, env: TextEnv, fetchTimeoutMs = TEXT_LOCK_FETCH_TIMEOUT_MS) {
+  constructor(state: unknown, env: TextEnv, fetchTimeoutMs = TEXT_LOCK_FETCH_TIMEOUT_MS) {
     this.env = env;
     this.fetchTimeoutMs = fetchTimeoutMs;
+    this.state = (state ?? {}) as LockState;
+  }
+
+  /** Dauerhaft streng aufsteigende Nummer je Textzeile; die Warteschlange vergibt sie nacheinander. */
+  private async allocateOrder(): Promise<number> {
+    const storage = this.state.storage;
+    if (storage) {
+      const saved = await storage.get<number>('history_order');
+      const order = Math.max(this.nextOrder, typeof saved === 'number' && Number.isFinite(saved) ? saved : 0) + 1;
+      await storage.put('history_order', order);
+      this.nextOrder = order;
+      return order;
+    }
+    this.nextOrder += 1;
+    return this.nextOrder;
   }
 
   /** Begrenzt jede Airtable-Anfrage auf das Zeitlimit; vorhandene Signale bleiben wirksam. */
@@ -46,8 +69,10 @@ export class TextLock {
     const now = new Date(body.now);
     if (Number.isNaN(now.getTime())) return badRequest();
     const doFetch = this.boundedFetch.bind(this);
-    const run = this.queue.then((): Promise<TextActionResult> => runTextActionDirect(body.req, this.env, body.viewer, now, doFetch))
-      .catch((): TextActionResult => ({ ok: false, status: 502, code: 'lock_failed' }));
+    const run = this.queue.then(async (): Promise<TextActionResult> => {
+      const order = await this.allocateOrder();
+      return runTextActionDirect(body.req, this.env, body.viewer, now, order, doFetch);
+    }).catch((): TextActionResult => ({ ok: false, status: 502, code: 'lock_failed' }));
     this.queue = run.then(() => undefined, () => undefined);
     const result = await run;
     return Response.json(result);

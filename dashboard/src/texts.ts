@@ -184,12 +184,7 @@ interface HistoryEntry { at: string; by: string; fields: Record<string, string> 
 /** Schlüsselpräfix des Verlaufs einer Zeile; jeder Stand hat einen eigenen Schlüssel, damit gleichzeitige Speicherungen sich nicht überschreiben. */
 export const textHistoryPrefix = (kind: TextKind, id: string): string => `${TEXT_HISTORY_PREFIX}${kind}:${id}:`;
 const nonce = (): string => `${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`.replace(/[^a-z0-9]/gi, '').slice(0, 16).padEnd(16, '0');
-const historyKey = (kind: TextKind, id: string, timeMs: number): string => `${textHistoryPrefix(kind, id)}${String(timeMs).padStart(15, '0')}:${nonce()}`;
-const historyTimeOf = (prefix: string, key: string): number => {
-  const first = key.slice(prefix.length).split(':')[0];
-  const value = Number(first);
-  return Number.isFinite(value) ? value : 0;
-};
+const historyKey = (kind: TextKind, id: string, order: number): string => `${textHistoryPrefix(kind, id)}${String(order).padStart(15, '0')}:${nonce()}`;
 
 function normalizeFields(kind: TextKind, values: unknown): Record<string, string> {
   const source = values && typeof values === 'object' ? values as Record<string, unknown> : {};
@@ -220,7 +215,7 @@ async function listHistoryKeys(store: WatchStore, prefix: string): Promise<strin
     if (result.list_complete !== false || !result.cursor) break;
     cursor = result.cursor;
   }
-  return keys.sort(); // aufsteigend: ältester Stand zuerst (Zeitstempel im Schlüssel)
+  return keys.sort(); // aufsteigend: ältester Stand zuerst (Fortschrittsnummer im Schlüssel)
 }
 
 async function deleteHistoryKeys(store: WatchStore, keys: string[]): Promise<boolean> {
@@ -292,7 +287,7 @@ export async function runTextAction(
 
 /** Nur im Durable Object (oder in Tests mit gleichwertiger Sperre) aufrufen; schreibt ohne eigene Quersperre. */
 export async function runTextActionDirect(
-  req: TextActionRequest, env: TextEnv, viewer: string, now: Date, doFetch: typeof fetch = fetch,
+  req: TextActionRequest, env: TextEnv, viewer: string, now: Date, historyOrder: number, doFetch: typeof fetch = fetch,
 ): Promise<TextActionResult> {
   if (!env.AIRTABLE_WRITE_TOKEN || !env.AIRTABLE_BASE_ID || !env.AIRTABLE_API_URL) return { ok: false, status: 503, code: 'not_configured' };
   if (req.action === 'text_restore' && !env.WATCH_STATE) return { ok: false, status: 503, code: 'not_configured' };
@@ -351,17 +346,9 @@ export async function runTextActionDirect(
       let historySaved = false;
       if (env.WATCH_STATE) {
         try {
-          // Streng aufsteigender Zeitstempel: auch zwei Speicherungen in derselben Millisekunde bekommen eine
-          // eindeutige Reihenfolge, damit „Wiederherstellen“ den unmittelbar vorherigen Stand nimmt. Scheitert
-          // nur das Auflisten, wird der Eintrag trotzdem mit dem jetzigen Zeitstempel geschrieben.
-          const prefix = textHistoryPrefix(req.kind, req.id);
-          let keyTime = now.getTime();
-          try {
-            const existing = await listHistoryKeys(env.WATCH_STATE, prefix);
-            const latestTime = existing.reduce((max, key) => Math.max(max, historyTimeOf(prefix, key)), 0);
-            keyTime = Math.max(keyTime, latestTime + 1);
-          } catch { /* Bestand nicht lesbar: Eintrag trotzdem sichern */ }
-          await env.WATCH_STATE.put(historyKey(req.kind, req.id, keyTime), JSON.stringify({ at, by: viewer, fields: current }));
+          // Die Fortschrittsnummer vergibt das Durable Object je Zeile streng aufsteigend und dauerhaft; damit
+          // bleibt die Reihenfolge auch bei gleicher Millisekunde und ohne lesbaren Verlauf eindeutig.
+          await env.WATCH_STATE.put(historyKey(req.kind, req.id, historyOrder), JSON.stringify({ at, by: viewer, fields: current }));
           historySaved = true;
           try { await pruneHistory(env.WATCH_STATE, req.kind, req.id); } catch { /* alte Stände bleiben dann länger liegen */ }
         } catch (error) {
@@ -441,9 +428,7 @@ export async function runTextActionDirect(
     // Den ersetzten Stand sichern, damit sich auch die Wiederherstellung wieder rückgängig machen lässt.
     let savedCurrent = false;
     try {
-      const latestTime = keys.reduce((max, key) => Math.max(max, historyTimeOf(prefix, key)), 0);
-      const putAt = Math.max(now.getTime(), latestTime + 1);
-      await store.put(historyKey(req.kind, req.id, putAt), JSON.stringify({ at, by: viewer, fields: current }));
+      await store.put(historyKey(req.kind, req.id, historyOrder), JSON.stringify({ at, by: viewer, fields: current }));
       savedCurrent = true;
       try { await pruneHistory(store, req.kind, req.id); } catch { /* alte Stände bleiben dann länger liegen */ }
     } catch (error) {
