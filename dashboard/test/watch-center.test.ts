@@ -30,7 +30,11 @@ function setup(storeMode: 'ok' | 'missing' | 'throwing' = 'ok') {
   };
   const kv = storeMode === 'throwing'
     ? { get: async () => { throw new Error('KV nicht erreichbar'); }, put: async () => {} }
-    : { get: async (key: string) => stored[key] ?? null, put: async (key: string, value: string) => { stored[key] = value; } };
+    : {
+        get: async (key: string) => stored[key] ?? null,
+        put: async (key: string, value: string) => { stored[key] = value; },
+        list: async ({ prefix } = {}) => ({ keys: Object.keys(stored).filter((key) => !prefix || key.startsWith(prefix)).map((name) => ({ name })), list_complete: true }),
+      };
   const airtable = mockAirtable(START);
   const { env } = makeEnv({ ...(storeMode === 'missing' ? {} : { WATCH_STATE: kv }) });
   const deps = { now: () => START, fetchImpl: airtable.fetchImpl, sleep: async () => {}, keyResolver: keys.resolver };
@@ -92,7 +96,11 @@ test('Aktion über /api/control: erledigt, zuweist und Notiz mit Person im Proto
   assert.equal(response.status, 200);
   response = await t.post({ action: 'watch_incident', id: INCIDENT.id, op: 'resolve', confirm: true });
   assert.equal(response.status, 200);
-  const [incident] = JSON.parse(t.stored.incidents);
+  // Der Wächter-Eintrag selbst bleibt unberührt; Aktionen liegen in eigenen KV-Schlüsseln und werden beim Lesen gemischt.
+  const [storedIncident] = JSON.parse(t.stored.incidents);
+  assert.equal(storedIncident.assignee, null);
+  const body = (await (await t.get('/api/alerts')).json()) as any;
+  const [incident] = body.watch.incidents;
   assert.equal(incident.assignee, 'adel@example.com');
   assert.equal(incident.note, 'Neu gestartet.');
   assert.equal(incident.resolvedBy, 'denis@example.com');

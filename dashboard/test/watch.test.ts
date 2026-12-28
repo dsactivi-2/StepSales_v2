@@ -4,7 +4,7 @@ import { beforeEach, test } from 'node:test';
 
 import { TABLES } from '../src/airtable.ts';
 import { resetLiveForTests } from '../src/live.ts';
-import { parseWatchAction, runWatch, runWatchAction, type WatchEnv } from '../src/watch.ts';
+import { loadWatchData, parseWatchAction, runWatch, runWatchAction, type WatchEnv } from '../src/watch.ts';
 
 const START = Date.parse('2026-12-04T10:00:00.000Z');
 const TOKEN = ['nur', 'fuer', 'tests'].join('-');
@@ -24,7 +24,11 @@ function setup() {
     N8N_API_URL: 'https://n8n.test', N8N_API_KEY: 'x', N8N_NAME_PREFIX: 'StepSales',
     AIRTABLE_API_URL: 'https://airtable.test', AIRTABLE_BASE_ID: 'appTEST', AIRTABLE_WRITE_TOKEN: 'x',
     TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_CHAT_ID: '-1',
-    WATCH_STATE: { get: async (key) => stored[key] ?? null, put: async (key, value) => { stored[key] = value; world.puts += 1; } },
+    WATCH_STATE: {
+      get: async (key) => stored[key] ?? null,
+      put: async (key, value) => { stored[key] = value; world.puts += 1; },
+      list: async ({ prefix } = {}) => ({ keys: Object.keys(stored).filter((key) => !prefix || key.startsWith(prefix)).map((name) => ({ name })), list_complete: true }),
+    },
   };
   const fetchImpl = (async (raw: string, init: RequestInit = {}) => {
     const url = new URL(raw);
@@ -49,7 +53,7 @@ function setup() {
   }) as unknown as typeof fetch;
   const run = async () => { try { await runWatch(env, fetchImpl, new Date(now)); } finally { now += 5 * 60_000; } };
   const advance = (ms: number) => { now += ms; };
-  const watchData = async () => JSON.parse((await env.WATCH_STATE.get('incidents')) ?? '[]') as any[];
+  const watchData = async () => (await loadWatchData(env.WATCH_STATE, new Date(now))).incidents as any[];
   const reports = async () => JSON.parse((await env.WATCH_STATE.get('reports')) ?? '[]') as any[];
   return { world, env, run, advance, watchData, reports };
 }
@@ -226,24 +230,25 @@ test('Alarmzentrale: erledigen, zuweisen und Notiz speichern nennt die Person im
   const [incident] = await watchData();
   const store = env.WATCH_STATE;
   const who = 'denis@example.com';
-  let result = await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'assign', value: 'adel@example.com' }, store, who, new Date(START));
+  const base = START + 10 * 60_000;
+  let result = await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'assign', value: 'adel@example.com' }, store, who, new Date(base));
   assert.deepEqual(result, { ok: true, changed: true });
-  result = await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'note', value: 'Ursache geprüft, n8n neu gestartet.' }, store, who, new Date(START + 60_000));
+  result = await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'note', value: 'Ursache geprüft, n8n neu gestartet.' }, store, who, new Date(base + 60_000));
   assert.deepEqual(result, { ok: true, changed: true });
-  result = await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'resolve' }, store, who, new Date(START + 120_000));
+  result = await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'resolve' }, store, who, new Date(base + 120_000));
   assert.deepEqual(result, { ok: true, changed: true });
-  result = await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'resolve' }, store, who, new Date(START + 180_000));
+  result = await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'resolve' }, store, who, new Date(base + 180_000));
   assert.deepEqual(result, { ok: true, changed: false });
   const [updated] = await watchData();
   assert.equal(updated.assignee, 'adel@example.com');
   assert.equal(updated.note, 'Ursache geprüft, n8n neu gestartet.');
-  assert.equal(updated.resolvedAt, new Date(START + 120_000).toISOString());
+  assert.equal(updated.resolvedAt, new Date(base + 120_000).toISOString());
   assert.equal(updated.resolvedBy, who);
   const logged = updated.history.slice(-3);
   assert.deepEqual(logged.map((entry: any) => [entry.by, entry.action]), [[who, 'assigned'], [who, 'note'], [who, 'resolved']]);
   assert.equal(logged[0].detail, 'adel@example.com');
   // Rücknahme und unbekannte ID
-  assert.deepEqual(await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'reopen' }, store, who, new Date(START + 240_000)), { ok: true, changed: true });
+  assert.deepEqual(await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'reopen' }, store, who, new Date(base + 240_000)), { ok: true, changed: true });
   assert.deepEqual((await watchData())[0].resolvedAt, null);
   assert.deepEqual(await runWatchAction({ action: 'watch_incident', id: 'w-gibtsnicht-1', op: 'resolve' }, store, who, new Date(START)), { ok: false, status: 404, code: 'not_found' });
   assert.deepEqual(await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'resolve' }, undefined, who, new Date(START)), { ok: false, status: 503, code: 'not_configured' });
@@ -319,8 +324,8 @@ test('Alarmzentrale: Aktion während des Wächterlaufs geht nicht verloren; zwei
     await watcher;
   }
   await Promise.all([
-    runWatchAction({ action: 'watch_incident', id: incident.id, op: 'note', value: 'gleichzeitig gespeichert' }, env.WATCH_STATE, 'denis@example.com', new Date(START + 10 * 60_000)),
-    runWatchAction({ action: 'watch_incident', id: incident.id, op: 'resolve' }, env.WATCH_STATE, 'adel@example.com', new Date(START + 10 * 60_000)),
+    runWatchAction({ action: 'watch_incident', id: incident.id, op: 'note', value: 'gleichzeitig gespeichert' }, env.WATCH_STATE, 'denis@example.com', new Date(START + 10 * 60_000 + 1000)),
+    runWatchAction({ action: 'watch_incident', id: incident.id, op: 'resolve' }, env.WATCH_STATE, 'adel@example.com', new Date(START + 10 * 60_000 + 2000)),
   ]);
   const [saved] = await watchData();
   assert.equal(saved.assignee, 'adel@example.com');

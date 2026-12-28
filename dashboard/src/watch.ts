@@ -10,7 +10,7 @@
 
 import { writer, type ControlEnv } from './control.ts';
 import { lastSuccessAt, loadLive, type LiveEnv } from './live.ts';
-import type { WatchDailyReport, WatchData, WatchIncident, WatchStore } from './types.ts';
+import type { WatchDailyReport, WatchData, WatchHistoryEntry, WatchIncident, WatchStore } from './types.ts';
 
 export interface WatchEnv extends LiveEnv, ControlEnv {
   WATCH_STATE: WatchStore;
@@ -32,6 +32,8 @@ const LABELS = { n8n: 'n8n', livekit: 'LiveKit', stripe: 'Stripe', apify: 'Apify
 const REASONS: Record<string, string> = { auth: 'Zugriff abgelehnt', unreachable: 'nicht erreichbar', error: 'antwortet mit Fehler' };
 const INCIDENTS_KEY = 'incidents';
 const REPORTS_KEY = 'reports';
+const ACT_PREFIX = 'act:';
+const AH_PREFIX = 'ah:';
 const MAX_INCIDENTS = 200;
 const MAX_REPORTS = 60;
 const MAX_HISTORY = 50;
@@ -77,18 +79,117 @@ export function incidentLink(id: string): string {
 const newestIncidents = (list: WatchIncident[]): WatchIncident[] =>
   [...list].sort((a, b) => Date.parse(b.start) - Date.parse(a.start) || a.id.localeCompare(b.id));
 
-/** Liest Einträge und Tagesberichte aus dem KV-Speicher; fehlt die Bindung oder ist etwas leer, bleibt die Liste leer. */
-export async function loadWatchData(store: WatchStore | undefined): Promise<WatchData> {
-  if (!store) return { incidents: [], reports: [] };
-  const [rawIncidents, rawReports] = await Promise.all([store.get(INCIDENTS_KEY), store.get(REPORTS_KEY)]);
-  return {
-    incidents: newestIncidents(parseList<WatchIncident>(rawIncidents)),
-    reports: parseList<WatchDailyReport>(rawReports).sort((a, b) => b.date.localeCompare(a.date)),
-  };
+interface ActionAssign {
+  value: string | null;
+  at: string;
+  by: string;
+}
+
+interface ActionNote {
+  value: string;
+  at: string;
+  by: string;
+}
+
+interface ActionResolve {
+  resolved: boolean;
+  at: string;
+  by: string;
+}
+
+interface StoredHistory {
+  incidentId: string;
+  entry: WatchHistoryEntry;
+}
+
+function parseJson<T>(raw: string | null): T | null {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
+/** Listet Schlüssel eines Präfixes über alle Seiten; ohne KV.list bleibt die Liste leer. */
+async function listKeys(store: WatchStore, prefix: string): Promise<string[]> {
+  if (!store.list) return [];
+  const names: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await store.list({ prefix, ...(cursor ? { cursor } : {}) });
+    for (const key of page.keys ?? []) names.push(key.name);
+    cursor = page.list_complete === false && page.cursor ? page.cursor : undefined;
+  } while (cursor);
+  return names;
+}
+
+/**
+ * Mischt die getrennt gespeicherten menschlichen Änderungen (act:<id>:assign/note/resolve) und ihr
+ * Protokoll (ah:…) in die Wächter-Einträge. So kann ein Wächterlauf in einem anderen Isolate
+ * menschliche Änderungen nie überschreiben: Der Wächter schreibt nur `incidents`, Aktionen nur ihre eigenen Schlüssel.
+ */
+async function mergeIncidentActions(store: WatchStore, incidents: WatchIncident[]): Promise<WatchIncident[]> {
+  const copies = incidents.map((incident) => ({ ...incident, history: Array.isArray(incident.history) ? [...incident.history] : [] }));
+  const values = new Map<string, string>();
+  for (const name of await listKeys(store, ACT_PREFIX)) {
+    const raw = await store.get(name);
+    if (raw !== null) values.set(name, raw);
+  }
+  if (!store.list) {
+    await Promise.all(copies.flatMap((incident) => ['assign', 'note', 'resolve'].map(async (op) => {
+      const name = `${ACT_PREFIX}${incident.id}:${op}`;
+      if (values.has(name)) return;
+      const raw = await store.get(name);
+      if (raw !== null) values.set(name, raw);
+    })));
+  }
+  const recorded = new Map<string, WatchHistoryEntry[]>();
+  for (const name of await listKeys(store, AH_PREFIX)) {
+    const item = parseJson<StoredHistory>(await store.get(name));
+    if (!item || typeof item.incidentId !== 'string' || !item.entry) continue;
+    const list = recorded.get(item.incidentId) ?? [];
+    list.push(item.entry);
+    recorded.set(item.incidentId, list);
+  }
+  return copies.map((incident) => {
+    const assign = parseJson<ActionAssign>(values.get(`${ACT_PREFIX}${incident.id}:assign`) ?? null);
+    const note = parseJson<ActionNote>(values.get(`${ACT_PREFIX}${incident.id}:note`) ?? null);
+    const resolve = parseJson<ActionResolve>(values.get(`${ACT_PREFIX}${incident.id}:resolve`) ?? null);
+    const history = [...incident.history];
+    if (!store.list) {
+      if (assign) history.push({ at: assign.at, by: assign.by, action: 'assigned', detail: assign.value ?? '–' });
+      if (note) history.push({ at: note.at, by: note.by, action: 'note', detail: note.value.slice(0, 300) });
+      if (resolve) history.push({ at: resolve.at, by: resolve.by, action: resolve.resolved ? 'resolved' : 'reopened' });
+    }
+    history.push(...(recorded.get(incident.id) ?? []));
+    history.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    return {
+      ...incident,
+      assignee: assign ? assign.value : incident.assignee,
+      note: note ? note.value : incident.note,
+      resolvedAt: resolve ? (resolve.resolved ? resolve.at : null) : incident.resolvedAt,
+      resolvedBy: resolve ? (resolve.resolved ? resolve.by : null) : incident.resolvedBy,
+      history: history.slice(-MAX_HISTORY),
+    };
+  });
 }
 
 function appendHistory(incident: WatchIncident, entry: WatchIncident['history'][number]): void {
   incident.history = [...incident.history, entry].slice(-MAX_HISTORY);
+}
+
+/** Liest Einträge und Tagesberichte aus dem KV-Speicher; fehlt die Bindung oder ist etwas leer, bleibt die Liste leer. */
+export async function loadWatchData(store: WatchStore | undefined, now: Date = new Date()): Promise<WatchData> {
+  if (!store) return { incidents: [], reports: [] };
+  const [rawIncidents, rawReports] = await Promise.all([store.get(INCIDENTS_KEY), store.get(REPORTS_KEY)]);
+  const incidents = newestIncidents(await mergeIncidentActions(store, parseList<WatchIncident>(rawIncidents)));
+  const reports = parseList<WatchDailyReport>(rawReports).sort((a, b) => b.date.localeCompare(a.date));
+  // Den heutigen Bericht live aus Eintrag + Aktionen zeigen, damit Notiz/Erledigt sofort darin stehen.
+  const today = berlinDay(now);
+  const index = reports.findIndex((report) => report.date === today);
+  if (index >= 0) reports[index] = { ...reportForDay(today, incidents), generatedAt: reports[index].generatedAt };
+  return { incidents, reports };
 }
 
 function reportForDay(date: string, incidents: WatchIncident[]): Omit<WatchDailyReport, 'generatedAt'> {
@@ -152,7 +253,7 @@ async function updateReport(store: WatchStore, incidents: WatchIncident[], now: 
   const reports = parseList<WatchDailyReport>(await store.get(REPORTS_KEY));
   const today = berlinDay(now);
   const previous = reports.find((report) => report.date === today);
-  const computed = reportForDay(today, incidents);
+  const computed = reportForDay(today, await mergeIncidentActions(store, incidents));
   if (previous && previous.text === computed.text && previous.started === computed.started && previous.ended === computed.ended && previous.open === computed.open) return false;
   const next = [...reports.filter((report) => report.date !== today), { ...computed, generatedAt: at }]
     .sort((a, b) => b.date.localeCompare(a.date)).slice(0, MAX_REPORTS);
@@ -166,7 +267,7 @@ interface PendingAlert {
   since: string;
 }
 
-/** Serialisiert alle Änderungen an incidents (Wächterlauf und Alarmzentrale) nacheinander. */
+/** Serialisiert die Schreibvorgänge des Wächterlaufs auf `incidents` innerhalb eines Isolates. */
 class IncidentLock {
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -178,7 +279,8 @@ class IncidentLock {
   }
 }
 const incidentLock = new IncidentLock();
-// Wächter und Aktionen lesen den incidents-Stand erst innerhalb dieser Sperre; so überschreiben sie sich nicht.
+// Aktionen schreiben nie in `incidents`, sondern nur in ihre eigenen Schlüssel act:* und ah:*; über Isolates
+// hinweg kann der Wächter deshalb keine Zuweisung, Notiz oder Erledigung überschreiben.
 const withIncidentLock = <T>(job: () => Promise<T>): Promise<T> => incidentLock.run(job);
 
 export async function runWatch(env: WatchEnv, doFetch: typeof fetch, now: Date): Promise<void> {
@@ -372,7 +474,7 @@ export function parseWatchAction(body: unknown): WatchActionRequest | string {
   return { action: 'watch_incident', id: b.id, op: b.op };
 }
 
-/** Führt eine Aktion auf einem Wächter-Eintrag aus. Protokolliert zuerst mit Person, dann wird gespeichert. */
+/** Führt eine Aktion auf einem Wächter-Eintrag aus. Protokolliert zuerst mit Person, dann wird der Aktionsschlüssel geschrieben. */
 export async function runWatchAction(
   req: WatchActionRequest,
   store: WatchStore | undefined,
@@ -380,49 +482,49 @@ export async function runWatchAction(
   now: Date,
 ): Promise<WatchActionResult> {
   if (!store) return { ok: false, status: 503, code: 'not_configured' };
-  return withIncidentLock(async () => {
-    const incidents = cloneIncidents(await store.get(INCIDENTS_KEY));
-    const incident = incidents.find((item) => item.id === req.id);
-    if (!incident) return { ok: false, status: 404, code: 'not_found' };
-    const at = now.toISOString();
-    let changed = false;
-    if (req.op === 'resolve') {
-      if (!incident.resolvedAt) {
-        incident.resolvedAt = at;
-        incident.resolvedBy = viewer;
-        appendHistory(incident, { at, by: viewer, action: 'resolved' });
-        changed = true;
-      }
-    } else if (req.op === 'reopen') {
-      if (incident.resolvedAt) {
-        incident.resolvedAt = null;
-        incident.resolvedBy = null;
-        appendHistory(incident, { at, by: viewer, action: 'reopened' });
-        changed = true;
-      }
-    } else if (req.op === 'assign') {
-      const next = req.value ? req.value : null;
-      if ((incident.assignee ?? null) !== next) {
-        incident.assignee = next;
-        appendHistory(incident, { at, by: viewer, action: 'assigned', detail: next ?? '–' });
-        changed = true;
-      }
-    } else if (req.op === 'note') {
-      const next = req.value ?? '';
-      if (incident.note !== next) {
-        incident.note = next;
-        appendHistory(incident, { at, by: viewer, action: 'note', detail: next.slice(0, 300) });
-        changed = true;
-      }
+  const incidents = parseList<WatchIncident>(await store.get(INCIDENTS_KEY));
+  const incident = incidents.find((item) => item.id === req.id);
+  if (!incident) return { ok: false, status: 404, code: 'not_found' };
+  const at = now.toISOString();
+  let changed = false;
+  let history: WatchHistoryEntry | null = null;
+  let actionKey = '';
+  let actionValue: unknown = null;
+
+  if (req.op === 'resolve' || req.op === 'reopen') {
+    actionKey = `${ACT_PREFIX}${req.id}:resolve`;
+    const previous = parseJson<ActionResolve>(await store.get(actionKey));
+    const resolved = req.op === 'resolve';
+    if ((previous?.resolved ?? false) !== resolved) {
+      actionValue = { resolved, at, by: viewer };
+      history = { at, by: viewer, action: resolved ? 'resolved' : 'reopened' };
+      changed = true;
     }
-    if (changed) {
-      incident.updatedAt = at;
-      const capped = capIncidents(incidents);
-      await store.put(INCIDENTS_KEY, JSON.stringify(capped));
-      // Den heutigen Tagesbericht nachziehen, damit Notiz/Erledigt dort auch steht.
-      const reports = parseList<WatchDailyReport>(await store.get(REPORTS_KEY));
-      if (reports.some((report) => report.date === berlinDay(now))) await updateReport(store, capped, now, at);
+  } else if (req.op === 'assign') {
+    actionKey = `${ACT_PREFIX}${req.id}:assign`;
+    const previous = parseJson<ActionAssign>(await store.get(actionKey));
+    const current = previous ? previous.value : (incident.assignee ?? null);
+    const next = req.value ? req.value : null;
+    if (current !== next) {
+      actionValue = { value: next, at, by: viewer };
+      history = { at, by: viewer, action: 'assigned', detail: next ?? '–' };
+      changed = true;
     }
-    return { ok: true, changed };
-  });
+  } else if (req.op === 'note') {
+    actionKey = `${ACT_PREFIX}${req.id}:note`;
+    const previous = parseJson<ActionNote>(await store.get(actionKey));
+    const current = previous ? previous.value : (incident.note ?? '');
+    const next = req.value ?? '';
+    if (current !== next) {
+      actionValue = { value: next, at, by: viewer };
+      history = { at, by: viewer, action: 'note', detail: next.slice(0, 300) };
+      changed = true;
+    }
+  }
+  if (changed && history) {
+    const historyKey = `${AH_PREFIX}${req.id}:${Date.parse(at).toString(36)}-${crypto.randomUUID()}`;
+    await store.put(historyKey, JSON.stringify({ incidentId: req.id, entry: history } satisfies StoredHistory));
+    await store.put(actionKey, JSON.stringify(actionValue));
+  }
+  return { ok: true, changed };
 }

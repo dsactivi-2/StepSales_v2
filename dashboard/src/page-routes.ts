@@ -260,7 +260,7 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
     if (!extra.data) return failed(extra.error);
     const page = buildAlerts(raw, extra.data, now, scope);
     try {
-      const watch = await loadWatchData(env.WATCH_STATE);
+      const watch = await loadWatchData(env.WATCH_STATE, now);
       return done({ ...page, watch }, extra.error);
     } catch (error) {
       log('error', { message: 'watch_store_read', ok: false, error: error instanceof Error ? error.message : String(error) });
