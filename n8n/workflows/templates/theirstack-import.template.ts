@@ -248,6 +248,8 @@ const closeRows = known.filter((r) => {
   return m && closed.has(m[1]) && r['Online'] !== false && !writing.has(r['Anzeigen-Key']);
 }).map((r) => ({ id: r.id, 'Online': false }));
 const closedUnknown = [...closed].filter((id) => !knownByQid['ts-' + id] && !postings.some((p) => p.source_posting_id === 'ts-' + id)).length;
+// TheirStack berechnet jede Zustellung, auch job.closed und Anzeigen, die nicht gespeichert werden.
+count.credits = count.neu + count.geschlossen - count.wiederholt;
 return [{ json: {
   now: nowIso, run: run, runs: Object.values(runs), postings: postings, companies: companies, raw: raw,
   close_rows: closeRows, closed_unknown: closedUnknown, count: count,
@@ -284,9 +286,17 @@ const out = b.runs.map((r) => ({
   'Lib-Version': LEAD_CORE_VERSION + ' / theirstack-core ' + THEIRSTACK_CORE_VERSION,
   'Testdaten': false,
   'Topf': 'Webhook',
-  // One credit per delivered job.new (TheirStack bills on finding, also over the webhook); computed, not read.
+  // One credit per stored job.new (TheirStack bills on finding, also over the webhook); computed, not read.
   'Credits verbraucht': r.credits,
 }));
+// Credits ohne eigenen Fundort (job.closed, nicht gespeicherte und doppelt gelieferte Anzeigen) in einen Lauf ohne Quelle:
+// So ergibt die Monatssumme der Läufe denselben Verbrauch wie die Übersicht.
+const rest = b.count.credits - b.runs.reduce((s, r) => s + r.credits, 0);
+if (rest > 0) out.push({
+  'Lauf-ID': 'ohne_fundort:' + b.run, 'Provider': 'theirstack', 'Provider Run-ID': 'ohne_fundort:' + b.run, 'Status': 'succeeded',
+  'Gestartet': b.now, 'Beendet': DateTime.now().toISO(), 'Anzeigen gelesen': 0, 'Anzeigen gültig': 0,
+  'Lib-Version': LEAD_CORE_VERSION + ' / theirstack-core ' + THEIRSTACK_CORE_VERSION, 'Testdaten': false, 'Topf': 'Webhook', 'Credits verbraucht': rest,
+});
 return out.length ? out.map((j) => ({ json: j })) : [{ json: { _skip: true } }];`
     }
   },
@@ -697,7 +707,7 @@ const lines = [
   'Import ' + b.run + ': Ereignisse ' + c.events + ' (job.new ' + c.neu + ', job.closed ' + c.geschlossen + ', andere ' + c.andere + ')',
   'Anzeigen gespeichert ' + read + ', davon gültig ' + valid + ', Firmen ' + b.companies.length + ', Anhänge ' + uploads,
   'Online aus gesetzt ' + b.close_rows.length + ', job.closed für noch unbekannte Anzeige ' + b.closed_unknown + ' (kein Fehler: Reihenfolge ist nicht garantiert)',
-  'Credits (gerechnet): ' + (c.neu + c.geschlossen - (c.wiederholt || 0)) + ' = je Zustellung von job.new und job.closed einer',
+  'Credits (gerechnet): ' + c.credits + ' = je Zustellung von job.new und job.closed einer',
 ].concat(b.runs.map((r) => r.fundort + ': gelesen ' + r.gelesen + ', gültig ' + r.gueltig));
 if (problems.length) lines.push('', 'Auffälligkeiten:');
 problems.slice(0, 50).forEach((p) => lines.push('- ' + p));

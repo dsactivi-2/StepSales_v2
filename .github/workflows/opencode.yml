@@ -84,12 +84,19 @@ jobs:
           NR: ${{ github.event.issue.number || inputs.pr || inputs.issue }}
           EREIGNIS: ${{ github.event_name }}
           PR_INPUT: ${{ inputs.pr }}
+          BOT_PR: ${{ github.event.issue.pull_request && github.event.issue.user.login == 'github-actions[bot]' }}
         run: |
           set -euo pipefail
           nein() { echo "::notice::Issue #$NR startet nicht: $1"; exit 0; }
           ja() { echo "start=true" >> "$GITHUB_OUTPUT"; exit 0; }
-          # /oc ist ein ausdrücklicher Auftrag und gilt immer.
-          if [ "$EREIGNIS" = "issue_comment" ]; then ja; fi
+          # /oc ist ein ausdrücklicher Auftrag und gilt immer; bei PRs des Bots nur auf den Branches von OpenCode.
+          if [ "$EREIGNIS" = "issue_comment" ]; then
+            if [ "${BOT_PR:-}" = "true" ]; then
+              ref=$(gh api "repos/$GH_REPO/pulls/$NR" --jq '.head.ref') || { echo "::error::PR nicht lesbar"; exit 1; }
+              [[ "$ref" == opencode/* ]] || nein "PR des Bots ohne Branch opencode/…"
+            fi
+            ja
+          fi
           # Autofix per workflow_dispatch: nur offene eigene PRs aus demselben Repo, nie main/master.
           if [ "$EREIGNIS" = "workflow_dispatch" ] && [ -n "${PR_INPUT:-}" ]; then
             [[ "$PR_INPUT" =~ ^[0-9]+$ ]] || { echo "::error::Ungültige PR-Nummer"; exit 1; }

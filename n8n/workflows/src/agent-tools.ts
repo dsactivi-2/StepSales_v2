@@ -1481,11 +1481,17 @@ if (call && call['Ergebnis']) {
 const LV = ['high', 'medium', 'low'];
 const OBJ = ['price', 'timing', 'trust', 'authority', 'existing_provider', 'no_need', 'other'];
 const summary = [String(a.summary || '').trim(), a.next_step ? 'Nächster Schritt: ' + String(a.next_step).trim() : ''].filter(Boolean).join('\\n').slice(0, 2000);
+// Die Rückrufzeit steht auch am Anruf: Scheitert das Lead-Update, holt eine spätere Meldung ohne diese Zeit es nach.
+const CALLBACK = 'Rückruf vereinbart: ';
+const askedAt = String(a.callback_iso || '').trim();
+const savedAt = repairLead ? (String(call['Zusammenfassung'] || '').split('\\n').find((l) => l.startsWith(CALLBACK)) || '').slice(CALLBACK.length) : '';
+const callbackAt = repairLead && a.outcome !== 'callback_agreed' ? savedAt : askedAt || savedAt;
+const callbackLine = outcome === 'callback_agreed' && /^[0-9TWZ:.+-]{8,40}$/.test(callbackAt) ? CALLBACK + callbackAt : '';
 const callRec = {
   'Call-ID': req.call_id,
   'Agent': req.agent,
   'Ergebnis': outcome,
-  'Zusammenfassung': summary,
+  'Zusammenfassung': callbackLine ? [summary.slice(0, 1999 - callbackLine.length), callbackLine].filter(Boolean).join('\\n') : summary,
   'Konfidenz': LV.includes(a.confidence) ? a.confidence : 'medium',
   'Ende': now.toUTC().toISO(),
   'Testdaten': lead['Testdaten'] === true,
@@ -1660,7 +1666,7 @@ if (outcome !== 'no_answer' && outcome !== 'voicemail') u['Slot'] = null;
 if (outcome === 'dnc_requested') { u['DNC'] = true; u['Wählbar'] = false; }
 else if (outcome === 'no_fit' || outcome === 'no_interest') { u['Wählbar'] = false; }
 else if (outcome === 'callback_agreed') {
-  const cb = planCallback(String(a.callback_iso || '').trim());
+  const cb = planCallback(callbackAt);
   u['Rückruf am'] = cb.when.toUTC().toISO(); u['Nächster Versuch'] = cb.when.toUTC().toISO(); u['Wählbar'] = true; u['Versuche'] = 0;
   if (cb.note) note(cb.note);
   if (inbound) releaseInbound('reached');

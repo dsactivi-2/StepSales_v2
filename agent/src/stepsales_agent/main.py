@@ -526,7 +526,7 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
         await _close_quietly(client)
         # zuletzt: force_flush wartet auf Langfuse, da soll niemand mehr in der Leitung sein
         if tracer is not None:
-            tracer.force_flush()
+            await asyncio.to_thread(tracer.force_flush)
 
     ctx.add_shutdown_callback(on_shutdown)
 
@@ -759,7 +759,7 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
         await _close_quietly(tools_client, inbound_client)
         # zuletzt: force_flush wartet auf Langfuse, da soll niemand mehr in der Leitung sein
         if tracer is not None:
-            tracer.force_flush()
+            await asyncio.to_thread(tracer.force_flush)
 
     ctx.add_shutdown_callback(on_shutdown)
 

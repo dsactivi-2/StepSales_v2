@@ -14,6 +14,7 @@ import asyncio
 import dataclasses
 import json
 import logging
+import threading
 from types import SimpleNamespace
 from typing import Any
 
@@ -559,11 +560,16 @@ async def test_both_roles_trace_to_langfuse(
 ) -> None:
     traced: list[dict[str, Any]] = []
     flushed: list[int] = []
+    threads: list[int] = []
+
+    def flush() -> None:
+        flushed.append(ctx.deleted)
+        threads.append(threading.get_ident())
 
     def setup(metadata: dict[str, Any]) -> Any:
         assert not FakeSession.instances, "Tracing muss vor der Session stehen"
         traced.append(metadata)
-        return SimpleNamespace(force_flush=lambda: flushed.append(ctx.deleted))
+        return SimpleNamespace(force_flush=flush)
 
     monkeypatch.setattr(main, "setup_langfuse", setup)
     ctx = await _run_role(
@@ -586,6 +592,8 @@ async def test_both_roles_trace_to_langfuse(
     await ctx.finish()
     # erst nach dem Auflegen: force_flush wartet bei einer Störung von Langfuse
     assert flushed == [1]
+    # im eigenen Thread, damit das Warten den Event-Loop nicht anhält
+    assert threads != [threading.get_ident()]
 
 
 @pytest.mark.parametrize("role", ["outbound", "inbound"])

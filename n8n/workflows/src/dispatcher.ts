@@ -252,10 +252,13 @@ const refill = leads.length >= 50 && names.length > 0 && leads.some((l) => close
 const byName = names.length ? 'OR(' + names.map((n) => 'ARRAYJOIN({Kampagne})=' + q(n)).join(', ') + ')' : 'FALSE()';
 // Airtable kennt in Formeln nur den Namen der Kampagne. Heißt eine gesperrte wie eine freie, kämen dieselben 50 Leads noch einmal.
 const unread = 'NOT(OR(' + leads.map((l) => "RECORD_ID()='" + l.id + "'").join(', ') + '))';
-return [{ json: { refill, campaign: refill ? 'AND(' + byName + ', ' + unread + ')' : byName } }];`
+// Auch weitere Leads der gleichnamigen gesperrten Kampagne passen zum Namen. Dann alle passenden lesen (returnAll):
+// „Select calls“ weist gesperrte Kampagnen über die Datensatz-ID aus, und die freie Kampagne verliert keinen Platz.
+const sameName = campaigns.some((c) => closed.has(c.id) && names.includes(c['Kampagne']));
+return [{ json: { refill, all: sameName, campaign: refill ? 'AND(' + byName + ', ' + unread + ')' : byName } }];`
     }
   },
-  output: [{ json: { refill: false, campaign: 'OR(ARRAYJOIN({Kampagne})="TEST Kampagne")' } }]
+  output: [{ json: { refill: false, all: false, campaign: 'OR(ARRAYJOIN({Kampagne})="TEST Kampagne")' } }]
 });
 
 const needsRefill = ifElse({
@@ -273,9 +276,9 @@ const findMore = node({
     name: 'Find more leads',
     executeOnce: true,
     alwaysOutputData: true,
-    notes: 'Läuft nur, wenn „Refill filter“ es verlangt: gleiche Abfrage wie „Find eligible leads“, nur aus Kampagnen, die heute noch wählen dürfen.',
+    notes: 'Läuft nur, wenn „Refill filter“ es verlangt: gleiche Abfrage wie „Find eligible leads“, nur nach Kampagnen, die heute noch wählen dürfen; bei gleichnamigen Kampagnen alle passenden, „Select calls“ filtert über die Datensatz-ID.',
     parameters: {
-      resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: false, limit: 50,
+      resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: expr("{{ $('Refill filter').first().json.all }}"), limit: 50,
       filterByFormula: expr("AND({Wählbar}, NOT({DNC}), {Telefon}!='', {Kampagne}!='', {{ $('Refill filter').first().json.campaign }}, OR({Testdaten}, {Eligibility Status}='eligible'), NOT(OR({Status}='paid', {Status}='onboarding_pending', {Status}='fulfilled', {Status}='closed_lost', {Status}='no_fit', {Status}='dnc')), OR({Versuche}=BLANK(), {Versuche}<{{ $('Gate').first().json.max_attempts }}), OR({Nächster Versuch}=BLANK(), IS_BEFORE({Nächster Versuch}, NOW())), OR({Reserviert bis}=BLANK(), IS_BEFORE({Reserviert bis}, NOW())){{ $('Gate').first().json.test_only ? ', {Testdaten}' : '' }})"),
       sort: { property: [{ field: 'Anzeigen-Datum', direction: 'desc' }, { field: 'Nächster Versuch', direction: 'asc' }] }
     },

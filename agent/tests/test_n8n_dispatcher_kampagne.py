@@ -670,6 +670,14 @@ def test_refill_skips_leads_already_read() -> None:
     out = _refill({"Tageslimit Anrufe": 0, "Kampagne": 'TEST "Frei"'}, [])
     assert out["refill"] is True
     assert out["campaign"].count("RECORD_ID()=") == 50 and "NOT(OR(" in out["campaign"]
+    # Weitere Leads der gesperrten Kampagne passen auch zum Namen: dann alle passenden lesen,
+    # sonst reichen 50; Airtables Limit ist ohnehin höchstens 100.
+    assert out["all"] is True
+    assert _refill({"Tageslimit Anrufe": 0}, [])["all"] is False
+    src = load_src("dispatcher.ts")
+    block = src[src.index("name: 'Find more leads'") :].split("\n});")[0]
+    assert "returnAll: expr(\"{{ $('Refill filter').first().json.all }}\")" in block
+    assert "limit: 50," in block
 
 
 def test_refill_query_has_the_same_conditions() -> None:

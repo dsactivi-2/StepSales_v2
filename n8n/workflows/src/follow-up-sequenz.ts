@@ -162,7 +162,9 @@ offers.forEach((o) => {
   const lead = (o['Lead'] || [])[0];
   if (!lead || !open.has(lead) || o['Status'] !== 'sent') return;
   // Nur das neueste Angebot des Leads zählt (Entscheidung Denis, 2026-12-26)
-  if (offers.some((x) => links(x['Lead']).includes(lead) && Date.parse(x['Gesendet am']) > Date.parse(o['Gesendet am']))) return;
+  // Gleiche Sendezeit: Die höhere Datensatz-ID gewinnt, wie in „Zahlung“.
+  const later = (x) => Date.parse(x['Gesendet am']) - Date.parse(o['Gesendet am']);
+  if (offers.some((x) => links(x['Lead']).includes(lead) && (later(x) > 0 || (later(x) === 0 && x.id > o.id)))) return;
   const mine = fus.filter((f) => Array.isArray(f['Angebot']) && f['Angebot'].includes(o.id));
   const offerMail = mine.find((f) => f['Stufe'] === 'offer' && f['Status'] === 'sent' && f['Empfänger']);
   if (!offerMail) return;

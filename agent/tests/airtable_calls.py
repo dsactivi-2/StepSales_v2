@@ -704,6 +704,8 @@ PATHS: dict[str, dict[str, Route]] = {
             "Form: find submission",
             "Form: find questions",
             "Form: recheck submission",
+            "Form: claim submission",
+            "Form: read claim",
             "Save answers",
             Http("Upload file", items="f"),
         ),
@@ -713,6 +715,8 @@ PATHS: dict[str, dict[str, Route]] = {
             "Form: find submission",
             "Form: find questions",
             "Form: recheck submission",
+            "Form: claim submission",
+            "Form: read claim",
             "Save answers",
             Http("Upload file", items="f"),
             "Form: write warning",
@@ -1047,12 +1051,12 @@ EXAMPLE_VARS: dict[str, dict[str, int]] = {
         "ads": 268,
     },
     # Voller Sammel-Import (#258): 100 job.new von 90 Firmen, davon 10 bekannt, 3 Fundorte,
-    # 10 job.closed für gespeicherte Anzeigen. Keine Doppelung von pf_again und ads: jede Stufe
-    # läuft genau einmal (README, „TheirStack-Import“).
+    # 10 job.closed für gespeicherte Anzeigen (vierter Lauf ohne Fundort). Keine Doppelung von
+    # pf_again und ads: jede Stufe läuft genau einmal (README, „TheirStack-Import“).
     "theirstack-import.ts": {
         "pa": 3,
         "pf": 3,
-        "runs": 3,
+        "runs": 4,
         "known": 10,
         "new": 80,
         "pf_again": 3,

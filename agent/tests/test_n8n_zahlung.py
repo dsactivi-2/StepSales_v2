@@ -126,6 +126,9 @@ def test_paid_offer_with_pending_payment_counts_as_paid(src: str) -> None:
         ({"Status": "sent", "Gesendet am": "2026-11-24T08:00:00.000Z"}, False),  # älter
         ({"Status": "rejected", "Gesendet am": "2026-11-26T08:00:00.000Z"}, True),
         ({"Status": "draft"}, False),  # nie verschickt
+        # gleiche Sendezeit: nur eines der beiden bleibt übrig, das mit der höheren Datensatz-ID
+        ({"id": "recZ", "Status": "sent", "Gesendet am": "2026-11-25T08:00:00.000Z"}, True),
+        ({"id": "recA", "Status": "sent", "Gesendet am": "2026-11-25T08:00:00.000Z"}, False),
     ],
 )
 def test_invoice_only_for_the_newest_offer(src: str, other: dict[str, Any], blocked: bool) -> None:
@@ -152,7 +155,7 @@ def test_newer_offers_are_read_before_the_invoice(
     """Fehlt der Node oder nennt der Filter ein falsches Feld, fände die Sperre nie ein Angebot."""
     assert edges["Invoice: get lead", 0] == "Invoice: find lead offers"
     assert edges["Invoice: find lead offers", 0] == "Invoice: prepare"
-    block = src[src.index("name: 'Invoice: find lead offers'") :]
+    block = src[src.index("name: 'Invoice: find lead offers'") :].split("\n});")[0]
     match = re.search(r'filterByFormula: expr\("(.*?)"\), options', block)
     assert match
     before, code, after = re.split(r"\{\{|\}\}", match[1].replace('\\"', '"'))

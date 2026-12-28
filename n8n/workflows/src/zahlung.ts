@@ -127,7 +127,9 @@ if (!/^[^@\\s]+@[^@\\s]+[.][^@\\s]+$/.test(email)) return fail('invalid_email', 
 // #640: Der Webhook schreibt das Angebot vor der Zahlung. Dazwischen steht die Zahlung noch auf „pending“, bezahlt ist trotzdem.
 if (offer['Status'] === 'paid') return fail('already_paid', 'Angebot ist bereits bezahlt');
 // Nur das neueste verschickte Angebot zählt (Entscheidung Denis, 2026-12-26), gleich welcher Status. Entwürfe haben kein „Gesendet am“.
-const newer = rows('Invoice: find lead offers').find((o) => Date.parse(o['Gesendet am']) > Date.parse(offer['Gesendet am']));
+// Gleiche Sendezeit: Die höhere Datensatz-ID gewinnt, wie in „Follow-up-Sequenz“.
+const later = (o) => Date.parse(o['Gesendet am']) - Date.parse(offer['Gesendet am']);
+const newer = rows('Invoice: find lead offers').find((o) => later(o) > 0 || (later(o) === 0 && o.id > offer.id));
 if (newer) return fail('offer_superseded', 'Für diesen Lead wurde später ein anderes Angebot verschickt (' + newer['Angebot-ID'] + '). Rechnungen gibt es nur zum zuletzt verschickten. Kunden fragen, welches gilt. Will er dieses hier, zuerst mit send_followup (followup_type offer) erneut senden, dann send_payment_link erneut aufrufen.');
 // #522 (M15): nur Zahlungen genau dieses Angebots (Verknüpfung), nicht „…:2“ in „…:20“
 const payments = rows('Invoice: find payment').filter((p) => [].concat(p['Angebot'] || []).includes(offer.id));

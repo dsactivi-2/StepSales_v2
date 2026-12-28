@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import re
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -259,22 +260,32 @@ def test_collect_answers_text_and_files(src: str) -> None:
     assert out["sub"]["Status"] == "eingereicht" and out["sub"]["id"] == "recSUB"
 
 
+def _claim(age_s: int) -> str:
+    ms = int(datetime.fromisoformat(NOW).timestamp() * 1000) - age_s * 1000
+    return f"Wird gespeichert · {ms} · 1"
+
+
 def test_form_is_saved_only_while_the_submission_is_open(src: str, tmp_path: Path) -> None:
     """Zwei offene Tabs: Das zweite Absenden darf Antworten und Status nicht überschreiben."""
     edges = read_edges("nach-zahlung.ts", tmp_path)
     assert edges["Collect answers", 0] == "Form: recheck submission"
     assert edges["Form: recheck submission", 0] == "Still open?"
-    assert edges["Still open?", 0] == "Save payload"
+    assert edges["Still open?", 0] == "Claim payload"
+    assert edges["Claim payload", 0] == "Form: claim submission"
+    assert edges["Form: claim submission", 0] == "Form: settle"
+    assert edges["Form: settle", 0] == "Form: read claim"
+    assert edges["Form: read claim", 0] == "Claim ours?"
+    assert edges["Claim ours?", 0] == "Save payload"
+    assert edges["Claim ours?", 1] == "Form: already submitted"
     assert edges["Still open?", 1] == "Form: already submitted"
 
     def block(name: str) -> str:
         return src[src.index(f"name: '{name}'") :].split("\n});")[0]
 
     formula = re.compile(r"filterByFormula: expr\((.*?)\), options")
-    first, again = (
-        formula.search(block(n)) for n in ("Form: find submission", "Form: recheck submission")
-    )
-    assert first and again and first[1] == again[1]
+    names = ("Form: find submission", "Form: recheck submission", "Form: read claim")
+    found = [formula.search(block(n)) for n in names]
+    assert len({m[1] for m in found if m}) == 1 and all(found)
     match = re.search(r"leftValue: expr\(\"\{\{ (.*?) \}\}\"\)", block("Still open?"))
     assert match
     for row, is_open in (
@@ -284,10 +295,41 @@ def test_form_is_saved_only_while_the_submission_is_open(src: str, tmp_path: Pat
         ({"Status": "veröffentlicht"}, False),
         ({"Status": "abgebrochen"}, False),
         ({}, False),  # Einreichung gelöscht
+        ({"Status": "offen", "Antworten": _claim(5)}, False),  # wird gerade gespeichert
+        ({"Status": "offen", "Antworten": _claim(300)}, True),  # Lauf abgebrochen
     ):
         code = f"const $json = $input.first().json; return [{{ json: {{ open: {match[1]} }} }}];"
-        out = run_node(code, nodes={"Form: recheck submission": [row]}, input_json=row)
+        out = run_node(code, nodes={"Form: recheck submission": [row]}, input_json=row, now=NOW)
         assert first_json(out)["open"] is is_open, row
+
+
+def test_two_simultaneous_submissions_store_only_one(src: str) -> None:
+    """Beide sehen „offen“ und merken sich vor; gespeichert wird nur die Vormerkung, die steht."""
+    code = extract_js(src, "Claim payload")
+    claims = [
+        first_json(
+            run_node(
+                f"const $execution = {{ id: '{n}' }};\n{code}",
+                nodes={"Build form": [{"sub_id": "recSUB"}]},
+                now=NOW,
+            )
+        )
+        for n in (1, 2)
+    ]
+    assert claims[0]["Antworten"] != claims[1]["Antworten"]
+    assert set(claims[0]) == {"id", "Antworten"} and claims[0]["id"] == "recSUB"
+    block = src[src.index("name: 'Claim ours?'") :].split("\n});")[0]
+    match = re.search(r"leftValue: expr\(\"\{\{ (.*?) \}\}\"\)", block)
+    assert match
+    ours = f"const $json = $input.first().json; return [{{ json: {{ ours: {match[1]} }} }}];"
+
+    def wins(claim: dict[str, Any], row: dict[str, Any]) -> bool:
+        return first_json(run_node(ours, nodes={"Claim payload": [claim]}, input_json=row))["ours"]
+
+    stands = {"Status": "offen", "Antworten": claims[1]["Antworten"]}
+    assert [wins(c, stands) for c in claims] == [False, True]
+    assert wins(claims[1], {"fields": stands}) is True
+    assert wins(claims[1], {**stands, "Status": "eingereicht"}) is False
 
 
 def test_submission_without_token_is_ignored(src: str) -> None:

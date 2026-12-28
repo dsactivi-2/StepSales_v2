@@ -89,11 +89,12 @@ const findCalls = node({
   version: 2.2,
   config: {
     name: 'Find calls',
+    notes: 'Anrufe mit Personendaten, dazu alle innerhalb der Frist: Auch ein Anruf ohne Nummer und Zusammenfassung zählt als Kontakt. Monate wie in „Plan deletion“.',
     executeOnce: true,
     alwaysOutputData: true,
     parameters: {
       resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: true,
-      filterByFormula: "OR({Anrufer-Nummer} != '', {Zusammenfassung} != '')",
+      filterByFormula: expr("OR({Anrufer-Nummer} != '', {Zusammenfassung} != '', IS_AFTER({Start}, DATEADD(NOW(), -{{ ((n) => (Number.isInteger(n) && n >= 1 && n <= 120 ? n : 60))(Number(($('Load config').all().map((i) => i.json.fields || i.json).filter((r) => r['Schlüssel'] === 'loeschfrist_nicht_kunde_monate').pop() || {})['Wert'])) }}, 'months')))"),
       options: { fields: ['Lead', 'Start'] }
     },
     credentials: AT

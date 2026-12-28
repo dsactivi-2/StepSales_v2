@@ -361,6 +361,7 @@ def test_empty_stage_passes_a_skip_marker(name: str) -> None:
         "companies": [],
         "raw": {},
         "close_rows": [],
+        "count": {"credits": 0},
     }
     nodes = {
         "Aufbereiten": [empty],
@@ -486,6 +487,27 @@ def test_upload_gives_up_after_a_day(result: str, received: str | None, open_aga
     assert out["processed"] is not open_again
     if not open_again:
         assert "aufgegeben" in out["result"] and out["processed_at"]
+
+
+def test_runs_and_overview_count_the_same_credits() -> None:
+    """Auch job.closed, nicht gespeicherte und doppelt gelieferte Anzeigen sind bezahlt."""
+    foreign = "https://jobs.example.com/x"
+    b = build(
+        [
+            event(80, "job.new", ts_item(id=180)),
+            event(81, "job.new", ts_item(id=180)),
+            event(82, "job.new", ts_item(id=182, url=foreign, source_url=foreign)),
+            event(83, "job.closed", {"id": 183, "closed_at": "2026-12-10"}),
+            event(84, "job.new", ts_item(id=184), result=RETRY),
+        ]
+    )
+    nodes = {"Aufbereiten": [b], "Datensatz hochladen": []}
+    runs = jsons(run_node(extract_js(IMPORT, "Läufe vorbereiten"), nodes=nodes, now=NOW))
+    assert [r["Credits verbraucht"] for r in runs] == [1, 3]
+    assert runs[1]["Lauf-ID"] == "ohne_fundort:tswh-20261211-100700"
+    assert "Quelle" not in runs[1] and runs[1]["Provider"] == "theirstack"
+    out = jsons(run_node(extract_js(IMPORT, "Übersicht"), nodes=nodes, now=NOW))[0]
+    assert "Credits (gerechnet): 4 " in out["Meldung"]
 
 
 def test_overview_counts_credits_per_delivery() -> None:

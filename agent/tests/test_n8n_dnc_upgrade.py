@@ -129,6 +129,18 @@ def test_retry_repairs_a_lost_callback(code: str) -> None:
     assert out["_lead"]["Wählbar"] is True
 
 
+@pytest.mark.parametrize("later", ["no_interest", "failed"])
+def test_repaired_callback_keeps_the_agreed_time(code: str, later: str) -> None:
+    """Die spätere Meldung kennt die Zeit nicht oder nennt eine andere: Es gilt die vereinbarte."""
+    agreed = "2026-11-27T10:00:00+01:00"
+    first = _decide(code, "callback_agreed", {}, summary="x" * 3000, callback_iso=agreed)
+    assert len(first["Zusammenfassung"]) <= 2000
+    stored = {"Ergebnis": "callback_agreed", "Zusammenfassung": first["Zusammenfassung"]}
+    out = _decide(code, later, stored, HELD, technical=True, callback_iso="2026-12-01")
+    assert out["_lead"]["Rückruf am"] == "2026-11-27T09:00:00.000Z"
+    assert "Fehlernotiz" not in out["_lead"]
+
+
 def test_retry_repairs_a_failed_lead_update_of_an_inbound_call(code: str) -> None:
     # Eingehend setzt n8n nur „Reserviert bis“; „Reservierung“ stammt vom letzten Anruf der Agentin.
     lead = {**HELD, "Reservierung": "call-ALT", "Letzter Versuch": "2026-11-20T09:00:00.000Z"}

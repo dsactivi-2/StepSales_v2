@@ -34,7 +34,11 @@ jobs:
         run: |
           set -euo pipefail
           RELEVANT='["Tests und ruff (agent, n8n-Code-Nodes)","Dashboard (Typen, Tests, Probe-Build)","Code-Prüfung (ruff, Regelgruppe S)"]'
-          if ! prs=$(gh pr list --repo "$GH_REPO" --state open --base main --limit 100 --json number,author,isCrossRepository,isDraft,headRefName,headRefOid,mergeable,mergeStateStatus,statusCheckRollup); then
+          FIELDS='number,author,isCrossRepository,isDraft,headRefName,headRefOid,mergeable,mergeStateStatus,statusCheckRollup'
+          # Der Autor wird vor dem Limit gefiltert: Viele fremde PRs dürfen die eigenen nicht verdrängen.
+          if ! own=$(gh pr list --repo "$GH_REPO" --state open --base main --author dsactivi-2 --limit 100 --json "$FIELDS") ||
+             ! bot=$(gh pr list --repo "$GH_REPO" --state open --base main --author app/github-actions --limit 100 --json "$FIELDS") ||
+             ! prs=$(jq -s 'add | unique_by(.number)' <<< "$own $bot"); then
             echo "::error::PR-Liste konnte nicht gelesen werden." >&2
             exit 1
           fi

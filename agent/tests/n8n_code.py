@@ -138,7 +138,10 @@ def config_rows(**values: str) -> list[dict[str, Any]]:
 
 
 def read_edges(filename: str, folder: Path) -> dict[tuple[str, int], str]:
-    """Verbindungen aus dem Quelltext, gelesen mit compare_export.mjs gegen einen leeren Export."""
+    """Verbindungen aus dem Quelltext, gelesen mit compare_export.mjs gegen einen leeren Export.
+
+    Bricht mit Absicht ab, wenn ein Ausgang zu mehreren Nodes führt: In den geprüften Workflows
+    liefen die Schritte danach dann doppelt (Audit, Lead-Quellen)."""
     ensure_luxon()
     export = folder / "export.json"
     dummy = {"name": "Dummy", "type": "n8n-nodes-base.noOp", "typeVersion": 1, "parameters": {}}

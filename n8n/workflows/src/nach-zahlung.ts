@@ -441,23 +441,58 @@ return [{ json: { sub: { id: b.sub_id, 'Antworten': text.slice(0, 95000), 'Statu
 });
 
 // Der Status wurde beim Öffnen geprüft, das kann lange her sein: Ein zweiter Tab würde Antworten und Status überschreiben.
-// shortcut: Zwischen Lesen und Schreiben bleibt weniger als eine Sekunde offen, Airtable kennt keine Sperre.
+// Eine Vormerkung (unten) zählt zwei Minuten; danach gilt ihr Lauf als abgebrochen.
 const formRecheck = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Form: recheck submission', executeOnce: true, alwaysOutputData: true, parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_EINR, returnAll: true, filterByFormula: expr("{Token}='{{ String($('Form start').first().json.token || '').replace(/[^a-f0-9]/g, '').slice(0, 64) || 'none' }}'"), options: { fields: ['Status'] } }, credentials: AT },
+  config: { name: 'Form: recheck submission', executeOnce: true, alwaysOutputData: true, parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_EINR, returnAll: true, filterByFormula: expr("{Token}='{{ String($('Form start').first().json.token || '').replace(/[^a-f0-9]/g, '').slice(0, 64) || 'none' }}'"), options: { fields: ['Status', 'Antworten'] } }, credentials: AT },
   output: [{ json: { id: 'recEINR0000000001', Status: 'offen' } }]
 });
 
 const stillOpen = ifElse({
   version: 2.2,
-  config: { name: 'Still open?', parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr("{{ ($json.fields || $json).Status === 'offen' }}"), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } } }
+  config: { name: 'Still open?', parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr("{{ ($json.fields || $json).Status === 'offen' && !(DateTime.now().toMillis() - Number(String(($json.fields || $json).Antworten || '').split(' · ')[1]) < 120000) }}"), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } } }
+});
+
+// Airtable kennt keine Sperre. Wie beim Reservieren im Dispatcher (ADR-0020): vormerken, warten, zurücklesen. Bei zwei
+// gleichzeitigen Absendungen bleibt nur eine Vormerkung stehen, und nur deren Antworten werden gespeichert.
+const claimPayload = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: { name: 'Claim payload', parameters: { mode: 'runOnceForAllItems', jsCode: `return [{ json: { id: $('Build form').first().json.sub_id, 'Antworten': 'Wird gespeichert · ' + DateTime.now().toMillis() + ' · ' + $execution.id } }];` } },
+  output: [{ json: { id: 'recEINR0000000001', Antworten: 'Wird gespeichert · 1796000000000 · 1' } }]
+});
+
+const writeClaim = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: { name: 'Form: claim submission', parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_EINR, columns: BY_ID, options: { typecast: true } }, credentials: AT },
+  output: [{ json: { id: 'recEINR0000000001' } }]
+});
+
+const claimSettle = node({
+  type: 'n8n-nodes-base.wait',
+  version: 1.1,
+  config: { name: 'Form: settle', notes: 'Wartet, bis eine gleichzeitige Absendung ihre Vormerkung geschrieben hat.', parameters: { resume: 'timeInterval', amount: 5, unit: 'seconds' } },
+  output: [{ json: { id: 'recEINR0000000001' } }]
+});
+
+const readClaim = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: { name: 'Form: read claim', executeOnce: true, alwaysOutputData: true, parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_EINR, returnAll: true, filterByFormula: expr("{Token}='{{ String($('Form start').first().json.token || '').replace(/[^a-f0-9]/g, '').slice(0, 64) || 'none' }}'"), options: { fields: ['Status', 'Antworten'] } }, credentials: AT },
+  output: [{ json: { id: 'recEINR0000000001', Status: 'offen' } }]
+});
+
+const claimOurs = ifElse({
+  version: 2.2,
+  config: { name: 'Claim ours?', parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr("{{ ($json.fields || $json).Status === 'offen' && ($json.fields || $json).Antworten === $('Claim payload').first().json.Antworten }}"), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } } }
 });
 
 const alreadySubmitted = node({
   type: 'n8n-nodes-base.form',
   version: 2.5,
-  config: { name: 'Form: already submitted', parameters: { operation: 'completion', respondWith: 'text', completionTitle: 'Hinweis', completionMessage: 'Diese Eingabe wurde nicht gespeichert, weil das Formular schon abgeschlossen ist. Möchten Sie etwas ändern, antworten Sie bitte auf unsere E-Mail.' } },
+  config: { name: 'Form: already submitted', parameters: { operation: 'completion', respondWith: 'text', completionTitle: 'Hinweis', completionMessage: 'Diese Eingabe wurde nicht gespeichert, weil das Formular schon abgeschlossen ist oder gerade gespeichert wird. Möchten Sie etwas ändern, antworten Sie bitte auf unsere E-Mail.' } },
   output: [{ json: {} }]
 });
 
@@ -471,7 +506,7 @@ const subSave = node({
 const saveSub = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Save answers', parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_EINR, columns: BY_ID, options: { typecast: true } }, credentials: AT },
+  config: { name: 'Save answers', retryOnFail: true, maxTries: 3, waitBetweenTries: 1000, parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_EINR, columns: BY_ID, options: { typecast: true } }, credentials: AT },
   output: [{ json: { id: 'recEINR0000000001' } }]
 });
 
@@ -611,9 +646,11 @@ export default workflow('stepsales-nach-zahlung', 'StepSales – Nach Zahlung')
   .add(formStart)
   .to(formConfig.to(formSub.to(formQuestions.to(buildForm.to(isValid
     .onTrue(formPage.to(collect.to(formRecheck.to(stillOpen
-      .onTrue(subSave.to(saveSub.to(filePayload.to(hasFiles
-        .onTrue(uploadFile.to(afterSave))
-        .onFalse(afterSave)))))
+      .onTrue(claimPayload.to(writeClaim.to(claimSettle.to(readClaim.to(claimOurs
+        .onTrue(subSave.to(saveSub.to(filePayload.to(hasFiles
+          .onTrue(uploadFile.to(afterSave))
+          .onFalse(afterSave)))))
+        .onFalse(alreadySubmitted))))))
       .onFalse(alreadySubmitted)))))
     .onFalse(invalid))))))
   .add(note);

@@ -19,7 +19,14 @@ FAKE_GH = """#!/usr/bin/env bash
 set -euo pipefail
 case "$1 $2" in
   "pr list")
-    cat "$FAKE/prs.json"
+    shift 2
+    author=""
+    while [ $# -gt 0 ]; do
+      if [ "$1" = "--author" ]; then author=$2; shift 2; else shift; fi
+    done
+    jq --arg author "$author" \
+      'if $author == "" then . else [.[] | select(.author.login == $author)] end' \
+      "$FAKE/prs.json"
     ;;
   "api --paginate")
     if [ -f "$FAKE/fail-runs" ]; then exit 1; fi
@@ -122,6 +129,14 @@ def test_workflow_prueft_alle_zehn_minuten_ohne_modell_oder_secret() -> None:
     assert "actions: write" in text
     assert "contents: write" not in text
     assert "Graphify" not in text.split("run: |\n")[1]
+
+
+def test_the_scan_queries_each_author_before_the_limit() -> None:
+    """Jede Abfrage filtert vor dem Limit nach Autor: Fremde PRs dürfen eigene nicht verdrängen."""
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert "--author dsactivi-2 --limit 100" in text
+    assert "--author app/github-actions --limit 100" in text
+    assert "--limit 1000" not in text
 
 
 def test_conflict_and_relevant_check_failures_start_opencode(tmp_path: Path) -> None:

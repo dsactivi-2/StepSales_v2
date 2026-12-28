@@ -785,6 +785,23 @@ def test_a_recent_call_of_the_lead_restarts_the_period(src: str) -> None:
         assert len(out["call_updates"]) == count
 
 
+@pytest.mark.parametrize(
+    ("value", "months"), [("6", 6), (" 6 ", 6), ("", 60), ("0", 60), ("abc", 60), (None, 60)]
+)
+def test_calls_without_number_and_summary_are_read_within_the_period(
+    src: str, value: str | None, months: int
+) -> None:
+    """Sonst zählte ein solcher Anruf nicht als Kontakt. Die Monate gelten wie im Plan."""
+    match = re.search(r'filterByFormula: expr\("(.*)"\)', _node_block(src, "Find calls"))
+    assert match
+    before, code, after = re.split(r"\{\{|\}\}", match[1])
+    assert before.endswith("IS_AFTER({Start}, DATEADD(NOW(), -") and after == ", 'months')))"
+    cfg = {} if value is None else {"loeschfrist_nicht_kunde_monate": value}
+    rows = config_rows(timezone="Europe/Berlin", **cfg)
+    out = run_node(f"return [{{ json: {{ m: {code} }} }}];", nodes={"Load config": rows})
+    assert first_json(out)["m"] == months == _plan(src, [], **cfg)["months"]
+
+
 def test_a_future_appointment_protects_the_lead(src: str) -> None:
     booked = [{"id": "recT", "Lead": ["recL"]}]
     out = _plan(src, [_old_lead()], appointments=booked, loeschfrist_nicht_kunde_monate="6")
