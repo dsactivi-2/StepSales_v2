@@ -97,9 +97,10 @@ test('am Handy liegt die Navigation unten, Tabellen werden zu Karten, hell und d
   // Prüft je Regel den Selektor und die Erklärung im selben Block; [\s\S]*? darf nicht in eine spätere Regel springen.
   const hasRule = (selector: string, declaration: RegExp) => [...mobile.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
     .some(([, selectors, body]) => selectors.split(',').some((part) => part.trim() === selector) && declaration.test(body));
-  assert.ok(hasRule('.bottom-nav', /position:\s*fixed;[\s\S]*?bottom:\s*0;/), '.bottom-nav muss im 900px-Block fest unten stehen');
-  assert.ok(hasRule('table[data-cards="true"]', /display:\s*block;/), 'table[data-cards="true"] muss im 900px-Block display: block setzen');
-  assert.ok(hasRule('.table-wrap', /overflow-x:\s*visible;/), '.table-wrap muss im 900px-Block overflow-x: visible setzen');
+  // Jede Erklärung beginnt an einer Deklarationsgrenze; sonst würde „bottom: 0“ auch auf „margin-bottom: 0“ passen.
+  assert.ok(hasRule('.bottom-nav', /(?:^|;)\s*position:\s*fixed;[\s\S]*?(?:^|;)\s*bottom:\s*0;/), '.bottom-nav muss im 900px-Block fest unten stehen');
+  assert.ok(hasRule('table[data-cards="true"]', /(?:^|;)\s*display:\s*block;/), 'table[data-cards="true"] muss im 900px-Block display: block setzen');
+  assert.ok(hasRule('.table-wrap', /(?:^|;)\s*overflow-x:\s*visible;/), '.table-wrap muss im 900px-Block overflow-x: visible setzen');
   assert.match(css, /@media \(prefers-color-scheme: dark\)/);
   assert.match(css, /:root\[data-theme="dark"\]/);
   // Der dunkle Hover des Stopp-Knopfs gilt nur im dunklen Design, nicht im hellen Systemdesign.
