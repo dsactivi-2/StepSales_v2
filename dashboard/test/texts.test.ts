@@ -350,7 +350,11 @@ test('Zwei Speicherungen in derselben Millisekunde behalten ihre Reihenfolge, au
     failList = false;
   }
   const prefix = textHistoryPrefix('mail', MAIL_ID);
-  const orders = Object.keys(memory.data).filter((key) => key.startsWith(prefix)).map((key) => Number(key.slice(prefix.length).split(':')[0])).sort((a, b) => a - b);
+  const orderOf = (key: string) => {
+    const parts = key.slice(prefix.length).split(':');
+    return Number(parts[0] === 'v1' ? parts[1] : parts[0]);
+  };
+  const orders = Object.keys(memory.data).filter((key) => key.startsWith(prefix)).map(orderOf).sort((a, b) => a - b);
   assert.equal(orders.length, 2);
   assert.ok(orders[1] > orders[0], `Fortschrittsnummern müssen aufsteigen: ${orders.join(', ')}`);
   const restored = await runTextAction(restoreReq(mailVersion(mock)), env, 'x', NOW, mock.fetchImpl);
@@ -433,5 +437,44 @@ test('Scheitert das Auflisten des Verlaufs beim Speichern, wird der vorige Stand
   const saved = await runTextAction(saveReq(textVersion(OLD_MAIL), { betreff: 'Neu {{firma}}' }), env, 'denis@example.com', NOW, mock.fetchImpl);
   assert.deepEqual(saved, { ok: true, changed: true, values: { betreff: 'Neu {{firma}}', text: 'Alt {{ansprechpartner}}' }, historySaved: true });
   const restored = await runTextAction(restoreReq(mailVersion(mock)), env, 'denis@example.com', NOW3, mock.fetchImpl);
+  assert.deepEqual(restored, { ok: true, changed: true, values: OLD_MAIL });
+});
+
+
+test('Scheitert das Sichern des ersetzten Stands beim Wiederherstellen, wird nicht wiederhergestellt', async () => {
+  const memory = memoryStore();
+  let failPut = false;
+  const store: WatchStore = {
+    ...memory.store,
+    put: async (key, value) => {
+      if (failPut) throw new Error('kv put down');
+      await memory.store.put(key, value);
+    },
+  };
+  const mock = mockAirtable(mailSeed);
+  const env = envWith(store, mock.fetchImpl);
+  await runTextAction(saveReq(mailVersion(mock), { betreff: 'Stand 1 {{firma}}', text: 'Text 1' }), env, 'x', NOW, mock.fetchImpl);
+  const patches = mock.calls.filter((c) => c.method === 'PATCH').length;
+  failPut = true;
+  const failed = await runTextAction(restoreReq(mailVersion(mock)), env, 'x', NOW3, mock.fetchImpl);
+  assert.deepEqual(failed, { ok: false, status: 502, code: 'history_failed' });
+  assert.equal(mock.calls.filter((c) => c.method === 'PATCH').length, patches);
+  assert.equal((mock.rows.get(`${TABLES.mailTemplates}:${MAIL_ID}`)!.fields as any).Betreff, 'Stand 1 {{firma}}');
+  failPut = false;
+  const ok = await runTextAction(restoreReq(mailVersion(mock)), env, 'x', NOW3, mock.fetchImpl);
+  assert.deepEqual(ok, { ok: true, changed: true, values: OLD_MAIL });
+});
+
+test('Alte Verlaufseinträge mit Zeitstempel-Schlüssel bleiben hinter neuen Folgen-Schlüsseln', async () => {
+  const memory = memoryStore();
+  const mock = mockAirtable(mailSeed);
+  const env = envWith(memory.store, mock.fetchImpl);
+  const prefix = textHistoryPrefix('mail', MAIL_ID);
+  // Eintrag im alten Schlüsselformat (Zeitstempel zuerst), der bei reiner Textsortierung hinter „v1:…“ läge.
+  memory.data[`${prefix}001000000000000:legacy0000000000`] = JSON.stringify({
+    at: '2026-01-01T00:00:00.000Z', by: 'Alt', fields: { betreff: 'Uralt {{firma}}', text: 'Uralt {{ansprechpartner}}' },
+  });
+  await runTextAction(saveReq(mailVersion(mock), { betreff: 'Stand 1 {{firma}}', text: 'Text 1' }), env, 'x', NOW, mock.fetchImpl);
+  const restored = await runTextAction(restoreReq(mailVersion(mock)), env, 'x', NOW3, mock.fetchImpl);
   assert.deepEqual(restored, { ok: true, changed: true, values: OLD_MAIL });
 });

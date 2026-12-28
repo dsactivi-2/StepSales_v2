@@ -184,7 +184,10 @@ interface HistoryEntry { at: string; by: string; fields: Record<string, string> 
 /** Schlüsselpräfix des Verlaufs einer Zeile; jeder Stand hat einen eigenen Schlüssel, damit gleichzeitige Speicherungen sich nicht überschreiben. */
 export const textHistoryPrefix = (kind: TextKind, id: string): string => `${TEXT_HISTORY_PREFIX}${kind}:${id}:`;
 const nonce = (): string => `${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`.replace(/[^a-z0-9]/gi, '').slice(0, 16).padEnd(16, '0');
-const historyKey = (kind: TextKind, id: string, order: number): string => `${textHistoryPrefix(kind, id)}${String(order).padStart(15, '0')}:${nonce()}`;
+// Neue Einträge tragen das Segment `v1:` vor der aufsteigenden Folgenummer. Frühere Einträge beginnen mit dem
+// aufgefüllten Zeitstempel (`0…`), sortieren also davor; so bleiben alte und neue Schlüssel in tatsächlicher
+// zeitlicher Reihenfolge und der jüngste neue Stand steht hinter allen alten.
+const historyKey = (kind: TextKind, id: string, order: number): string => `${textHistoryPrefix(kind, id)}v1:${String(order).padStart(15, '0')}:${nonce()}`;
 
 function normalizeFields(kind: TextKind, values: unknown): Record<string, string> {
   const source = values && typeof values === 'object' ? values as Record<string, unknown> : {};
@@ -419,26 +422,28 @@ export async function runTextActionDirect(
       try { await w.log(protocol(`Voice Control: Wiederherstellen nicht ausgeführt · ${req.kind} · ${req.id}`, { was: `${req.kind}:${req.id}`, alt: current, neu: restored, ausgefuehrt: false })); } catch { /* bleibt Fehler */ }
       return { ok: false, status: 409, code: 'conflict' };
     }
+    // Den ersetzten Stand zuerst sichern, damit sich auch die Wiederherstellung wieder rückgängig machen lässt;
+    // scheitert das, wird nicht wiederhergestellt.
+    const replacedKey = historyKey(req.kind, req.id, historyOrder);
+    try {
+      await store.put(replacedKey, JSON.stringify({ at, by: viewer, fields: current }));
+    } catch (error) {
+      console.error(JSON.stringify({ message: 'text_history_write', ok: false, error: error instanceof Error ? error.name : 'unknown' }));
+      return { ok: false, status: 502, code: 'history_failed' };
+    }
     try {
       await w.patch(config.table, req.id, patch);
     } catch {
+      try { await deleteHistoryKeys(store, [replacedKey]); } catch { /* bleibt Fehler */ }
       try { await w.log(protocol(`Voice Control: Wiederherstellen nicht ausgeführt · ${req.kind} · ${req.id}`, { was: `${req.kind}:${req.id}`, alt: current, neu: restored, ausgefuehrt: false })); } catch { /* bleibt Fehler */ }
       return { ok: false, status: 502, code: 'write_failed' };
     }
-    // Den ersetzten Stand sichern, damit sich auch die Wiederherstellung wieder rückgängig machen lässt.
-    let savedCurrent = false;
-    try {
-      await store.put(historyKey(req.kind, req.id, historyOrder), JSON.stringify({ at, by: viewer, fields: current }));
-      savedCurrent = true;
-      try { await pruneHistory(store, req.kind, req.id); } catch { /* alte Stände bleiben dann länger liegen */ }
-    } catch (error) {
-      console.error(JSON.stringify({ message: 'text_history_write', ok: false, error: error instanceof Error ? error.name : 'unknown' }));
-    }
+    try { await pruneHistory(store, req.kind, req.id); } catch { /* alte Stände bleiben dann länger liegen */ }
     // Verbrauchten Stand und übersprungene gleiche Stände entfernen; scheitert das, überspringt der nächste Aufruf
     // den gleichen Stand ohnehin (siehe oben) und räumt ihn dann auf.
     const cleaned = await deleteHistoryKeys(store, [previousKey, ...staleKeys]);
-    if (savedCurrent && cleaned) return { ok: true, changed: true, values: restored };
-    return { ok: true, changed: true, values: restored, historySaved: savedCurrent, historyCleanupFailed: true };
+    if (cleaned) return { ok: true, changed: true, values: restored };
+    return { ok: true, changed: true, values: restored, historySaved: true, historyCleanupFailed: true };
 }
 
 // Kleine Hilfe für Tests und Aufrufer: Einträge einer Art nach Titel sortiert, ohne Personendaten.
