@@ -343,7 +343,9 @@ Die Seite **Termine** (`#schedule`) nutzt `/api/control` mit den Aktionen `appoi
 
 ### Seite „Auswertung“ (#834)
 
-Die Seite **Auswertung** (`#evaluation`) liest nur, ohne neues Secret und ohne Schreib-Token. Außer dem vorhandenen Grundstand (dort liest `Angebote` zusätzlich `Anruf`) liest sie nur `Anrufe` mit `Start`, `Agent`, `Typ`, `Testdaten` (eine Anfrage, höchstens 20 Seiten, 60 Sekunden zwischengespeichert; Log `part` = `evaluation`). Der Monat kommt aus `?month=JJJJ-MM`; ungültige Eingaben antworten 400, ohne Airtable zu fragen. Regeln und Annahmen: [`dashboard/README.md`](../../dashboard/README.md), „Seite Auswertung“ (Zuordnung Zahlung → Angebot → Anruf → Agent, Testdaten immer draußen, 30 Tage offene Monate, 30 Anrufe je Agent für die Rangliste).
+Die Seite **Auswertung** (`#evaluation`) liest Airtable nur, ohne neues Secret und ohne Airtable-Schreib-Token. Außer dem vorhandenen Grundstand (dort liest `Angebote` zusätzlich `Anruf`) liest sie nur `Anrufe` mit `Start`, `Agent`, `Typ`, `Testdaten`, `Kampagne` (eine Anfrage, höchstens 20 Seiten, 60 Sekunden zwischengespeichert; Log `part` = `evaluation`). Der Monat kommt aus `?month=JJJJ-MM`; ungültige Eingaben antworten 400, ohne Airtable zu fragen. Regeln und Annahmen: [`dashboard/README.md`](../../dashboard/README.md), „Seite Auswertung“ (Zuordnung Zahlung → Angebot → Anruf → Agent, Testdaten immer draußen, 30 Tage offene Monate, 30 Anrufe je Agent für die Rangliste).
+
+**Monatsspeicher (#838):** Im KV `WATCH_STATE` schreibt die Seite je Monat den Schlüssel `evaluation_month:<JJJJ-MM>` (Summen je Monat, Agent, Richtung und Kampagne; keine Personendaten, keine Anruf-/Lead-/Angebots-/Zahlungskennungen; Kampagne als Record-ID). Er wird beim Öffnen der Auswertung für den gewählten Monat, den Vormonat und die sechs Verlaufsmonate live gerechnet und bei Änderung überschrieben (späte Zahlungen und Erstattungen berichtigen den Monat; Abschlussquote nach Anrufmonat). Ohne KV-Bindung oder bei Lesefehlern bleibt die Seite lesbar. Zum Zurücksetzen einzelne `evaluation_month:*`-Schlüssel in `WATCH_STATE` löschen; kein Deploy-Schritt nötig.
 
 Kontrolle nach dem Deploy:
 
@@ -355,6 +357,8 @@ Kontrolle nach dem Deploy:
 | Monat wechseln, zum Beispiel auf den Vormonat | Neue Zahlen laden; „Vormonat“ vergleicht mit dem Monat davor; Abschlussquote je Agent zählt nach dem Monat der zugehörigen Anrufe, nicht nach dem Zahlungsdatum |
 | Testdaten | `Testdaten`-Zahlungen, -Angebote und -Anrufe ändern keine Zahl; Filter Alle / Echtdaten / Testdaten ändert die Seite nicht |
 | Workers-Logs: `airtable_refresh` | zusätzlich ein Eintrag mit `part` = `evaluation`, `requests` = 1 (je 100 Anrufe bis 20 Seiten) |
+| KV `WATCH_STATE` → `evaluation_month:<Monat>` (#838) | Summen je Monat, Agent, Richtung und Kampagne; keine Namen, Nummern, E-Mails, Zusammenfassungen oder Datensatz-IDs von Anruf/Lead/Angebot/Zahlung. Ein späterer Abruf desselben Monats mit neuer Zahlung/Erstattung überschreibt den Schlüssel; ein leerer Live-Lauf lässt ihn stehen |
+| Monatsvergleich nach Datenlöschung (#838) | Nach dem Entfernen der Live-Daten eines Monats (Anrufe/Zahlungen) zeigt die Seite für diesen Monat weiter die gespeicherten Summen; fehlt der KV-Schlüssel, bleibt die Seite mit live gerechneten Werten lesbar |
 
 ## Wächter (Issue #696)
 

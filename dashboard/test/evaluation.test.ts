@@ -57,6 +57,7 @@ const call = (over: Partial<EvaluationCall> = {}): EvaluationCall => ({
   agent: 'stepsales-gptlive',
   type: 'erstgespraech',
   test: false,
+  campaign: null,
   ...over,
 });
 

@@ -622,6 +622,7 @@ export const toEvaluationCall = ({ id, fields: f }: AirtableRecord): EvaluationC
   agent: text(f, 'Agent'),
   type: text(f, 'Typ'),
   test: flag(f, 'Testdaten'),
+  campaign: link(f, 'Kampagne'),
 });
 
 /**
@@ -630,7 +631,7 @@ export const toEvaluationCall = ({ id, fields: f }: AirtableRecord): EvaluationC
  */
 export async function loadEvaluationExtra(client: Client, now: Date): Promise<EvaluationExtra> {
   const calls = await client.list(TABLES.calls, EVALUATION_CALLS_LABEL, {
-    fields: ['Start', 'Agent', 'Typ', 'Testdaten'],
+    fields: ['Start', 'Agent', 'Typ', 'Testdaten', 'Kampagne'],
     sort: [{ field: 'Start', direction: 'desc' }],
     maxPages: MAX_PAGES.evaluationCalls,
   });

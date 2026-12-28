@@ -697,13 +697,15 @@ export interface SchedulePage extends PageBase {
 
 export type EvaluationDirection = 'outbound' | 'inbound';
 
-/** Anruf, soweit die Auswertung ihn braucht: Zuordnung (Agent, Richtung) und Abschlussquote nach Anrufmonat. */
+/** Anruf, soweit die Auswertung ihn braucht: Zuordnung (Agent, Richtung, Kampagne) und Quote nach Anrufmonat. */
 export interface EvaluationCall {
   id: string;
   start: string | null;
   agent: string;
   type: string;
   test: boolean;
+  /** Record-ID aus Anrufe.Kampagne; null = keine. Dimension des Monatsspeichers (#838). */
+  campaign: string | null;
 }
 
 export interface EvaluationExtra {
@@ -766,6 +768,28 @@ export interface EvaluationTrendMonth {
   open: boolean;
   outbound: { calls: number; closed: number; quota: number | null };
   inbound: { calls: number; closed: number; quota: number | null };
+}
+
+/**
+ * Monatsspeicher (#838): nur Summen je Monat, Agent, Richtung und Kampagne; keine Personendaten und keine
+ * Anruf-, Lead- oder Zahlungskennungen. Ablage im KV `WATCH_STATE` unter `evaluation_month:<JJJJ-MM>`.
+ */
+export interface EvaluationMonthGroup {
+  agent: string;
+  direction: EvaluationDirection;
+  campaign: string;
+  calls: number;
+  closed: number;
+  paid: EvaluationMoney;
+  refunded: EvaluationMoney;
+  mismatch: EvaluationMoney;
+}
+
+export interface EvaluationMonthSnapshot {
+  month: string;
+  groups: EvaluationMonthGroup[];
+  /** Zahlungen ohne Kette (kein Agent, keine Richtung, keine Kampagne); nur Summen. */
+  unassigned: { paid: EvaluationMoney; refunded: EvaluationMoney; mismatch: EvaluationMoney };
 }
 
 export interface EvaluationPage extends PageBase {

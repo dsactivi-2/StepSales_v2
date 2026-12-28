@@ -12,6 +12,7 @@ import {
   buildAlerts, buildCallQuality, buildCalls, buildCampaigns, buildEvaluation, buildJobGroups, buildLeadDetail, buildLeads, buildSchedule, buildScraping, findCall, parseEvaluationMonth,
   parseLeadsQuery, transcriptBase,
 } from './pages.ts';
+import { loadEvaluationMonths, syncEvaluationMonths } from './evaluation-store.ts';
 import { DEFAULT_TZ, formatter, localTime } from './summary.ts';
 import { readTranscript, type TranscriptStore } from './transcripts.ts';
 import { loadWatchData } from './watch.ts';
@@ -285,7 +286,15 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
     const fallbackMonth = localTime(formatter(raw.config.timezone || DEFAULT_TZ), now).date.slice(0, 7);
     const month = parseEvaluationMonth(monthParam, fallbackMonth) as string;
     const extra = await extraOf('evaluation', { get: () => held.evaluation, set: (next) => { held.evaluation = next; } }, () => loadEvaluationExtra(client, now));
-    return extra.data ? done(buildEvaluation(raw, extra.data, month, now), extra.error) : failed(extra.error);
+    if (!extra.data) return failed(extra.error);
+    const livePage = buildEvaluation(raw, extra.data, month, now);
+    const months = [month, livePage.previousMonth, ...livePage.trend.map((entry) => entry.month)];
+    // Monatsspeicher (#838): archivierte Monate, deren Live-Daten fehlen, als Vergleich heranziehen; danach
+    // live gerechnete Monate fortschreiben (späte Zahlungen/Erstattungen berichtigen den gespeicherten Monat).
+    const stored = await loadEvaluationMonths(env.WATCH_STATE, months);
+    const page = Object.keys(stored).length ? buildEvaluation(raw, extra.data, month, now, stored) : livePage;
+    await syncEvaluationMonths(env.WATCH_STATE, raw, extra.data, months, now);
+    return done(page, extra.error);
   }
   if (name === 'schedule') {
     let version = scheduleVersion;

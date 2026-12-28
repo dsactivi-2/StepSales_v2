@@ -950,7 +950,7 @@ test('Auswertung: Monat streng geprüft, Anrufe der Auswertung nur bei offener S
   const body = await t.body('/api/evaluation');
   assert.deepEqual(t.tables(), [...BASE, TABLES.calls]);
   const callQuery = t.airtable.calls.at(-1)!;
-  assert.deepEqual(callQuery.body.fields, ['Start', 'Agent', 'Typ', 'Testdaten']);
+  assert.deepEqual(callQuery.body.fields, ['Start', 'Agent', 'Typ', 'Testdaten', 'Kampagne']);
   assert.deepEqual(callQuery.body.sort, [{ field: 'Start', direction: 'desc' }]);
   assert.equal(body.page, 'evaluation');
   assert.equal(body.month, '2026-12');
@@ -969,4 +969,46 @@ test('Auswertung: Monat streng geprüft, Anrufe der Auswertung nur bei offener S
   assert.equal(october.month, '2026-10');
   assert.equal(october.previousMonth, '2026-09');
   assert.equal(t.airtable.calls.length, before);
+});
+
+test('Monatsspeicher (#838): die Auswertung legt nur Summen im KV ab, ohne Personendaten oder Datensatzkennungen', async () => {
+  const data: Record<string, string> = {};
+  const store = {
+    get: async (key: string) => data[key] ?? null,
+    put: async (key: string, value: string) => { data[key] = value; },
+    delete: async (key: string) => { delete data[key]; },
+    list: async ({ prefix } = {}) => ({
+      keys: Object.keys(data).filter((key) => !prefix || key.startsWith(prefix)).map((name) => ({ name })),
+      list_complete: true,
+    }),
+  };
+  const callId = 'recREALCALL000001';
+  const offerId = 'recREALOFFER00001';
+  const paymentId = 'recREALPAY0000001';
+  const t = setup({ WATCH_STATE: store }, (fixtures) => {
+    fixtures[TABLES.calls] = [[{
+      id: callId,
+      fields: {
+        Start: '2026-11-15T10:00:00.000Z', Agent: 'stepsales-gptlive', Typ: 'erstgespraech', Ergebnis: 'offer_promised', Testdaten: false,
+        Kampagne: ['recTESTKAMPAGNE1'], 'Anrufer-Nummer': '+4930123456789', Zusammenfassung: 'TEST geheimer Gesprächsinhalt',
+      },
+    }]];
+    fixtures[TABLES.offers] = [[{ id: offerId, fields: { Status: 'paid', Endpreis: 1000, Testdaten: false, Anruf: [callId] } }]];
+    fixtures[TABLES.payments] = [[{ id: paymentId, fields: { Status: 'paid', 'Betrag erhalten': 1000, 'Betrag erwartet': 1000, 'Bezahlt am': '2026-11-20T10:00:00.000Z', Testdaten: false, Angebot: [offerId] } }]];
+  });
+  const body = await t.body('/api/evaluation?month=2026-11');
+  assert.deepEqual([body.current.calls, body.current.paid.count, body.current.paid.amount], [1, 1, 1000]);
+  const saved = data['evaluation_month:2026-11'];
+  assert.ok(saved, JSON.stringify(Object.keys(data)));
+  const snapshot = JSON.parse(saved);
+  assert.deepEqual([snapshot.month, snapshot.groups.length, snapshot.groups[0].calls, snapshot.groups[0].paid.count, snapshot.groups[0].paid.amount, snapshot.groups[0].campaign], [
+    '2026-11', 1, 1, 1, 1000, 'recTESTKAMPAGNE1',
+  ]);
+  assert.ok(!saved.includes('+4930') && !saved.includes('TEST geheimer Gesprächsinhalt'));
+  assert.ok(!saved.includes(callId) && !saved.includes(offerId) && !saved.includes(paymentId));
+  // Zweiter Abruf im selben Zwischenspeicher legt nicht erneut ab; die Antwort bleibt gleich.
+  const keys = t.tables().length;
+  const again = await t.body('/api/evaluation?month=2026-11');
+  assert.deepEqual([again.current.calls, again.current.paid.count], [1, 1]);
+  assert.equal(t.tables().length, keys);
 });

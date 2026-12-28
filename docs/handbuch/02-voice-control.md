@@ -199,6 +199,7 @@ Unter **Auswertung** (`#evaluation`) steht ein Monat zur Wahl (Vorgabe: laufende
 - **Nach Agent und Richtung** (ausgehend und eingehend getrennt): Anrufe im Anrufmonat, bezahlte Abschlüsse und Umsatz nach Zahlungsdatum sowie der Vormonat zum Vergleich. Die **Abschlussquote** zählt nach dem Monat des Anrufs: bezahlte Abschlüsse, deren zugeordneter Anruf in dem Monat liegt (auch wenn die Zahlung später kam), geteilt durch die Anrufe des Monats.
 - **Noch offen:** Ein Anrufmonat gilt als noch offen, solange er läuft oder sein Ende weniger als 30 Tage her ist; dann können noch Zahlungen nachkommen. Ein **Rang** erscheint nur bei geschlossenem Monat und mindestens 30 Anrufen je Agent und Richtung, sonst steht dort „–“ mit Hinweis.
 - **Verlauf:** die letzten sechs Anrufmonate mit Anrufen, Abschlüssen und Quote je Richtung; neuere Monate sind als „noch offen“ markiert.
+- **Monatsspeicher (#838):** Voice Control merkt sich je Monat nur Summen (Anrufe, Abschlüsse, bezahlt/erstattet/falscher Betrag) je Agent, Richtung und Kampagne – keine Namen, Nummern, E-Mails oder Gesprächsinhalte. So bleiben Vergleich und Verlauf auch dann möglich, wenn Kontaktdaten nach der Löschfrist geleert sind. Späte Zahlungen und Erstattungen berichtigen den gespeicherten Monat beim nächsten Öffnen der Auswertung.
 
 ## Was Voice Control nicht kann
 

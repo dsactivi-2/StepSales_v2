@@ -18,7 +18,7 @@ import {
 } from './summary.ts';
 import type {
   AlertsExtra, AlertsPage, Appointment, CallRow, CallsPage, Campaign, CampaignCall, CampaignExtra, CampaignPhase, CampaignRow, CampaignsPage, ErrorRow, EvaluationAgentRow, EvaluationCall,
-  EvaluationDirection, EvaluationDirectionSummary, EvaluationExtra, EvaluationMoney, EvaluationPage, EvaluationPeriodSummary, FollowUp, JobGroupsExtra, JobGroupsPage, Lead,
+  EvaluationDirection, EvaluationDirectionSummary, EvaluationExtra, EvaluationMoney, EvaluationMonthGroup, EvaluationMonthSnapshot, EvaluationPage, EvaluationPeriodSummary, FollowUp, JobGroupsExtra, JobGroupsPage, Lead,
   LeadDetail, LeadItem, LeadsPage, LeadsQuery, MoneyStats, Offer, PageBase, PageName, Payment, Proposal, ProposalRow, ProposalStatus, QualityCall,
   QualityPage, QualityRole, QualityRow, Raw, RunTotals, ScheduleExtra, SchedulePage, Scope, ScrapingExtra, ScrapingPage, SourceRun,
 } from './types.ts';
@@ -565,56 +565,94 @@ const isOpenMonth = (month: string, today: string): boolean => {
   return today <= end || daysAfter(end, today) < EVALUATION_OPEN_DAYS;
 };
 
-function summarizeMonth(ctx: EvaluationContext, month: string): EvaluationPeriodSummary {
-  const paid = emptyMoney();
-  const assigned = emptyMoney();
-  const unassigned = emptyMoney();
-  const refunded = emptyMoney();
-  const mismatch = emptyMoney();
-  const direction = (): EvaluationDirectionSummary => ({ calls: 0, closed: 0, quota: null, paid: emptyMoney() });
-  const byDirection: Record<EvaluationDirection, EvaluationDirectionSummary> = { outbound: direction(), inbound: direction() };
-  let calls = 0;
-  let closed = 0;
+const moneySum = (items: EvaluationMoney[]): EvaluationMoney => {
+  const out = emptyMoney();
+  for (const item of items) {
+    out.count += item.count;
+    out.amount = roundMoney(out.amount + item.amount);
+    out.missing += item.missing;
+  }
+  return out;
+};
 
+/**
+ * Monatsspeicher (#838): Summen eines Monats je Agent, Richtung und Kampagne. Enthält absichtlich nur Zahlen,
+ * System-/Agentnamen, Richtung und Kampagnen-ID – keine Personendaten, keine Anruf-, Lead- oder Zahlungskennungen.
+ * Es gelten dieselben Regeln wie in `buildEvaluation` (Testdaten draußen, Status paid, Anrufmonat für closed).
+ */
+export function buildEvaluationMonthSnapshot(raw: Raw, extra: EvaluationExtra, month: string, now: Date): EvaluationMonthSnapshot {
+  const ctx = evaluationContext(raw, extra, now);
+  const map = new Map<string, EvaluationMonthGroup>();
+  const group = (agent: string, direction: EvaluationDirection, campaign: string): EvaluationMonthGroup => {
+    const key = `${direction}\u0000${agent}\u0000${campaign}`;
+    let item = map.get(key);
+    if (!item) {
+      item = { agent, direction, campaign, calls: 0, closed: 0, paid: emptyMoney(), refunded: emptyMoney(), mismatch: emptyMoney() };
+      map.set(key, item);
+    }
+    return item;
+  };
   for (const entry of ctx.calls) {
     if (entry.month !== month) continue;
-    calls += 1;
-    byDirection[entry.direction].calls += 1;
+    group(entry.call.agent.trim(), entry.direction, entry.call.campaign ?? '').calls += 1;
   }
+  const unassigned = { paid: emptyMoney(), refunded: emptyMoney(), mismatch: emptyMoney() };
   for (const { payment, paidMonth, chain } of ctx.payments) {
     if (payment.status === 'paid') {
-      if (chain && chain.callMonth === month) {
-        closed += 1;
-        byDirection[chain.direction].closed += 1;
-      }
+      if (chain && chain.callMonth === month) group(chain.agent, chain.direction, chain.call.campaign ?? '').closed += 1;
       if (paidMonth === month) {
-        addPayment(paid, payment);
-        if (chain) {
-          addPayment(assigned, payment);
-          addPayment(byDirection[chain.direction].paid, payment);
-        } else {
-          addPayment(unassigned, payment);
-        }
+        if (chain) addPayment(group(chain.agent, chain.direction, chain.call.campaign ?? '').paid, payment);
+        else addPayment(unassigned.paid, payment);
       }
     } else if (payment.status === 'refunded' && paidMonth === month) {
-      addPayment(refunded, payment);
+      if (chain) addPayment(group(chain.agent, chain.direction, chain.call.campaign ?? '').refunded, payment);
+      else addPayment(unassigned.refunded, payment);
     } else if (payment.status === 'amount_mismatch' && paidMonth === month) {
-      addPayment(mismatch, payment);
+      if (chain) addPayment(group(chain.agent, chain.direction, chain.call.campaign ?? '').mismatch, payment);
+      else addPayment(unassigned.mismatch, payment);
     }
   }
-  for (const dir of ['outbound', 'inbound'] as const) {
-    byDirection[dir].quota = byDirection[dir].calls ? byDirection[dir].closed / byDirection[dir].calls : null;
-  }
   return {
-    paid,
+    month,
+    groups: [...map.values()].sort((a, b) => a.direction.localeCompare(b.direction) || a.agent.localeCompare(b.agent) || a.campaign.localeCompare(b.campaign)),
+    unassigned,
+  };
+}
+
+const moneyHas = (money: EvaluationMoney): boolean => money.count !== 0 || money.amount !== 0 || money.missing !== 0;
+export const evaluationSnapshotHasActivity = (snapshot: EvaluationMonthSnapshot): boolean =>
+  snapshot.groups.some((g) => g.calls > 0 || g.closed > 0 || moneyHas(g.paid) || moneyHas(g.refunded) || moneyHas(g.mismatch))
+  || moneyHas(snapshot.unassigned.paid) || moneyHas(snapshot.unassigned.refunded) || moneyHas(snapshot.unassigned.mismatch);
+
+const emptyDirection = (): EvaluationDirectionSummary => ({ calls: 0, closed: 0, quota: null, paid: emptyMoney() });
+
+function summaryFromSnapshot(snapshot: EvaluationMonthSnapshot, month: string, today: string): EvaluationPeriodSummary {
+  const byDirection: Record<EvaluationDirection, EvaluationDirectionSummary> = { outbound: emptyDirection(), inbound: emptyDirection() };
+  let calls = 0;
+  let closed = 0;
+  for (const group of snapshot.groups) {
+    const direction = byDirection[group.direction];
+    direction.calls += group.calls;
+    direction.closed += group.closed;
+    calls += group.calls;
+    closed += group.closed;
+    direction.paid = moneySum([direction.paid, group.paid]);
+  }
+  for (const direction of ['outbound', 'inbound'] as const) {
+    byDirection[direction].quota = byDirection[direction].calls ? byDirection[direction].closed / byDirection[direction].calls : null;
+  }
+  const assigned = moneySum(snapshot.groups.map((g) => g.paid));
+  const unassigned = { ...snapshot.unassigned.paid };
+  return {
+    paid: moneySum([assigned, unassigned]),
     assigned,
     unassigned,
-    refunded,
-    mismatch,
+    refunded: moneySum([...snapshot.groups.map((g) => g.refunded), snapshot.unassigned.refunded]),
+    mismatch: moneySum([...snapshot.groups.map((g) => g.mismatch), snapshot.unassigned.mismatch]),
     calls,
     closed,
     quota: calls ? closed / calls : null,
-    open: isOpenMonth(month, ctx.today),
+    open: isOpenMonth(month, today),
     byDirection,
   };
 }
@@ -627,27 +665,19 @@ interface AgentBucket {
   paid: EvaluationMoney;
 }
 
-function agentBuckets(ctx: EvaluationContext, month: string): Map<string, AgentBucket> {
+function bucketsFromSnapshot(snapshot: EvaluationMonthSnapshot): Map<string, AgentBucket> {
   const buckets = new Map<string, AgentBucket>();
-  const bucket = (agent: string, direction: EvaluationDirection): AgentBucket => {
-    const key = `${direction}:${agent}`;
-    let found = buckets.get(key);
-    if (!found) {
-      found = { agent, direction, calls: 0, closed: 0, paid: emptyMoney() };
-      buckets.set(key, found);
+  for (const group of snapshot.groups) {
+    if (!group.agent) continue; // Anruf ohne Agent zählt zur Gesamtzahl, hat aber keine Agentenzeile
+    const key = `${group.direction}:${group.agent}`;
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = { agent: group.agent, direction: group.direction, calls: 0, closed: 0, paid: emptyMoney() };
+      buckets.set(key, bucket);
     }
-    return found;
-  };
-  for (const entry of ctx.calls) {
-    if (entry.month !== month) continue;
-    const agent = entry.call.agent.trim();
-    if (!agent) continue; // Anruf ohne Agent zählt zur Gesamtzahl, hat aber keine Agentenzeile
-    bucket(agent, entry.direction).calls += 1;
-  }
-  for (const { payment, paidMonth, chain } of ctx.payments) {
-    if (payment.status !== 'paid' || !chain) continue;
-    if (chain.callMonth === month) bucket(chain.agent, chain.direction).closed += 1;
-    if (paidMonth === month) addPayment(bucket(chain.agent, chain.direction).paid, payment);
+    bucket.calls += group.calls;
+    bucket.closed += group.closed;
+    bucket.paid = moneySum([bucket.paid, group.paid]);
   }
   return buckets;
 }
@@ -668,23 +698,36 @@ const metric = (bucket: AgentBucket | undefined): { calls: number; closed: numbe
  * unter „Ohne Zuordnung“ und wird nie über Lead oder andere Felder geraten. Nur Status `paid` zählt als bezahlt;
  * `refunded` und `amount_mismatch` stehen getrennt und werden nicht gegengerechnet. Testdaten bleiben draußen;
  * der Filter Alle/Echtdaten/Testdaten ändert die Seite nicht.
+ *
+ * `stored` (#838): gespeicherte Monatssummen je Monat. Hat ein Monat live keine Aktivität mehr (Daten gelöscht),
+ * gilt der gespeicherte Stand; sonst wird der Monat live gerechnet und berichtigt damit auch späte Zahlungen und
+ * Erstattungen.
  */
-export function buildEvaluation(raw: Raw, extra: EvaluationExtra, month: string, now: Date): EvaluationPage {
+export function buildEvaluation(
+  raw: Raw, extra: EvaluationExtra, month: string, now: Date, stored: Record<string, EvaluationMonthSnapshot> = {},
+): EvaluationPage {
   const ctx = evaluationContext(raw, extra, now);
   const previousMonth = shiftMonth(month, -1);
-  const summaries = new Map<string, EvaluationPeriodSummary>();
-  const summary = (m: string): EvaluationPeriodSummary => {
-    let found = summaries.get(m);
-    if (!found) {
-      found = summarizeMonth(ctx, m);
-      summaries.set(m, found);
+  const trendMonths = Array.from({ length: EVALUATION_TREND_MONTHS }, (_, index) => shiftMonth(ctx.currentMonth, -index));
+  const live = new Map<string, EvaluationMonthSnapshot>();
+  const liveSnapshot = (m: string): EvaluationMonthSnapshot => {
+    let snapshot = live.get(m);
+    if (!snapshot) {
+      snapshot = buildEvaluationMonthSnapshot(raw, extra, m, now);
+      live.set(m, snapshot);
     }
-    return found;
+    return snapshot;
   };
+  const snapshotOf = (m: string): EvaluationMonthSnapshot => {
+    const liveSnap = liveSnapshot(m);
+    if (evaluationSnapshotHasActivity(liveSnap)) return liveSnap;
+    return stored[m] ?? liveSnap;
+  };
+  const summary = (m: string): EvaluationPeriodSummary => summaryFromSnapshot(snapshotOf(m), m, ctx.today);
   const current = summary(month);
   const previous = summary(previousMonth);
-  const currentBuckets = agentBuckets(ctx, month);
-  const previousBuckets = agentBuckets(ctx, previousMonth);
+  const currentBuckets = bucketsFromSnapshot(snapshotOf(month));
+  const previousBuckets = bucketsFromSnapshot(snapshotOf(previousMonth));
   const keys = new Set([...currentBuckets.keys(), ...previousBuckets.keys()]);
 
   const rows: EvaluationAgentRow[] = [...keys].map((key) => {
@@ -732,16 +775,15 @@ export function buildEvaluation(raw: Raw, extra: EvaluationExtra, month: string,
     else if (payment.status === 'amount_mismatch') undated.mismatch += 1;
   }
 
-  const trend = Array.from({ length: EVALUATION_TREND_MONTHS }, (_, index) => shiftMonth(ctx.currentMonth, -index))
-    .map((m) => {
-      const s = summary(m);
-      return {
-        month: m,
-        open: s.open,
-        outbound: { calls: s.byDirection.outbound.calls, closed: s.byDirection.outbound.closed, quota: s.byDirection.outbound.quota },
-        inbound: { calls: s.byDirection.inbound.calls, closed: s.byDirection.inbound.closed, quota: s.byDirection.inbound.quota },
-      };
-    });
+  const trend = trendMonths.map((m) => {
+    const s = summary(m);
+    return {
+      month: m,
+      open: s.open,
+      outbound: { calls: s.byDirection.outbound.calls, closed: s.byDirection.outbound.closed, quota: s.byDirection.outbound.quota },
+      inbound: { calls: s.byDirection.inbound.calls, closed: s.byDirection.inbound.closed, quota: s.byDirection.inbound.quota },
+    };
+  });
 
   return {
     ...base('evaluation', raw, now, 'real', extra),
