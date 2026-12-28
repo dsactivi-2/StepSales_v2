@@ -303,7 +303,7 @@ Der fachliche Entwurf dazu steht in [`docs/lead-intelligence/`](../lead-intellig
 | **Auslöser** | von Hand |
 | **Eingaben** | Eingebettet: Quellen mit Actor und Kostendeckel aus `config/sources.json`, Suchbegriffe aus `config/berufsfilter.json`, Sperrliste aus `config/sperrliste.json`. Aus Airtable: `Firmen` |
 | **Ausgaben** | `Quell-Läufe` (Upsert über `Lauf-ID`), `Firmen` (bekannt: aktualisieren, neu: anlegen), `Stellenanzeigen` (Upsert über `Anzeigen-Key`, mit Anzeigentext und Adresse; #499 `Anzahl Anzeigen 30 Tage` und `Anzahl Anzeigen Stand` bleiben bei Apify leer) |
-| **Fehlerfall** | Der Fehler einer Quelle stoppt die anderen nicht. Im Testmodus (Standard in `sources.json`) laufen nur drei Suchbegriffe mit kleinem Kostendeckel. Firmen mit gleichem Namen und anderer PLZ werden nicht zusammengeführt, sondern mit `needs_review` markiert |
+| **Fehlerfall** | Der Fehler einer Quelle stoppt die anderen nicht. Im Testmodus (Standard in `sources.json`) laufen ohne eigene Auswahl drei Suchbegriffe mit kleinem Kostendeckel; `test_modus.suchbegriffe` wählt gezielt Begriffe. Firmen mit gleichem Namen und anderer PLZ werden nicht zusammengeführt, sondern mit `needs_review` markiert |
 | **Config** | keine |
 | **Credentials im Quelltext** | „StepSales Airtable“, „Apify account“ |
 
