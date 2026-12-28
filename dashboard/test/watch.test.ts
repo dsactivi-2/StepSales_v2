@@ -284,7 +284,7 @@ test('Alarmzentrale: schon gemeldeter Ausfall ohne Eintrag wird wiederhergestell
   assert.equal(incident.end, null);
 });
 
-test('Alarmzentrale: offene Einträge bleiben beim Kürzen auf 200 erhalten', async () => {
+test('Alarmzentrale: offene Einträge bleiben beim Kürzen auf 30 erhalten', async () => {
   const { env, run, watchData } = setup();
   const closed = Array.from({ length: 200 }, (_, i) => ({
     id: `w-alt-${i}`, name: 'Apify', problem: 'alt', start: new Date(START - (i + 1) * 60_000).toISOString(), end: new Date(START - (i + 1) * 60_000 + 30_000).toISOString(),
@@ -294,7 +294,7 @@ test('Alarmzentrale: offene Einträge bleiben beim Kürzen auf 200 erhalten', as
   await env.WATCH_STATE.put('incidents', JSON.stringify([...closed, open]));
   await run();
   const list = await watchData();
-  assert.equal(list.length, 200);
+  assert.equal(list.length, 30);
   assert.ok(list.some((item: any) => item.id === 'w-offen-1'));
 });
 
@@ -411,6 +411,61 @@ test('Alarmzentrale: zwei gleichzeitige Änderungen an demselben Feld verlieren 
   const assigned = updated.history.filter((entry) => entry.action === 'assigned');
   assert.equal(assigned.length, 2);
   assert.deepEqual(assigned.map((entry) => entry.detail).sort(), ['eins@example.com', 'zwei@example.com']);
+});
+
+test('Alarmzentrale: gleichzeitige Erledigt-Aktionen erzeugen nur einen Protokolleintrag', async () => {
+  const { world, run, env, watchData } = setup();
+  world.n8n = 502;
+  await run();
+  await run();
+  const [incident] = await watchData();
+  const base = START + 10 * 60_000;
+  const results = await Promise.all([
+    runWatchAction({ action: 'watch_incident', id: incident.id, op: 'resolve' }, env.WATCH_STATE, 'a@example.com', new Date(base)),
+    runWatchAction({ action: 'watch_incident', id: incident.id, op: 'resolve' }, env.WATCH_STATE, 'b@example.com', new Date(base + 1000)),
+  ]);
+  assert.ok(results.every((result) => result.ok));
+  const [updated] = await watchData();
+  assert.equal(updated.history.filter((entry) => entry.action === 'resolved').length, 1);
+  assert.ok(updated.resolvedAt);
+});
+
+test('Alarmzentrale: beim Aufräumen bleibt der letzte Stand je Feld erhalten', async () => {
+  const { world, run, env, watchData } = setup();
+  world.n8n = 502;
+  await run();
+  await run();
+  const [incident] = await watchData();
+  const base = START + 10 * 60_000;
+  await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'assign', value: 'chef@example.com' }, env.WATCH_STATE, 'a@example.com', new Date(base));
+  for (let i = 1; i <= 25; i += 1) {
+    await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'note', value: `Notiz ${i}` }, env.WATCH_STATE, 'a@example.com', new Date(base + i * 1000));
+  }
+  const [updated] = await watchData();
+  assert.equal(updated.assignee, 'chef@example.com');
+  assert.equal(updated.note, 'Notiz 25');
+  const events = await env.WATCH_STATE.list!({ prefix: `ae:${incident.id}:` });
+  assert.ok(events.keys.length <= 20, String(events.keys.length));
+});
+
+test('Alarmzentrale: Ereignisse weggekürzter Einträge werden gelöscht', async () => {
+  const { world, run, env, watchData } = setup();
+  const oldIncident = {
+    id: 'w-alt-0', name: 'Apify', problem: 'alt', start: new Date(START - 60_000_000).toISOString(), end: new Date(START - 50_000_000).toISOString(),
+    notifiedAt: null, resolvedAt: null, resolvedBy: null, assignee: null, note: '', history: [], updatedAt: new Date(START).toISOString(),
+  };
+  const others = Array.from({ length: 35 }, (_, i) => ({
+    ...oldIncident, id: `w-neu-${i}`, start: new Date(START - (i + 1) * 60_000).toISOString(), end: new Date(START - (i + 1) * 60_000 + 10_000).toISOString(),
+  }));
+  const keptIncident = others[0];
+  await env.WATCH_STATE.put('incidents', JSON.stringify([oldIncident, ...others]));
+  await env.WATCH_STATE.put(`ae:${oldIncident.id}:0000000001:note:x`, JSON.stringify({ incidentId: oldIncident.id, at: new Date(START).toISOString(), by: 'a@example.com', op: 'note', value: 'alt' }));
+  await env.WATCH_STATE.put(`ae:${keptIncident.id}:0000000002:note:y`, JSON.stringify({ incidentId: keptIncident.id, at: new Date(START).toISOString(), by: 'a@example.com', op: 'note', value: 'neu' }));
+  await run();
+  const list = await watchData();
+  assert.ok(!list.some((item) => item.id === oldIncident.id));
+  assert.equal(await env.WATCH_STATE.get(`ae:${oldIncident.id}:0000000001:note:x`), null);
+  assert.notEqual(await env.WATCH_STATE.get(`ae:${keptIncident.id}:0000000002:note:y`), null);
 });
 
 test('Alarmzentrale: Aktion wird wie die Schalter geprüft', () => {

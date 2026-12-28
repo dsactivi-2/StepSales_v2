@@ -33,8 +33,8 @@ const REASONS: Record<string, string> = { auth: 'Zugriff abgelehnt', unreachable
 const INCIDENTS_KEY = 'incidents';
 const REPORTS_KEY = 'reports';
 const EVENT_PREFIX = 'ae:';
-const ACTION_EVENT_LIMIT = 60;
-const MAX_INCIDENTS = 200;
+const ACTION_EVENT_LIMIT = 20;
+const MAX_INCIDENTS = 30;
 const MAX_REPORTS = 60;
 const MAX_HISTORY = 50;
 const DASHBOARD_URL = 'https://vc.activi.io';
@@ -110,10 +110,14 @@ interface ActionEvent {
   value: string | boolean | null;
 }
 
-function eventKey(incidentId: string, at: string): string {
+function eventField(op: ActionEvent['op']): string {
+  return op === 'reopen' ? 'resolve' : op;
+}
+
+function eventKey(incidentId: string, at: string, op: ActionEvent['op']): string {
   // Feste Breite, damit die lexikografische Reihenfolge der Schlüssel der Zeitfolge entspricht.
   const stamp = Date.parse(at).toString(36).padStart(10, '0');
-  return `${EVENT_PREFIX}${incidentId}:${stamp}:${crypto.randomUUID()}`;
+  return `${EVENT_PREFIX}${incidentId}:${stamp}:${eventField(op)}:${crypto.randomUUID()}`;
 }
 
 function eventHistory(event: ActionEvent): WatchIncident['history'][number] {
@@ -142,7 +146,13 @@ async function mergeIncidentActions(store: WatchStore, incidents: WatchIncident[
   }
   const selected: string[] = [];
   for (const list of perIncident.values()) selected.push(...list.slice(-ACTION_EVENT_LIMIT));
-  const pairs = await Promise.all(selected.map(async (name) => [name, parseJson<ActionEvent>(await store.get(name))] as const));
+  // Gebündelt lesen: höchstens 10 Schlüssel gleichzeitig, insgesamt durch MAX_INCIDENTS * ACTION_EVENT_LIMIT begrenzt.
+  const pairs: [string, ActionEvent | null][] = [];
+  for (let i = 0; i < selected.length; i += 10) {
+    const batch = selected.slice(i, i + 10);
+    const got = await Promise.all(batch.map(async (name) => [name, parseJson<ActionEvent>(await store.get(name))] as [string, ActionEvent | null]));
+    pairs.push(...got);
+  }
   const eventsByIncident = new Map<string, { name: string; event: ActionEvent }[]>();
   for (const [name, event] of pairs) {
     if (!event || typeof event.incidentId !== 'string') continue;
@@ -153,18 +163,36 @@ async function mergeIncidentActions(store: WatchStore, incidents: WatchIncident[
   return incidents.map((incident) => {
     const events = (eventsByIncident.get(incident.id) ?? []).sort((a, b) => a.name.localeCompare(b.name));
     const copy: WatchIncident = { ...incident, history: Array.isArray(incident.history) ? [...incident.history] : [] };
+    // Nur echte Zustandswechsel ins Protokoll: gleichzeitige doppelte Aktionen erzeugen keine Doppeleinträge.
+    let assignee = copy.assignee ?? null;
+    let note = copy.note ?? '';
+    let resolved = Boolean(copy.resolvedAt);
+    let resolvedAt = copy.resolvedAt;
+    let resolvedBy = copy.resolvedBy;
     for (const { event } of events) {
-      copy.history.push(eventHistory(event));
-      if (event.op === 'assign') copy.assignee = typeof event.value === 'string' ? event.value : null;
-      else if (event.op === 'note') copy.note = String(event.value ?? '');
-      else if (event.op === 'resolve') {
-        copy.resolvedAt = event.at;
-        copy.resolvedBy = event.by;
-      } else if (event.op === 'reopen') {
-        copy.resolvedAt = null;
-        copy.resolvedBy = null;
+      if (event.op === 'assign') {
+        const next = typeof event.value === 'string' ? event.value : null;
+        if (next === assignee) continue;
+        assignee = next;
+        copy.history.push(eventHistory(event));
+      } else if (event.op === 'note') {
+        const next = String(event.value ?? '');
+        if (next === note) continue;
+        note = next;
+        copy.history.push(eventHistory(event));
+      } else {
+        const next = event.op === 'resolve';
+        if (next === resolved) continue;
+        resolved = next;
+        resolvedAt = next ? event.at : null;
+        resolvedBy = next ? event.by : null;
+        copy.history.push(eventHistory(event));
       }
     }
+    copy.assignee = assignee;
+    copy.note = note;
+    copy.resolvedAt = resolvedAt;
+    copy.resolvedBy = resolvedBy;
     copy.history.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
     copy.history = copy.history.slice(-MAX_HISTORY);
     return copy;
@@ -433,6 +461,12 @@ export async function runWatch(env: WatchEnv, doFetch: typeof fetch, now: Date):
     }
 
     const capped = capIncidents(incidents);
+    const keptIds = new Set(capped.map((item) => item.id));
+    for (const name of await listKeys(env.WATCH_STATE, EVENT_PREFIX)) {
+      const rest = name.slice(EVENT_PREFIX.length);
+      const split = rest.indexOf(':');
+      if (split > 0 && !keptIds.has(rest.slice(0, split))) await env.WATCH_STATE.delete(name);
+    }
     const incidentText = JSON.stringify(capped);
     // Erst die Einträge, dann den Wächterzustand, zuletzt den Tagesbericht: Scheitert der Bericht, wird keine
     // bereits zugestellte Telegram-Meldung wiederholt; scheitert der Zustand, wird der Eintrag beim nächsten
@@ -495,11 +529,26 @@ export async function runWatchAction(
       if ((merged.note ?? '') !== next) event = { incidentId: req.id, at, by: viewer, op: 'note', value: next };
     }
     if (!event) return { ok: true, changed: false };
-    const key = eventKey(req.id, at);
+    const key = eventKey(req.id, at, event.op);
     await store.put(key, JSON.stringify(event));
-    // Alte Ereignisse desselben Eintrags aufräumen, damit die Schlüssel nicht unbegrenzt wachsen.
+    // Alte Ereignisse desselben Eintrags aufräumen, aber den letzten Stand je Feld immer behalten.
     const names = await listKeys(store, `${EVENT_PREFIX}${req.id}:`);
-    for (const old of names.slice(0, Math.max(0, names.length - ACTION_EVENT_LIMIT))) await store.delete(old);
+    if (names.length > ACTION_EVENT_LIMIT) {
+      const latestByField = new Map<string, string>();
+      for (const name of names) {
+        const rest = name.slice(EVENT_PREFIX.length + req.id.length + 1);
+        const field = rest.split(':')[1] ?? '';
+        latestByField.set(field, name);
+      }
+      const keep = new Set(latestByField.values());
+      let remaining = names.length;
+      for (const name of names) {
+        if (remaining <= ACTION_EVENT_LIMIT) break;
+        if (keep.has(name)) continue;
+        await store.delete(name);
+        remaining -= 1;
+      }
+    }
     return { ok: true, changed: true };
   } catch (error) {
     console.error(JSON.stringify({ message: 'watch_action_write', id: req.id, error: error instanceof Error ? error.message : String(error) }));
