@@ -287,3 +287,18 @@ test('PriceLock liefert Fehler mit HTTP-Status und lesbare Ergebnisse auch bei 4
     globalThis.fetch = original;
   }
 });
+
+
+test('Paket- und Einkaufspreisänderungen nutzen dieselbe PRICE_LOCK-Instanz', async () => {
+  const mock = mockAirtable(packageSeed);
+  const env = envWith(mock.fetchImpl);
+  const seen: string[] = [];
+  const inner = env.PRICE_LOCK!;
+  env.PRICE_LOCK = {
+    idFromName: (name: string) => { seen.push(name); return inner.idFromName(name); },
+    get: (id: unknown) => inner.get(id),
+  };
+  await runPricingUpdate(req('package', PKG_ID, 550, priceVersion(490)), env, 'x', NOW);
+  await runPricingUpdate(req('purchase', BUY_ID, 150, priceVersion(120)), envWith(mock.fetchImpl).PRICE_LOCK ? { ...env, PRICE_LOCK: { idFromName: (n: string) => { seen.push(n); return inner.idFromName(n); }, get: (id: unknown) => inner.get(id) } } : env, 'x', NOW);
+  assert.deepEqual(seen, ['prices', 'prices']);
+});

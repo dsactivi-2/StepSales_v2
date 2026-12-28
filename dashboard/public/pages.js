@@ -1290,7 +1290,11 @@ function renderPricing(d) {
     const input = pricingInput(`pricing-package-${p.id}`, p.price);
     const button = pricingButton('pricing.save', input, (value) => {
       const name = p.name || p.packageId || p.id;
-      if (p.cost === null || value < p.cost) {
+      if (p.cost === null) {
+        showPricingMessage({ key: 'pricing.costMissing', params: { name } });
+        return;
+      }
+      if (value < p.cost) {
         showPricingMessage({ key: 'pricing.belowCost', params: { name, cost: euro(p.cost) } });
         return;
       }

@@ -1,7 +1,7 @@
 // Seite „Preise und Ablauf“ (#840): Pakete, Einkaufspreise, Abfrageliste und Einreichungen lesen; Preise nur nach
 // Rückfrage, mit Protokoll im Fehler-Log zuerst und nie unter dem Einkaufspreis ändern. Die Änderung läuft je Zeile
-// durch das Durable Object `PRICE_LOCK`, damit gleichzeitige Speicherungen sich auch über Worker-Instanzen nicht
-// überholen. Die Geschäftswerte selbst stehen in Airtable; hier wird nichts erfunden.
+// durch das Durable Object `PRICE_LOCK` (gemeinsame Instanz für alle Preisänderungen), damit sich Paket- und
+// Einkaufspreis-Änderungen auch über Worker-Instanzen nicht überholen. Die Geschäftswerte selbst stehen in Airtable; hier wird nichts erfunden.
 
 import { TABLES, priceVersion, type Client } from './airtable.ts';
 import { DEFAULT_TZ } from './summary.ts';
@@ -71,7 +71,9 @@ export async function runPricingUpdate(
   if (!env.PRICE_LOCK) return { ok: false, status: 503, code: 'not_configured' };
   let response: Response;
   try {
-    const id = env.PRICE_LOCK.idFromName(`${req.kind}:${req.id}`);
+    // Ein gemeinsames Objekt für alle Preisänderungen: Paket- und verknüpfte Einkaufspreis-Änderungen
+    // dürfen sich nicht überholen (Preis gegen Rollup-Einkauf).
+    const id = env.PRICE_LOCK.idFromName('prices');
     response = await env.PRICE_LOCK.get(id).fetch('https://price-lock/run', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ req, viewer, now: now.toISOString() }),

@@ -37,7 +37,7 @@
   // Speicher beim ersten Mal selbst an und verbindet ihn danach weiter.
   "triggers": { "crons": ["*/5 * * * *"] },
   "kv_namespaces": [{ "binding": "WATCH_STATE" }],
-  // Durable Objects (#839 Texte, #840 Preise): je Zeile eine Instanz. Die Migrationen legen die Klassen beim
+  // Durable Objects (#839 Texte: je Zeile; #840 Preise: gemeinsame Instanz). Die Migrationen legen die Klassen beim
   // nächsten Deploy an; sie sind nicht rücknehmbar.
   "durable_objects": {
     "bindings": [

@@ -590,6 +590,7 @@ test('Preise und Ablauf: abgelehnte Eingabe und Fehler beim Speichern lassen and
     packages: [
       { id: 'recPAKET000000001', packageId: 'TEST_S', name: 'TEST Start', durationDays: 30, price: 490, cost: 300, maxDiscount: 0.1, margin: 141, active: true, placeholder: false, order: 1, version: '0123456789abcdef' },
       { id: 'recPAKET000000002', packageId: 'TEST_M', name: 'TEST Plus', durationDays: 30, price: 990, cost: 620, maxDiscount: 0.1, margin: 271, active: true, placeholder: false, order: 2, version: 'fedcba9876543210' },
+      { id: 'recPAKET000000003', packageId: 'TEST_L', name: 'TEST Ohne Einkauf', durationDays: 30, price: 1200, cost: null, maxDiscount: 0.1, margin: null, active: true, placeholder: false, order: 3, version: '1111222233334444' },
     ],
     purchasePrices: [], questions: [], submissions: [], placeholderBlocked: false,
   };
@@ -597,7 +598,9 @@ test('Preise und Ablauf: abgelehnte Eingabe und Fehler beim Speichern lassen and
   await ui.settled();
   const one = ui.byId('pricing-package-recPAKET000000001');
   const two = ui.byId('pricing-package-recPAKET000000002');
-  assert.ok(one && two, 'Preisfelder gerendert');
+  assert.equal(one.value, '490');
+  assert.equal(two.value, '990');
+  assert.ok(ui.byId('pricing-packages').children.length >= 3, 'Preiszeilen gerendert');
   two.value = '1234';
   one.value = '200'; // unter Einkaufspreis
   ui.byId('pricing-save-package-recPAKET000000001').click();
@@ -612,6 +615,10 @@ test('Preise und Ablauf: abgelehnte Eingabe und Fehler beim Speichern lassen and
   assert.equal(ui.fetched.filter((path) => path.startsWith('/api/pricing')).length, before);
   assert.equal(ui.byId('pricing-package-recPAKET000000002').value, '1234');
   assert.ok(textOf(ui.byId('pricing-status')).includes('unter dem Einkaufspreis'), textOf(ui.byId('pricing-status')));
+  // Ohne bekannten Einkaufspreis gibt es eine eigene Meldung statt „unter dem Einkaufspreis“.
+  ui.byId('pricing-package-recPAKET000000003').value = '1000';
+  ui.byId('pricing-save-package-recPAKET000000003').click();
+  assert.ok(textOf(ui.byId('pricing-status')).includes('fehlt ein Einkaufspreis'), textOf(ui.byId('pricing-status')));
   assert.deepEqual(ui.errors, []);
 });
 
