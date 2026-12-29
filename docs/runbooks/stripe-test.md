@@ -2,6 +2,8 @@
 
 Für Denis. Ziel: der Workflow „StepSales – Zahlung“ läuft einmal komplett mit Stripe-**Test**-Schlüsseln. Kein Live-Modus, keine echten Kunden.
 
+**Stand 2026-12-29 (#893):** Der Quelltext enthält die Änderungen aus #887, #888 und #889: Der tägliche Abgleich fragt jede offene Zahlung einzeln bei Stripe ab, liest bis 2.000 offene Rechnungen (20 Seiten zu 100) und meldet unvollständige Abgleiche im `Fehler-Log`; ein zweiter Rechnungsversuch führt eine vorhandene Entwurfsrechnung weiter oder übernimmt eine offene Rechnung mit gleichen Angaben, sonst `invoice_recipient_differs`, `already_paid` oder `invoice_needs_review`; bricht „Zahlung“ ab, antwortet `send_payment_link` mit `payment_failed`. In n8n sind sie noch nicht übernommen. Vertrag und Live-Stand: [Zahlungsvertrag](../contracts/zahlung.md), [Live-Status (#806)](https://github.com/dsactivi-2/StepSales_v2/issues/806).
+
 ## 1. Vorbereitung in Stripe (Testmodus)
 
 1. Stripe-Dashboard → oben **Testmodus** einschalten.
