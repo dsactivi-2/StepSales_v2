@@ -1,6 +1,6 @@
 # ADR-0018: Rechnung, Zahlung und Onboarding nach Zahlung
 
-- **Status:** Akzeptiert für die fachlichen Entscheidungen (Denis im Chat 2026-12-01; Bestätigung durch Merge von #74). Technische Umsetzung offen (#20).
+- **Status:** Akzeptiert für die fachlichen Entscheidungen (Denis im Chat 2026-12-01; Bestätigung durch Merge von #74). Bau-Stand 2026-12-29: „Zahlung“ in n8n aktiv, Stripe im Testmodus; „Nach Zahlung“ in n8n, inaktiv.
 - **Datum:** 2026-12-01
 - **Issue:** #20 (Stripe), #62 (Ablauf nach Zahlung), #61 und #72 (Abfrageliste), #70 (Rechnungsangaben)
 

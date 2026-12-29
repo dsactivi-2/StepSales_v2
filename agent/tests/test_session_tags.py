@@ -179,14 +179,15 @@ async def test_end_hook_uses_state_of_this_job(monkeypatch) -> None:
 
 
 def test_hook_registered_on_rtc_session(monkeypatch) -> None:
-    """Tags am Ende vor dem Upload: nur on_session_end läuft davor (SDK 1.8.13)."""
+    """Tags am Ende vor dem Upload: nur on_session_end läuft davor (SDK 1.8.13). ``_session_end``
+    ruft ihn auf und begrenzt die Wartezeit (#907, test_main_lifecycle.py)."""
     from stepsales_agent.config import load_settings
 
     monkeypatch.setenv("STEPSALES_VARIANT", "gemini")
     monkeypatch.setenv("STEPSALES_WEB_TEST", "true")
     monkeypatch.delenv("LIVEKIT_SIP_OUTBOUND_TRUNK_ID", raising=False)
     server = main.build_server(load_settings())
-    assert server._session_end_fnc is on_session_end
+    assert server._session_end_fnc is main._session_end
     assert server._entrypoint_fnc is main.entrypoint
 
 
