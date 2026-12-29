@@ -20,7 +20,7 @@ StepSales ist eine Marke der Step2Job GmbH. Wir bieten Firmen in Deutschland an,
 | Was wir speichern | Firma, Name und Rolle der Kontaktperson, Telefon, E-Mail, Text der Anzeige, der ganze Datensatz des Lieferanten zur Anzeige, Ergebnis der Gespräche |
 | Wann wir anrufen | Vorgesehen: bis 30 Tage nach dem Abruf der Anzeige, längstens bis sie 180 Tage alt ist. Wird niemand erreicht: bis zu 12 Versuche in drei Wochen ([ADR-0016](../adr/0016-wiederwahl-bei-nichterreichen.md)) |
 | Wie wir informieren | Seite `stepsales.net/datenschutz-kontakte` (Text nicht fachlich geprüft); in Mails ist ein Hinweis geplant. Am Telefon nur auf Nachfrage ([ADR-0027](../adr/0027-information-nach-art-14.md)) |
-| Wie lange wir speichern | Kontaktdaten 6 Monate nach dem letzten Kontakt; ohne Kontakt zählt der Tag, an dem der Lead angelegt wurde ([ADR-0026](../adr/0026-loeschfrist-leads-ueber-config.md)) |
+| Wie lange wir speichern | Kontaktdaten 6 Monate nach dem letzten Kontakt; ohne Kontakt zählt der Tag, an dem der Lead angelegt wurde ([ADR-0026](../adr/0026-loeschfrist-leads-ueber-config.md)). Für den Text der Anzeige samt Kontaktdaten darin und die Telefonnummern der Firma gibt es noch keine Frist (#153) |
 | Wenn jemand das nicht möchte | „Nicht mehr anrufen“ sperrt den Kontakt sofort und dauerhaft |
 
 ## Fragen
@@ -44,7 +44,7 @@ StepSales ist eine Marke der Step2Job GmbH. Wir bieten Firmen in Deutschland an,
 12. Was gilt für Personen, die wir speichern, aber nie anrufen oder nie erreichen?
 13. Welche Quelle müssen wir nennen: das Portal, TheirStack oder beide? Heute nennt die Agentin am Telefon nur die öffentliche Stellenanzeige.
 14. Dürfen wir die Daten schon speichern, während diese Fragen offen sind? Was machen wir mit schon gespeicherten Leads, wenn die Antwort Nein ist?
-15. Passen 6 Monate Speicherdauer auch bei Anzeigen, die beim Abruf schon bis zu 180 Tage alt sind?
+15. Passen 6 Monate Speicherdauer auch bei Anzeigen, die beim Abruf schon bis zu 180 Tage alt sind? Welche Frist brauchen Anzeigentext und Firmentelefone?
 
 ## Was wir als Antwort brauchen
 
