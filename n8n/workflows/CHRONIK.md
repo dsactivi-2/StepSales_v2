@@ -9,6 +9,32 @@ Frühere Abschnitte aus [`README.md`](README.md), am 2026-12-25 im Wortlaut hier
 
 **Früherer Kopf der README (Stand 2026-12-24):** Stand: 2026-12-24 (Agent-Tools, Tagesbericht, Dispatcher, Inbound und drei inaktive Workflows auf `c960d6b`) · Stand je Workflow in der Übersicht (aktiv: Agent-Tools, Alert, Dispatcher, Inbound, Löschfrist Leads, Mail senden, Tagesbericht, TheirStack-Eingang, Zahlung; dazu Fehler-Stopp als Error-Workflow) · Kampagnen-Aufbau ([ADR-0028](../../docs/adr/0028-kampagnen-modell.md)): Abschnitte „Quelltext weiter als n8n“ vom 2026-12-10 und „Grundbestand geladen“, Übernahme in #281 · Entscheidungen: [ADR-0011](../../docs/adr/0011-anrufablauf-und-dispatch-vertrag.md), [ADR-0012](../../docs/adr/0012-n8n-workflows-idempotenz-und-fail-closed.md)
 
+## Stand in n8n: Übernahme von `main` `4106d0f` (2026-12-29)
+
+Freigabe Denis im Chat, 2026-12-29. Übertragen zwischen 13:20 und 13:50 Uhr (Europe/Berlin) mit `update_workflow`, danach zurückgelesen und mit `compare_export.mjs` verglichen. Bei den aktiven Workflows ist die neue Version veröffentlicht (`activeVersionId` gleich `versionId`, nachgelesen).
+
+| Workflow | Vorher (Rückweg) | Nachher | Zustand |
+| --- | --- | --- | --- |
+| Agent-Tools `RxfOpzUAF6C7yyoa` | `08c483fd-f84a-482b-b2b7-72f8a1d46643` | `dcc89461-dc38-4394-9264-a2b3a6e26bc9` | aktiv, veröffentlicht |
+| Alert `0ClyhKXnoYzqQi3D` | `b7a749e2-61c9-44c3-83ce-85159c1639e5` | `8d454330-b401-4d28-98cc-3ea5038dc1bd` | aktiv, veröffentlicht |
+| Mail senden `9uPWJkD0fqWwTC2R` | `1381dbe6-20e6-4910-b265-76b78b1d10a8` | `38ac1a70-6945-4e22-868b-69e6b43776b6` | aktiv, veröffentlicht |
+| Zahlung `w3giwJuK4l2xNV4D` | `16cfde6f-54a2-4b19-a54c-4119580a23f5` | `f5ca1249-22f1-4a82-b8c4-e006878b8290` | aktiv, veröffentlicht |
+| Dispatcher `24V2NkLhWgBrSgWW` | `1de0ab9f-c4ad-43f4-8cb2-b6f424fa8fcc` | `9736964c-e5ae-4f18-be87-83ba20380f9a` | aktiv, veröffentlicht |
+| Tagesbericht `V3McugqZJLzPvk3I` | `94cf277c-9f49-4ee2-9674-5b99f7dfef7c` | `6eedcf91-c464-4791-85eb-2c515a068cdf` | aktiv, veröffentlicht |
+| Löschfrist Leads `uacEgAhxJw4RBGwt` | `f46c8e60-cf13-4b91-9ee2-9f2d2a812fc0` | `531dfbd3-d939-4c4b-8b09-90ad6f5bc808` | aktiv, veröffentlicht |
+| TheirStack-Eingang `MrQSS8p4vNWGsFVT` | `3bc2ef74-55a2-48cc-bb87-8a92427a1d57` | `2720ba1f-5c09-4e9d-b252-27e4cd43c9c8` | aktiv, veröffentlicht |
+| Inbound `jkSywgFAkTd5nmuJ` | `3f8b489a-2240-4db8-83a4-6c84fe626c4e` | `375e42c1-0a30-40be-9072-c01792cdd2d4` | aktiv, veröffentlicht |
+| Ergebnisabgleich `1uidBkcPnCccRKnb` | `62abf53d-08ef-4cb3-bdb8-cb25c7fd2a76` | `bed3c565-e2ff-4e75-a6fd-b94fe6925e44` | inaktiv, nur Entwurf |
+| Follow-up-Sequenz `SfS9EqXM6nBJsj1v` | `49c77719-ee78-42f4-b610-79645af960d4` | `ebd78746-5e86-4aa6-811b-b1005e6f6a8d` | inaktiv, nur Entwurf |
+| Nach Zahlung `WTifjEUpn48261mn` | `020000ab-0115-4193-965c-057f10e087c3` | `f5039341-cebd-4bee-856c-800112f60277` | inaktiv, nur Entwurf |
+| Lead-Quellen (TheirStack) `sfjTkghxLsk9h4iP` | `a3c65203-e818-4599-b856-46368de0c565` | `6951a1e0-b776-454d-beae-33c64a851c1f` | inaktiv, nur Entwurf |
+
+- **Inhalt:** Wiederholung bei Airtable-Fehlern (#890), Schutz vor doppeltem Mailversand (#891), Zahlungsabgleich und Rechnungsversuche (#887, #888, #889), neuer Versuch nach Leitungsstörung (#909), eigene Rufnummer je Kampagne (#243).
+- **Vorher in Airtable angelegt (#243):** `Kampagnen.Rufnummer` und `Kampagnen.SIP-Trunk`, beide leer. Ohne sie wären „Dispatcher“ und „Tagesbericht“ gescheitert.
+- **Nicht übertragen:** „Lead-Quellen (Apify)“ und „TheirStack-Import“ (beide inaktiv) sowie Abweichungen ohne Wirkung; siehe „Stand in n8n“ in der [`README.md`](README.md).
+- **Unverändert:** Credentials, Einstellungen, Aktiv-Status und alle Schalter in `Config`.
+- **Geprüft:** Dispatcher läuft nach der Veröffentlichung alle zwei Minuten ohne Fehler; Suche nach `error` und `crashed` ab 13:00 Uhr: kein Treffer (Stand 13:49 Uhr). **Nicht geprüft:** echter Anruf, Mailversand, Rechnung, `test_workflow` und der erste Lauf der übrigen Workflows nach der Veröffentlichung.
+
 ## Stand in n8n: Rückstand auf `main` `c960d6b` (2026-12-24, #281)
 
 Freigabe je Schritt: Adel im Chat, 2026-12-24 („bestätige“). Uhrzeiten in Europe/Sarajevo. Die Abschnitte „Quelltext weiter als n8n“ darunter gelten nur noch für Workflows, die hier nicht stehen.
