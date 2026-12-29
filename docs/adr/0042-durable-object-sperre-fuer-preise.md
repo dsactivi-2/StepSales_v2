@@ -5,6 +5,8 @@
 - **Issue:** #840
 - **Verwandt:** ergänzt [ADR-0029](0029-verwaltung-airtable-interface-und-voice-control.md) nur für Preise; nutzt dasselbe Muster wie ADR-0041 für Texte, berührt die Schalter nicht.
 
+> Seit #896 ändert die Seite nur noch `Kanäle.Verkaufspreis netto`; Pakete und Einkaufspreise sind reine Anzeige. Sperre, Protokoll und Konfliktprüfung gelten unverändert.
+
 ## Kontext
 
 Die Seite „Preise und Ablauf“ ändert `Pakete.Listenpreis netto` und `Einkaufspreise.Einkaufspreis netto`. Cloudflare kann denselben Worker in mehreren Instanzen starten; KV hat kein Compare-and-Swap, Airtable kein bedingtes Schreiben. Zwei gleichzeitige Preisänderungen dürfen sich nicht still überschreiben; außerdem muss ein Verkaufspreis unter `Einkauf netto` abgelehnt werden, bevor etwas protokolliert oder geschrieben wird.
