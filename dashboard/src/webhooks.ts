@@ -428,7 +428,7 @@ async function runEngineerWebhooksUnlocked(
 
   await tracker?.open([...current.values()].flatMap((fault) => {
     const active = state.active[fault.key];
-    return active ? [{ ...fault, id: active.orderId, deliveredAt: active.deliveredAt }] : [];
+    return active ? [{ ...fault, time: fault.time ?? active.time, id: active.orderId, deliveredAt: active.deliveredAt }] : [];
   }));
   const deliveredIds: string[] = [];
 

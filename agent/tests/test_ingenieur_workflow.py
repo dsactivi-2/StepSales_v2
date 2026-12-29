@@ -9,6 +9,8 @@ import subprocess
 import textwrap
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 TEXT = (ROOT / ".github/workflows/ingenieur-diagnose.yml").read_text(encoding="utf-8")
 READ, WRITE = TEXT.split("\n  diagnose:\n")[1].split("\n  vorschlagen:\n")
@@ -180,20 +182,30 @@ def test_pull_request_is_a_neutral_draft_without_github_files(tmp_path: Path) ->
     assert _git(remote, "rev-parse", "diagnose/4711") == before
 
 
-def test_failed_pull_request_leaves_no_branch(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("found", "code", "kept"),
+    [("echo 0", 1, False), ("echo 1", 0, True), ("exit 1", 1, True)],
+    ids=["kein PR", "PR trotz Fehler da", "nicht lesbar"],
+)
+def test_failed_pull_request_deletes_only_an_unused_branch(
+    tmp_path: Path, found: str, code: int, kept: bool
+) -> None:
     repo = _repo(tmp_path)
     (repo / "code.ts").write_text("neu\n", encoding="utf-8")
     (tmp_path / "aus").mkdir()
     (tmp_path / "aus/aenderung.patch").write_text(_git(repo, "diff"), encoding="utf-8")
     _git(repo, "checkout", "--quiet", "--", "code.ts")
-    _fake(tmp_path, "gh", f"echo \"$@\" >> '{tmp_path}/gh.log'; exit 1")
+    log = f"echo \"$@\" >> '{tmp_path}/gh.log'"
+    _fake(tmp_path, "gh", f'{log}; case "$2" in create) exit 1;; list) {found};; esac')
     result = _bash(
         _script(WRITE, "Branch und Pull Request"),
         tmp_path,
         GH_REPO="example/repo",
         BRANCH="diagnose/4711-1",
     )
-    assert result.returncode == 1, result.stderr
+    assert result.returncode == code, result.stderr
     calls = (tmp_path / "gh.log").read_text(encoding="utf-8").splitlines()
-    assert [c.split()[:2] for c in calls] == [["pr", "create"]]
-    assert _git(tmp_path / "remote.git", "branch", "--format=%(refname:short)") == "main\n"
+    assert [c.split()[:2] for c in calls[:2]] == [["pr", "create"], ["pr", "list"]]
+    assert len(calls) == (5 if code == 0 else 2)  # mit Pull Request laufen auch die drei Prüfungen
+    branches = _git(tmp_path / "remote.git", "branch", "--format=%(refname:short)").split()
+    assert branches == (["diagnose/4711-1", "main"] if kept else ["main"])
