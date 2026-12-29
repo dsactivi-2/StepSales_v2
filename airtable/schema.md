@@ -57,7 +57,7 @@ Alle Links sind Airtable-`multipleRecordLinks`; n8n schreibt pro Link genau eine
 | Anrufe.Ergebnis | wie „Nächster Schritt“ + dnc_requested · wrong_person · voicemail · no_answer · failed |
 | Angebote.Status | draft · sent · accepted · payment_pending · paid · rejected · expired |
 | Zahlungen.Status | pending · paid · failed · expired · refunded · amount_mismatch |
-| Follow-ups.Status | planned · sent · failed · cancelled |
+| Follow-ups.Status | planned · sent · failed · cancelled. `planned` länger als 5 Min. = Versand unklar (#891): in Gmail prüfen, dann `sent` oder `failed` setzen; `failed` darf neu gesendet werden |
 | Termine.Status | scheduled · done · no_show · rescheduled · cancelled |
 | Leads.Strategie | default_v1 · indeed_v1 · stepstone_v1 · jobboard_generic_v1 · regional_v1 · career_page_v1 · multi_source_v1 |
 | Leads.Eligibility Status | eligible · blocked · needs_review (leer = nicht anrufbar) |

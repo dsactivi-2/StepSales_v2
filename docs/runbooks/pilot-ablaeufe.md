@@ -10,7 +10,7 @@ Entschieden von Denis am 2026-12-22, 13:31 Uhr (Europe/Sarajevo), Entscheidungss
 | Storno und Erstattung von Hand in Stripe | Denis entscheidet; wer in Stripe klickt, ist nicht festgelegt | gilt, keine Automatik |
 | Abgelaufenes Angebot: ein neues schicken | nicht festgelegt | gilt; das neue Angebot entsteht nur in einem Gespräch |
 | Anzeige vor dem Anruf nicht extra prüfen | – | gilt, nichts zu tun |
-| Kunde will einen Menschen sprechen: Ein Kollege ruft zurück | Mitarbeiter aus dem Callcenter-Vertrieb, bis Ende des nächsten Werktags | gebaut (#637), in n8n übernommen (inaktiv) und auf beiden Agents deployt |
+| Kunde will einen Menschen sprechen: Ein Kollege ruft zurück | Mitarbeiter aus dem Callcenter-Vertrieb, bis Ende des nächsten Werktags | gebaut (#637), in n8n übernommen („Agent-Tools“ aktiv) und auf beiden Agents deployt |
 
 ## 1. Gesperrte Leads prüfen (Adel, jeden Werktag bis 10:00 Uhr)
 

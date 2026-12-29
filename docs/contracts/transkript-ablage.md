@@ -2,7 +2,7 @@
 
 Stand: 2026-12-16, Version 1. Bezug: #483, [ADR-0035](../adr/0035-transkript-ablage-in-r2.md).
 
-**Wer schreibt:** n8n, Workflow „StepSales – Transkript ablegen“ (`n8n/workflows/src/transkript-ablegen.ts`), mit den Daten, die der Agent am Gesprächsende schickt (`agent/src/stepsales_agent/transcript.py`). Quelltext vorhanden, in n8n nicht angelegt.
+**Wer schreibt:** n8n, Workflow „StepSales – Transkript ablegen“ (`n8n/workflows/src/transkript-ablegen.ts`), mit den Daten, die der Agent am Gesprächsende schickt (`agent/src/stepsales_agent/transcript.py`). In n8n seit dem 2026-12-16 angelegt, inaktiv.
 **Wer liest:** das Dashboard (`dashboard/src/transcripts.ts`), nur lesend. Gebaut.
 
 ## Ort
