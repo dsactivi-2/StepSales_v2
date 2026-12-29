@@ -786,12 +786,17 @@ export interface EvaluationDrillRow {
   amount: number | null;
 }
 
+/** Einschränkung der Auswertung (#841): Kampagne als Record-ID. */
+export interface EvaluationFilter { direction: EvaluationDirection | null; agent: string | null; campaign: string | null }
+
 export interface EvaluationDrillPage extends PageBase {
   page: 'evaluationdrill';
   month: string;
   metric: EvaluationDrillMetric;
   direction: EvaluationDirection | null;
   agent: string | null;
+  /** Name der Kampagne, wenn die Liste auf eine eingeschränkt ist (#841). */
+  campaign: string | null;
   rows: EvaluationDrillRow[];
   /** Gezählte Einheiten: Anrufe bei calls, sonst Zahlungen (kann über rows.length liegen). */
   transactions: number;
