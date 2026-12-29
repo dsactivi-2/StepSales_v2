@@ -194,6 +194,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 - #498, #494, #204 (2026-12-17, n8n; Freigabe Denis im Chat 20:00 Uhr): „Lead-Quellen (TheirStack)“, „Leads aus Firmen“ und „Lead-Quellen (Apify)“ in n8n auf `main` `14c5b25` gebracht (Branchenfilter, `lead-core` `2026-12-17.7`, 46 Suchbegriffe). Alle drei inaktiv, nichts ausgeführt; Vergleich und Versionen in `n8n/workflows/README.md`, Abschnitt „Lead-Workflows auf `main` `14c5b25`“.
 
 ### Fixed
+- #894 (2026-12-29, Workflows/Doku): PRs von OpenCode schließen Epics, Issues mit `owner:denis` und Entscheidungen beim Merge nicht mehr; im PR steht dort „Teil von #N“. `pr-close-issue.yml` erkennt `Closes`/`Fixes`/`Resolves` nur noch als ganzes Wort („prefix #12“ schließt nichts). Anlass: PR #811 schloss #180 mit 45 offenen Punkten.
 - Audit vor dem ersten Anruf (2026-12-26, nur Quelltext/Doku; nicht deployt, nichts in n8n übernommen): Sechs Befunde behoben.
   - Gesprächsergebnis und Zweittermin: Scheitert das Lead-Update, holt die Wiederholung es nach (`repaired: true`), statt Erfolg zu melden; kein zweiter Termin, kein zweiter Kalendereintrag. Beide Lead-Updates versuchen es bei Fehlern erneut.
   - Auflegen während der Mailbox-Erkennung zählt als `no_answer`, nicht als `failed`.

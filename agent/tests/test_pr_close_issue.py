@@ -39,6 +39,8 @@ def test_workflow_laeuft_nur_bei_gemergtem_pr_und_darf_issues_schreiben() -> Non
         ("Closes #7", {}, [], ["7"], 0),
         ("Fixes #5, resolves #6\nCloses: #7", {}, [], ["5", "6", "7"], 0),
         ("Siehe #7 und #8", {}, [], [], 0),
+        ("prefix #12, unresolved #13, auto-close #14", {}, [], [], 0),
+        ("(Closes #7)", {}, [], ["7"], 0),
         ("Closes #9", {"9": "CLOSED"}, [], [], 0),
         ("Closes #13\nFixes #14", {}, ["13"], ["13", "14"], 1),
     ],

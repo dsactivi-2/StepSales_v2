@@ -589,8 +589,13 @@ jobs:
             elif git switch --quiet --create "$BRANCH"; then
               if git -c core.hooksPath=/dev/null commit --quiet --message "OpenCode: Umsetzung zu #$NR"; then
                 if git push --quiet origin "$BRANCH"; then
+                  # Epics und Issues, die Denis abschließt, bleiben nach dem Merge offen (#894).
+                  verweis="Teil von #$NR, das Issue bleibt offen."
+                  if [ "$(gh issue view "$NR" --json title,labels --jq '(.title | startswith("[Epic]")) or any(.labels[]; .name == "owner:denis" or .name == "type:decision")' || true)" = "false" ]; then
+                    verweis="Closes #$NR."
+                  fi
                   {
-                    printf '## Was\n\nOpenCode hat Issue #%s umgesetzt. Closes #%s.\n\n## Umsetzung und Prüfung\n\n' "$NR" "$NR"
+                    printf '## Was\n\nÄnderung von OpenCode. %s\n\n## Umsetzung und Prüfung\n\n' "$verweis"
                     jq -Rrs '.[0:50000]' "$aus/antwort.md"
                     printf '\n\n---\n[Lauf ansehen](%s)\n' "$LAUF"
                   } > "$RUNNER_TEMP/pr-body.md"

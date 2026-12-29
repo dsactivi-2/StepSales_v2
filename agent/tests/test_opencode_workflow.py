@@ -179,6 +179,42 @@ def test_every_run_with_changes_gets_a_pull_request() -> None:
     assert "pr_fehler=1" in PUBLISH and 'exit "$pr_fehler"' in PUBLISH
 
 
+@pytest.mark.parametrize(
+    ("title", "labels", "gh_exit", "closes"),
+    [
+        ("[Bug] Fehler", ["owner:opencode"], 0, True),
+        ("[Epic] Go-Live", ["prio:p0"], 0, False),
+        ("[Task] Abnahme", ["owner:denis"], 0, False),
+        ("[Entscheidung] Preise", ["type:decision"], 0, False),
+        ("[Bug] Fehler", ["owner:opencode"], 1, False),
+    ],
+)
+def test_pr_closes_only_issues_opencode_can_finish(
+    tmp_path: Path, title: str, labels: list[str], gh_exit: int, closes: bool
+) -> None:
+    """#894: PR #811 schloss das Epic #180 mit 45 offenen Punkten."""
+    start = PUBLISH.index('verweis="Teil von')
+    snippet = PUBLISH[start : PUBLISH.index("                  {\n", start)]
+    issue = {"title": title, "labels": [{"name": name} for name in labels]}
+    (tmp_path / "issue").write_text(json.dumps(issue), encoding="utf-8")
+    gh = tmp_path / "gh"
+    gh.write_text(
+        f'#!/usr/bin/env bash\n[ {gh_exit} = 0 ] || exit 1\njq -r "${{@: -1}}" "$FAKE/issue"\n',
+        encoding="utf-8",
+    )
+    gh.chmod(0o755)
+    env = {"PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}", "FAKE": str(tmp_path), "NR": "7"}
+    result = subprocess.run(  # noqa: S603
+        ["bash", "-c", f'set -euo pipefail\n{snippet}\necho "$verweis"'],  # noqa: S607
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert ("Closes #7" in result.stdout) is closes
+    assert "#7" in result.stdout
+
+
 def test_oc_comments_on_owner_prs_work_on_the_pr_branch() -> None:
     for part in (
         "if: github.event_name == 'issue_comment' && github.event.issue.pull_request",

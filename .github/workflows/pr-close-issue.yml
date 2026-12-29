@@ -25,7 +25,7 @@ jobs:
         run: |
           set -euo pipefail
           nums=$(printf '%s\n' "$PR_BODY" |
-            grep -oiE '(close[sd]?|fix(e[sd])?|resolve[sd]?)[[:space:]]*:?[[:space:]]*#[0-9]+' |
+            grep -oiE '(^|[^[:alnum:]_-])(close[sd]?|fix(e[sd])?|resolve[sd]?)[[:space:]]*:?[[:space:]]*#[0-9]+' |
             grep -oE '[0-9]+' | sort -un || true)
           if [ -z "$nums" ]; then
             echo "PR #$PR_NR: kein verknüpftes Issue im Text."
