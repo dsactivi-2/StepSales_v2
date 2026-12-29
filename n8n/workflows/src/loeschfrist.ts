@@ -308,7 +308,8 @@ const outdated = (name, dateFields, firmsOf) => $(name).all().map((i) => Object.
 });
 const oldAds = outdated('Find old ads', ['Abgerufen am', 'Zuletzt gesehen'], (a) => arr(a['Firma']))
   .map((a) => ({ id: a.id, 'Anzeigentext': '', 'Kontakt Name': '', 'Kontakt Rolle': '', 'Kontakt Telefon': '', 'Kontakt E-Mail': '', 'TheirStack Datensatz': [], 'Hiring-Team (TheirStack)': '' }));
-// Gesperrte Firmen behalten ihre Nummern: Der Abgleich beim Import erkennt sie daran wieder (#518).
+// Gesperrte Firmen behalten ihre Nummern: Der Abgleich beim Import erkennt sie daran wieder (#518). Er liest dafür nur
+// Firmen.Telefone und die gesperrten Leads, nicht die Anzeigen; deren Kontakte werden deshalb auch hier geleert.
 const oldCompanies = outdated('Find old companies', ['Zuerst gesehen', 'Zuletzt gesehen'], (f) => [f.id])
   .filter((f) => f['DNC'] !== true && !arr(f['Leads']).some((l) => dncLeads.has(l))).map((f) => ({ id: f.id, 'Telefone': '' }));
 const label = months + ' Monate ab ' + (from === 'import' ? 'Import' : 'letztem Kontakt');

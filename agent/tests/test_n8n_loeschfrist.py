@@ -894,8 +894,9 @@ def test_ads_and_phones_follow_every_lead_of_the_company(
 
 def test_a_blocked_company_keeps_its_phones(src: str) -> None:
     old = {"Zuletzt gesehen": OLD_DAY}
-    _, companies = _cleared(
+    ads, companies = _cleared(
         src,
+        old_ads=[{"id": "recAd", "Firma": ["recF1"], **old}],
         leads=[_lead("recD", DNC=True, **OLD), _lead("recS", Status="dnc", **OLD)],
         companies=[
             {"id": "recF1", "DNC": True, **old},
@@ -905,6 +906,8 @@ def test_a_blocked_company_keeps_its_phones(src: str) -> None:
         ],
     )
     assert companies == ["recF4"]
+    # Die Sperre liest nur Firmen.Telefone und gesperrte Leads: Der Kontakt in der Anzeige wird geleert.
+    assert ads == ["recAd"]
 
 
 def test_the_period_counts_from_the_last_fetch(src: str) -> None:
