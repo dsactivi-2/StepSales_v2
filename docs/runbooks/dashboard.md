@@ -365,6 +365,26 @@ Kontrolle nach dem Deploy:
 | „Anruf öffnen" (#837) | Detailkarte zeigt Zusammenfassung (oder „Zusammenfassung fehlt."), Transkript (aus der R2-Ablage; sonst Zustand wie bei „Gespräche"), Langfuse-Link (nur http/https) oder „Langfuse-Link fehlt.", Angebote und Termine. Log `evaluation_call_read` mit `call`, `transcript`, `hasSummary`, ohne Inhalt |
 | Testdaten in Drill/Detail | Testanrufe und Testzahlungen erscheinen nie; `id` eines Testanrufs beantwortet `/api/evaluation/call` mit 404 vor jeder Detailabfrage |
 
+### Seite „Preise und Ablauf“ (#840)
+
+Unter **Verkauf → Preise und Ablauf** (`#pricing`, `/api/pricing`) zeigt Voice Control `Pakete` (inkl. `Einkauf netto` als Rollup), `Einkaufspreise`, `Abfrageliste` und `Einreichungen` (nur `Status`, Daten, `Testdaten`, `Notiz Team`; nie Token, Antworten, Dateien oder Verknüpfungen). Die Abfrageliste zeigt, ob eine aktive Frage noch `Platzhalter` ist (`placeholderBlocked`). Der Filter Alle / Echtdaten / Testdaten wirkt auf die Einreichungen.
+
+- **Preise ändern:** Nur `POST /api/control` mit `action: 'pricing_update'`, `confirm: true`, `kind: 'package' | 'purchase'`, Record-ID, neuem Wert und `base` (Version aus der Seite). Erlaubt sind `Pakete.Listenpreis netto` und `Einkaufspreise.Einkaufspreis netto`, kein anderes Feld. Ein Verkaufspreis unter `Pakete.Einkauf netto` oder ohne Einkaufspreis antwortet 422 `price_below_cost` ohne Protokoll oder Schreiben; eine Einkaufspreis-Erhöhung wird abgelehnt, wenn ein verknüpftes Paket dadurch unter seinen Verkaufspreis fällt; vor dem Patch wird auch der Einkaufspreis erneut geprüft; ungültige oder negative Werte 400 `bad_value`; veralteter Stand 409 `conflict`.
+- **Rückfrage, Protokoll zuerst, Nachprüfung:** Die Oberfläche fragt per `window.confirm`; der Worker schreibt zuerst ins `Fehler-Log` (Stufe `info`, Workflow „Voice Control (Dashboard)“, Person, Zeit, Art, Feld, alt/neu), liest unmittelbar vor dem Patch erneut und prüft die Version; Änderungen dazwischen werden mit zweitem Eintrag „nicht ausgeführt“ und 409 abgelehnt. Scheitert das Protokoll, wird nicht geschrieben (`log_failed`, 502); scheitert der Patch, folgt ein Fehlereintrag und `write_failed` (502). Nach der Änderung wird der Seitenspeicher mit Versionsschutz geleert.
+- **Durable Object `PRICE_LOCK`:** Bindung in `wrangler.jsonc`, Klasse `PriceLock` in `src/price-lock.ts`, eine gemeinsame Instanz für alle Preisänderungen. Der Anfrage-Rumpf wird vor der Warteschlange gelesen; Airtable-Aufrufe sind auf 10 Sekunden begrenzt. Ohne Bindung antwortet `/api/control` 503 `not_configured` bzw. 502 `lock_failed` und schreibt nichts. Deploy legt Bindung und Migration `v1-price-lock` (`new_sqlite_classes: ["PriceLock"]`) an; die Migration ist nicht rücknehmbar (ADR-0042).
+- **„Braucht dich“:** Der Grundstand liest `Einreichungen` (Eckdaten, eine zusätzliche Anfrage; die Übersicht hat jetzt neun Anfragen). Einreichungen mit Status `eingereicht` erscheinen unter „Braucht dich“ mit Anzahl und Link `#pricing`; veröffentlichte und abgebrochene nicht.
+
+Kontrolle nach dem Deploy:
+
+| Prüfung | Erwartet |
+| --- | --- |
+| Seite über Verkauf → Preise und Ablauf öffnen | Pakete, Einkaufspreise, Abfrageliste und Einreichungen erscheinen; Filter Alle/Echtdaten/Testdaten ändert nur die Einreichungen |
+| Paketpreis unter `Einkauf netto` speichern | Oberfläche und Worker lehnen ab (`price_below_cost`); kein neuer Fehler-Log-Eintrag, `Listenpreis netto` unverändert |
+| Paketpreis gültig ändern | Rückfrage; Fehler-Log-Eintrag „Voice Control: Preis geändert …“ mit alt/neu steht vor dem Airtable-Patch; nur `Listenpreis netto` geändert |
+| Zwei Tabs mit altem Stand | Der zweite bekommt 409 `conflict`, Airtable behält die erste Änderung |
+| Ohne Bindung `PRICE_LOCK` | 503 `not_configured`, Airtable unverändert |
+| Einreichung auf `eingereicht` | Erscheint in „Braucht dich“ mit Anzahl und Link auf `#pricing`; `veröffentlicht`/`abgebrochen` nicht |
+
 ### Webhooks bei Störungen (#836)
 
 Der Wächterlauf (alle 5 Minuten) schickt bei Dienstausfällen, Abstürzen, `Fehler-Log`-Einträgen der Stufen `error`/`critical`, Alarm-Workflow-Ausfall und Entwarnung signierte Aufträge an den Ingenieur-Agenten (#844). Vertrag und Inhalt: [`docs/contracts/engineer-webhook.md`](../../docs/contracts/engineer-webhook.md). Ohne die beiden Secrets ist die Zustellung aus (kein KV-, kein Airtable-Zugriff). Sind beide gesetzt, liest der Wächterlauf zusätzlich offene `error`/`critical`-Einträge im `Fehler-Log` (nur `Stufe`, `Zeit`, `Quelle`, höchstens 2 Seiten à 100) und legt den Zustand im KV `WATCH_STATE` unter `engineer_webhooks` ab.

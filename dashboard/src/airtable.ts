@@ -9,7 +9,7 @@
 import { COST_CONFIG_KEYS } from './costs.ts';
 import type {
   Action, AlertsExtra, Appointment, Call, CallQualityExtra, Campaign, CampaignCall, CampaignExtra, CostRun, ErrorRow, EvaluationAppointment, EvaluationCall, EvaluationCallRecord, EvaluationExtra, FollowUp, JobGroupsExtra, JobReport, Lead, LeadRule, Offer, Payment,
-  Proposal, QualityCall, Raw, RuleTerms, ScheduleExtra, ScrapingExtra, SourceRun, TextEntry, TextsExtra,
+  PricingExtra, PricingPackage, PricingPurchase, PricingQuestion, PricingSubmission, Proposal, QualityCall, Raw, RuleTerms, ScheduleExtra, ScrapingExtra, SourceRun, Submission, TextEntry, TextsExtra,
 } from './types.ts';
 
 /** Kurze, stabile Version der bearbeitbaren Felder eines Textes (für die optimistische Sperre beim Speichern, #839). */
@@ -49,6 +49,11 @@ export const TABLES = {
   reports: 'tblaOE1GWoLvJMkhw',
   appointments: 'tbl4lisj3qqeg8fwV',
   followups: 'tblTnWina3R6xUidx',
+  // Seite „Preise und Ablauf“ (#840): Pakete, Einkaufspreise, Abfrageliste, Einreichungen.
+  packages: 'tblKplkdKcvxC3Lvy',
+  purchasePrices: 'tblsKvhXlbRPNCZA3',
+  questions: 'tblqlb06TtNLtURqr',
+  submissions: 'tblSsyBF6mAQkjGiY',
   // Texte (#839): Leitfäden, Mail-Vorlagen, Marketing-Aussagen.
   leitfaeden: 'tbl7dLbcDiAVM7ync',
   mailTemplates: 'tblLxwddcbRNedW31',
@@ -105,6 +110,8 @@ export const MAX_PAGES = {
   appointments: 5, followups: 5,
   // Seite „Auswertung“ (#834): alle Anrufe für Quote und Zuordnung, höchstens 2000 (wie die Seite „Kampagnen“).
   evaluationCalls: 20,
+  // Seite „Preise und Ablauf“ (#840): Pakete/Einkaufspreise/Abfrageliste wenige Zeilen; Einreichungen höchstens 300.
+  packages: 1, purchasePrices: 1, questions: 1, submissions: 3,
   // Seite „Texte“ (#839): Leitfäden, Mail-Vorlagen, Marketing-Aussagen, je höchstens 300 Datensätze.
   texts: 3,
 } as const;
@@ -332,7 +339,7 @@ export const toErrorRow = ({ id, fields: f }: AirtableRecord): ErrorRow => ({
 
 const ERROR_FIELDS = ['Kurztext', 'Zeit', 'Stufe', 'Quelle', 'Workflow', 'Meldung', 'Lead-ID', 'Call-ID', 'Alert gesendet', 'Testdaten'];
 
-/** Liest alles, was die Übersicht braucht: im Normalfall acht Anfragen. Die Seiten lesen ihre Tabellen zusätzlich (unten). */
+/** Liest alles, was die Übersicht braucht: im Normalfall neun Anfragen. Die Seiten lesen ihre Tabellen zusätzlich (unten). */
 export async function loadRaw(client: Client, now: Date): Promise<Raw> {
   const truncated: string[] = [];
   const all = async (table: string, label: string, options: ListOptions): Promise<AirtableRecord[]> => {
@@ -380,6 +387,11 @@ export async function loadRaw(client: Client, now: Date): Promise<Raw> {
     sort: [{ field: 'Zeit', direction: 'desc' }],
     maxPages: MAX_PAGES.errors,
   });
+  // #840: offene Einreichungen nach der Zahlung für „Braucht dich“; keine Antworten, Dateien, Tokens oder Links.
+  const submissions = await all(TABLES.submissions, 'Einreichungen', {
+    fields: ['Status', 'Eingeladen am', 'Erinnert am', 'Eingereicht am', 'Bestätigt am', 'Testdaten', 'Notiz Team'],
+    maxPages: MAX_PAGES.submissions,
+  });
 
   // Alle Kampagnen, auch Entwurf, Pausiert und Beendet: die Seite „Kampagnen“ zeigt sie (#222).
   // Ob eine Kampagne läuft, rechnet summary.ts aus Status, Zeitraum und Rechtsgrundlage.
@@ -410,10 +422,86 @@ export async function loadRaw(client: Client, now: Date): Promise<Raw> {
     offers: offers.map(toOffer),
     payments: payments.map(toPayment),
     errors: errors.map(toErrorRow),
+    submissions: submissions.map(toSubmission),
     campaigns: campaigns.map(toCampaign),
     noOfferableChannel: offerable.records.length === 0,
     truncated,
   };
+}
+
+
+/** Einreichungen für Übersicht und Seite „Preise und Ablauf“ (#840): nur Eckdaten, keine Personendaten. */
+export const toSubmission = ({ id, fields: f }: AirtableRecord): Submission => ({
+  id,
+  status: text(f, 'Status'),
+  invitedAt: date(f, 'Eingeladen am'),
+  remindedAt: date(f, 'Erinnert am'),
+  submittedAt: date(f, 'Eingereicht am'),
+  confirmedAt: date(f, 'Bestätigt am'),
+  test: flag(f, 'Testdaten'),
+  note: text(f, 'Notiz Team').slice(0, 500),
+});
+
+export function priceVersion(value: number | null): string {
+  const canonical = value === null || !Number.isFinite(value) ? '' : String(value);
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < canonical.length; i += 1) {
+    const c = canonical.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ c, 0x85ebca6b) >>> 0;
+  }
+  return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
+}
+
+export async function loadPricingExtra(client: Client, now: Date): Promise<PricingExtra> {
+  const truncated: string[] = [];
+  const packagesRaw = await client.list(TABLES.packages, 'Pakete', {
+    fields: ['Paket-ID', 'Name', 'Leistungen', 'Laufzeit Tage', 'Listenpreis netto', 'Max Rabatt', 'Einkauf netto', 'Marge bei Max-Rabatt', 'Aktiv', 'Platzhalter', 'Reihenfolge'],
+    sort: [{ field: 'Reihenfolge', direction: 'asc' }],
+    maxPages: MAX_PAGES.packages,
+  });
+  if (packagesRaw.truncated) truncated.push('Pakete');
+  const purchaseRaw = await client.list(TABLES.purchasePrices, 'Einkaufspreise', {
+    fields: ['Leistung', 'Art', 'Einkaufspreis netto', 'Laufzeit Tage', 'Notiz'],
+    sort: [{ field: 'Leistung', direction: 'asc' }],
+    maxPages: MAX_PAGES.purchasePrices,
+  });
+  if (purchaseRaw.truncated) truncated.push('Einkaufspreise');
+  const questionsRaw = await client.list(TABLES.questions, 'Abfrageliste', {
+    fields: ['Frage', 'Reihenfolge', 'Typ', 'Pflicht', 'Aktiv', 'Hilfetext', 'Auswahloptionen', 'Platzhalter'],
+    sort: [{ field: 'Reihenfolge', direction: 'asc' }],
+    maxPages: MAX_PAGES.questions,
+  });
+  if (questionsRaw.truncated) truncated.push('Abfrageliste');
+  const submissionsRaw = await client.list(TABLES.submissions, 'Einreichungen', {
+    fields: ['Status', 'Eingeladen am', 'Erinnert am', 'Eingereicht am', 'Bestätigt am', 'Testdaten', 'Notiz Team'],
+    sort: [{ field: 'Eingereicht am', direction: 'desc' }],
+    maxPages: MAX_PAGES.submissions,
+  });
+  if (submissionsRaw.truncated) truncated.push('Einreichungen');
+  const packages: PricingPackage[] = packagesRaw.records.map(({ id, fields: f }) => {
+    const price = numOrNull(f, 'Listenpreis netto');
+    return {
+      id, packageId: text(f, 'Paket-ID'), name: text(f, 'Name'), durationDays: numOrNull(f, 'Laufzeit Tage'),
+      price, cost: numOrNull(f, 'Einkauf netto'), maxDiscount: numOrNull(f, 'Max Rabatt'), margin: numOrNull(f, 'Marge bei Max-Rabatt'),
+      active: flag(f, 'Aktiv'), placeholder: flag(f, 'Platzhalter'), order: numOrNull(f, 'Reihenfolge'), version: priceVersion(price),
+    };
+  });
+  const purchasePrices: PricingPurchase[] = purchaseRaw.records.map(({ id, fields: f }) => {
+    const price = numOrNull(f, 'Einkaufspreis netto');
+    return {
+      id, service: text(f, 'Leistung'), type: text(f, 'Art'), price, durationDays: numOrNull(f, 'Laufzeit Tage'),
+      note: text(f, 'Notiz').slice(0, 500), version: priceVersion(price),
+    };
+  });
+  const questions: PricingQuestion[] = questionsRaw.records.map(({ id, fields: f }) => ({
+    id, question: text(f, 'Frage'), order: numOrNull(f, 'Reihenfolge'), type: text(f, 'Typ'), required: flag(f, 'Pflicht'),
+    active: flag(f, 'Aktiv'), placeholder: flag(f, 'Platzhalter'), help: text(f, 'Hilfetext'),
+    options: text(f, 'Auswahloptionen').split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
+  }));
+  const submissions: PricingSubmission[] = submissionsRaw.records.map(toSubmission);
+  return { fetchedAt: now.toISOString(), packages, purchasePrices, questions, submissions, truncated };
 }
 
 // ---- Seiten Kampagnen, Scraping, Fehler und Alerts (#222) ----
