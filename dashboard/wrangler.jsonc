@@ -43,11 +43,13 @@
     "bindings": [
       { "name": "TEXT_LOCK", "class_name": "TextLock" },
       { "name": "PRICE_LOCK", "class_name": "PriceLock" },
+      { "name": "WORKFLOW_LOCK", "class_name": "WorkflowLock" }, // #842: je n8n-Workflow
     ],
   },
   "migrations": [
     { "tag": "v1-text-lock", "new_sqlite_classes": ["TextLock"] },
     { "tag": "v1-price-lock", "new_sqlite_classes": ["PriceLock"] },
+    { "tag": "v1-workflow-lock", "new_sqlite_classes": ["WorkflowLock"] },
   ],
   // Werte setzt der Owner beim Deploy mit `wrangler secret put` (docs/runbooks/dashboard.md).
   "secrets": {

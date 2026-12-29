@@ -5,7 +5,7 @@
 import { authenticate } from './access.ts';
 import { AirtableError, createClient, INTERFACE_PAGES, loadRaw, TABLES } from './airtable.ts';
 import { loadAgentVersions, resetAgentVersionsForTests } from './agent-versions.ts';
-import { loadLive, resetLiveForTests, type LiveEnv } from './live.ts';
+import { invalidateLive, loadLive, resetLiveForTests, type LiveEnv } from './live.ts';
 import { hardLimitOf, LEAD_RULES_TABLE, parseControl, runControl } from './control.ts';
 import { isStaleReview, runReview } from './review.ts';
 import { IMPORT_MAX_BYTES, parseImport, runImport, type ImportEnv } from './campaign-import.ts';
@@ -20,10 +20,12 @@ import { parseTextAction, runTextAction, type TextEnv } from './texts.ts';
 import { parseSettingsAction, runSettingsAction, settingsInOrder } from './settings.ts';
 import { INFLIGHT_WAIT_MS, shareInflight } from './inflight.ts';
 import { loadSetup, resetSetupForTests, type SetupEnv } from './setup.ts';
+import { parseWorkflowAction, runWorkflowAction, withWorkflowControls, type ReleasedWorkflow, type WorkflowEnv } from './workflows.ts';
 
 // Durable Objects für die Serialisierung von Text- (#839) und Preisaktionen (#840).
 export { PriceLock } from './price-lock.ts';
 export { TextLock } from './text-lock.ts';
+export { WorkflowLock } from './workflow-lock.ts'; // #842
 type KeyResolver = Parameters<typeof authenticate>[2];
 
 export interface Deps {
@@ -33,6 +35,8 @@ export interface Deps {
   keyResolver?: KeyResolver;
   /** Nur für Tests: wie lange eine Anfrage höchstens auf den laufenden Abruf einer anderen wartet. */
   inflightWaitMs?: number;
+  /** Nur für Tests: andere Liste freigegebener n8n-Workflows (#842). */
+  releasedWorkflows?: readonly ReleasedWorkflow[];
 }
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -342,6 +346,16 @@ async function control(request: Request, env: Env, deps: Deps, viewer: string): 
     if (result.ok && result.changed) markStale();
     return json(result, result.ok ? 200 : result.status);
   }
+  // #842: n8n-Workflow schalten oder einen fehlgeschlagenen Lauf wiederholen; feste Liste in workflows.ts.
+  if (actionName === 'workflow_toggle' || actionName === 'workflow_retry') {
+    const action = parseWorkflowAction(body);
+    if (typeof action === 'string') return json({ ok: false, code: action }, 400);
+    const result = await runWorkflowAction(action, env as unknown as WorkflowEnv, viewer, now, deps.releasedWorkflows);
+    log(result.ok ? 'log' : 'error', { message: 'workflows', viewer, action: action.action, id: action.id, ...(result.ok ? { changed: result.changed } : { code: result.code }) });
+    // Auch nach einem Fehler: Bei conflict oder unklarem Ausgang ist der gemerkte Stand alt.
+    invalidateLive();
+    return json(result, result.ok ? 200 : result.status);
+  }
   const parsed = parseControl(body);
   if (typeof parsed === 'string') return json({ ok: false, code: parsed }, 400);
   const writeEnv = env as unknown as Parameters<typeof runControl>[1];
@@ -427,7 +441,7 @@ export async function handle(request: Request, env: Env, deps: Deps = {}): Promi
     const args = [env as unknown as LiveEnv, deps.fetchImpl ?? fetch, now, ttlMs] as const;
     // Versionen der Agents (#843) neben den Quellen, die der Wächter prüft: ein Subrequest mehr, höchstens 36 von 50.
     const [live, agents] = await Promise.all([loadLive(...args), loadAgentVersions(...args)]);
-    return json({ ...live, agents });
+    return json({ ...withWorkflowControls(live, env as unknown as WorkflowEnv, deps.releasedWorkflows), agents });
   }
   // #845: Seite „Verbindungen“; antwortet auch, wenn Airtable fehlt oder ausfällt.
   if (pathname === '/api/setup') return json({ ...(await loadSetup(env as unknown as SetupEnv, deps, pageSource(env, deps))), viewer: auth.email });

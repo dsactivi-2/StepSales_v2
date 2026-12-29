@@ -236,6 +236,13 @@ Karte „Systeme live“, Quelle `/api/live` (`src/live.ts`), zwischengespeicher
 
 Geblättert wird höchstens über 10 Seiten je Liste (2.500 Ausführungen, 1.000 bezahlte Rechnungen). Gibt es mehr, steht „mindestens“ vor der Zahl (#640).
 
+**n8n-Workflows schalten und wiederholen (#842, nur Quelltext; noch nicht deployt).** Die n8n-Karte zeigt „Einschalten“/„Ausschalten“ und „Fehlerlauf wiederholen“ nur bei Workflows aus `RELEASED_WORKFLOWS` (`src/workflows.ts`: ID, genauer Name, `switchable`, `retryable`; ohne Angabe nein). **Die Liste ist leer, die Auswahl ist eine offene Entscheidung des Owners;** bis dahin zeigt die Karte alle Workflows nur an und sagt das. „Fehler-Stopp“, „Zahlung“, „Löschfrist Leads“ und alles außerhalb von `N8N_NAME_PREFIX` lehnt der Server auch dann ab, wenn sie in der Liste stünden.
+
+- **Weg:** `POST /api/control` mit `workflow_toggle` (`id`, `value`, `seen`: gesehener Zustand und Fassung) oder `workflow_retry` (`id`, `run`), immer mit `confirm: true`. Gelesen wird mit `N8N_API_KEY`, geschrieben nur mit dem eigenen `N8N_WRITE_API_KEY`; fehlt er, 503. Reihenfolge: frisch lesen (Abweichung: 409 `conflict`), Eintrag im Fehler-Log, Änderung, beim Schalten nachlesen. Ist das Ergebnis nicht belegt, heißt es `change_unclear`.
+- **Wiederholen:** nur ein fehlgeschlagener Lauf der letzten 24 Stunden genau dieses Workflows, kein Handstart und keine Wiederholung. Das Durable Object `WORKFLOW_LOCK` (`src/workflow-lock.ts`, eine Instanz je Workflow) merkt sich den Lauf dauerhaft vor dem Aufruf: Doppelklick, zwei Personen und eine verlorene Antwort lösen keinen zweiten Aufruf aus ([ADR-0043](../docs/adr/0043-durable-object-sperre-fuer-n8n-workflows.md)). Restrisiken: Runbook, „n8n-Workflows schalten“.
+- **„Starten“ fehlt bewusst:** Die Doku der n8n-Schnittstelle nennt dafür keine Adresse.
+- **Aufwand:** je Aktion höchstens 35 Subrequests im Durable Object, davon zwei an Airtable (nur das Fehler-Log).
+
 **Versionen der Agents (#843, nur Quelltext; noch nicht deployt).** `src/agent-versions.ts` ruft genau eine lesende Methode auf, `CloudAgent.ListAgents`, und liefert sie in `/api/live` als `agents`: ein Subrequest mehr (höchstens 36), keine Airtable-Anfrage. Es ist eine eigene Quelle neben denen des Wächters: Fehlt das Recht oder scheitert der Abruf, bleibt die LiveKit-Karte auf OK und zeigt nur „nicht lesbar“; Telegram, Alarmzentrale und Webhooks erfahren davon nichts. Zurückwechseln gibt es nicht (Entscheidung offen, #843). Die Version stammt aus den Produktions-Deployments, sonst vom Agent; Platzhalter von LiveKit gelten als unbekannt. Nicht am Live-Projekt geprüft. Recht, Quellen und Kontrolle: Runbook, „Stufe 2“.
 
 Fehlt ein Schlüssel, steht die Quelle auf „Nicht eingerichtet“. Woher die Schlüssel kommen und mit welchen Rechten: Runbook, „Stufe 2: Systeme live“.
@@ -394,6 +401,8 @@ src/price-lock.ts Durable Object PRICE_LOCK: führt Preisänderungen nacheinande
 src/texts.ts      Texte verwalten: Vorschau, Platzhalterprüfung, Versionsschutz, Protokoll vor Änderung, Verlauf im KV (#839)
 src/text-lock.ts  Durable Object TEXT_LOCK: führt Textaktionen je Zeile nacheinander aus (#839)
 src/settings.ts   Anrufzeiten, Sperrtage, Versuche aus Config: feste Liste, Prüfung wie im Dispatcher, Protokoll vor Änderung (#846)
+src/workflows.ts  n8n-Workflows schalten, Fehlerläufe wiederholen: feste Liste (leer), Prüfung, Protokoll vor Änderung (#842)
+src/workflow-lock.ts  Durable Object WORKFLOW_LOCK: je Workflow nacheinander, merkt sich wiederholte Läufe (#842)
 src/control.ts    Karte „Steuerung“: fünf Schalter, Prüfung, Schreiben mit AIRTABLE_WRITE_TOKEN, Protokoll im Fehler-Log (#221)
 src/review.ts     Leads in Prüfung freigeben und ablehnen: Prüfung an frischen Daten, Protokoll, Schreiben, Rücknahme (#288)
 src/campaign-import.ts  Kampagnen-Import: reicht die Aufnahme-Datei an den n8n-Webhook weiter (#245)
@@ -441,6 +450,7 @@ Schalter und Knöpfe lokal ausprobieren: `npm run dev -- --var AIRTABLE_WRITE_TO
 | `ALLOWED_EMAILS` | Secret | Kommagetrennte Adressen, die zugreifen dürfen; je Adresse optional die voreingestellte Sprache (`adresse=bs`, `=en`, `=de`) |
 | `AIRTABLE_WRITE_TOKEN` | Secret, optional | Eigener Token mit `data.records:read` und `data.records:write`, nur Base „StepSales“; nur für die Schalter (Stufe 3) und die Knöpfe der Karte „Leads in Prüfung“. Fehlt er: nur Anzeige |
 | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `N8N_API_KEY`, `APIFY_TOKEN`, `STRIPE_API_KEY` | Secret, optional | Karte „Systeme live“ (Stufe 2). Fehlt einer: diese Quelle „Nicht eingerichtet“ |
+| `N8N_WRITE_API_KEY` | Secret, optional | Eigener n8n-Schlüssel nur zum Schalten und Wiederholen (#842). Fehlt er: nur Anzeige, `/api/control` antwortet dafür 503 |
 | `KAMPAGNEN_IMPORT_SECRET` | Secret, optional | Wert der n8n-Credential „StepSales Kampagnen-Import Secret“ (#245). Fehlt er: „noch nicht eingerichtet“ |
 | `KAMPAGNEN_IMPORT_PERSONEN` | Secret, optional | Name für das Protokoll je Adresse, genau `Denis` oder `Adel`: `a@example.com=Adel,b@example.com=Denis` (#245). Fehlt die Adresse: nur prüfen |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Secret, optional | Wächter (#696). Ohne sie schreibt er abgestürzte Workflows weiter ins Fehler-Log, meldet Ausfälle aber nur im Worker-Log |
