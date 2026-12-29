@@ -280,7 +280,14 @@ Geblättert wird höchstens über 10 Seiten je Liste (2.500 Ausführungen, 1.000
 - **„Starten“ fehlt bewusst:** Die Doku der n8n-Schnittstelle nennt dafür keine Adresse.
 - **Aufwand:** je Aktion höchstens 35 Subrequests im Durable Object, davon zwei an Airtable (nur das Fehler-Log).
 
-**Versionen der Agents (#843, nur Quelltext; noch nicht deployt).** `src/agent-versions.ts` ruft genau eine lesende Methode auf, `CloudAgent.ListAgents`, und liefert sie in `/api/live` als `agents`: ein Subrequest mehr (höchstens 36), keine Airtable-Anfrage. Es ist eine eigene Quelle neben denen des Wächters: Fehlt das Recht oder scheitert der Abruf, bleibt die LiveKit-Karte auf OK und zeigt nur „nicht lesbar“; Telegram, Alarmzentrale und Webhooks erfahren davon nichts. Zurückwechseln gibt es nicht (Entscheidung offen, #843). Die Version stammt aus den Produktions-Deployments, sonst vom Agent; Platzhalter von LiveKit gelten als unbekannt. Nicht am Live-Projekt geprüft. Recht, Quellen und Kontrolle: Runbook, „Stufe 2“.
+**Versionen der Agents (#843, nur Quelltext; noch nicht deployt).** `src/agent-versions.ts` ruft genau eine lesende Methode auf, `CloudAgent.ListAgents`, und liefert sie in `/api/live` als `agents`: ein Subrequest mehr (höchstens 36), keine Airtable-Anfrage. Es ist eine eigene Quelle neben denen des Wächters: Fehlt das Recht oder scheitert der Abruf, bleibt die LiveKit-Karte auf OK und zeigt nur „nicht lesbar“; Telegram, Alarmzentrale und Webhooks erfahren davon nichts. Die Version stammt aus den Produktions-Deployments, sonst vom Agent; Platzhalter von LiveKit gelten als unbekannt. Nicht am Live-Projekt geprüft. Recht, Quellen und Kontrolle: Runbook, „Stufe 2“.
+
+**Agent auf die vorige Version zurücksetzen (#843, nur Quelltext; noch nicht deployt, noch nicht freigegeben).** `src/agent-rollback.ts`, [ADR-0047](../docs/adr/0047-livekit-agenten-zuruecksetzen.md). Der Knopf erscheint erst, wenn der Owner das eigene Paar `LIVEKIT_ROLLBACK_API_KEY`/`LIVEKIT_ROLLBACK_API_SECRET` hinterlegt. Fehlt es oder ist es gleich dem Lese-Schlüssel: kein Knopf, 503 `not_configured`.
+
+- **Weg:** `GET /api/agent-rollback?id=…` liest frisch laufende Version, Ziel und Gespräche; die Rückfrage nennt alles drei. Dann `POST /api/control` mit `agent_rollback` (`id`, `seen`: beide Versionen, `confirm: true`). Laufen Gespräche oder ist ihre Zahl nicht lesbar, fragt die Karte ein zweites Mal, und der Server verlangt `confirmCalls` (`running` oder `unreadable`), sonst 409. Die Zahl gilt für das ganze Projekt, nicht je Agent.
+- **Ziel:** nur die beiden Agents der festen Liste, nur die unmittelbar vorige erfolgreiche, schon ausgerollte Version. 409 bei veraltetem Stand (`conflict`), laufendem Deploy (`rollout_running`), schon älterer Version (`already_rolled_back`) und jedem Zweifel (`previous_unclear`, auch bei Non-Production-Deployments).
+- **Reihenfolge:** Eintrag im Fehler-Log, Vermerk im Speicher, genau ein `RollbackAgent`, nachlesen. Unklar heißt `change_unclear` oder `rollback_pending` und wird nie automatisch wiederholt. Eigene Instanzen von `WORKFLOW_LOCK` je Agent verhindern zwei Schritte zurück; keine neue Migration.
+- **Wirkung:** Schreibt keine `Config`, ruft weder n8n noch einen Dispatch auf und löst keinen Anruf aus. „Wählen aus“ bleibt, wie es ist. Höchstens 7 Subrequests im Durable Object, davon zwei an Airtable.
 
 Fehlt ein Schlüssel, steht die Quelle auf „Nicht eingerichtet“. Woher die Schlüssel kommen und mit welchen Rechten: Runbook, „Stufe 2: Systeme live“.
 
@@ -369,7 +376,7 @@ Die Karte hat eine eigene Sperre (`state.reviewBusy`): Während eine Entscheidun
 
 ## Was es nicht zeigt
 
-- Den Deploy-Zustand der Agents in LiveKit (Zustand, Version), bis #843 deployt ist; so lange bleiben `lk agent status` und die LiveKit-Konsole (Runbook, „Stufe 2“). Auch danach fehlen ältere Versionen und Non-Production-Deployments.
+- Den Deploy-Zustand der Agents in LiveKit (Zustand, Version), bis #843 deployt ist; so lange bleiben `lk agent status` und die LiveKit-Konsole (Runbook, „Stufe 2“). Auch danach fehlen die Liste älterer Versionen und Non-Production-Deployments.
 - Ob der Dispatcher gerade wählt. Die Kachel „Wählbetrieb laut Config“ zeigt, was `Config` und die Regeln des Dispatchers erlauben; ob der Workflow „Dispatcher“ aktiv ist, zeigt die n8n-Zeile der Karte „Systeme live“, sofern `N8N_API_KEY` gesetzt ist.
 - Zahlungen aus Stripe in der Übersicht. Dort erscheinen sie so, wie sie in Airtable stehen; die Rechnungen aus Stripe zeigt nur die Karte „Systeme live“.
 - Telefonnummern, E-Mail-Adressen, Gesprächsinhalte. Der Worker liest `Telefon` nur, um „Nummer vorhanden“ zu bestimmen, und verwirft den Wert.
@@ -449,6 +456,7 @@ src/summary.ts    Auswertung als reine Funktionen
 src/live.ts       Karte „Systeme live“: LiveKit, n8n, Apify, Stripe, je Quelle mit eigenem Zustand (#67)
 src/setup.ts      Seite „Verbindungen“: je System verbunden oder der nächste Schritt (#845)
 src/agent-versions.ts  Version und Deploy-Zeitpunkt je LiveKit-Agent, nur lesend, außerhalb des Wächters (#843)
+src/agent-rollback.ts  LiveKit-Agent auf die vorige Version zurücksetzen: feste Liste, eigenes Zugangspaar, Protokoll vor Änderung (#843)
 src/watch.ts      Wächter im Zeitplan: Ausfälle an Telegram, abgestürzte Workflows ins Fehler-Log (#696), Webhook-Auslöser (#836)
 src/webhooks.ts   Signierte Webhook-Aufträge bei Störungen, Wiederholung, Stundenobergrenze, Telegram-Hinweis (#836)
 src/pricing.ts    Preise und Ablauf: Kanäle, alte Pakete und Einkaufspreise, Abfrageliste, Einreichungen; Preisprotokoll und Prüfung (#840, #896)
@@ -510,6 +518,7 @@ Schalter und Knöpfe lokal ausprobieren: `npm run dev -- --var AIRTABLE_WRITE_TO
 | `AIRTABLE_WRITE_TOKEN` | Secret, optional | Eigener Token mit `data.records:read` und `data.records:write`, nur Base „StepSales“; nur für die Schalter (Stufe 3) und die Knöpfe der Karte „Leads in Prüfung“. Fehlt er: nur Anzeige |
 | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `N8N_API_KEY`, `APIFY_TOKEN`, `STRIPE_API_KEY` | Secret, optional | Karte „Systeme live“ (Stufe 2). Fehlt einer: diese Quelle „Nicht eingerichtet“ |
 | `N8N_WRITE_API_KEY` | Secret, optional | Eigener n8n-Schlüssel nur zum Schalten und Wiederholen (#842). Fehlt er: nur Anzeige, `/api/control` antwortet dafür 503 |
+| `LIVEKIT_ROLLBACK_API_KEY`, `LIVEKIT_ROLLBACK_API_SECRET` | Secret, optional | Eigenes LiveKit-Paar nur zum Zurücksetzen der Agents (#843), nie der Lese-Schlüssel. Fehlt es: kein Knopf, `/api/control` antwortet dafür 503 |
 | `KAMPAGNEN_IMPORT_SECRET` | Secret, optional | Wert der n8n-Credential „StepSales Kampagnen-Import Secret“ (#245). Fehlt er: „noch nicht eingerichtet“ |
 | `KAMPAGNEN_IMPORT_PERSONEN` | Secret, optional | Name für das Protokoll je Adresse, genau `Denis` oder `Adel`: `a@example.com=Adel,b@example.com=Denis` (#245). Fehlt die Adresse: nur prüfen |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Secret, optional | Wächter (#696). Ohne sie schreibt er abgestürzte Workflows weiter ins Fehler-Log, meldet Ausfälle aber nur im Worker-Log |
