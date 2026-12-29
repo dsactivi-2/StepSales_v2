@@ -52,7 +52,9 @@ def test_workflow_dispatch_rueckt_nach_wenn_ein_teil_pr_jetzt_dran_entfernt_hat(
     assert "  workflow_dispatch:\n" in text
     # von Hand nur der Owner, wie in opencode.yml: Der Lauf startet OpenCode (Kosten)
     assert "(github.event_name == 'workflow_dispatch' &&" in text
-    assert """contains(fromJSON('["github-actions[bot]","dsactivi-2"]'), github.actor)) ||""" in text
+    assert (
+        """contains(fromJSON('["github-actions[bot]","dsactivi-2"]'), github.actor)) ||""" in text
+    )
 
 
 @pytest.mark.parametrize(
