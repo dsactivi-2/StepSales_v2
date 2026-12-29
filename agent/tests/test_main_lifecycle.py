@@ -264,8 +264,8 @@ async def test_hang_up_is_a_new_attempt_not_a_failure() -> None:
 
 
 @pytest.mark.parametrize("refusal", ["no_interest", "no_fit", "wrong_person"])
-async def test_refusal_survives_hang_up_after_failed_save(refusal: str) -> None:
-    # #906: Absage vor dem Speichern gemerkt, Speichern gestört, Person legt auf
+async def test_hang_up_reports_remembered_refusal(refusal: str) -> None:
+    # #906: gemerkte Absage, Person legt auf (echter Speicherfehler: test_sales_agent_tools)
     args = await _hang_up_after(refusal_outcome=refusal)
     assert args["outcome"] == refusal
     assert "Absage" in args["summary"]

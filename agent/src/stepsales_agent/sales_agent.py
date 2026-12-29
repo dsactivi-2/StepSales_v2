@@ -719,6 +719,7 @@ class SalesAgent(Agent):
             self._state.human_requested = True
         if outcome == "dnc_requested":
             self._state.dnc_requested = True  # ebenso
+        previous_refusal = self._state.refusal_outcome
         refusal = outcome in REFUSAL_OUTCOMES
         if refusal:
             # #906: Absage vor dem Speichern merken, damit sie bei einer Störung nicht verloren geht
@@ -748,8 +749,9 @@ class SalesAgent(Agent):
             )
         except ToolError as exc:
             if refusal and isinstance(exc.__cause__, ToolRejected):
-                # n8n hat bewusst abgelehnt: keine Störung, kein technischer Rückfall (#906)
-                self._state.refusal_outcome = None
+                # n8n hat bewusst abgelehnt: keine Störung, kein technischer Rückfall. Eine frühere
+                # gemerkte Absage bleibt stehen (#906, Graphify P1).
+                self._state.refusal_outcome = previous_refusal
             raise
         # erst nach bestätigtem Schreiben als erledigt markieren
         self._state.outcome_logged = True
@@ -766,7 +768,6 @@ class SalesAgent(Agent):
                 + (wish if self._state.human_reported else "")
             )
         self._state.outcome = outcome
-        if not refusal:
-            self._state.refusal_outcome = None
+        self._state.refusal_outcome = None
         self._state.human_reported = human
         return data
