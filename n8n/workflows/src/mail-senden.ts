@@ -1,4 +1,4 @@
-import { workflow, node, trigger, switchCase, newCredential, expr, sticky } from '@n8n/workflow-sdk';
+import { workflow, node, trigger, switchCase, ifElse, newCredential, expr, sticky } from '@n8n/workflow-sdk';
 
 const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
 const T_CONFIG = { __rl: true, mode: 'id', value: 'tblF7wK3OESuyDoFJ', cachedResultName: 'Config' };
@@ -54,6 +54,21 @@ const findTemplate = node({
   output: [{ json: { id: 'recTPL00000000001', 'Vorlagen-ID': 'offer_v1', Betreff: 'Ihr Angebot: {{paket}}', Text: 'Guten Tag {{ansprechpartner}}\n\n{{signatur}}' } }]
 });
 
+const claimToken = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Claim token',
+    notes: 'Kennung und Beginn dieses Laufs (#891), direkt vor dem Lesen des Follow-ups.',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const now = DateTime.now();
+return [{ json: { token: 'versand_laeuft: ' + now.toMillis().toString(36) + Math.random().toString(36).slice(2, 10), read_at: now.toUTC().toISO(), settle_seconds: 3 } }];`
+    }
+  },
+  output: [{ json: { token: 'versand_laeuft: abc123', read_at: '2026-11-26T09:00:00.000Z', settle_seconds: 3 } }]
+});
+
 const findExisting = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
@@ -64,9 +79,9 @@ const findExisting = node({
     alwaysOutputData: true,
     parameters: {
       resource: 'record', operation: 'search', authentication: 'airtableTokenApi',
-      base: BASE, table: T_FU, returnAll: false, limit: 1,
+      base: BASE, table: T_FU, returnAll: true,
       filterByFormula: expr("{FU-ID}='{{ String($('Start').first().json.fu_id || '').replace(/[^A-Za-z0-9_:.-]/g, '') }}'"),
-      options: { fields: ['FU-ID', 'Status', 'Geplant für'] }
+      options: { fields: ['FU-ID', 'Status', 'Geplant für', 'Fehler'] }
     },
     credentials: { airtableTokenApi: newCredential('StepSales Airtable') }
   },
@@ -146,7 +161,8 @@ $('Load config').all().forEach((i) => {
 });
 const rows = (n) => $(n).all().map((i) => flat(i.json)).filter((r) => r.id);
 const links = (v) => [].concat(v || []).filter(Boolean);
-const existing = rows('Find existing follow-up')[0];
+const found = rows('Find existing follow-up');
+const existing = found.find((r) => r['Status'] === 'sent') || found.find((r) => r['Status'] === 'planned') || found[0];
 const lead = flat($('Get lead').first().json);
 // #231: Vorlage der Kampagne des Leads, sonst die allgemeine (Feld „Kampagne“ leer). Eine Vorlage einer
 // anderen Kampagne wird nie genommen. Ohne das Feld in Airtable sind alle Vorlagen allgemein (wie bisher).
@@ -175,8 +191,14 @@ if (!record['FU-ID']) return block('fu_id_missing', 'FU-ID fehlt');
 if (existing && existing['Status'] === 'sent') {
   return out('done', { _response: { ok: true, data: { fu_id: record['FU-ID'], status: 'sent', duplicate: true } } });
 }
-if (existing && existing['Status'] === 'planned' && existing['Geplant für'] && DateTime.fromISO(existing['Geplant für']) > DateTime.now().minus({ minutes: 5 })) {
-  return out('done', { _response: { ok: true, data: { fu_id: record['FU-ID'], status: 'sending', duplicate: true } } });
+if (existing && existing['Status'] === 'planned') {
+  const unclear = String(existing['Fehler'] || '').startsWith('mail_unclear');
+  if (!unclear && existing['Geplant für'] && DateTime.fromISO(existing['Geplant für']) > DateTime.now().minus({ minutes: 5 })) {
+    return out('done', { _response: { ok: true, data: { fu_id: record['FU-ID'], status: 'sending', duplicate: true } } });
+  }
+  // #891: Nach 5 Minuten noch „planned“ heißt: Die Mail kann draußen sein, nur das Speichern fehlt. Nie von selbst erneut
+  // senden; „Alert“ meldet den Eintrag. Ein Mensch prüft in Gmail und setzt Status auf sent oder failed (failed = darf neu).
+  return out('done', { _response: { ok: false, error: { code: 'mail_unclear', message: 'Versand unklar: nicht erneut senden, das Team prüft' } } });
 }
 if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return block('invalid_email', 'E-Mail-Adresse ungültig');
 if (lead['DNC'] === true || lead['Status'] === 'dnc') return block('lead_dnc', 'Lead steht auf DNC');
@@ -345,7 +367,7 @@ const prepareClaim = node({
   version: 2,
   config: {
     name: 'Prepare claim',
-    notes: 'Vor dem Versand als planned speichern: eine Wiederholung mit derselben FU-ID innerhalb von 5 Min. sendet nicht erneut.',
+    notes: 'Vor dem Versand als planned speichern, mit der Kennung dieses Laufs in „Fehler“ (#891). Solange der Eintrag planned ist, sendet kein anderer Lauf diese FU-ID.',
     parameters: {
       mode: 'runOnceForAllItems',
       jsCode: `const r = $('Render mail').first().json;
@@ -353,7 +375,8 @@ const keep = ['FU-ID', 'Stufe', 'Empfänger', 'Lead', 'Angebot', 'Vorlage', 'Tes
 const out = {};
 keep.forEach((k) => { if (r[k] !== undefined) out[k] = r[k]; });
 out['Status'] = 'planned';
-out['Geplant für'] = new Date().toISOString();
+out['Geplant für'] = DateTime.now().toUTC().toISO();
+out['Fehler'] = $('Claim token').first().json.token;
 return [{ json: out }];`
     }
   },
@@ -365,6 +388,8 @@ const claimFollowup = node({
   version: 2.2,
   config: {
     name: 'Claim follow-up',
+    // Gefahrlos wiederholbar (#890): gleiche Kennung; kommt der Eintrag zu spät, sendet „Confirm claim“ nicht.
+    retryOnFail: true,
     parameters: {
       resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi',
       base: BASE, table: T_FU, columns: fuColumns,
@@ -375,6 +400,74 @@ const claimFollowup = node({
   output: [{ json: { id: 'recFU000000000001' } }]
 });
 
+const settleClaim = node({
+  type: 'n8n-nodes-base.wait',
+  version: 1.1,
+  config: {
+    name: 'Settle claim',
+    notes: 'Wartet, bis ein gleichzeitiger Lauf mit derselben FU-ID seinen Eintrag geschrieben hat (#891, wie „Settle“ im Dispatcher).',
+    parameters: { resume: 'timeInterval', amount: expr("{{ $('Claim token').first().json.settle_seconds }}"), unit: 'seconds' }
+  },
+  output: [{ json: { id: 'recFU000000000001' } }]
+});
+
+const readClaim = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Read claim',
+    retryOnFail: true,
+    executeOnce: true,
+    alwaysOutputData: true,
+    parameters: {
+      resource: 'record', operation: 'search', authentication: 'airtableTokenApi',
+      base: BASE, table: T_FU, returnAll: true,
+      filterByFormula: expr("{FU-ID}='{{ String($('Start').first().json.fu_id || '').replace(/[^A-Za-z0-9_:.-]/g, '') }}'"),
+      options: { fields: ['FU-ID', 'Status', 'Fehler'] }
+    },
+    credentials: { airtableTokenApi: newCredential('StepSales Airtable') }
+  },
+  output: [{ json: { id: 'recFU000000000001', 'FU-ID': 'call-TEST-0001:send_followup:3', Status: 'planned', Fehler: 'versand_laeuft: abc123' } }]
+});
+
+const confirmClaim = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Confirm claim',
+    notes: 'Gesendet wird nur, wenn nach der Wartezeit noch die Kennung dieses Laufs im Follow-up steht (#891).',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `// Airtable kennt kein "schreibe nur, wenn unverändert". Deshalb wie im Dispatcher (ADR-0020): Kennung schreiben,
+// warten, zurücklesen. Zwei Läufe zugleich: Wer zuletzt schrieb, sendet; der andere findet eine fremde Kennung.
+// Das trägt nur, wenn zwischen dem ersten Lesen und dem eigenen Eintrag höchstens die Wartezeit lag. War der Lauf
+// langsamer, kann ein anderer schon gesendet haben: Er sendet nicht, und der Eintrag bleibt „planned“ (unklar).
+const own = $('Claim token').first().json;
+const fuId = $('Render mail').first().json['FU-ID'];
+const rows = $('Read claim').all().map((i) => Object.assign({ id: i.json.id }, i.json.fields || i.json)).filter((r) => r.id);
+const elapsed = DateTime.now().diff(DateTime.fromISO(own.read_at)).as('seconds');
+const stop = (response) => [{ json: { send: false, _response: response } }];
+const sent = rows.some((r) => r['Status'] === 'sent');
+// Haben gleichzeitige Upserts zwei Zeilen angelegt, sehen beide Läufe beide und nehmen dieselbe.
+const winner = rows.filter((r) => r['Status'] === 'planned').map((r) => String(r['Fehler'] || '')).sort()[0];
+if (sent || (winner && winner !== own.token)) return stop({ ok: true, data: { fu_id: fuId, status: sent ? 'sent' : 'sending', duplicate: true } });
+if (!winner || !(elapsed >= own.settle_seconds && elapsed <= 2 * own.settle_seconds)) {
+  return stop({ ok: false, error: { code: 'mail_unclear', message: 'Versand unklar: nicht erneut senden, das Team prüft' } });
+}
+return [{ json: { send: true } }];`
+    }
+  },
+  output: [{ json: { send: true } }]
+});
+
+const claimWon = ifElse({
+  version: 2.2,
+  config: {
+    name: 'Claim won?',
+    parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'strict' }, conditions: [{ leftValue: expr('{{ $json.send }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }
+  }
+});
+
 const saveSent = node({
   type: 'n8n-nodes-base.code',
   version: 2,
@@ -383,7 +476,7 @@ const saveSent = node({
     parameters: {
       mode: 'runOnceForAllItems',
       jsCode: `const r = $('Render mail').first().json;
-return [{ json: Object.assign({}, r) }];`
+return [{ json: Object.assign({}, r, { 'Fehler': null }) }];`
     }
   },
   output: [{ json: { 'FU-ID': 'call-TEST-0001:send_followup:3', Status: 'sent', _action: 'send' } }]
@@ -394,15 +487,21 @@ const prepareFailed = node({
   version: 2,
   config: {
     name: 'Prepare failed record',
+    notes: 'failed nur, wenn Gmail sicher nichts gesendet hat (4xx, keine Verbindung, Anmeldung abgelehnt). Sonst bleibt der Eintrag planned mit mail_unclear (#891).',
     parameters: {
       mode: 'runOnceForAllItems',
       jsCode: `const r = Object.assign({}, $('Render mail').first().json);
 const err = $input.first().json.error;
 const msg = Array.from(String((err && (err.message || err.description)) || err || 'Gmail-Fehler')).slice(0, 500).join('');
-r['Status'] = 'failed';
+const e = err && typeof err === 'object' ? err : {};
+const status = Number(e.status || e.statusCode || e.httpCode || (/^(\\d{3}) - /.exec(msg) || [])[1]);
+const rejected = (status >= 400 && status < 500 && status !== 408) || ['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'EAUTH'].includes(e.code);
+const code = rejected ? 'mail_failed' : 'mail_unclear';
+r['Status'] = rejected ? 'failed' : 'planned';
+if (!rejected) r['Geplant für'] = DateTime.now().toUTC().toISO();
 delete r['Gesendet am'];
-r['Fehler'] = 'mail_failed: ' + msg;
-r._response = { ok: false, error: { code: 'mail_failed', message: 'Mail konnte nicht gesendet werden' } };
+r['Fehler'] = code + ': ' + msg;
+r._response = { ok: false, error: { code: code, message: rejected ? 'Mail konnte nicht gesendet werden' : 'Versand unklar: nicht erneut senden, das Team prüft' } };
 return [{ json: r }];`
     }
   },
@@ -414,7 +513,7 @@ const upsertSent = node({
   version: 2.2,
   config: {
     name: 'Store sent follow-up',
-    notes: 'Mail ist schon raus: Scheitert dieses Schreiben, bleibt der Eintrag „planned“ und der nächste Lauf sendet nach 5 Minuten erneut. Deshalb Wiederholung (Upsert über FU-ID).',
+    notes: 'Mail ist schon raus: Scheitert dieses Schreiben, bleibt der Eintrag „planned“: Er wird nicht erneut gesendet, „Alert“ meldet ihn (#891). Wiederholung per Upsert über FU-ID.',
     retryOnFail: true,
     parameters: {
       resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi',
@@ -498,24 +597,28 @@ const resultDone = node({
   output: [{ json: { ok: true, data: { fu_id: 'call-TEST-0001:send_followup:3', status: 'sent', duplicate: true } } }]
 });
 
-const note = sticky('## Mail senden\nEin Baustein für alle Mails (Tools, Follow-up-Sequenz, Zahlung).\nEingabe: zweck, lead_id, empfaenger, fu_id, angebot_id, vars.\nVorlage: die der Kampagne des Leads (Mail-Vorlagen.Kampagne), sonst die allgemeine (#231).\nPlatzhalter {{aktion_name}}, {{aktion_prozent}}, {{aktion_gueltig_bis}} kommen aus dem Angebot (Angebote.Aktion), nur solange die Aktion läuft.\nBlockiert fail-closed bei fehlendem Platzhalter (auch {{signatur}}), ungültiger Adresse, DNC, Testbetrieb ohne Testdaten-Lead, fehlender Vorlage oder nicht angebundenem mail_dienst.\nFU-ID ist der Idempotenz-Schlüssel: schon gesendet = nicht erneut senden.', [startTrigger, loadConfig, renderMail], { color: 4 });
+const note = sticky('## Mail senden\nEin Baustein für alle Mails (Tools, Follow-up-Sequenz, Zahlung).\nEingabe: zweck, lead_id, empfaenger, fu_id, angebot_id, vars.\nVorlage: die der Kampagne des Leads (Mail-Vorlagen.Kampagne), sonst die allgemeine (#231).\nPlatzhalter {{aktion_name}}, {{aktion_prozent}}, {{aktion_gueltig_bis}} kommen aus dem Angebot (Angebote.Aktion), nur solange die Aktion läuft.\nBlockiert fail-closed bei fehlendem Platzhalter (auch {{signatur}}), ungültiger Adresse, DNC, Testbetrieb ohne Testdaten-Lead, fehlender Vorlage oder nicht angebundenem mail_dienst.\nFU-ID ist der Idempotenz-Schlüssel: schon gesendet = nicht erneut senden.\nZwei Läufe zugleich (#891): Kennung eintragen, 3 s warten, zurücklesen; nur wessen Kennung noch dasteht, sendet.\nVersand unklar (planned länger als 5 Min. oder mail_unclear): nie von selbst erneut, „Alert“ meldet es. Von Hand in Gmail prüfen, dann Status sent oder failed setzen.', [startTrigger, loadConfig, renderMail], { color: 4 });
 
 export default workflow('stepsales-mail-senden', 'StepSales – Mail senden')
   .add(startTrigger)
   .to(loadConfig)
   .to(findTemplate)
-  .to(findExisting)
   .to(getLead)
   .to(findOffer)
   .to(findAction)
+  .to(claimToken)
+  .to(findExisting)
   .to(renderMail)
   .to(routeAction
-    .onCase(0, prepareClaim.to(claimFollowup.to(buildMime.to(sendGmail.to(saveSent.to(upsertSent.to(resultSent)))))))
+    .onCase(0, prepareClaim.to(claimFollowup.to(settleClaim.to(readClaim.to(confirmClaim.to(claimWon
+      .onTrue(buildMime.to(sendGmail.to(saveSent.to(upsertSent.to(resultSent)))))
+      .onFalse(resultDone)))))))
     .onCase(1, upsertBlocked.to(resultBlocked))
     .onCase(2, resultDone))
   .add(sendGmail.onError(prepareFailed.to(upsertFailed.to(resultFailed))))
   .add(note)
-  .group('Daten laden', [loadConfig, findTemplate, findExisting, getLead, findOffer, findAction], { description: 'Config, aktive Vorlagen des Zwecks, schon gesendete FU-ID, Lead, Angebot und dessen Aktion lesen.' })
+  .group('Daten laden', [loadConfig, findTemplate, getLead, findOffer, findAction, claimToken, findExisting], { description: 'Config, aktive Vorlagen des Zwecks, Lead, Angebot und dessen Aktion, schon gesendete FU-ID lesen.' })
+  .group('Eintragen und bestätigen', [prepareClaim, claimFollowup, settleClaim, readClaim, confirmClaim, claimWon], { description: 'Kennung eintragen, warten, zurücklesen: Zwei Läufe zugleich senden nur eine Mail (#891).' })
   .group('Senden und speichern', [saveSent, upsertSent, resultSent], { description: 'Erfolgreich gesendete Mail als Follow-up "sent" speichern.' })
-  .group('Bei Gmail-Fehler', [prepareFailed, upsertFailed, resultFailed], { description: 'Gmail-Fehler als Follow-up failed speichern, ok:false zurück.' })
+  .group('Bei Gmail-Fehler', [prepareFailed, upsertFailed, resultFailed], { description: 'Gmail-Fehler als failed speichern, unklaren Versand als planned mit mail_unclear; ok:false zurück.' })
   .group('Blockiert', [upsertBlocked, resultBlocked], { description: 'Versand blockiert (Platzhalter, Adresse, DNC, Testbetrieb): failed speichern.' });

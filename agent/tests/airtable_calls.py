@@ -432,11 +432,13 @@ _INBOUND = (
 _MAIL = (
     "Load config",
     "Find template",
-    "Find existing follow-up",
     "Get lead",
     "Find offer",
     "Find action",
+    "Find existing follow-up",
 )
+# #891: Kennung eintragen und nach der Wartezeit zurücklesen, bei jeder Mail, die raus soll.
+_MAIL_CLAIM = (*_MAIL, "Claim follow-up", "Read claim")
 _INVOICE = (
     "Invoice: load config",
     "Invoice: find offer",
@@ -635,8 +637,8 @@ PATHS: dict[str, dict[str, Route]] = {
         ),
     },
     "mail-senden.ts": {
-        "sent": _p("Mail gesendet", *_MAIL, "Claim follow-up", "Store sent follow-up"),
-        "failed": _p("Gmail-Fehler", *_MAIL, "Claim follow-up", "Store failed follow-up"),
+        "sent": _p("Mail gesendet", *_MAIL_CLAIM, "Store sent follow-up"),
+        "failed": _p("Gmail-Fehler", *_MAIL_CLAIM, "Store failed follow-up"),
         "blocked": _p("Versand blockiert", *_MAIL, "Store blocked follow-up"),
     },
     "inbound.ts": {

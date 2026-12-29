@@ -28,7 +28,6 @@ NO_RETRY: dict[str, dict[str, str]] = {
     },
     "mail-senden.ts": {
         "Send via Gmail": "könnte dieselbe Mail zweimal senden",
-        "Claim follow-up": "könnte den Eintrag eines anderen Laufs überschreiben",
     },
     "alert.ts": {
         "Send alert mail": "könnte dieselbe Meldung zweimal senden; nächster Lauf holt sie nach",
