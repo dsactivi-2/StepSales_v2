@@ -20,6 +20,7 @@ import time
 from types import SimpleNamespace
 from typing import Any
 
+import aiohttp
 import pytest
 from conftest import ROOM, Spoken, make_metadata, make_settings
 from livekit.agents import llm
@@ -221,6 +222,17 @@ async def test_dial_failure_ends_call_reports_and_hangs_up(
     # #697: Der Wählfehler steht im Log und wird zusätzlich als technischer Fehler gemeldet.
     assert [tool for tool, _ in errors] == (["report_error"] if outcome == "failed" else [])
     assert ctx.deleted == 1
+
+
+@pytest.mark.parametrize(
+    ("error", "marked"), [(aiohttp.ServerDisconnectedError(), True), (RuntimeError("trunk"), False)]
+)
+async def test_line_failure_is_reported_to_n8n(error: Exception, marked: bool) -> None:
+    ctx = FakeCtx(make_metadata(), dial=error)
+    await main._run_call(ctx, _settings())  # type: ignore[arg-type]
+    await ctx.finish()
+    _, args = Recorder.created[0][1].sent[0]
+    assert args["outcome"] == "failed" and args.get("line_failure", False) is marked
 
 
 async def test_participant_missing_after_answer_ends_call() -> None:

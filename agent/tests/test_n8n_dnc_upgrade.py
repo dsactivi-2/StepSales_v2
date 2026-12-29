@@ -117,6 +117,13 @@ def test_retry_repairs_a_failed_lead_update(code: str, repeated: str) -> None:
     assert data["outcome"] == "no_interest" and data["repaired"] is True
 
 
+def test_retry_repairs_a_line_failure(code: str) -> None:
+    """#909: Auch die Wiederholung plant den neuen Versuch, statt den Lead zu sperren."""
+    out = _decide(code, "failed", {"Ergebnis": "failed"}, HELD, technical=True, line_failure=True)
+    assert out["_lead"]["Nächster Versuch"] and "Wählbar" not in out["_lead"]
+    assert out["_response"]["data"]["repaired"] is True
+
+
 def test_retry_repairs_a_lost_callback(code: str) -> None:
     out = _decide(
         code,
