@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-29
+
+- **fix:** fix(agent): Auflegen, Eröffnung, Höchstdauer und Adressprüfung (#907, #908, #911, #912, #913) (#925) – @dsactivi-2
+
 Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung: [SemVer](https://semver.org/lang/de/).
 
 ## [Unreleased]
