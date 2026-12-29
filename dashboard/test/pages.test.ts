@@ -60,7 +60,7 @@ const rule = (over: Partial<LeadRule> = {}): LeadRule => ({
   ageTo: 7, limitPerRun: 134, capRunUsd: null, capMonthUsd: null, schedule: 'manuell', ...over,
 });
 const raw = (over: Partial<Raw> = {}): Raw => ({
-  fetchedAt: NOW.toISOString(), config: { timezone: 'Europe/Berlin', max_call_seconds: '600' }, leads: [], calls: [], offers: [], payments: [],
+  fetchedAt: NOW.toISOString(), config: { timezone: 'Europe/Berlin', max_call_seconds: '600' }, leads: [], calls: [], offers: [], payments: [], submissions: [],
   errors: [], campaigns: [campaign(), campaign({ id: K2, name: 'TEST Kampagne Zwei', key: 'TEST_K2', status: 'Entwurf', start: null, legalBasis: '', priority: 2 })],
   noOfferableChannel: false, truncated: [], ...over,
 });
@@ -560,7 +560,7 @@ test('Typen: jeder Wert des Felds page einer Antwort steht in PageName', () => {
   const types = readFileSync(new URL('../src/types.ts', import.meta.url), 'utf8');
   const names = /export type PageName = ([^;]+);/.exec(types)?.[1].match(/'([a-z]+)'/g)?.map((x) => x.slice(1, -1)) ?? [];
   const used = [...types.matchAll(/^ {2}page: '([a-z]+)';$/gm)].map((m) => m[1]);
-  assert.deepEqual(used.sort(), ['alerts', 'calls', 'campaigns', 'evaluation', 'evaluationcall', 'evaluationdrill', 'jobgroups', 'lead', 'leads', 'quality', 'schedule', 'scraping', 'texts', 'transcript']);
+  assert.deepEqual(used.sort(), ['alerts', 'calls', 'campaigns', 'evaluation', 'evaluationcall', 'evaluationdrill', 'jobgroups', 'lead', 'leads', 'pricing', 'quality', 'schedule', 'scraping', 'texts', 'transcript']);
   for (const page of used) assert.ok(names.includes(page), `page: '${page}' fehlt in PageName`);
   // Jede Antwort baut auf PageBase auf; ein eigenes Feld page außerhalb von PageName gibt es nicht.
   assert.match(types, /export interface LeadDetail extends PageBase \{/);

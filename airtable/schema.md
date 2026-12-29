@@ -27,8 +27,8 @@ Alle Links sind Airtable-`multipleRecordLinks`; n8n schreibt pro Link genau eine
 | Tabelle | ID | Zweck | Schreibt |
 | --- | --- | --- | --- |
 | Leads | `tblaT64e3mBSfULhx` | Firma, Ansprechpartner, Qualifizierung, Status, Wähl-Steuerung | Import (später), n8n Tools, Dispatcher |
-| Pakete | `tblKplkdKcvxC3Lvy` | Nur noch Altbestand (#440): kein Workflow liest die Tabelle mehr; Löschung erst nach ausdrücklicher Freigabe des Owners | Owner (manuell) |
-| Einkaufspreise | `tblsKvhXlbRPNCZA3` | Einkaufspreise je Portal/Leistung über Stellencockpit, nur intern | Owner (manuell) |
+| Pakete | `tblKplkdKcvxC3Lvy` | Nur noch Altbestand (#440): kein Workflow liest die Tabelle mehr; das Dashboard zeigt sie und ändert nach Rückfrage `Listenpreis netto` (#840); Löschung erst nach ausdrücklicher Freigabe des Owners | Owner (manuell); Dashboard (#840) |
+| Einkaufspreise | `tblsKvhXlbRPNCZA3` | Einkaufspreise je Portal/Leistung über Stellencockpit, nur intern; das Dashboard zeigt sie und ändert nach Rückfrage `Einkaufspreis netto` (#840) | Owner (manuell); Dashboard (#840) |
 | Anrufe | `tblOX9jhoT5mr49jh` | Ein Datensatz je Anrufversuch | Dispatcher, `log_call_outcome` |
 | Angebote | `tblysTSwcnTCjcd9p` | Angebote inkl. serverseitigem Endpreis | `create_offer` |
 | Zahlungen | `tbltUaSlEoArrQpgW` | Stripe-Checkouts, Status | `send_payment_link`, Stripe-Webhook |
@@ -322,6 +322,7 @@ Regeln:
     | Zahlungen, zusätzlich seit #233 (Stripe-Gebühr im Monat) | `Bezahlt am` |
     | Seite „Auswertung" (#834) | Angebote: `Anruf` (Teil des Grundstands); Anrufe eigene Abfrage: `Start`, `Agent`, `Typ`, `Testdaten`, `Kampagne` (Kampagne nur als Dimension für den Monatsspeicher, #838) |
     | Seite „Auswertung", Anrufliste/Details (#837) | Anrufe zusätzlich: `Ergebnis`, `Dauer Sek`, `Einwand-Typ`, `Antwortzeit Median ms`, `Antwortzeit Max ms`, `Antwortzeit Messwerte`, `Antworten Agentin`, `Überlappungen`, `Tool-Fehler`, `Tool-Ausfälle`, `Prompt-Version`; erst beim Öffnen eines Anrufs: `Call-ID`, `Zusammenfassung`, `Langfuse Trace`; Termine eigene Abfrage: `Start`, `Status`, `Durchführung`, `Erstgespräch`, `Testdaten` |
+    | Seite „Preise und Ablauf“ (#840, Verkauf) | Pakete: `Paket-ID`, `Name`, `Laufzeit Tage`, `Listenpreis netto`, `Max Rabatt`, `Einkauf netto`, `Marge bei Max-Rabatt`, `Aktiv`, `Platzhalter`, `Reihenfolge`; Einkaufspreise: `Leistung`, `Art`, `Einkaufspreis netto`, `Laufzeit Tage`, `Notiz`; Abfrageliste: `Frage`, `Reihenfolge`, `Typ`, `Pflicht`, `Aktiv`, `Hilfetext`, `Auswahloptionen`, `Platzhalter`; Einreichungen (Grundstand und Seite): `Status`, `Eingeladen am`, `Erinnert am`, `Eingereicht am`, `Bestätigt am`, `Testdaten`, `Notiz Team` (nicht gelesen: `Token`, `Antworten`, `Dateien`, `Lead`, `Zahlung`). Geschrieben werden nur `Pakete.Listenpreis netto` und `Einkaufspreise.Einkaufspreis netto` |
     | Seite „Texte“ (#839) | Leitfäden: `Leitfaden`, `Einsatz`, `Status`, `Version`, `Ziel`, `Einstieg`, `Fragen`, `Positionierung`, `Einwände`, `Verboten`; Mail-Vorlagen: `Vorlagen-ID`, `Zweck`, `Betreff`, `Text`, `Aktiv`; Marketing-Aussagen: `Aussage`, `Art`, `Quelle Name`, `Quelle URL`, `Gültig bis`, `Aktiv`. Geschrieben werden nur die bearbeitbaren Felder (`Ziel`…`Verboten`, `Betreff`/`Text`, `Aussage`); das Protokoll steht im `Fehler-Log` |
     | Quell-Läufe, Seite „Kampagnen“ seit #233 (Kosten je Lead, Budget; eigene Abfrage) | `Provider`, `Gestartet`, `Kosten USD`, `Credits verbraucht`, `Kampagne`, `Testdaten` |
     | Config, Schlüssel seit #233 | `kosten_*`, `budget_*` (Abschnitt „Config-Schlüssel“); nur diese und die Schlüssel für den Wählzustand verlassen die Abfrage |

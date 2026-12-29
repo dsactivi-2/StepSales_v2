@@ -15,8 +15,8 @@ Jede Zahl gehört zu einer von drei Arten:
 ## 1. Kurzfassung
 
 1. **Die Grenze (belegt):** Team-Tarif, 100.000 API-Aufrufe je Workspace und Kalendermonat, geteilt mit den anderen Bases des Workspace. 5 Anfragen je Sekunde und Base, in jedem Tarif. Über der Monatsgrenze sperrt Airtable nicht, sondern drosselt auf 2 Anfragen je Sekunde bis zum Monatswechsel.
-2. **Heute (gezählt und Annahme):** In n8n laufen laut `n8n/workflows/README.md` nur „Alert“, „Tagesbericht“ und „Inbound“. „Alert“ allein braucht 17.280 Aufrufe im Monat (144 Läufe je Tag × 4 Anfragen × 30 Tage). Dazu kommt das Dashboard: 480 Anfragen je Stunde, in der die Übersicht sichtbar offen ist.
-3. **Alle Workflows aktiv, kein einziger Anruf (gezählt):** 66.542 Aufrufe im Monat bei ausgeschaltetem Kill-Switch, 76.794 bei eingeschaltetem Wählen ohne wählbaren Lead. Darin steht „Vorschlag umsetzen“ mit 1.008 (Annahme: an jedem Arbeitstag warten Vorschläge auf die Entscheidung, dazu 8 Änderungen im Monat); ohne offene Vorschläge sind es 242. Dazu kommt seit #217 der stündliche Takt von „Lead-Quellen (TheirStack)“ mit 720. Mit einer Stunde Dashboard je Arbeitstag (Annahme, 10.560) sind es 77.102 bzw. 87.354, also 77 % bzw. 87 % der Grenze, bevor ein Anruf läuft. Die größten festen Verbraucher: „Nach Zahlung“ (25.920), „Dispatcher“ im Takt (13.200 bis 23.452), „Alert“ (17.280).
+2. **Heute (gezählt und Annahme):** In n8n laufen laut `n8n/workflows/README.md` nur „Alert“, „Tagesbericht“ und „Inbound“. „Alert“ allein braucht 17.280 Aufrufe im Monat (144 Läufe je Tag × 4 Anfragen × 30 Tage). Dazu kommt das Dashboard: 540 Anfragen je Stunde, in der die Übersicht sichtbar offen ist.
+3. **Alle Workflows aktiv, kein einziger Anruf (gezählt):** 73.298 Aufrufe im Monat bei ausgeschaltetem Kill-Switch, 88.676 bei eingeschaltetem Wählen ohne wählbaren Lead. Darin steht „Vorschlag umsetzen“ mit 1.008 (Annahme: an jedem Arbeitstag warten Vorschläge auf die Entscheidung, dazu 8 Änderungen im Monat); ohne offene Vorschläge sind es 242. Dazu kommt seit #217 der stündliche Takt von „Lead-Quellen (TheirStack)“ mit 720. Mit einer Stunde Dashboard je Arbeitstag (Annahme, 11.880) sind es 85.178 bzw. 100.556, also 85 % bzw. 101 % der Grenze, bevor ein Anruf läuft. Die größten festen Verbraucher: „Nach Zahlung“ (25.920), „Dispatcher“ im Takt (13.200 bis 23.452), „Alert“ (17.280).
 4. **Mit Anrufen (Annahme zum Tempo):** Jeder Wählversuch kostet rund 23 Anfragen, die im Quelltext feststehen (Sofort-Lauf des Dispatchers 16, Anrufergebnis 5, LiveKit-Ereignis 2), und mit Gespräch, Mails, Nachschub und Dashboard rund 35. Bei mehr Anrufen wird jeder Versuch teurer, weil zwei Abfragen des Dispatchers mit der Menge wachsen: rund 40 bei 186 Versuchen je Tag. Eine Leitung im langsamen Tempo (93 Versuche je Tag) kommt auf rund 191.700 Aufrufe im Monat, drei Leitungen im mittleren Tempo auf rund 708.700, fünf auf rund 1.246.600 (Tabelle D).
 5. **Vorschläge (Abschnitt 7):** Fünf Änderungen senken den Verbrauch bei einer Leitung im mittleren Tempo von rund 278.000 auf rund 163.000. In die Grenze passen danach rund 83 bis 91 Wählversuche je Arbeitstag, wenn die anderen neun Bases nichts verbrauchen (Tabelle G). Das ist knapp eine Leitung im langsamen Tempo (93 Versuche je Tag).
 6. **Folge:** Der Pilot passt in den Team-Tarif nur mit wenigen Anrufen je Tag und nur nach den Vorschlägen. Drei oder fünf Leitungen passen nicht hinein, auch nicht nach den Vorschlägen. Die Entscheidungsvorlage dazu steht in Abschnitt 9.
@@ -195,23 +195,23 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Follow-up-Sequenz, Zahlung (täglich), Löschfrist | 0 | 276 | 276 |
 | Vorschlag umsetzen (Annahme: täglich warten Vorschläge, 8 Änderungen im Monat) | 0 | 1.008 | 1.008 |
 | Lead-Quellen (TheirStack), Zeitplan stündlich | 0 | 720 | 720 |
-| Dashboard (Übersicht 1 Stunde je Arbeitstag offen, Annahme) | 10.560 | 10.560 | 10.560 |
-| **Summe je Monat** | **28.214** | **83.858** | **99.236** |
-| Anteil an 100.000 | 28 % | 84 % | 99 % |
+| Dashboard (Übersicht 1 Stunde je Arbeitstag offen, Annahme) | 11.880 | 11.880 | 11.880 |
+| **Summe je Monat** | **29.534** | **85.178** | **100.556** |
+| Anteil an 100.000 | 30 % | 85 % | 101 % |
 
 ### Tabelle D: Hochrechnung, alle Workflows aus `main` aktiv
 
 | Leitungen | Tempo (Umlauf je Versuch) | Versuche je Arbeitstag | Aufrufe je Monat | Anteil an der Grenze | Anfragen je Sekunde in der Anrufzeit (Mittel) | neue Datensätze in `Anrufe` je Monat |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | niedrig (300 s) | 93 | 230.266 | 230 % | 0,2 | 2.046 |
-| 1 | mittel (150 s) | 186 | 327.853 | 328 % | 0,4 | 4.092 |
-| 1 | hoch (75 s) | 372 | 555.865 | 556 % | 0,7 | 8.184 |
-| 3 | niedrig (300 s) | 279 | 449.717 | 450 % | 0,5 | 6.138 |
-| 3 | mittel (150 s) | 558 | 804.068 | 804 % | 1,0 | 12.276 |
-| 3 | hoch (75 s) | 1.116 | 1.729.168 | 1729 % | 2,5 | 24.552 |
-| 5 | niedrig (300 s) | 465 | 691.998 | 692 % | 0,9 | 10.230 |
-| 5 | mittel (150 s) | 930 | 1.387.394 | 1387 % | 1,9 | 20.460 |
-| 5 | hoch (75 s) | 1.860 | 3.430.058 | 3430 % | 5,2 | 40.920 |
+| 1 | niedrig (300 s) | 93 | 231.586 | 232 % | 0,2 | 2.046 |
+| 1 | mittel (150 s) | 186 | 329.173 | 329 % | 0,4 | 4.092 |
+| 1 | hoch (75 s) | 372 | 557.185 | 557 % | 0,7 | 8.184 |
+| 3 | niedrig (300 s) | 279 | 451.037 | 451 % | 0,5 | 6.138 |
+| 3 | mittel (150 s) | 558 | 805.388 | 805 % | 1,0 | 12.276 |
+| 3 | hoch (75 s) | 1.116 | 1.730.488 | 1730 % | 2,5 | 24.552 |
+| 5 | niedrig (300 s) | 465 | 693.318 | 693 % | 0,9 | 10.230 |
+| 5 | mittel (150 s) | 930 | 1.388.714 | 1389 % | 1,9 | 20.460 |
+| 5 | hoch (75 s) | 1.860 | 3.431.378 | 3431 % | 5,2 | 40.920 |
 
 ### Tabelle E: Verbraucher bei mittlerem Tempo, je Monat
 
@@ -219,7 +219,7 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | --- | --- | --- | --- |
 | Dispatcher Sofort-Lauf je Anrufende | 94.116 | 380.556 | 797.940 |
 | Dispatcher im Takt | 86.438 | 127.446 | 168.454 |
-| Dashboard (Übersicht 1 Stunde je Arbeitstag offen, Annahme) | 34.320 | 60.720 | 60.720 |
+| Dashboard (Übersicht 1 Stunde je Arbeitstag offen, Annahme) | 35.640 | 62.040 | 62.040 |
 | Nach Zahlung | 25.920 | 25.920 | 25.920 |
 | Agent-Tools: Anrufergebnis | 20.460 | 61.380 | 102.300 |
 | Alert | 17.280 | 17.280 | 17.280 |
@@ -230,7 +230,7 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Tagesbericht, Follow-up-Sequenz, Zahlung (täglich), Löschfrist | 6.958 | 19.575 | 32.140 |
 | Inbound (Rückrufe) | 2.701 | 10.066 | 20.051 |
 | Vorschlag umsetzen (Annahme: täglich warten Vorschläge, 8 Änderungen im Monat) | 1.008 | 1.008 | 1.008 |
-| **Summe** | **327.853** | **804.068** | **1.387.394** |
+| **Summe** | **329.173** | **805.388** | **1.388.714** |
 
 ### Tabelle F: Vorschläge, Ersparnis bei mittlerem Tempo
 
@@ -241,17 +241,17 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | V3 | Dispatcher hört nach „Find active calls“ auf, wenn keine Leitung frei ist | 57.287 | 91.316 | 127.310 |
 | V4 | „Find calls today“ durch ein Zählfeld an der Kampagne ersetzen | 27.900 | 158.827 | 389.928 |
 | V5 | Dispatcher-Takt alle 5 Minuten, nur 9–16 Uhr | 53.218 | 77.682 | 102.146 |
-| V6 | Dashboard: Zwischenspeicher 300 statt 60 Sekunden | 27.456 | 48.576 | 48.576 |
-| | **V1 bis V4 und V6 zusammen** | **130.607** | **283.964** | **516.374** |
-| | Verbrauch danach | 197.246 (197 %) | 520.104 (520 %) | 871.020 (871 %) |
+| V6 | Dashboard: Zwischenspeicher 300 statt 60 Sekunden | 28.512 | 49.632 | 49.632 |
+| | **V1 bis V4 und V6 zusammen** | **131.663** | **285.020** | **517.430** |
+| | Verbrauch danach | 197.510 (198 %) | 520.368 (520 %) | 871.284 (871 %) |
 
 ### Tabelle G: Wie viele Wählversuche passen in die Grenze
 
 | Budget für StepSales je Monat | Wählversuche je Arbeitstag, Stand `main` | nach V1 bis V4 und V6 |
 | --- | --- | --- |
-| 100.000 (100 % der Grenze) | 0 bis 1 (untere Zahl: die Grundlast liegt über dem Budget) | 55 bis 62 |
+| 100.000 (100 % der Grenze) | 0 bis 0 (untere Zahl: die Grundlast liegt über dem Budget) | 55 bis 62 |
 | 85.000 (85 % der Grenze) | keine (schon die Grundlast liegt über dem Budget) | 36 bis 42 |
-| 60.000 (60 % der Grenze) | keine (schon die Grundlast liegt über dem Budget) | 4 bis 11 |
+| 60.000 (60 % der Grenze) | keine (schon die Grundlast liegt über dem Budget) | 4 bis 10 |
 
 <!-- airtable-calls:end -->
 
@@ -261,15 +261,15 @@ Quelle: `dashboard/src/airtable.ts` (`loadRaw`, `MAX_PAGES`), `dashboard/src/ind
 
 | Größe | Wert | Art |
 | --- | --- | --- |
-| Anfragen je Abruf der Übersicht | 8: je eine für Config, Pakete, Angebote, Zahlungen, Fehler-Log, Kampagnen, dazu Leads und Anrufe der letzten 8 Tage je 100 eine | gezählt |
-| Formel | 6 + Seiten(Leads) + Seiten(Anrufe der letzten 8 Tage), je höchstens 20 Seiten (`MAX_PAGES`, die Rechnung liest den Wert aus dem Quelltext), also höchstens 46 | gezählt |
+| Anfragen je Abruf der Übersicht | 9: je eine für Config, Kanäle, Angebote, Zahlungen, Fehler-Log, Einreichungen, Kampagnen, dazu Leads und Anrufe der letzten 8 Tage je 100 eine | gezählt |
+| Formel | 7 + Seiten(Leads) + Seiten(Anrufe der letzten 8 Tage), je höchstens 20 Seiten (`MAX_PAGES`, die Rechnung liest den Wert aus dem Quelltext), also höchstens 47 | gezählt |
 | Zwischenspeicher | 60 Sekunden je Worker-Instanz (`CACHE_TTL_SECONDS`), mindestens 15 | gezählt |
 | Abruf durch die Seite | alle 60 Sekunden, solange das Fenster sichtbar ist (`REFRESH_MS`), und beim Zurückkehren in das Fenster | gezählt |
-| Folge | Der Zwischenspeicher ist bei jedem automatischen Abruf gerade abgelaufen. Ein sichtbares Fenster löst also rund 60 Abrufe je Stunde aus: 480 Anfragen je Stunde heute | gezählt |
+| Folge | Der Zwischenspeicher ist bei jedem automatischen Abruf gerade abgelaufen. Ein sichtbares Fenster löst also rund 60 Abrufe je Stunde aus: 540 Anfragen je Stunde heute | gezählt |
 | Sichtbar offen je Arbeitstag | 1 Stunde (Spanne: 15 Minuten bis 8 Stunden) | Annahme |
-| Je Monat bei 1 Stunde | 22 × 60 × 8 = 10.560. Bei 8 Stunden: 84.480 | Rechnung aus der Annahme |
+| Je Monat bei 1 Stunde | 22 × 60 × 9 = 11.880. Bei 8 Stunden: 95.040 | Rechnung aus der Annahme |
 
-Mit dem Betrieb wächst der Abruf: Bei 186 Wählversuchen je Tag stehen in 8 Tagen rund 1.116 Anrufe (12 Seiten), ein Abruf kostet dann 6 + 8 + 12 = 26 Anfragen. So rechnet Tabelle E.
+Mit dem Betrieb wächst der Abruf: Bei 186 Wählversuchen je Tag stehen in 8 Tagen rund 1.116 Anrufe (12 Seiten), ein Abruf kostet dann 7 + 8 + 12 = 27 Anfragen. So rechnet Tabelle E.
 
 Mehrere Fenster zur selben Zeit kosten kaum mehr, solange sie dieselbe Worker-Instanz treffen (ein Abruf je 60 Sekunden). Bei mehreren Instanzen kann es mehr sein (`dashboard/README.md`).
 
