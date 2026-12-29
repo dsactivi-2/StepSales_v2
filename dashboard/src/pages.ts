@@ -909,7 +909,8 @@ export function buildEvaluationDrill(
     transactions = [...rows.values()].reduce((sum, row) => sum + row.payments, 0);
   } else if (query.metric === 'unassigned') {
     // Ohne Anruf: diese Zahl lässt sich nicht als Anrufliste zeigen; die Zahl der Zahlungen bleibt sichtbar.
-    const count = ctx.payments.filter(({ payment, paidMonth, chain }) => payment.status === 'paid' && paidMonth === month && !chain).length;
+    // Mit Filter 0 wie auf der Seite: Zahlungen ohne Anruf gehören zu keiner Auswahl.
+    const count = !globalFilter ? 0 : ctx.payments.filter(({ payment, paidMonth, chain }) => payment.status === 'paid' && paidMonth === month && !chain).length;
     transactions = count;
     withoutCall = count;
   } else {
