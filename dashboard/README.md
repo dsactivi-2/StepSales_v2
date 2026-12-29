@@ -89,6 +89,25 @@ Stand: im Code, **noch nicht deployt**. Unter **Einstellungen → Anrufzeiten un
 - **Kein Durable Object:** Beginn und Ende des Fensters gehen immer beide in einem Airtable-Aufruf (ganz oder gar nicht), jeder andere Wert ist für sich gültig. Kein Zwischenstand kann das Wählen stoppen. Innerhalb einer Worker-Instanz laufen die Änderungen dieser Seite nacheinander, auch die der Leitungen; auf eine hängende oder abgebrochene Speicherung wartet die nächste höchstens 20 Sekunden (`INFLIGHT_WAIT_MS`). Das zweite Lesen vor dem Schreiben gibt es nur bei `settings_save`, nicht bei den Leitungen. Grenze: Speichern zwei Personen über verschiedene Instanzen im selben Augenblick, gilt der letzte Wert; er ist gültig, und beide Einträge stehen im Fehler-Log. Eine Sperre im Worker würde Änderungen direkt in Airtable ohnehin nicht abhalten.
 - Tests: `test/settings.test.ts` (führt auch das „Gate“ aus dem Quelltext des Dispatchers mit den angenommenen Werten aus), Oberfläche in `test/client-errors.test.ts`.
 
+## Kampagnen anlegen und bearbeiten (#831)
+
+Stand: im Code, **noch nicht deployt**. Karte „Kampagne anlegen oder bearbeiten“ und Knöpfe je Kampagnenkarte auf der Seite **Verkauf → Kampagnen** (`public/campaign-edit.js`, `src/campaign-edit.ts`). Leitfäden (#839) und Preise (#840) haben eigene Seiten; das Formular verlinkt dorthin.
+
+| Vorgang | Weg |
+| --- | --- |
+| Anlegen | `campaign_create`: `Status` ist immer `Entwurf`. Kampagnen-ID und das Häkchen `Testdaten` gibt es nur hier |
+| Bearbeiten | `campaign_update`: nur geänderte Felder, dazu der gesehene Stand (`seen`, alle Felder und `Status`) |
+| Pausieren, Fortsetzen | der vorhandene Schalter `campaign_status` aus `src/control.ts`, nur `Aktiv` ↔ `Pausiert` |
+
+- **Feste Liste** (`FIELDS`): `Kampagne`, `Kampagnen-ID`, `Produkt`, `Ziel`, `Verantwortlich`, `Start`, `Ende`, `Priorität`, `Anteil Leitungen %`, `Tageslimit Anrufe`, `Inbound-Bezug`, `Inbound-Hinweise`, `Notiz`. Jedes andere Feld lehnt der Server mit 400 `unknown_field` ab, auch `Status`. Test, Start, Beenden und `Rechtsgrundlage` bleiben in Airtable, eigene Rufnummern sind #243. Eine hier angelegte Kampagne ruft deshalb niemanden an, bis jemand sie in Airtable freigibt.
+- **Grenzen** wie `campaignOk` im Dispatcher und `agent/src/stepsales_agent/campaign.py`: Name 120, Produkt, Ziel und Inbound-Bezug je 600 Zeichen, höchstens 8 Inbound-Hinweise mit je 300; Priorität 1 bis 99, Anteil 0 bis 100, Tageslimit ganze Zahl ab 0; Ende nicht vor Start. Pflicht sind Name, Kampagnen-ID und Produkt.
+- **Reihenfolge:** frisch lesen, Stand vergleichen (409 `conflict`), Eintrag im Fehler-Log, erneut lesen, in einem Aufruf schreiben. Bleibt die Änderung danach aus, stellt ein zweiter Eintrag das richtig. Der Schalter `campaign_status` liest seit #831 ebenfalls vor dem Schreiben noch einmal: „Fortsetzen“ überschreibt kein inzwischen gesetztes „Beendet“.
+- **Personendaten:** Zu `Verantwortlich` und `Notiz` steht im Fehler-Log nur, dass sich das Feld geändert hat, ebenso bei jedem Text, der wie eine E-Mail-Adresse oder Telefonnummer aussieht. Einen Namen in einem anderen Freitext erkennt der Worker nicht. Das Workers-Log nennt nur Feldnamen.
+- **Kein doppelter Datensatz:** Airtable kennt keine eindeutigen Felder. Alle Aktionen laufen darum nacheinander durch das vorhandene Durable Object `PRICE_LOCK`, in der eigenen Instanz `campaigns`: keine neue Klasse, keine Migration. Derselbe Entwurf noch einmal ergibt „gibt es schon“, eine vergebene Kampagnen-ID 409 `campaign_exists`. Ohne Bindung oder `AIRTABLE_WRITE_TOKEN` 503 `not_configured`.
+- **Restfenster:** Eine Änderung direkt in Airtable oder durch den Kampagnen-Import genau zwischen dem zweiten Lesen und dem Schreiben sieht der Worker nicht.
+- **Aufwand:** `GET /api/campaign?id=…` liest beim Öffnen des Formulars einen Datensatz (eine Anfrage, kein Zwischenspeicher). Speichern braucht 4 Anfragen, im Fehlerfall höchstens 6.
+- Tests: `test/campaign-edit.test.ts`.
+
 ## Seite „Verbindungen“ (#845)
 
 **Noch nicht deployt.** Unter **Technik → Verbindungen** (`#setup`, Daten von `/api/setup`, `src/setup.ts`) steht je System „Verbunden“ oder der nächste Schritt in einfachen Worten. „Verbunden“ heißt nur: Ein lesender Abruf hat gerade geklappt. Schreiben, Anrufe und Zahlungen prüft die Seite nicht.
@@ -391,6 +410,7 @@ src/watch.ts      Wächter im Zeitplan: Ausfälle an Telegram, abgestürzte Work
 src/webhooks.ts   Signierte Webhook-Aufträge bei Störungen, Wiederholung, Stundenobergrenze, Telegram-Hinweis (#836)
 src/pricing.ts    Preise und Ablauf: Kanäle, alte Pakete und Einkaufspreise, Abfrageliste, Einreichungen; Preisprotokoll und Prüfung (#840, #896)
 src/price-lock.ts Durable Object PRICE_LOCK: führt Preisänderungen nacheinander aus (#840)
+src/campaign-edit.ts  Kampagnen als Entwurf anlegen und bearbeiten: feste Feldliste ohne Status, Protokoll vor Änderung, Sperre über PRICE_LOCK (#831)
 src/texts.ts      Texte verwalten: Vorschau, Platzhalterprüfung, Versionsschutz, Protokoll vor Änderung, Verlauf im KV (#839)
 src/text-lock.ts  Durable Object TEXT_LOCK: führt Textaktionen je Zeile nacheinander aus (#839)
 src/settings.ts   Anrufzeiten, Sperrtage, Versuche aus Config: feste Liste, Prüfung wie im Dispatcher, Protokoll vor Änderung (#846)

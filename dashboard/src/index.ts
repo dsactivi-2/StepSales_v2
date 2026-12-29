@@ -15,6 +15,7 @@ import { buildStatus, type StatusEnv } from './status.ts';
 import type { Lang, Raw, Scope, WatchStore } from './types.ts';
 import { handleOpenProposals, handlePage, invalidatePricingCache, invalidateScheduleCache, invalidateSettingsCache, invalidateTextsCache, resetPagesForTests, type PageSource } from './page-routes.ts';
 import { parseScheduleAction, runScheduleAction } from './schedule.ts';
+import { parseCampaignAction, runCampaignAction } from './campaign-edit.ts';
 import { parsePricingAction, runPricingUpdate, type PricingEnv } from './pricing.ts';
 import { parseTextAction, runTextAction, type TextEnv } from './texts.ts';
 import { parseSettingsAction, runSettingsAction, settingsInOrder } from './settings.ts';
@@ -340,6 +341,16 @@ async function control(request: Request, env: Env, deps: Deps, viewer: string): 
     // Auch nach einem Fehler: Bei conflict oder unklarem Ausgang ist der gemerkte Stand alt.
     invalidateSettingsCache();
     if (result.ok && result.changed) markStale();
+    return json(result, result.ok ? 200 : result.status);
+  }
+  // #831: Kampagne als Entwurf anlegen oder bearbeiten; feste Liste in campaign-edit.ts, nie mit Status.
+  if (actionName === 'campaign_create' || actionName === 'campaign_update') {
+    const action = parseCampaignAction(body);
+    if (typeof action === 'string') return json({ ok: false, code: action }, 400);
+    const result = await runCampaignAction(action, env as unknown as PricingEnv, viewer, now);
+    log(result.ok ? 'log' : 'error', { message: 'campaign_edit', viewer, action: action.action, fields: Object.keys(action.values), ...(result.ok ? { changed: result.changed } : { code: result.code }) });
+    // Auch nach einem Fehler: Bei conflict oder unklarem Ausgang ist der gemerkte Stand alt.
+    markStale();
     return json(result, result.ok ? 200 : result.status);
   }
   const parsed = parseControl(body);

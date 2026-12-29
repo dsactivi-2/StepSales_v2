@@ -274,7 +274,7 @@ Ein Eintrag ohne zweiten Eintrag heißt also in aller Regel: ausgeführt. Nach `
 
 Warum: Vorher schrieb der Worker erst den Wert und nahm ihn zurück, wenn der Eintrag scheiterte. Schalteten zwei Personen fast gleichzeitig auf denselben Wert und scheiterte bei einer der Eintrag, setzte deren Rücknahme die protokollierte Änderung der anderen zurück (#364). Airtable hat am Datensatz keine Versionsnummer, daran ließ sich der eigene Schreibvorgang nicht erkennen.
 
-Grenze: Airtable kennt kein bedingtes Schreiben. Ändern zwei Personen Leitungen, Kampagne oder Scraping fast gleichzeitig, gewinnt die zuletzt gespeicherte Änderung; beide stehen im Fehler-Log. Die Reihenfolge der Einträge muss dabei nicht die Reihenfolge des Schreibens sein. Den Wählbetrieb betrifft das nicht, weil das Dashboard ihn nur ausschaltet.
+Grenze: Airtable kennt kein bedingtes Schreiben. Ändern zwei Personen Leitungen, Kampagne oder Scraping fast gleichzeitig, gewinnt die zuletzt gespeicherte Änderung; beide stehen im Fehler-Log. Die Reihenfolge der Einträge muss dabei nicht die Reihenfolge des Schreibens sein. Den Wählbetrieb betrifft das nicht, weil das Dashboard ihn nur ausschaltet. Bei der Kampagne liest der Worker seit #831 (noch nicht deployt) nach dem Eintrag noch einmal und bricht bei einem inzwischen geänderten Status mit 409 `conflict` ab.
 
 Schutz: nur angemeldet (Access und `ALLOWED_EMAILS`), nur `POST` mit JSON vom eigenen Ursprung (gegen Anfragen fremder Seiten mit dem Access-Cookie).
 
@@ -459,6 +459,28 @@ Kontrolle nach dem Deploy:
 | Mehr Leitungen als die Obergrenze | abgelehnt (`over_hard_limit`), Airtable unverändert |
 
 **Zurück zum alten Wert:** Er steht im Fehler-Log unter `Meldung` → `alt`; auf der Seite oder direkt in Airtable eintragen.
+
+### Kampagnen anlegen und bearbeiten (#831)
+
+Stand 2026-12-29: im Code, **noch nicht deployt**, nur mit lokalen Ersatzdiensten geprüft. Kein neues Secret, keine Migration; genutzt wird die vorhandene Bindung `PRICE_LOCK` (eigene Instanz `campaigns`). Der Schreib-Token braucht Lese- und Schreibrecht für `Kampagnen` und `Fehler-Log`, wie für die Schalter. Felder, Grenzen und Ablauf: [`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Kampagnen anlegen und bearbeiten“. Der Wortlaut in [ADR-0029](../adr/0029-verwaltung-airtable-interface-und-voice-control.md) wartet noch auf die Bestätigung durch den Owner.
+
+Kontrolle nach dem Deploy (mit Häkchen „Als Testdaten kennzeichnen“):
+
+| Prüfung | Erwartet |
+| --- | --- |
+| Neue Kampagne mit Name, Kampagnen-ID `TEST_…` und Produkt anlegen | ein Datensatz mit `Status` = `Entwurf`, `Rechtsgrundlage` leer; vorher ein Eintrag „Voice Control: Kampagne TEST_… als Entwurf angelegt“ |
+| Dieselbe Eingabe noch einmal | „Diesen Entwurf gibt es schon“, kein zweiter Datensatz |
+| Ziel ändern | Eintrag mit altem und neuem Wert, danach die Änderung |
+| `Verantwortlich` ändern | im Eintrag nur der Feldname, kein Wert |
+| Zwei Tabs mit demselben Stand, beide speichern | der zweite bekommt „inzwischen geändert“ (409 `conflict`) und den neuen Stand im Formular |
+| Kampagne im Status `Aktiv` oder `Test` bearbeiten (Rückfrage ansehen, abbrechen) | die Rückfrage nennt die Folge für laufende Anrufe |
+
+| Meldung | Vorgehen |
+| --- | --- |
+| „Unklar, ob gespeichert wurde“ (`change_unclear`) | in Airtable `Kampagnen` nach der Kampagnen-ID ansehen; erneutes Anlegen mit denselben Werten legt nichts doppelt an, wenn der Entwurf schon steht |
+| `lock_failed` | Durable Object hat nicht geantwortet; Fehler-Log und Kampagne ansehen, dann erneut versuchen |
+
+**Zurück zum alten Wert:** Er steht im Fehler-Log unter `Meldung` → `alt` (außer bei Personendaten: dort hilft nur der Verlauf des Datensatzes in Airtable). Gelöscht wird eine falsch angelegte Kampagne in Airtable.
 
 ### Seite „Verbindungen“ (#845)
 
