@@ -1,6 +1,6 @@
 # ADR-0042: Durable Object `PRICE_LOCK` serialisiert Preisänderungen in Voice Control
 
-- **Status:** Vorgeschlagen (Technik in PR zu #840; Deploy durch den Owner)
+- **Status:** Akzeptiert (Denis, Fragenboard 2026-12-29); Technik im PR zu #840
 - **Datum:** 2026-12-29
 - **Issue:** #840
 - **Verwandt:** ergänzt [ADR-0029](0029-verwaltung-airtable-interface-und-voice-control.md) nur für Preise; nutzt dasselbe Muster wie ADR-0041 für Texte, berührt die Schalter nicht.

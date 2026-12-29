@@ -43,9 +43,9 @@ lk sip inbound list; lk sip dispatch list
 
 **Höchstdauer eingehender Anrufe (#911, nicht ausgeführt, nur nach „bestätige“).** Ausgehend gibt der Agent LiveKit bei jedem Anruf eine Grenze mit. Eingehend geht das nur am Trunk: Feld `max_call_duration` ([SIP-API](https://docs.livekit.io/reference/telephony/sip-api/), gelesen am 2026-12-29). Ohne Wert gilt die Obergrenze des SIP-Dienstes. Der eigene Wächter des Agents (`_limit_duration`) bleibt und muss zuerst greifen.
 
-1. Wert festlegen: größte erlaubte Gesprächsgrenze + 90 Sekunden Abschluss + 180 Sekunden Reserve. Bei `Config.max_call_seconds` = 600 sind das 870 Sekunden. Wer `Config.max_call_seconds` erhöht, muss den Trunk mitziehen; mit 2070 Sekunden passt jeder erlaubte Wert (höchstens 1800).
+1. Wert: **2070 Sekunden** (entschieden von Denis, 2026-12-29). Rechnung: größte erlaubte Gesprächsgrenze + 90 Sekunden Abschluss + 180 Sekunden Reserve. Bei `Config.max_call_seconds` = 600 sind das 870 Sekunden. Wer `Config.max_call_seconds` erhöht, muss den Trunk mitziehen; mit 2070 Sekunden passt jeder erlaubte Wert (höchstens 1800).
 2. `lk sip inbound update` (CLI 3.0.2) hat dafür keinen eigenen Schalter, nur den Weg über eine JSON-Datei. Die Datei **ersetzt den ganzen Trunk**. Deshalb zuerst mit `lk sip inbound list --json` den heutigen Stand sichern und alle Felder übernehmen, auch `allowed_numbers`, sonst fällt die Sperre auf Testnummern weg.
-3. In der Datei `"max_call_duration": "870s"` ergänzen, `lk sip inbound update --id <INBOUND_TRUNK_ID> <Datei>`, danach mit `lk sip inbound list --json` alle Felder vergleichen.
+3. In der Datei `"max_call_duration": "2070s"` ergänzen, `lk sip inbound update --id <INBOUND_TRUNK_ID> <Datei>`, danach mit `lk sip inbound list --json` alle Felder vergleichen.
 4. Testanruf von einer Testnummer: Das Gespräch endet weiter über die Verabschiedung der Agentin, nicht durch LiveKit.
 
 Rücknahme: die gesicherte Fassung mit demselben Befehl zurückspielen.
