@@ -59,6 +59,11 @@ def _source_titles() -> dict[str, str]:
     return titles
 
 
+def _not_in_n8n(cells: list[str]) -> bool:
+    """Nur Quelltext: In n8n noch nicht angelegt, also ohne ID und ohne Zeile in „Stand in n8n“."""
+    return cells[1].startswith("noch nicht in n8n")
+
+
 def _stand_rows() -> dict[str, list[str]]:
     text = README.read_text(encoding="utf-8")
     section = text.split("\n## Stand in n8n\n", 1)[1].split("\n## ", 1)[0]
@@ -106,8 +111,9 @@ def test_overview_rows_without_source_are_marked_archived() -> None:
 
 
 def test_stand_table_and_overview_list_the_same_active_workflows() -> None:
-    titles = set(_source_titles())
-    overview_names = set(_overview_rows())
+    pending = {name for name, cells in _overview_rows().items() if _not_in_n8n(cells)}
+    titles = set(_source_titles()) - pending
+    overview_names = set(_overview_rows()) - pending
     stand_names = set(_stand_rows())
     assert stand_names == titles, f"Stand-Tabelle weicht von den Quellen ab: {stand_names ^ titles}"
     non_archived = {
@@ -118,19 +124,22 @@ def test_stand_table_and_overview_list_the_same_active_workflows() -> None:
 
 def test_overview_ids_are_unique_and_well_formed() -> None:
     ids: dict[str, str] = {}
-    for name, cells in _overview_rows().items():
+    rows = {name: cells for name, cells in _overview_rows().items() if not _not_in_n8n(cells)}
+    for name, cells in rows.items():
         match = ID_RE.search(cells[1])
         assert match, f"Keine Workflow-ID in der Übersicht bei {name}"
         workflow_id = match.group(1)
         assert workflow_id not in ids, f"ID {workflow_id} doppelt: {ids[workflow_id]} und {name}"
         ids[workflow_id] = name
-    titles = set(_source_titles())
+    titles = {name for name in _source_titles() if not _not_in_n8n(_overview_rows()[name])}
     assert set(ids.values()) >= titles
 
 
 def test_workflow_references_use_the_id_from_overview() -> None:
     overview_ids = {}
     for name, cells in _overview_rows().items():
+        if _not_in_n8n(cells):
+            continue
         match = ID_RE.search(cells[1])
         assert match, name
         overview_ids[name] = match.group(1)

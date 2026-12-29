@@ -9,7 +9,7 @@
 | --- | --- |
 | Telegram-Gruppe „StepSales Telegram“ (Bot @Verena_StepSales_bot) | kommt an |
 | E-Mail an `Config.alarm_email` | **kommt heute nicht an:** In n8n fehlt die Gmail-Anmeldung, der Mail-Zweig scheitert |
-| Voice Control | Fehler-Log auf der Übersicht und Seite „Fehler und Alerts“ (deployt seit 2026-12-14) |
+| Voice Control | Fehler-Log auf der Startseite und Seite „Fehler und Alerts“ (deployt seit 2026-12-14) |
 
 Quelle: [`n8n/workflows/README.md`](../../n8n/workflows/README.md), Zeilen „Alert“ und „Tagesbericht“ der Übersicht.
 
@@ -33,7 +33,7 @@ Dashboard: https://vc.activi.io
 - Zusätzlich erkennt der Alert selbst drei Fälle und schreibt sie ins Fehler-Log: Kill-Switch automatisch ausgelöst, Mail fehlgeschlagen, Anruf ohne Ergebnis. Ein vierter kommt mit #536 dazu (in n8n seit 2026-12-22): „Dispatcher läuft nicht“; er greift nur bei eingeschaltetem Wählbetrieb und in der Anrufzeit. Ein fünfter mit #223 (in n8n seit 2026-12-22): „Kostendeckel erreicht“ beim Holen neuer Anzeigen, eine Meldung je Lead-Regel und Monat; „Lead-Quellen (TheirStack)“ ist derzeit inaktiv, bis dahin gibt es keine solche Meldung. Ein sechster mit #669 (in n8n übernommen, „Alert“ ist aktiv): „Agentin stumm“ bei einem eingehenden Anruf.
 - „Fehler der Agentin“ (#697) schreibt „Agent-Tools“ ins Fehler-Log; der Zweig ist seit 2026-12-23 in n8n und „Agent-Tools“ seit demselben Tag aktiv (in n8n gelesen); die Agents laufen im Web-Test.
 - Höchstens 20 Zeilen je Nachricht (`Config.alert_max_items`), der Rest: „… und N weitere im Fehler-Log.“
-- Jeder Eintrag wird **einmal** gemeldet. Er bleibt offen, bis jemand in Airtable `Erledigt` setzt.
+- Jeder Eintrag wird vom Alert **einmal** gemeldet. Er bleibt offen, bis jemand in Airtable `Erledigt` setzt; bis dahin erinnert Voice Control alle 4 Stunden zwischen 8 und 20 Uhr mit einer gesammelten Nachricht 🔔 (#895, noch nicht deployt).
 
 ### Wächter: Alarm, wenn der Alarm selbst ausfällt
 
@@ -44,6 +44,7 @@ Deployt am 2026-12-23 mit Version `b96c7e06` (#696). „Alert“ läuft in n8n u
 | Alarm (Anfang der Zeile) | Bedeutung | Was tun |
 | --- | --- | --- |
 | 🔴 **Kill-Switch ausgelöst** | Ein Fehler in Dispatcher, Ergebnisabgleich oder Agent-Tools hat das Wählen automatisch gestoppt (`dial_enabled` = `false`) | Nichts einschalten. Ursache steht in Airtable `Config` → Zeile `dial_enabled` → `Beschreibung` (`AUTO-STOP <Zeit>: <Workflow> / <Node>: <Fehler>`). Vorgehen: [`kill-switch.md`](../runbooks/kill-switch.md), „Ursache prüfen“ und „Wieder freigeben“ |
+| 🔴 **Zahlung abgebrochen** (#895, noch nicht in n8n) | Eine Rechnung oder die Verarbeitung einer Zahlung ist technisch gescheitert. Die Anrufe laufen weiter | Link in der Meldung öffnen; in Stripe prüfen, ob die Rechnung angelegt und verschickt ist; nachholen, dann in Airtable `Erledigt` setzen |
 | 🟠 **Dispatcher läuft nicht** (#536, in n8n seit 2026-12-22; wirkt nur bei eingeschaltetem Wählbetrieb) | Das Wählen ist eingeschaltet und es ist Anrufzeit, aber der Dispatcher hat sich seit mehr als 10 Minuten nicht gemeldet. Es wird nicht gewählt. Kommt einmal je Tag | In n8n nachsehen, ob „StepSales – Dispatcher“ aktiv ist und was die letzten Ausführungen zeigen: [`kill-switch.md`](../runbooks/kill-switch.md), „Dispatcher läuft nicht“ |
 | 🟠 **Kostendeckel erreicht** (#223, in n8n seit 2026-12-22) | Eine Lead-Regel hat ihren Kostendeckel für den Monat verbraucht und holt bis zum Monatsende keine neuen Anzeigen. Vorhandene Leads werden weiter angerufen. Kommt einmal je Lead-Regel und Monat, beim ersten Start, den der Deckel verhindert | Nichts, wenn das so gewollt ist: Im neuen Monat geht es von selbst weiter. Sonst entscheidet Denis über einen höheren Deckel (Airtable, `Lead-Regeln`, `Kostendeckel USD je Monat`) |
 | 🟠 **Kostendeckel zu niedrig** (#223, in n8n seit 2026-12-22) | Der Kostendeckel je Lauf reicht nicht für eine einzige Anzeige; die Lead-Regel holt nichts | Denis entscheidet über den Wert (Airtable, `Lead-Regeln`, `Kostendeckel USD je Lauf`) |
@@ -90,7 +91,7 @@ Die Zahlen sind Beispiele. „(+N Test)“ heißt: so viele Testdaten zusätzlic
 
 | Zeile | Achten auf |
 | --- | --- |
-| Anrufe, Gespräche | Plötzlich 0 an einem Werktag: Wählbetrieb gestoppt? Voice Control, Kachel „Wählbetrieb laut Config“ |
+| Anrufe, Gespräche | Plötzlich 0 an einem Werktag: Wählbetrieb gestoppt? Voice Control, Kachel „Wählbetrieb“ |
 | Ergebnisse | viele `failed`: technisches Problem, Issue anlegen. `no_answer` enthält auch Personen, die mitten im Gespräch aufgelegt haben |
 | Fehler | „offen insgesamt“ größer 0: Fehler-Log ansehen und erledigen |
 

@@ -403,6 +403,16 @@ export interface AlertsExtra {
   truncated: string[];
 }
 
+/** Offene wichtige Fehler für den Hinweis auf jeder Seite (#895). */
+export interface OpenAlarms {
+  critical: number;
+  error: number;
+  /** Nicht erledigte Wächter-Einträge; null = Speicher nicht lesbar. */
+  watch: number | null;
+  /** Das Fehler-Log ist abgeschnitten: Es sind mindestens so viele. */
+  partial: boolean;
+}
+
 /** Minimaler KV-Speicher wie WATCH_STATE (Cloudflare KV); Tests setzen einen eigenen ein. */
 export interface WatchStore {
   get(key: string): Promise<string | null>;
@@ -604,9 +614,9 @@ export interface TranscriptItem {
 /**
  * ok = Transkript gelesen; missing = zu diesem Anruf liegt keines in der Ablage; invalid = die Datei ist nicht
  * lesbar; not_configured = keine Ablage angeschlossen; no_call_id = der Anruf hat keine Call-ID;
- * error = die Ablage hat nicht geantwortet.
+ * error = die Ablage hat nicht geantwortet; forbidden = die Person steht nicht in TRANSKRIPT_PERSONEN (#180).
  */
-export type TranscriptState = 'ok' | 'missing' | 'invalid' | 'not_configured' | 'no_call_id' | 'error';
+export type TranscriptState = 'ok' | 'forbidden' | 'missing' | 'invalid' | 'not_configured' | 'no_call_id' | 'error';
 
 export interface TranscriptPage extends PageBase {
   page: 'transcript';
