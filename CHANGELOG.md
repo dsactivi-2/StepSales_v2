@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-29
+
+- **fix:** fix(n8n): kurze Störungen, doppelte Mails und Ergebnisabgleich (#890, #891, #892) (#927) – @dsactivi-2
+
 Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung: [SemVer](https://semver.org/lang/de/).
 
 ## [Unreleased]
