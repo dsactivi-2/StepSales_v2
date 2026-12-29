@@ -139,7 +139,8 @@ def test_the_model_never_runs_next_to_write_access() -> None:
     assert "OPENROUTER_API_KEY" not in PUBLISH and "OPEN_ROUTER_API_KEY" not in PUBLISH
     assert "opencode run" not in PUBLISH
     # Fremde Kommentare und fremde Issues sind im öffentlichen Repo kein Auftrag.
-    assert 'select(.user.login == "dsactivi-2")' in WORK
+    # Nur Kommentare von dsactivi-2 und adelddev werden als Kontext eingelesen.
+    assert 'select(.user.login == "dsactivi-2" or .user.login == "adelddev")' in WORK
 
 
 def test_openrouter_receives_the_repo_secret() -> None:
@@ -243,8 +244,8 @@ def test_ask_and_pitaj_are_read_only_modes() -> None:
         'echo "sprache=$sprache" >> "$GITHUB_OUTPUT"',
         "steps.modus.outputs.modus != 'ask'",
         "steps.modus.outputs.modus != 'pitaj'",
-        'if [ "$MODUS" = "normal" ] || [ "$MODUS" = "confirm" ]; then',
-        '"$MODUS" != "normal" ] && [ "$MODUS" != "confirm" ]',
+        'if [ "$MODUS" = "normal" ] || [ "$MODUS" = "confirm" ] || [ "$MODUS" = "fix" ]; then',
+        '"$MODUS" != "normal" ] && [ "$MODUS" != "confirm" ] && [ "$MODUS" != "fix" ]',
         "modus: ${{ steps.modus.outputs.modus }}",
         "sprache: ${{ steps.modus.outputs.sprache }}",
         "Du bist im Modus /oc ask: Du antwortest nur und änderst nichts.",
@@ -272,7 +273,7 @@ def test_language_commands_english_bosnian_german() -> None:
         "Answer in simple English without unnecessary jargon.",
         "1. The problem in 1–2 simple sentences.",
         "Concrete next steps; clearly mark what the owner must approve, activate or deploy",
-        'if [ "$MODUS" = "normal" ] || [ "$MODUS" = "confirm" ]; then',
+        'if [ "$MODUS" = "normal" ] || [ "$MODUS" = "confirm" ] || [ "$MODUS" = "fix" ]; then',
         'if [ "$SPRACHE" = "bs" ]; then',
         "Antworte vollständig auf Bosnisch (latinica)",
         'elif [ "$SPRACHE" = "en" ]; then',

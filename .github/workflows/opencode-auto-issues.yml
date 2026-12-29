@@ -1,0 +1,232 @@
+name: OpenCode – Auto-Scanner für Issues
+
+# Scannt alle 15 Minuten offene Issues und startet OpenCode für lösbare.
+#
+# Regeln:
+# - prio:sofort überspringt die Backlog-Reihenfolge und wird immer zuerst gestartet.
+# - Issues mit owner:denis oder owner:adel werden nicht angefasst.
+# - Issues mit Label "in-work" werden übersprungen (Agent arbeitet bereits).
+# - Issues mit offenem PR (Closes/Fixes/Resolves #N im PR-Text) werden übersprungen.
+# - Issues mit offener Abhängigkeit (Wartet auf: #N) werden übersprungen.
+# - Cooldown: 60 Minuten nach gescheitertem Lauf, bevor dasselbe Issue erneut gestartet wird.
+# - Max 5 Issues parallel pro Scanner-Runde.
+# - Kein Tages-Budget-Limit.
+# - Standardmodell: DeepSeek V4.1 Flash 1214 (über opencode.yml).
+#
+# Labels:
+# - in-work: wird gesetzt, wenn der Scanner ein Issue startet; der Scanner räumt es auf,
+#   wenn der Lauf abgeschlossen ist und kein offener PR existiert.
+# - prio:sofort: überspringt Backlog-Reihenfolge, wird immer zuerst bearbeitet.
+#
+# Reihenfolge: prio:sofort zuerst → ehemaliger Backlog (kleinste Stufe) → prio:critical →
+#   prio:high → prio:medium → prio:low → ältestes Issue zuerst.
+#
+# Entscheidungen: Denis, Chat, 2026-12-28/29.
+'on':
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: opencode-auto-issues-scan
+  cancel-in-progress: false
+
+jobs:
+  scannen:
+    if: github.repository == 'dsactivi-2/StepSales_v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write
+      contents: read
+      actions: write
+      pull-requests: read
+    steps:
+      - name: Labels sicherstellen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh label create "in-work" --repo "$GH_REPO" --color "FBCA04" --description "Agent arbeitet an diesem Issue" 2>/dev/null || true
+          gh label create "prio:sofort" --repo "$GH_REPO" --color "B60205" --description "Höchste Priorität, überspringt Backlog-Reihenfolge" 2>/dev/null || true
+
+      - name: Stale in-work Labels aufräumen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COOLDOWN_SEC: "3600"
+        run: |
+          set -euo pipefail
+          inwork=$(gh issue list --repo "$GH_REPO" --state open --label "in-work" --limit 200 \
+            --json number)
+          [ "$(jq 'length' <<< "$inwork")" -eq 0 ] && { echo "Keine in-work Issues."; exit 0; }
+
+          runs_raw=$(gh api --paginate --slurp \
+            "repos/$GH_REPO/actions/workflows/opencode.yml/runs?per_page=100" 2>/dev/null) || {
+            echo "::warning::Workflow-Läufe nicht lesbar; Aufräumen übersprungen."
+            exit 0
+          }
+          runs=$(jq '[.[]? | (.workflow_runs // [])[] | {
+            status: ((.status // "") | ascii_downcase),
+            conclusion: ((.conclusion // "") | ascii_downcase),
+            displayTitle: (.display_title // ""),
+            createdAt: (.created_at // "")
+          }]' <<< "$runs_raw")
+
+          open_prs=$(gh pr list --repo "$GH_REPO" --state open --limit 200 \
+            --json number,body,headRefName)
+
+          while IFS= read -r issue; do
+            nr=$(jq -r '.number' <<< "$issue")
+            if jq -e --arg p "OpenCode #$nr:" 'any(.[]; (.displayTitle | startswith($p)) and
+              (.status == "queued" or .status == "in_progress" or .status == "waiting" or
+               .status == "pending" or .status == "requested"))' <<< "$runs" > /dev/null 2>&1; then
+              continue
+            fi
+            if jq -e --arg nr "$nr" 'any(.[]; (.body // "" | test("(?i)(closes|fixes|resolves)\\s+#" + $nr + "\\b")) or
+              (.headRefName // "" | test("(^|/)" + $nr + "(-|/|$)")))' <<< "$open_prs" > /dev/null 2>&1; then
+              continue
+            fi
+            letzter=$(jq --arg p "OpenCode #$nr:" '[.[] | select(.displayTitle | startswith($p)) |
+              select(.status == "completed")] | sort_by(.createdAt) | last' <<< "$runs")
+            if [ "$letzter" != "null" ] && [ -n "$letzter" ]; then
+              alter=$(jq -r '(now - (.createdAt | fromdateiso8601)) | floor' <<< "$letzter")
+              if [ "$alter" -gt "$COOLDOWN_SEC" ]; then
+                echo "Issue #$nr: in-work entfernt (letzter Lauf vor ${alter}s, Cooldown $COOLDOWN_SEC s)"
+                gh issue edit "$nr" --repo "$GH_REPO" --remove-label "in-work" 2>/dev/null || true
+              fi
+            else
+              echo "Issue #$nr: in-work entfernt (kein Lauf gefunden)"
+              gh issue edit "$nr" --repo "$GH_REPO" --remove-label "in-work" 2>/dev/null || true
+            fi
+          done < <(jq -c '.[]' <<< "$inwork")
+
+      - name: Lösbare Issues finden und starten
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MAX_PARALLEL: "5"
+          COOLDOWN_SEC: "3600"
+        run: |
+          set -euo pipefail
+
+          # --- Daten laden ---
+          issues=$(gh issue list --repo "$GH_REPO" --state open --limit 200 \
+            --json number,title,labels,createdAt,body)
+
+          runs_raw=$(gh api --paginate --slurp \
+            "repos/$GH_REPO/actions/workflows/opencode.yml/runs?per_page=100" 2>/dev/null) || {
+            echo "::error::Workflow-Läufe nicht lesbar."
+            exit 1
+          }
+          runs=$(jq '[.[]? | (.workflow_runs // [])[] | {
+            status: ((.status // "") | ascii_downcase),
+            conclusion: ((.conclusion // "") | ascii_downcase),
+            displayTitle: (.display_title // ""),
+            createdAt: (.created_at // "")
+          }]' <<< "$runs_raw")
+
+          open_prs=$(gh pr list --repo "$GH_REPO" --state open --limit 200 \
+            --json number,body,headRefName)
+
+          # --- Hilfsfunktionen ---
+          hat_pr() {
+            jq -e --arg nr "$1" 'any(.[]; (.body // "" | test("(?i)(closes|fixes|resolves)\\s+#" + $nr + "\\b")) or
+              (.headRefName // "" | test("(^|/)" + $nr + "(-|/|$)")))' <<< "$open_prs" > /dev/null 2>&1
+          }
+
+          lauf_aktiv() {
+            jq -e --arg p "OpenCode #$1:" 'any(.[]; (.displayTitle | startswith($p)) and
+              (.status == "queued" or .status == "in_progress" or .status == "waiting" or
+               .status == "pending" or .status == "requested"))' <<< "$runs" > /dev/null 2>&1
+          }
+
+          cooldown_aktiv() {
+            jq -e --arg p "OpenCode #$1:" --argjson cd "$COOLDOWN_SEC" 'any(.[]; 
+              (.displayTitle | startswith($p)) and
+              (.status == "completed") and
+              (.conclusion != "success") and
+              ((.createdAt | fromdateiso8601) > (now - $cd)))' <<< "$runs" > /dev/null 2>&1
+          }
+
+          wartet_auf_offen() {
+            local body="$1"
+            local zeilen nummern
+            zeilen=$(echo "$body" | grep -iP 'wartet\s+auf' || true)
+            [ -z "$zeilen" ] && return 1
+            nummern=$(echo "$zeilen" | grep -oP '#\K[0-9]+' | sort -u)
+            [ -z "$nummern" ] && return 1
+            while IFS= read -r dep_nr; do
+              [ -z "$dep_nr" ] && continue
+              state=$(gh api "repos/$GH_REPO/issues/$dep_nr" --jq '.state' 2>/dev/null || echo "open")
+              if [ "$state" = "open" ]; then
+                return 0
+              fi
+            done <<< "$nummern"
+            return 1
+          }
+
+          # --- Kandidaten filtern und sortieren ---
+          kandidaten=$(jq -c '
+            [.[] |
+              select(any(.labels[]; .name == "owner:denis" or .name == "owner:adel") | not) |
+              select(any(.labels[]; .name == "in-work") | not) |
+              (any(.labels[]; .name == "prio:sofort")) as $sofort |
+              (any(.labels[]; .name | startswith("Backlog "))) as $backlog |
+              select($sofort or ($backlog | not)) |
+              (if $sofort then 0 else 1 end) as $sort_gruppe |
+              (if any(.labels[]; .name == "prio:critical") then 0
+               elif any(.labels[]; .name == "prio:high") then 1
+               elif any(.labels[]; .name == "prio:medium") then 2
+               elif any(.labels[]; .name == "prio:low") then 3
+               else 4 end) as $sort_prio |
+              {number, title, body: (.body // ""), sort_gruppe: $sort_gruppe, sort_prio: $sort_prio}
+            ] | sort_by(.sort_gruppe, .sort_prio, .number)
+          ' <<< "$issues")
+
+          anzahl=$(jq 'length' <<< "$kandidaten")
+          echo "Kandidaten nach Label-Filter: $anzahl"
+
+          # --- Starten ---
+          gestartet=0
+          while IFS= read -r issue; do
+            [ "$gestartet" -ge "$MAX_PARALLEL" ] && break
+
+            nr=$(jq -r '.number' <<< "$issue")
+            titel=$(jq -r '.title' <<< "$issue")
+            body=$(jq -r '.body' <<< "$issue")
+
+            if hat_pr "$nr"; then
+              echo "#$nr: offener PR vorhanden → überspringen"
+              continue
+            fi
+            if lauf_aktiv "$nr"; then
+              echo "#$nr: OpenCode läuft bereits → überspringen"
+              continue
+            fi
+            if cooldown_aktiv "$nr"; then
+              echo "#$nr: Cooldown aktiv → überspringen"
+              continue
+            fi
+            if wartet_auf_offen "$body"; then
+              echo "#$nr: offene Abhängigkeit → überspringen"
+              continue
+            fi
+
+            echo "#$nr ($titel): starte OpenCode"
+            gh issue edit "$nr" --repo "$GH_REPO" --add-label "in-work" 2>/dev/null || true
+
+            if gh workflow run opencode.yml --repo "$GH_REPO" --ref main -f issue="$nr"; then
+              gestartet=$((gestartet + 1))
+              gh issue comment "$nr" --repo "$GH_REPO" \
+                --body "**Auto-Scanner**: OpenCode gestartet. [Scanner-Lauf ansehen](https://github.com/$GH_REPO/actions/workflows/opencode-auto-issues.yml)" || true
+            else
+              echo "::warning::Issue #$nr: OpenCode konnte nicht gestartet werden."
+              gh issue edit "$nr" --repo "$GH_REPO" --remove-label "in-work" 2>/dev/null || true
+            fi
+          done < <(jq -c '.[]' <<< "$kandidaten")
+
+          echo "Gestartet: $gestartet von max $MAX_PARALLEL"
