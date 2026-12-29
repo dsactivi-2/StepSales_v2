@@ -66,22 +66,27 @@ export async function runPricingUpdate(
 ): Promise<PricingActionResult> {
   if (!env.AIRTABLE_WRITE_TOKEN || !env.AIRTABLE_BASE_ID || !env.AIRTABLE_API_URL) return { ok: false, status: 503, code: 'not_configured' };
   if (!env.PRICE_LOCK) return { ok: false, status: 503, code: 'not_configured' };
+  // Ein gemeinsames Objekt für alle Preisänderungen, damit sie sich nicht überholen.
+  return throughLock<PricingActionResult>(env.PRICE_LOCK, 'prices', { req, viewer, now: now.toISOString() });
+}
+
+/** Lässt eine Aktion im Durable Object laufen; je `name` eine eigene Warteschlange (Kampagnen: #831). */
+export async function throughLock<T extends { ok: boolean }>(
+  lock: PriceLockNamespace, name: string, body: { req: unknown; viewer: string; now: string },
+): Promise<T | { ok: false; status: number; code: string }> {
   let response: Response;
   try {
-    // Ein gemeinsames Objekt für alle Preisänderungen, damit sie sich nicht überholen.
-    const id = env.PRICE_LOCK.idFromName('prices');
-    response = await env.PRICE_LOCK.get(id).fetch('https://price-lock/run', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ req, viewer, now: now.toISOString() }),
+    response = await lock.get(lock.idFromName(name)).fetch('https://price-lock/run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     });
   } catch {
     return { ok: false, status: 502, code: 'lock_failed' };
   }
   // Auch Fehlerantworten des Objekts tragen das Ergebnis (z. B. 422 price_below_cost, 409 conflict).
-  let result: PricingActionResult | null = null;
+  let result: T | null = null;
   try {
-    const parsed = await response.json() as Partial<PricingActionResult> | null;
-    if (parsed && typeof parsed === 'object' && typeof (parsed as { ok?: unknown }).ok === 'boolean') result = parsed as PricingActionResult;
+    const parsed = await response.json() as Partial<T> | null;
+    if (parsed && typeof parsed === 'object' && typeof (parsed as { ok?: unknown }).ok === 'boolean') result = parsed as T;
   } catch {
     result = null;
   }

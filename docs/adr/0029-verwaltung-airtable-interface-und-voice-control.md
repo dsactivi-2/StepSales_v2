@@ -42,6 +42,14 @@ Umsetzung von Entscheidung 4, zweiter Teil: weitere Schreibaktion neben den fün
 - Reihenfolge nach Entscheidung 8 (erst Protokoll, dann Änderung). Abweichung wie beim Einschalten des Wählbetriebs: Zeigt sich nach dem Schreiben, dass im selben Moment eine Sperre (Lead oder Firma) oder ein neuer Prüflauf dazukam, nimmt der Worker die Freigabe zurück: `Wählbar` aus, Entscheidung leer, Status `needs_review`, bei neuen Gründen oder einer Sperre `blocked`, bis `lead-core` neu rechnet. Das geht nur in die sichere Richtung.
 - `Prüfung von` füllt Airtable mit dem Konto des Schreib-Tokens, nicht mit der angemeldeten Person. Wer entschieden hat, steht deshalb in `Prüfung Voice Control` und im Fehler-Log (Adresse aus Cloudflare Access). Das Feld ist seit 2026-12-22 eigens dafür da (Entscheidung Denis, Chat, 15:47 Uhr): Airtable kann nicht anhängen, und ein Schreiben in `Prüfung Notiz` hätte eine gleichzeitig ergänzte Zeile eines Menschen gelöscht.
 
+### Ergänzung vom 2026-12-29: Kampagnen in Voice Control pflegen (#831) – VORSCHLAG
+
+**Nicht entschieden; die Bestätigung durch den Owner steht aus.** Bis dahin gilt Entscheidung 1 unverändert. Vorgeschlagener Wortlaut:
+
+> Kampagnen und Leads werden in Voice Control gepflegt, Airtable bleibt die Datenbank.
+
+Für Kampagnen ist das im Quelltext vorbereitet (nicht deployt): anlegen nur als Entwurf, bearbeiten, pausieren, fortsetzen. Test, Start, Beenden und Rechtsgrundlage bleiben im Airtable-Interface. Leads gehören nicht zu #831.
+
 ## Vorschlag (Claude, mit dem Bau zu bestätigen)
 
 ### Aufteilung
