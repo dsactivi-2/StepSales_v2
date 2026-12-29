@@ -633,6 +633,28 @@ async def test_broken_n8n_does_not_hold_the_line(
     assert steps == [("marker", 0), ("dnc_requested", 1), ("aclose", 1)]
 
 
+@pytest.mark.parametrize("role", ["outbound", "inbound"])
+async def test_unexpected_report_error_does_not_skip_the_cleanup(
+    monkeypatch: pytest.MonkeyPatch, role: str
+) -> None:
+    """#907, Graphify PR 925: Auch ein unerwarteter Fehler darf die Schritte danach nicht stoppen."""
+    steps: list[tuple[str, int]] = []
+
+    class Broken(Recorder):
+        async def call(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
+            if tool == "log_call_outcome":
+                raise ValueError("unerwartet")
+            return {"stored": True}
+
+        async def aclose(self) -> None:
+            steps.append(("aclose", ctx.deleted))
+
+    monkeypatch.setattr(main, "ToolsClient", lambda **k: Broken("real", **k))
+    ctx = await _run_role(monkeypatch, role)
+    await ctx.finish()
+    assert steps == [("aclose", 1)]
+
+
 async def test_quality_report_does_not_hold_the_line(monkeypatch: pytest.MonkeyPatch) -> None:
     """#907: Der Hook läuft im SDK vor dem Auflegen; seine Meldung an n8n darf es nicht aufhalten,
     muss aber vor dem Schließen des Clients fertig sein."""

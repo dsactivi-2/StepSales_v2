@@ -427,7 +427,10 @@ async def _report_and_hang_up(
     await _hang_up(ctx)
     while _late_reports:
         await _late_reports.pop()
-    await report
+    try:
+        await report
+    except Exception:  # noqa: BLE001 - Transkript und Fehlermeldung danach müssen trotzdem laufen
+        logger.exception("could not report technical outcome")
 
 
 def _build_session(settings: Settings, backend: Any, state: CallState) -> AgentSession:
