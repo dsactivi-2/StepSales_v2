@@ -2,16 +2,26 @@
 # und braucht die Freigabe des Owners (docs/runbooks/dashboard.md).
 name: Dashboard
 
+# Dateien außerhalb von dashboard/, die Tests und Generator lesen, stehen in beiden Pfadlisten (#915);
+# agent/tests/test_dashboard_workflow.py prüft die Vollständigkeit.
 on:
   pull_request:
     paths:
       - "dashboard/**"
       - ".github/workflows/dashboard.yml"
+      - "airtable/schema.json"
+      - "airtable/schema.md"
+      - "n8n/workflows/src/dispatcher.ts"
+      - "n8n/workflows/src/lib/kampagnen-import-core.js"
   push:
     branches: [main]
     paths:
       - "dashboard/**"
       - ".github/workflows/dashboard.yml"
+      - "airtable/schema.json"
+      - "airtable/schema.md"
+      - "n8n/workflows/src/dispatcher.ts"
+      - "n8n/workflows/src/lib/kampagnen-import-core.js"
   workflow_dispatch:
 
 permissions:
