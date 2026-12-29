@@ -112,7 +112,13 @@ jobs:
           opencode run --format json \
             --model "openrouter/deepseek/deepseek-v4.1-flash-1214" \
             --variant high \
-            < "$RUNNER_TEMP/auftrag.md" > "$RUNNER_TEMP/lauf.jsonl"
+            < "$RUNNER_TEMP/auftrag.md" > "$RUNNER_TEMP/lauf.jsonl" || {
+              # GitHub startet mit „bash -e“: ohne diesen Zweig endete der Schritt ohne Grund im Protokoll.
+              code=$?
+              grund=$(jq -rs 'map(select(.type == "error") | .error.data.message // .error.name) | unique | join("; ") | gsub("\\s+"; " ")' "$RUNNER_TEMP/lauf.jsonl" || true)
+              echo "::error::OpenCode endete mit Code $code: ${grund:-ohne Meldung}"
+              exit "$code"
+            }
           jq -rs '(map(select(.type == "text")) | last | .part.text // "FEHLER")' \
             "$RUNNER_TEMP/lauf.jsonl" > "$RUNNER_TEMP/ergebnis.md"
           [ -s "$RUNNER_TEMP/ergebnis.md" ] || echo "**Fehler:** Kein Ergebnis." > "$RUNNER_TEMP/ergebnis.md"

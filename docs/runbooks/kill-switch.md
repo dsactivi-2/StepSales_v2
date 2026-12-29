@@ -42,7 +42,7 @@ Erst wenn die Ursache behoben ist:
 
 | Ereignis | Wirkung |
 | --- | --- |
-| Fehler in Dispatcher, Ergebnisabgleich oder Agent-Tools | Fehler-Stopp: `dial_enabled = false` + Alarm-Mail (sobald als Error-Workflow verknüpft). Einen kurzen Airtable-Fehler fangen Dispatcher und Ergebnisabgleich seit #890 im Quelltext mit bis zu drei Versuchen je Node ab; ausgenommen sind „Create call record“, „Dispatch agent“ und „Mark calls failed“ |
+| Fehler in Dispatcher, Ergebnisabgleich oder Agent-Tools | Fehler-Stopp: `dial_enabled = false` + Alarm-Mail (sobald als Error-Workflow verknüpft). Einen kurzen Airtable-Fehler fangen Dispatcher, Agent-Tools und Ergebnisabgleich seit #890 im Quelltext mit bis zu drei Versuchen je Node ab; ausgenommen sind „Create call record“, „Dispatch agent“, „Offer: create record“ und „Mark calls failed“ |
 | Dispatch an LiveKit fehlgeschlagen | Lead gesperrt + Fehler-Stopp |
 | Drei abgeschlossene Anrufe in Folge mit `Ergebnis = failed` in den letzten 30 Minuten (z. B. Trunk-Störung, falsches Secret, Agent nimmt nur Testanrufe an; Reihenfolge nach Anrufende) | „Select calls“ bricht ab, auch wenn alle Leitungen belegt sind → Fehler-Stopp (#520). Ursache in den LiveKit-Agent-Logs und in **Anrufe** → Zusammenfassung prüfen. Erst **10 Minuten nach dem letzten Fehlschlag** wieder einschalten; früher stoppt die alte Folge sofort erneut. Schlägt danach der nächste Anruf fehl und liegen zwei weitere Fehlschläge in den letzten 30 Minuten, stoppt es wieder |
 | `livekit_api_key` fehlt | Dispatcher bricht ab → Fehler-Stopp |
@@ -55,7 +55,7 @@ Erst wenn die Ursache behoben ist:
 
 ## Dispatcher läuft nicht
 
-Gilt ab der Übernahme von #536 nach n8n (Stand 2026-12-22: nur Quelltext; der Schlüssel `dispatcher_last_run` ist in Airtable nicht angelegt).
+In n8n seit 2026-12-22 (#536), der Schlüssel `dispatcher_last_run` ist in Airtable angelegt ([Chronik](../../n8n/workflows/CHRONIK.md)).
 
 Der Kill-Switch und der Fehler-Stopp fangen Fehler **in** einem Lauf ab. Läuft der Dispatcher gar nicht mehr (in n8n deaktiviert, n8n steht, Fehler vor dem Error-Workflow), gibt es keinen Lauf und keinen Fehler. Dafür schreibt jeder Lauf sein Lebenszeichen nach `Config.dispatcher_last_run` (Zeitpunkt in UTC), auch wenn er nicht wählt.
 
