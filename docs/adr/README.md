@@ -52,3 +52,4 @@ Format: [Vorlage](template.md). Neue ADR = nächste freie Nummer. Akzeptieren da
 | 0046 | [Fragen an die Auswertung über OpenRouter, Voice Control rechnet, das Modell erklärt nur](0046-fragen-an-die-auswertung.md) | Vorgeschlagen (Technik zu #841; Modell, Schlüssel und Deploy durch den Owner); ergänzt ADR-0029 nur für die Auswertung |
 | 0047 | [LiveKit-Agents in Voice Control auf die vorige Version zurücksetzen](0047-livekit-agenten-zuruecksetzen.md) | Vorgeschlagen (Technik zu #843; Schlüssel, Freigabe und Deploy durch den Owner); ergänzt ADR-0044 |
 | 0048 | [Ingenieur-Agent OpenCode: Diagnose bei Störungen und Vorschlag als Pull Request](0048-ingenieur-agent-opencode.md) | Vorgeschlagen (Technik zu #844; Einrichtung und Deploy durch den Owner) |
+| 0049 | [Fehler-Meldung für „Zahlung“ statt Fehler-Stopp](0049-fehler-meldung-statt-fehler-stopp.md) | Akzeptiert für die Entscheidung (Denis, 2026-12-29, #895); Quelltext #1009, Umstellung in n8n offen |
