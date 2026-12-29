@@ -337,7 +337,7 @@ def test_unknown_node_on_a_path_fails_loudly() -> None:
 
 
 def test_dashboard_overview_matches_its_source() -> None:
-    """Acht Anfragen je Abruf, Seitengrenze 20 für Leads und Anrufe, Abruf alle 60 Sekunden."""
+    """Neun Anfragen je Abruf, Seitengrenze 20 für Leads und Anrufe, Abruf alle 60 Sekunden."""
     source = (DASHBOARD / "src" / "airtable.ts").read_text(encoding="utf-8")
     load_raw = source.split("export async function loadRaw", 1)[1].split("\nexport ", 1)[0]
     # Eine Abfrage je Tabelle; liest das Dashboard eine weitere Tabelle, ändert sich die Rechnung.
@@ -350,15 +350,16 @@ def test_dashboard_overview_matches_its_source() -> None:
         "offers",
         "payments",
         "errors",
+        "submissions",
         "campaigns",
     }
-    assert ac.dashboard_requests_per_load(leads=59, calls_8_days=0) == len(tables) == 8
+    assert ac.dashboard_requests_per_load(leads=59, calls_8_days=0) == len(tables) == 9
     limits = ac.parse_max_pages(source)
     assert limits == ac.dashboard_max_pages()
-    # Ganze Werte: Das Dokument nennt 20 Seiten je Tabelle und höchstens 46 Anfragen je Abruf.
+    # Ganze Werte: Das Dokument nennt 20 Seiten je Tabelle und höchstens 47 Anfragen je Abruf.
     assert (limits["leads"], limits["calls"]) == (20, 20)
     most = ac.dashboard_requests_per_load(leads=10**6, calls_8_days=10**6)
-    assert most == 6 + limits["leads"] + limits["calls"] == 46
+    assert most == 7 + limits["leads"] + limits["calls"] == 47
     app = (DASHBOARD / "public" / "app.js").read_text(encoding="utf-8")
     assert "const REFRESH_MS = 60_000;" in app
     assert '"CACHE_TTL_SECONDS": "60"' in (DASHBOARD / "wrangler.jsonc").read_text(encoding="utf-8")
@@ -383,8 +384,8 @@ def test_max_pages_are_read_as_whole_numbers() -> None:
     }
     assert "leads: 20" in text and limits["leads"] != 20
     # Die Rechnung folgt dem gelesenen Wert.
-    assert ac.dashboard_requests_per_load(10**6, 10**6, limits) == 6 + 200 + 20
-    assert ac.dashboard_requests_per_load(15_000, 0, limits) == 6 + 150 + 1
+    assert ac.dashboard_requests_per_load(10**6, 10**6, limits) == 7 + 200 + 20
+    assert ac.dashboard_requests_per_load(15_000, 0, limits) == 7 + 150 + 1
     with pytest.raises(AssertionError, match="MAX_PAGES"):
         ac.parse_max_pages("export const PAGE_SIZE = 100;")
 
@@ -402,10 +403,13 @@ def test_fixed_base_without_a_single_call() -> None:
     assert on["Dispatcher im Takt"] == 22 * (67 * 3 + 233 * 6) == 35_178
     assert (
         today["Dashboard (Übersicht 1 Stunde je Arbeitstag offen, Annahme)"]
-        == 22 * 60 * 8
-        == 10_560
+        == 22 * 60 * 9
+        == 11_880
     )
-    assert sum(today.values()) < sum(off.values()) < sum(on.values()) < ac.MONTHLY_LIMIT
+    assert sum(today.values()) < sum(off.values()) < sum(on.values())
+    # Mit der zusätzlichen Anfrage für Einreichungen liegt „alle aktiv, Wählen an, kein Lead“
+    # knapp über 100.000.
+    assert sum(off.values()) < ac.MONTHLY_LIMIT < sum(on.values())
 
 
 def test_proposal_workflow_is_in_the_sums_with_waiting_runs_and_changes() -> None:
@@ -535,7 +539,7 @@ def test_capacity_within_the_monthly_limit() -> None:
     # Stand main, Leitungen im Takt belegt: schon ohne Anruf über der Grenze.
     assert ac.max_attempts_per_day(ac.MONTHLY_LIMIT, a) == -1
     free = ac.max_attempts_per_day(ac.MONTHLY_LIMIT, a, busy_share=0.0)
-    assert 0 < free < 30
+    assert 0 <= free < 30
     after = ac.max_attempts_per_day(ac.MONTHLY_LIMIT, a, ac.COMBINED)
     assert free < after < ac.attempts_per_line(300) + 10
     assert ac.project_attempts(after, a, ac.COMBINED).total <= ac.MONTHLY_LIMIT

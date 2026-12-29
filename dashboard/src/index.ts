@@ -12,14 +12,15 @@ import { buildSummary } from './summary.ts';
 import { parseWatchAction, runWatch, runWatchAction, type WatchEnv } from './watch.ts';
 import { buildStatus, type StatusEnv } from './status.ts';
 import type { Lang, Raw, Scope, WatchStore } from './types.ts';
-import { handleOpenProposals, handlePage, invalidateScheduleCache, invalidateTextsCache, resetPagesForTests, type PageSource } from './page-routes.ts';
+import { handleOpenProposals, handlePage, invalidatePricingCache, invalidateScheduleCache, invalidateTextsCache, resetPagesForTests, type PageSource } from './page-routes.ts';
 import { parseScheduleAction, runScheduleAction } from './schedule.ts';
+import { parsePricingAction, runPricingUpdate, type PricingEnv } from './pricing.ts';
 import { parseTextAction, runTextAction, type TextEnv } from './texts.ts';
 import { INFLIGHT_WAIT_MS, shareInflight } from './inflight.ts';
 
-// Durable Object für die Serialisierung von Textaktionen (#839); Cloudflare verlangt den Export aus dem Einstieg.
+// Durable Objects für die Serialisierung von Text- (#839) und Preisaktionen (#840).
+export { PriceLock } from './price-lock.ts';
 export { TextLock } from './text-lock.ts';
-
 type KeyResolver = Parameters<typeof authenticate>[2];
 
 export interface Deps {
@@ -288,6 +289,18 @@ async function control(request: Request, env: Env, deps: Deps, viewer: string): 
     if (typeof action === 'string') return json({ ok: false, code: action }, 400);
     const result = await runWatchAction(action, (env as unknown as { WATCH_STATE?: WatchStore }).WATCH_STATE, viewer, now);
     log(result.ok ? 'log' : 'error', { message: 'watch_action', viewer, id: action.id, op: action.op, ...(result.ok ? { changed: result.changed } : { code: result.code }) });
+    return json(result, result.ok ? 200 : result.status);
+  }
+  // #840: Preise (Paket-Verkaufspreis und Einkaufspreise) nur mit Rückfrage und Protokoll.
+  if (actionName === 'pricing_update') {
+    const action = parsePricingAction(body);
+    if (typeof action === 'string') return json({ ok: false, code: action }, 400);
+    const result = await runPricingUpdate(action, env as unknown as PricingEnv, viewer, now);
+    log(result.ok ? 'log' : 'error', { message: 'pricing_update', viewer, kind: action.kind, id: action.id, ...(result.ok ? { changed: result.changed } : { code: result.code }) });
+    if (result.ok && result.changed) {
+      markStale();
+      invalidatePricingCache();
+    }
     return json(result, result.ok ? 200 : result.status);
   }
   // #839: Texte (Leitfäden, Mail-Vorlagen, Marketing-Aussagen); gleicher Schutz und Schreib-Token wie die Schalter.

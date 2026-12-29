@@ -799,6 +799,37 @@ async function sendScheduleAction(body, question) {
   }
 }
 
+// --- Preise und Ablauf (#840) -----------------------------------------------
+
+/** Schickt eine bestätigte Preisänderung über /api/control und lädt die Seite danach frisch. */
+async function sendPricingAction(kind, id, value, base, question) {
+  if (view.pricingBusy || !window.confirm(question)) return;
+  view.pricingBusy = true;
+  let message;
+  try {
+    message = await postControl({ action: 'pricing_update', kind, id, value, base });
+  } catch {
+    message = { key: 'control.failed', params: { code: 'network' } };
+  } finally {
+    view.pricingBusy = false;
+  }
+  if (message.key === 'control.done' || message.key === 'control.doneNoLog') {
+    showPricingMessage({ key: 'pricing.saved' });
+    // Nur nach erfolgreicher Änderung neu laden; bei Fehlern bleiben andere ungespeicherte Eingaben stehen.
+    await load();
+    if (view.page === 'pricing' && view.data.pricing) renderPricing(view.data.pricing);
+    return;
+  }
+  if (message.key === 'control.unchanged') showPricingMessage({ key: 'pricing.unchanged' });
+  else if (message.key === 'banner.session') showPricingMessage({ key: 'banner.session' });
+  else if (message.key === 'control.failed') {
+    const code = message.params && message.params.code;
+    if (code === 'price_below_cost') showPricingMessage({ key: 'pricing.belowCost' });
+    else if (code === 'conflict') showPricingMessage({ key: 'pricing.conflict' });
+    else showPricingMessage({ key: 'pricing.failed', params: { code: code ?? 'error' } });
+  } else showPricingMessage({ key: 'pricing.failed', params: { code: 'error' } });
+}
+
 // --- Texte (#839) -----------------------------------------------------------
 
 async function sendTextAction(body, question) {
@@ -882,6 +913,9 @@ function renderNeeds(d) {
   if (state.proposals && state.proposals.open > 0) {
     const n = `${int.format(state.proposals.open)}${state.proposals.capped ? '+' : ''}`;
     items.push({ countText: n, titleKey: 'needs.proposals', noteKey: 'needs.proposalsNote', target: 'proposals-card', actionKey: 'needs.actionProposals' });
+  }
+  if (d.submissions && d.submissions.openCount > 0) {
+    items.push({ countText: int.format(d.submissions.openCount), titleKey: 'needs.submissions', noteKey: 'needs.submissionsNote', href: '#pricing', actionKey: 'needs.actionSubmissions' });
   }
   if (sub) setText('needs-sub', items.length ? t('needs.sub', { n: int.format(items.length) }) : t('needs.subNone'));
   fill('needs-list', items.length ? items.map(needItem) : [el('p', { class: 'needs-empty', text: t('needs.empty') })]);

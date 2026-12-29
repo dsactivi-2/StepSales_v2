@@ -367,6 +367,10 @@ export function buildSummary(raw: Raw, now: Date, scope: Scope): Summary {
   const errors = byScope(raw.errors, scope).sort((a, b) => (time(b.time) || 0) - (time(a.time) || 0));
   const open = { critical: 0, error: 0, warn: 0, info: 0 };
   for (const e of errors) if (Object.hasOwn(open, e.level)) open[e.level as keyof typeof open] += 1;
+  // #840: eingereichte Angaben warten auf die Veröffentlichung durch einen Menschen; nur Eckdaten.
+  const openSubmissions = byScope(raw.submissions ?? [], scope)
+    .filter((s) => s.status === 'eingereicht')
+    .sort((a, b) => (time(b.submittedAt) || 0) - (time(a.submittedAt) || 0));
 
   const statusCount = (status: string): number => leads.filter((l) => l.status === status).length;
 
@@ -422,6 +426,10 @@ export function buildSummary(raw: Raw, now: Date, scope: Scope): Summary {
     errors: {
       open,
       items: errors.slice(0, ERROR_LIMIT).map(({ test: _test, ...rest }) => rest),
+    },
+    submissions: {
+      openCount: openSubmissions.length,
+      items: openSubmissions.slice(0, REVIEW_LIMIT).map((s) => ({ id: s.id, submittedAt: s.submittedAt, test: s.test })),
     },
     truncated: raw.truncated,
   };
