@@ -9,7 +9,7 @@
 | --- | --- |
 | Telegram-Gruppe „StepSales Telegram“ (Bot @Verena_StepSales_bot) | kommt an |
 | E-Mail an `Config.alarm_email` | **kommt heute nicht an:** In n8n fehlt die Gmail-Anmeldung, der Mail-Zweig scheitert |
-| Voice Control | Fehler-Log auf der Übersicht und Seite „Fehler und Alerts“ (deployt seit 2026-12-14) |
+| Voice Control | Fehler-Log auf der Startseite und Seite „Fehler und Alerts“ (deployt seit 2026-12-14) |
 
 Quelle: [`n8n/workflows/README.md`](../../n8n/workflows/README.md), Zeilen „Alert“ und „Tagesbericht“ der Übersicht.
 
@@ -90,7 +90,7 @@ Die Zahlen sind Beispiele. „(+N Test)“ heißt: so viele Testdaten zusätzlic
 
 | Zeile | Achten auf |
 | --- | --- |
-| Anrufe, Gespräche | Plötzlich 0 an einem Werktag: Wählbetrieb gestoppt? Voice Control, Kachel „Wählbetrieb laut Config“ |
+| Anrufe, Gespräche | Plötzlich 0 an einem Werktag: Wählbetrieb gestoppt? Voice Control, Kachel „Wählbetrieb“ |
 | Ergebnisse | viele `failed`: technisches Problem, Issue anlegen. `no_answer` enthält auch Personen, die mitten im Gespräch aufgelegt haben |
 | Fehler | „offen insgesamt“ größer 0: Fehler-Log ansehen und erledigen |
 
