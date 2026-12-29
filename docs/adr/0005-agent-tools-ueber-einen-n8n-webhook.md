@@ -1,6 +1,6 @@
 # ADR-0005: Agent-Tools über einen authentifizierten n8n-Webhook
 
-- **Status:** Vorgeschlagen
+- **Status:** Akzeptiert (Denis, Chat 2026-12-29, #904)
 - **Datum:** 2026-11-25
 
 ## Kontext

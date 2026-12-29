@@ -1,6 +1,6 @@
 # ADR-0020: Dispatcher füllt sofort nach, Leitungszahl mit Obergrenze
 
-- **Status:** Vorgeschlagen (Claude). Das Ziel ist vom Owner entschieden (Entscheidungen 19 und 20 in `docs/PLAN.md`, Baufreigabe im Chat am 2026-12-01, 23:25 CET). Die Technik unten, die Standardwerte und die Zahl 20 sind Vorschlag und gelten mit dem Merge des PR zu #59 als angenommen.
+- **Status:** Akzeptiert (Denis, Chat 2026-12-29, #904). Das Ziel hatte der Owner schon am 2026-12-01 entschieden (Entscheidungen 19 und 20 in `docs/PLAN.md`).
 - **Datum:** 2026-12-01, 23:52 CET
 - **Issue:** #59
 - **Geltung:** In n8n übernommen und aktiv (Stand 2026-12-24); gewählt wird erst mit `Config.dial_enabled` = `true`.
