@@ -297,6 +297,7 @@ export default workflow('test-zwei-zeitplaene', 'StepSales – TEST zwei Zeitpl�
         ("alert.ts", "quiet", {}, 4),
         ("alert.ts", "alert", {"d": 3, "a": 5}, 12),
         ("ergebnisabgleich.ts", "quiet", {}, 5),
+        ("ergebnisabgleich.ts", "all", {}, 12),  # seit #892 mit „Re-check calls“
         ("nach-zahlung.ts", "quiet", {}, 6),
         ("nach-zahlung.ts", "new_customer", {"n": 2}, 32),  # zwei Mails mit je 9
         ("zahlung.ts", "invoice", {}, 11),

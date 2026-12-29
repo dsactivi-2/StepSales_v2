@@ -149,7 +149,7 @@ Der Code, der die Kampagne auswählt, ist eine wörtliche Kopie aus `dispatcher.
 | **Auslöser** | Zeitplan `*/10 8-19 * * 1-5` |
 | **Eingaben** | `Config`, `Anrufe`, `Termine`, `Leads` |
 | **Ausgaben** | Drei Teile. (1) Anrufe ohne Ergebnis, deren Start länger als `max_call_seconds` plus 15 Minuten her ist: Anruf auf `failed`, Lead: Reservierung frei, `Wählbar` aus, `Fehlernotiz`. (2) Zweittermine, die 45 Minuten nach Beginn noch `scheduled` sind: `done`, wenn ein Zweittermin-Gespräch stattfand, sonst `rescheduled` und Lead gesperrt. (3) Rückrufe, die länger als `callback_overdue_minutes` überfällig sind und nicht gewählt wurden: Eintrag im `Fehler-Log` (Stufe `error`) |
-| **Fehlerfall** | Kein automatischer neuer Versuch: gesperrte Leads prüft ein Mensch. Ein Fehler im Lauf löst den Fehler-Stopp aus, wenn er verknüpft ist |
+| **Fehlerfall** | Direkt vor dem Schreiben werden die Anrufe erneut gelesen (#892): Kam inzwischen ein Ergebnis, bleibt es stehen, und der Lead wird nicht gesperrt. Kein automatischer neuer Versuch: gesperrte Leads prüft ein Mensch. Ein Fehler im Lauf löst den Fehler-Stopp aus, wenn er verknüpft ist |
 | **Config** | `max_call_seconds`, `callback_overdue_minutes` |
 | **Credentials im Quelltext** | „StepSales Airtable“ |
 

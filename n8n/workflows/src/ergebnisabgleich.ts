@@ -46,6 +46,27 @@ const findStale = node({
   output: [{ json: { id: 'recCALL0000000001', 'Call-ID': 'call-TEST-0001', Start: '2026-11-26T09:00:00.000Z', Lead: ['recTESTLEAD000001'] } }]
 });
 
+// #892: Direkt vor dem Schreiben noch einmal lesen, mit derselben Bedingung (Vorbild: „Re-check call“ in LiveKit-Ereignisse).
+// Hat der Agent inzwischen ein Ergebnis gemeldet, fehlt der Anruf hier: kein failed, keine Sperre des Leads.
+// Restfenster: Airtable kennt kein bedingtes Schreiben, und „Mark calls failed“ schreibt die Anrufe nacheinander. Kommt ein
+// Ergebnis genau dazwischen an, wird es weiter überschrieben (unter einer Sekunde je Anruf).
+const recheckStale = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Re-check calls',
+    retryOnFail: true,
+    executeOnce: true,
+    parameters: {
+      resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: true,
+      filterByFormula: expr("AND({Ergebnis}=BLANK(), {Start}!=BLANK(), IS_BEFORE({Start}, DATEADD(NOW(), -{{ Math.ceil(Math.min(1800, Math.max(60, Number(($('Load config').first().json.fields || $('Load config').first().json)['Wert']) || 600)) / 60) + 15 }}, 'minutes')))"),
+      options: { fields: ['Call-ID', 'Start', 'Lead', 'Agent'] }
+    },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recCALL0000000001', 'Call-ID': 'call-TEST-0001', Start: '2026-11-26T09:00:00.000Z', Lead: ['recTESTLEAD000001'] } }]
+});
+
 const buildCalls = node({
   type: 'n8n-nodes-base.code',
   version: 2,
@@ -87,7 +108,7 @@ const buildLeads = node({
       jsCode: `const when = DateTime.now().setZone('Europe/Berlin').toFormat('dd.MM.yyyy HH:mm');
 const seen = new Set();
 const out = [];
-$('Find calls without result').all().forEach((i) => {
+$('Re-check calls').all().forEach((i) => {
   const r = Object.assign({ id: i.json.id }, i.json.fields || i.json);
   const lead = Array.isArray(r['Lead']) ? r['Lead'][0] : null;
   if (!lead || seen.has(lead)) return;
@@ -300,12 +321,13 @@ const logOverdueCallbacks = node({
   output: [{ json: { id: 'recLOG00000000001' } }]
 });
 
-const note = sticky('## Ergebnisabgleich\nAlle 10 Min.: Anrufe ohne Ergebnis, deren Start länger als max_call_seconds + 15 Min. her ist (Agent abgestürzt, Fallback fehlgeschlagen).\nAnruf → failed; Lead → Reservierung frei, Wählbar aus, Fehlernotiz. Kein automatischer Neuversuch (fail-closed).\nZweittermine (Durchführung agent), 45 Min. nach Beginn noch scheduled: Gespräch geführt → done, sonst rescheduled + Lead gesperrt.\nRückrufe (#60): länger als callback_overdue_minutes (Standard 30) überfällig und seitdem nicht gewählt → Eintrag im Fehler-Log (Stufe error).', [every10min, loadConfig, findStale], { color: 4 });
+const note = sticky('## Ergebnisabgleich\nAlle 10 Min.: Anrufe ohne Ergebnis, deren Start länger als max_call_seconds + 15 Min. her ist (Agent abgestürzt, Fallback fehlgeschlagen).\nAnruf → failed; Lead → Reservierung frei, Wählbar aus, Fehlernotiz. Kein automatischer Neuversuch (fail-closed).\nDirekt vor dem Schreiben wird erneut gelesen (#892): Ein inzwischen gemeldetes Ergebnis bleibt, der Lead wird nicht gesperrt.\nZweittermine (Durchführung agent), 45 Min. nach Beginn noch scheduled: Gespräch geführt → done, sonst rescheduled + Lead gesperrt.\nRückrufe (#60): länger als callback_overdue_minutes (Standard 30) überfällig und seitdem nicht gewählt → Eintrag im Fehler-Log (Stufe error).', [every10min, loadConfig, findStale], { color: 4 });
 
 export default workflow('stepsales-ergebnisabgleich', 'StepSales – Ergebnisabgleich')
   .add(every10min)
   .to(loadConfig)
   .to(findStale)
+  .to(recheckStale)
   .to(buildCalls)
   .to(updateCalls)
   .to(buildLeads)
@@ -315,6 +337,6 @@ export default workflow('stepsales-ergebnisabgleich', 'StepSales – Ergebnisabg
   .add(every10min)
   .to(loadCallbackConfig.to(findOverdueCallbacks.to(buildOverdueLog.to(logOverdueCallbacks))))
   .add(note)
-  .group('Abgleich', [buildCalls, updateCalls, buildLeads, updateLeads], { description: 'Hängende Anrufe auf failed, Leads zur Prüfung sperren.' })
+  .group('Abgleich', [recheckStale, buildCalls, updateCalls, buildLeads, updateLeads], { description: 'Hängende Anrufe erneut lesen (#892), auf failed setzen, Leads zur Prüfung sperren.' })
   .group('Verpasste Zweittermine', [findMissed, findSecondCalls, buildMissed, updateMissed, buildMissedLeads, updateMissedLeads], { description: 'Zweittermine 45 Min. nach Beginn: Gespräch → done, sonst rescheduled + Lead sperren.' })
   .group('Überfällige Rückrufe', [loadCallbackConfig, findOverdueCallbacks, buildOverdueLog, logOverdueCallbacks], { description: 'Rückruf überfällig und nicht gewählt → Fehler-Log (#60).' });
