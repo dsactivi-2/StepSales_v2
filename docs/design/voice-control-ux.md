@@ -82,7 +82,7 @@ Zeige immer, von wann die Daten sind. Fehlt ein Wert, steht „fehlt“ oder ein
 5. Telefonnummer, E-Mail und Ansprechpartner gehen nicht an die Oberfläche, nur „vorhanden“ oder „fehlt“. Schlüssel und Fehlertexte der Anbieter auch nicht.
 6. Testdaten bleiben überall als „Test“ erkennbar.
 7. Hat jemand anderes inzwischen geändert, wird nichts überschrieben. Der Konflikt wird erklärt, die Eingabe bleibt stehen.
-8. Schnittstellen (`/api/…`), Prüfungen im Server und Airtable-Felder bleiben unverändert. Braucht ein Entwurf neue Daten, ist das ein eigener Vorschlag.
+8. Schnittstellen (`/api/…`), Prüfungen im Server und Airtable-Felder bleiben unverändert. Einzige Ausnahme: die Erlaubnis für eigene Schriften (Abschnitt „Aussehen“). Braucht ein Entwurf neue Daten, ist das ein eigener Vorschlag.
 9. Kein Framework und keine neue Abhängigkeit. Heute sind es HTML, CSS und JavaScript ohne Build-Schritt; das genügt.
 10. Jeder Text steht in drei Sprachen in `dashboard/public/i18n.js`.
 
@@ -157,7 +157,7 @@ Das Bild zeigt die Vorlage „Analytics“ mit den Farben unten. Es zeigt Farbe 
 - Vorbilder unter `products-ux/`: `agent-builder/dashboard.html` (Tabelle, Navigation), `agent-builder/analytics.html` (Zahlen, Diagramm), `activi-voice/call-history.html` und `transcript.html` (Gespräche).
 - Farben: `approved/tokens/design-tokens.css`. `concepts/` ist keine Freigabe.
 
-Übernehmen: Seitenleiste mit Linien-Icons und Text, aktive Zeile mit schmaler Kante, eine gemeinsame Zahlenleiste statt Einzelkacheln, dünne Trennlinien, eine Hauptaktion je Ansicht. Outfit 570 für Titel, Inter für Text, JetBrains Mono für Uhrzeiten und Kennungen. Schriften samt Lizenz als eigene Dateien einbinden, nicht von fremden Servern laden.
+Übernehmen: Seitenleiste mit Linien-Icons und Text, aktive Zeile mit schmaler Kante, eine gemeinsame Zahlenleiste statt Einzelkacheln, dünne Trennlinien, eine Hauptaktion je Ansicht. Outfit 570 für Titel, Inter für Text, JetBrains Mono für Uhrzeiten und Kennungen. Schriften samt Lizenz als eigene Dateien einbinden, nicht von fremden Servern laden. Der Server erlaubt heute keine Schriftdateien: In `dashboard/src/index.ts` braucht die `Content-Security-Policy` dafür `font-src 'self'`, sonst nichts. Eingebettete Styles und Skripte bleiben gesperrt.
 
 ### Farben für die Standardansicht
 
