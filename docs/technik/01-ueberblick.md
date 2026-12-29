@@ -159,7 +159,7 @@ Schritt für Schritt:
 ## Ablauf: eingehender Anruf
 
 1. Die SIP-Dispatch-Regel legt einen Raum an und schickt `stepsales-inbound` hinein. Der Dispatcher von n8n ist nicht beteiligt.
-2. Der Code liest die Nummer des Anrufers und fragt n8n mit `lookup_caller`, **bevor** die Agentin spricht.
+2. Der Code liest die Nummer des Anrufers und fragt n8n mit `lookup_caller`, **bevor** die Agentin spricht. Antwortet n8n nicht binnen 5 Sekunden, begrüßt sie ihn als unbekannten Anrufer (#912).
 3. n8n sucht den Lead, legt den Anruf in `Anrufe` an (Typ `inbound`) und sperrt den Lead für den Dispatcher (`Config.inbound_hold_minutes`).
 4. Erkannt: Die Agentin bezieht sich auf den Stand des Leads. Unklar: Sie fragt nach und ruft `link_inbound_call`. Unbekannt: `create_inbound_lead`.
 5. Danach gelten dieselben Verkaufs-Tools wie im Outbound, mit derselben `call_id`. Ohne Zuordnung sind sie gesperrt.

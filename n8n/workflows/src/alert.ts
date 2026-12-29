@@ -28,7 +28,7 @@ const every10min = trigger({
 const loadConfig = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Load config', executeOnce: true, alwaysOutputData: true, parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_CONFIG, returnAll: true, options: { fields: ['Schlüssel', 'Wert', 'Beschreibung'] } }, credentials: AT },
+  config: { name: 'Load config', retryOnFail: true, executeOnce: true, alwaysOutputData: true, parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_CONFIG, returnAll: true, options: { fields: ['Schlüssel', 'Wert', 'Beschreibung'] } }, credentials: AT },
   output: [{ json: { id: 'recCONFIG00000001', 'Schlüssel': 'dial_enabled', 'Wert': 'true' } }]
 });
 
@@ -36,7 +36,7 @@ const findLog = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Find recent log', executeOnce: true, alwaysOutputData: true,
+    name: 'Find recent log', retryOnFail: true, executeOnce: true, alwaysOutputData: true,
     parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, returnAll: true, filterByFormula: "OR(AND(NOT({Alert gesendet}), NOT({Erledigt}), OR({Stufe}='error', {Stufe}='critical')), IS_AFTER(LAST_MODIFIED_TIME(), DATEADD(NOW(), -3, 'days')), AND(FIND('Kostendeckel ', {Kurztext}) = 1, IS_AFTER({Zeit}, DATEADD(NOW(), -32, 'days'))))", options: { fields: ['Kurztext', 'Zeit', 'Stufe', 'Quelle', 'Workflow', 'Meldung', 'Lead-ID', 'Call-ID', 'Alert gesendet', 'Erledigt', 'Testdaten'] } },
     credentials: AT
   },
@@ -47,8 +47,8 @@ const findFailedMails = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Find failed mails', executeOnce: true, alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FU, returnAll: true, filterByFormula: "AND({Status}='failed', FIND('mail_failed', {Fehler}), IS_AFTER(LAST_MODIFIED_TIME(), DATEADD(NOW(), -1, 'days')))", options: { fields: ['FU-ID', 'Fehler', 'Lead', 'Testdaten'] } },
+    name: 'Find failed mails', retryOnFail: true, executeOnce: true, alwaysOutputData: true,
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FU, returnAll: true, filterByFormula: "AND(OR(AND({Status}='failed', FIND('mail_failed', {Fehler})), AND({Status}='planned', OR(FIND('mail_unclear', {Fehler}), IS_BEFORE({Geplant für}, DATEADD(NOW(), -5, 'minutes'))))), IS_AFTER(LAST_MODIFIED_TIME(), DATEADD(NOW(), -1, 'days')))", options: { fields: ['FU-ID', 'Status', 'Fehler', 'Lead', 'Testdaten'] } },
     credentials: AT
   },
   output: [{ json: {} }]
@@ -58,7 +58,7 @@ const findStaleCalls = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Find calls without result', executeOnce: true, alwaysOutputData: true,
+    name: 'Find calls without result', retryOnFail: true, executeOnce: true, alwaysOutputData: true,
     parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: true, filterByFormula: "AND(OR(AND({Ergebnis}='failed', OR(FIND('vom Ergebnisabgleich gesetzt', {Zusammenfassung}), FIND('von LiveKit-Ereignisse gesetzt', {Zusammenfassung}))), AND({Ergebnis}='no_answer', FIND('Agentin blieb stumm', {Zusammenfassung}) = 1)), IS_AFTER(LAST_MODIFIED_TIME(), DATEADD(NOW(), -1, 'days')))", options: { fields: ['Call-ID', 'Start', 'Lead', 'Ergebnis', 'Testdaten'] } },
     credentials: AT
   },
@@ -117,8 +117,10 @@ if (sw && String(sw['Wert'] || '').trim() === 'true') {
     else if (age > HEARTBEAT_MAX_MINUTES) add({ 'Kurztext': 'Dispatcher läuft nicht · ' + local.toISODate(), 'Stufe': 'error', 'Workflow': 'StepSales – Dispatcher', 'Meldung': 'Letztes Lebenszeichen ' + last.setZone(local.zoneName).toFormat('dd.MM.yyyy HH:mm') + ' Uhr, vor ' + age + ' Min. (erwartet alle 2 Min., gemeldet ab ' + HEARTBEAT_MAX_MINUTES + ' Min.), obwohl gewählt werden soll.' + todo });
   }
 }
+// #891: „planned“ aus dieser Abfrage = Versand unklar. „Mail senden“ sendet diese FU-ID nicht erneut, bis ein Mensch entscheidet.
+rows('Find failed mails').filter((f) => f['Status'] === 'planned').forEach((f) => add({ 'Kurztext': 'Versand unklar · ' + f['FU-ID'], 'Stufe': 'error', 'Workflow': 'StepSales – Mail senden', 'Meldung': ('Unklar, ob die Mail rausging; sie wird nicht erneut gesendet. In Gmail unter „Gesendet“ prüfen: ging sie raus, Follow-up auf sent setzen, sonst auf failed. ' + String(f['Fehler'] || '')).slice(0, 450), 'Lead-ID': (f['Lead'] || [])[0] || '', 'Testdaten': f['Testdaten'] === true }));
 // Mail-Fehler (Gmail) aus „Mail senden“
-rows('Find failed mails').forEach((f) => add({ 'Kurztext': 'Mail fehlgeschlagen · ' + f['FU-ID'], 'Stufe': 'error', 'Workflow': 'StepSales – Mail senden', 'Meldung': String(f['Fehler'] || '').slice(0, 450), 'Lead-ID': (f['Lead'] || [])[0] || '', 'Testdaten': f['Testdaten'] === true }));
+rows('Find failed mails').filter((f) => f['Status'] !== 'planned').forEach((f) => add({ 'Kurztext': 'Mail fehlgeschlagen · ' + f['FU-ID'], 'Stufe': 'error', 'Workflow': 'StepSales – Mail senden', 'Meldung': String(f['Fehler'] || '').slice(0, 450), 'Lead-ID': (f['Lead'] || [])[0] || '', 'Testdaten': f['Testdaten'] === true }));
 // #669: no_answer aus dieser Abfrage = der Agent meldet selbst, dass die Agentin einem Anrufer nichts gesagt hat. Der Lead bleibt unberührt.
 rows('Find calls without result').filter((c) => c['Ergebnis'] === 'no_answer').forEach((c) => add({ 'Kurztext': 'Agentin stumm · ' + c['Call-ID'], 'Stufe': 'error', 'Workflow': 'Agent stepsales-inbound', 'Meldung': 'Eingehender Anruf: Die Agentin hat nichts gesagt, der Anrufer hat aufgelegt. Lead unverändert. Agent-Logs prüfen.', 'Lead-ID': (c['Lead'] || [])[0] || '', 'Call-ID': c['Call-ID'] || '', 'Testdaten': c['Testdaten'] === true }));
 // Anruf ohne Ergebnis (vom Ergebnisabgleich auf failed gesetzt)
@@ -198,7 +200,7 @@ const hasDerived = ifElse({
 const writeDerived = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Write new log entries', parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: LOG_MATCH, options: { typecast: true } }, credentials: AT },
+  config: { name: 'Write new log entries', retryOnFail: true, parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: LOG_MATCH, options: { typecast: true } }, credentials: AT },
   output: [{ json: { id: 'recLOG00000000001' } }]
 });
 
@@ -277,11 +279,11 @@ return mark(c.mark_ids.concat(written, c.seen_ids));`
 const markSent = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Mark alerts sent', parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: ID_MATCH, options: { typecast: true } }, credentials: AT },
+  config: { name: 'Mark alerts sent', retryOnFail: true, parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: ID_MATCH, options: { typecast: true } }, credentials: AT },
   output: [{ json: { id: 'recLOG00000000001' } }]
 });
 
-const note = sticky('## StepSales – Alert (#64)\nAlle 10 Min.: neue Fehler sammeln (Fehler-Log error/critical ohne „Alert gesendet“, Kill-Switch-AUTO-STOP, Lebenszeichen des Dispatchers älter als 10 Min. in der Anrufzeit bei dial_enabled = true (#536), erreichter Kostendeckel des Lead-Abrufs einmal je Lead-Regel und Monat (#223), Gmail-Fehler aus Follow-ups, Anrufe ohne Ergebnis, eingehende Anrufe mit stummer Agentin (#669)), fehlende Einträge ins Fehler-Log schreiben, eine Nachricht per E-Mail (Config.alarm_email) und Telegram (Config.telegram_chat_id, Credential „StepSales Alerts (Telegram)“).\nErst nach erfolgreichem Versand „Alert gesendet“ = an; sonst nächster Lauf erneut.', [every10min, collect], { color: 3 });
+const note = sticky('## StepSales – Alert (#64)\nAlle 10 Min.: neue Fehler sammeln (Fehler-Log error/critical ohne „Alert gesendet“, Kill-Switch-AUTO-STOP, Lebenszeichen des Dispatchers älter als 10 Min. in der Anrufzeit bei dial_enabled = true (#536), erreichter Kostendeckel des Lead-Abrufs einmal je Lead-Regel und Monat (#223), Gmail-Fehler und unklarer Versand (#891) aus Follow-ups, Anrufe ohne Ergebnis, eingehende Anrufe mit stummer Agentin (#669)), fehlende Einträge ins Fehler-Log schreiben, eine Nachricht per E-Mail (Config.alarm_email) und Telegram (Config.telegram_chat_id, Credential „StepSales Alerts (Telegram)“).\nErst nach erfolgreichem Versand „Alert gesendet“ = an; sonst nächster Lauf erneut.', [every10min, collect], { color: 3 });
 
 const sendBranch = needSend
   .onTrue(sendMail.to(hasTelegram

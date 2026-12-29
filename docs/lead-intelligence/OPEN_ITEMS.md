@@ -6,12 +6,14 @@ Status: 2026-12-01. Backlog IDs refer to [IMPLEMENTATION_PLAN.md](IMPLEMENTATION
 
 Run `111037` of "StepSales – Lead-Quellen (Apify)" (`XTKudoj6KRgFuq69`), test mode: 19 postings read (stellenanzeigen.de 10, StepStone 9), 18 valid, 17 companies, 11 postings with phone, 5 with contact name. Writes to Quell-Läufe, Firmen, Stellenanzeigen and all links correct.
 
+Company and person names in the examples below are fictional (#898).
+
 | # | Problem | Example | Fix |
 | --- | --- | --- | --- |
-| F1 ✅ | Exclusion `rechtsnah` misses legal form `PartGmbB` (tax advisors) | Neumann & Pohle PartGmbB | `EXCLUSION_PATTERNS`: match `partg(mbb)?`; add title hints (Steuerfach…) as a second signal; test |
-| F2 ✅ | Large employers without size data pass (stellenanzeigen.de has no size) | Deutsche Bahn AG, EDEKA Südwest, Salzgitter Business Service | AG/SE/KGaA with unknown size → `needs_review` (ADR-0014 lists it as warning signal) |
-| F3 ✅ | Staffing agencies not recognisable by name | DIS AG Germany | Configurable block list of known staffing agencies and groups (e.g. DIS, Randstad, Adecco, Hays, DB, EDEKA) in `config/` – owner extends |
-| F4 ✅ | Contact name regex captures street name | "Herr Tollkötter Siegenbeckstr" | Stop at street suffixes (str., straße, weg, platz) and digits; test |
+| F1 ✅ | Exclusion `rechtsnah` misses legal form `PartGmbB` (tax advisors) | Muster & Partner PartGmbB | `EXCLUSION_PATTERNS`: match `partg(mbb)?`; add title hints (Steuerfach…) as a second signal; test |
+| F2 ✅ | Large employers without size data pass (stellenanzeigen.de has no size) | Muster Verkehr AG, Beispiel Handel Region, Muster Business Service | AG/SE/KGaA with unknown size → `needs_review` (ADR-0014 lists it as warning signal) |
+| F3 ✅ | Staffing agencies not recognisable by name | Muster Personal AG | Configurable block list of known staffing agencies and groups in `config/` (today `n8n/workflows/config/sperrliste.json`) – owner extends |
+| F4 ✅ | Contact name regex captures street name | "Herr Beispiel Musterstr" | Stop at street suffixes (str., straße, weg, platz) and digits; test |
 | F5 ⚪ | StepStone postings have no postal code | 7 of 8 StepStone postings | Checked raw output: actor returns `postCode: null`; PLZ is only present when `addressText` is filled (already extracted, e.g. 60329). No fix possible on our side. |
 | F6 ⏸ | Cost per run not recorded | `Kosten USD` empty | Read run cost from Apify (node output or run API) if available |
 
@@ -23,11 +25,11 @@ Fixed 2026-12-01 (lead-core `2026-12-01.1`, workflow updated in n8n, not yet re-
 - F6 stays open: the Apify node returns no run cost; would need an extra API call.
 - Also fixed: `cleanText` no longer uses unicode escapes (they were corrupted when pushing code through the n8n API).
 
-Second test run (2026-12-01 11:13): F1–F4 confirmed in Airtable (Neumann & Pohle → rechtsnah; DIS → personaldienstleister; DB, EDEKA, Salzgitter, ODDO BHF → konzern_verbund; size 251+ → zu_gross; contact name without street). No duplicate postings.
+Second test run (2026-12-01 11:13): F1–F4 confirmed in Airtable (the tax advisor → rechtsnah; the staffing agency → personaldienstleister; four large employers → konzern_verbund; size 251+ → zu_gross; contact name without street). No duplicate postings.
 
 | # | Problem | Fix |
 | --- | --- | --- |
-| F7 ✅ | Company without PLZ/phone/domain was created twice on re-run (Mesa Parts GmbH, second record `needs_review`) | `groupCompanies`: same key and no PLZ on either side → same company (`name_no_plz`); differing PLZ still `needs_review`. lead-core `2026-12-01.2`, n8n updated. Duplicate record deleted with owner approval; posting link was already on the original record. |
+| F7 ✅ | Company without PLZ/phone/domain was created twice on re-run (example: Muster Teile GmbH, second record `needs_review`) | `groupCompanies`: same key and no PLZ on either side → same company (`name_no_plz`); differing PLZ still `needs_review`. lead-core `2026-12-01.2`, n8n updated. Duplicate record deleted with owner approval; posting link was already on the original record. |
 
 ## 2. Remaining backlog
 

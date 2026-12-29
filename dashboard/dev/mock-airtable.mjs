@@ -13,7 +13,7 @@ import { createServer } from 'node:http';
 const PORT = Number(process.env.MOCK_PORT || 8799);
 const FAIL = Number(process.env.MOCK_FAIL || 0);
 const T = {
-  config: 'tblF7wK3OESuyDoFJ', packages: 'tblKplkdKcvxC3Lvy', leads: 'tblaT64e3mBSfULhx', calls: 'tblOX9jhoT5mr49jh',
+  config: 'tblF7wK3OESuyDoFJ', channels: 'tblRCiOn7gjjChedo', packages: 'tblKplkdKcvxC3Lvy', leads: 'tblaT64e3mBSfULhx', calls: 'tblOX9jhoT5mr49jh',
   offers: 'tblysTSwcnTCjcd9p', payments: 'tbltUaSlEoArrQpgW', errors: 'tbl4Bi56YZstrhe6i', campaigns: 'tbl0U04ayfsMry4mc',
   actions: 'tbltwhCG15ttfQ8aY', rules: 'tbl9o4exgU3Wq1DoX', runs: 'tbl0K4k27sAczQhtM',
   companies: 'tbl2TL3aK8ttn5hGe', proposals: 'tblNHhlFqTheKuzhK', reports: 'tblaOE1GWoLvJMkhw',
@@ -163,7 +163,11 @@ function build() {
   const followups = [
     { id: id('FUP', 1), fields: { 'FU-ID': 'TEST-FU-1', Stufe: 'fu1', Status: 'planned', 'Geplant für': at(120), Lead: [leads[0].id], Testdaten: true } },
   ];
-  // Seite „Preise und Ablauf“ (#840): Pakete, Einkaufspreise, Abfrageliste, Einreichungen (alles fiktiv).
+  // Seite „Preise und Ablauf“ (#840): Kanäle, Pakete, Einkaufspreise, Abfrageliste, Einreichungen (alles fiktiv).
+  const channels = [
+    { id: id('KANAL', 1), fields: { Kanal: 'TEST-Jobbörse (30 Tage)', 'Laufzeit Tage': 30, 'Verkaufspreis netto': 990, 'Einkauf netto': 700, 'Listenpreis SC': 1200, 'Max Rabatt %': 5, Aktiv: true } },
+    { id: id('KANAL', 2), fields: { Kanal: 'TEST-Kanal ohne Einkauf', 'Laufzeit Tage': 30, 'Verkaufspreis netto': 490, 'Listenpreis SC': 600, Aktiv: true } },
+  ];
   const packages = [
     { id: id('PKG', 1), fields: { 'Paket-ID': 'TEST_S', Name: 'TEST Start', 'Laufzeit Tage': 30, 'Listenpreis netto': 490, 'Max Rabatt': 0.1, 'Einkauf netto': 300, 'Marge bei Max-Rabatt': 141, Aktiv: true, Platzhalter: true, Reihenfolge: 1 } },
     { id: id('PKG', 2), fields: { 'Paket-ID': 'TEST_M', Name: 'TEST Plus', 'Laufzeit Tage': 30, 'Listenpreis netto': 990, 'Max Rabatt': 0.1, 'Einkauf netto': 620, 'Marge bei Max-Rabatt': 271, Aktiv: true, Platzhalter: false, Reihenfolge: 2 } },
@@ -184,7 +188,7 @@ function build() {
   return {
     [T.appointments]: appointments, [T.followups]: followups,
     [T.companies]: companies, [T.proposals]: proposals, [T.reports]: reports,
-    [T.config]: config, [T.packages]: packages, [T.leads]: leads, [T.calls]: calls, [T.offers]: offers,
+    [T.config]: config, [T.channels]: channels, [T.packages]: packages, [T.leads]: leads, [T.calls]: calls, [T.offers]: offers,
     [T.payments]: payments, [T.errors]: errors, [T.campaigns]: campaigns, [T.actions]: actions, [T.rules]: rules, [T.runs]: runs,
     [T.purchasePrices]: purchasePrices, [T.questions]: questions, [T.submissions]: submissions,
   };
