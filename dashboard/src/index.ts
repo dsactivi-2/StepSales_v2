@@ -4,6 +4,7 @@
 
 import { authenticate } from './access.ts';
 import { AirtableError, createClient, INTERFACE_PAGES, loadRaw, TABLES } from './airtable.ts';
+import { loadAgentVersions, resetAgentVersionsForTests } from './agent-versions.ts';
 import { loadLive, resetLiveForTests, type LiveEnv } from './live.ts';
 import { hardLimitOf, LEAD_RULES_TABLE, parseControl, runControl } from './control.ts';
 import { isStaleReview, runReview } from './review.ts';
@@ -101,6 +102,7 @@ export function resetStateForTests(): void {
   optionsAuthUntil = 0;
   lastError = NO_ERROR;
   resetLiveForTests();
+  resetAgentVersionsForTests();
   resetPagesForTests();
 }
 
@@ -404,7 +406,10 @@ export async function handle(request: Request, env: Env, deps: Deps = {}): Promi
   if (pathname === '/api/live') {
     const ttlMs = Math.max(15, Number(env.CACHE_TTL_SECONDS) || 60) * 1000;
     const now = (deps.now ?? (() => new Date()))();
-    return json(await loadLive(env as unknown as LiveEnv, deps.fetchImpl ?? fetch, now, ttlMs));
+    const args = [env as unknown as LiveEnv, deps.fetchImpl ?? fetch, now, ttlMs] as const;
+    // Versionen der Agents (#843) neben den Quellen, die der Wächter prüft: ein Subrequest mehr, höchstens 36 von 50.
+    const [live, agents] = await Promise.all([loadLive(...args), loadAgentVersions(...args)]);
+    return json({ ...live, agents });
   }
   if (pathname === '/api/me') return json({ email: auth.email, lang: defaultLang(env, auth.email) });
   // Zahl der offenen Vorschläge zu den Suchbegriffen für die Übersicht (#284): eigene Adresse, höchstens alle 3 Stunden gelesen.

@@ -215,7 +215,7 @@ Karte „Systeme live“ oben im Dashboard, Quelle `/api/live` (60 s zwischenges
 | `N8N_API_KEY` | n8n.activi.io → Settings → n8n API → Create an API key (Scopes, falls angeboten: nur `workflow:list`, `execution:list`) | Workflows aktiv/inaktiv, letzter Lauf, Fehler in 24 h |
 | `APIFY_TOKEN` | console.apify.com → Settings → API & Integrations → Personal API token | Verbrauch diesen Monat gegen Limit |
 | `STRIPE_API_KEY` | dashboard.stripe.com → Developers → API keys → Create restricted key, nur **Invoices: Read** | offene, überfällige, diesen Monat bezahlte Rechnungen |
-| `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | cloud.livekit.io → Projekt stepsalesv2 → Settings → API Keys → eigener Schlüssel `stepsales-dashboard` (LiveKit kennt keine Nur-Lese-Schlüssel; der Worker signiert nur 60-s-Tokens mit `roomList`) | Gespräche jetzt (aktive Räume, Teilnehmer, seit wann) |
+| `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | cloud.livekit.io → Projekt stepsalesv2 → Settings → API Keys → eigener Schlüssel `stepsales-dashboard` (LiveKit kennt keine Nur-Lese-Schlüssel; der Worker signiert nur 60-s-Tokens: `roomList` für die Räume, ab #843 ein zweites mit `agent.admin` für die Versionen, siehe unten) | Gespräche jetzt (aktive Räume, Teilnehmer, seit wann) |
 
 Setzen (oder in Cloudflare: Workers & Pages → `stepsales-dashboard` → Settings → Variables and Secrets → Add → Typ **Secret**):
 
@@ -227,7 +227,18 @@ npx wrangler secret put STRIPE_API_KEY
 
 Die n8n-Karte zeigt nur Workflows, deren Name mit `N8N_NAME_PREFIX` beginnt (Variable in `wrangler.jsonc`, Standard `StepSales`). Der Worker erreicht n8n nur über HTTPS: Configuration Rule „n8n HTTPS server“ (Hostname `n8n.activi.io` → SSL Strict) ist dafür nötig; ohne sie meldet die Karte 404.
 
-Ein Secret wirkt sofort, ohne neuen Deploy. Agent-Deploy-Status (Running/Down) gibt LiveKit nur mit persönlicher Anmeldung heraus, nicht per API-Schlüssel; dafür bleibt `lk agent status` bzw. die LiveKit-Konsole. Kosten je Anruf (D7, #73) folgen später.
+Ein Secret wirkt sofort, ohne neuen Deploy. Bis #843 deployt ist, zeigen nur `lk agent status` und die LiveKit-Konsole Zustand und Version der Agents. Kosten je Anruf (D7, #73) folgen später.
+
+### Versionen der LiveKit-Agents (#843, noch nicht deployt)
+
+In der LiveKit-Karte steht je Agent die laufende Version, der Deploy-Zeitpunkt und der Zustand der Produktion. Nur Anzeige, kein Zurückwechseln; dafür gilt weiter [rollback.md](rollback.md).
+
+- **Aufruf:** `POST https://agents.livekit.cloud/twirp/livekit.CloudAgent/ListAgents` mit leerem Objekt. Er liest nur. Namen von Secrets, die LiveKit mitliefern kann, verwirft der Worker.
+- **Recht:** Token mit `agent: { "admin": true }`, 60 Sekunden gültig, signiert mit dem vorhandenen Schlüssel. Ein reines Leserecht gibt es für diesen Dienst nicht: Dasselbe Recht erlaubt auch Deploy, Rollback und Löschen. Der Worker schickt das Token nur an diese eine Adresse; es erreicht nie den Browser und steht in keinem Log.
+- **Quellen (gelesen am 2026-12-29):** Methode und Felder in [`livekit_cloud_agent.proto`](https://github.com/livekit/protocol/blob/main/protobufs/livekit_cloud_agent.proto), Recht in [`agent_client.go`](https://github.com/livekit/server-sdk-go/blob/main/agent_client.go) (`ListAgents`), Adresse, Token und Header `X-LIVEKIT-CLI-VERSION` in der [LiveKit-Doku zum selben Dienst](https://docs.livekit.io/reference/agents/private-links-api/).
+- **Nicht geprüft:** ob LiveKit den Schlüssel `stepsales-dashboard` dafür annimmt. Hier stand bis #843, das gehe nur mit persönlicher Anmeldung; SDK und Doku sagen, der API-Schlüssel reicht.
+- **Kontrolle nach dem Deploy:** Karte „Systeme live“ mit `lk agent list` vergleichen (Version und „Deployed At“).
+- **„Versionen der Agents gerade nicht lesbar“:** kein Ausfall und kein Alarm. Die Logs des Workers nennen unter `live_http` den Status für `ListAgents`. Bei `malformed` verlangt LiveKit einen neueren Stand: `CLIENT_VERSION` in `dashboard/src/agent-versions.ts` anheben.
 
 ## Stufe 3: Steuerung (Voice Control, Issue #221)
 

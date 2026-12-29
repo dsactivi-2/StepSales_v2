@@ -69,7 +69,7 @@ class HttpError extends Error {
   }
 }
 
-async function getJson(fetchImpl: typeof fetch, url: string, headers: Record<string, string>, body?: string): Promise<any> {
+export async function getJson(fetchImpl: typeof fetch, url: string, headers: Record<string, string>, body?: string): Promise<any> {
   let response: Response;
   try {
     response = await fetchImpl(url, {
@@ -103,7 +103,7 @@ async function getPages(fetchImpl: typeof fetch, first: string, headers: Record<
   return { rows, partial: url !== null };
 }
 
-async function run<T>(configured: boolean, now: Date, load: () => Promise<T>): Promise<SourceState<T>> {
+export async function run<T>(configured: boolean, now: Date, load: () => Promise<T>): Promise<SourceState<T>> {
   const at = now.toISOString();
   if (!configured) return { code: 'not_configured', status: 0, at, data: null };
   try {
@@ -237,19 +237,24 @@ export async function loadStripe(env: LiveEnv, fetchImpl: typeof fetch, now: Dat
   };
 }
 
-/**
- * Laufende Gespräche = aktive Räume (RoomService.ListRooms). Das Token ist 60 s gültig und darf
- * nur Räume auflisten (roomList), nicht beitreten oder ändern.
- */
-export async function loadLivekit(env: LiveEnv, fetchImpl: typeof fetch): Promise<LivekitData> {
-  const host = (env.LIVEKIT_URL ?? '').replace(/^wss:/, 'https:').replace(/\/+$/, '');
-  const token = await new SignJWT({ video: { roomList: true } })
+/** Token für LiveKit, 60 s gültig, nur mit den genannten Rechten. */
+export function livekitToken(env: LiveEnv, grants: Record<string, unknown>): Promise<string> {
+  return new SignJWT(grants)
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuer(env.LIVEKIT_API_KEY ?? '')
     .setSubject('stepsales-dashboard')
     .setNotBefore('0s')
     .setExpirationTime('60s')
     .sign(new TextEncoder().encode(env.LIVEKIT_API_SECRET ?? ''));
+}
+
+/**
+ * Laufende Gespräche = aktive Räume (RoomService.ListRooms). Das Token ist 60 s gültig und darf
+ * nur Räume auflisten (roomList), nicht beitreten oder ändern.
+ */
+export async function loadLivekit(env: LiveEnv, fetchImpl: typeof fetch): Promise<LivekitData> {
+  const host = (env.LIVEKIT_URL ?? '').replace(/^wss:/, 'https:').replace(/\/+$/, '');
+  const token = await livekitToken(env, { video: { roomList: true } });
   const body = await getJson(fetchImpl, `${host}/twirp/livekit.RoomService/ListRooms`, { Authorization: `Bearer ${token}` }, '{}');
   const rooms = (Array.isArray(body?.rooms) ? body.rooms : [])
     .map((r: any) => {
