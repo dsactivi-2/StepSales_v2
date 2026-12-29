@@ -11,9 +11,11 @@
 
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 
+import { authenticateLogin, loginConfig, type LoginDeps, type LoginEnv } from './login.ts';
+
 type KeyResolver = Parameters<typeof jwtVerify>[1];
 
-export interface AccessEnv {
+export interface AccessEnv extends LoginEnv {
   TEAM_DOMAIN?: string;
   POLICY_AUD?: string;
   ALLOWED_EMAILS?: string;
@@ -25,7 +27,7 @@ export interface AccessEnv {
 }
 
 export type AuthResult =
-  | { ok: true; email: string; service?: boolean; agent?: string }
+  | { ok: true; email: string; service?: boolean; agent?: string; /** Erneuerte Sitzung (#830): gehört an die Antwort. */ cookies?: string[] }
   | { ok: false; status: 403 | 503; reason: string };
 
 export interface AuthenticateOptions {
@@ -33,6 +35,8 @@ export interface AuthenticateOptions {
   allowService?: boolean;
   /** Nur /mcp (#835): nimmt ausschließlich Service-Tokens aus AGENT_CLIENT_IDS an, keine Personen. */
   allowAgent?: boolean;
+  /** Nur für Tests: Schlüssel und fetch der eigenen Anmeldung (#830). */
+  login?: LoginDeps;
 }
 
 const TEAM_DOMAIN_PATTERN = /^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/;
@@ -93,6 +97,18 @@ export async function authenticate(
   // und gilt zusätzlich nur für localhost.
   if (!options.allowAgent && env.DEV_NO_AUTH === 'true' && LOCAL_HOSTS.has(new URL(request.url).hostname)) {
     return { ok: true, email: 'lokal (ohne Login)' };
+  }
+
+  // #830: Eigene Anmeldung für Personen. Fehlt LOGIN_PROVIDER, gilt alles darunter wie bisher; ist die Einstellung
+  // gesetzt, aber unvollständig, bleibt alles zu. Live-Status und Agenten weisen sich weiter über Access aus.
+  if (env.LOGIN_PROVIDER) {
+    const config = loginConfig(env, allowedEmails(env.ALLOWED_EMAILS));
+    if (!config) return unconfigured('login_settings_missing_or_invalid');
+    if (options.allowService) {
+      const service = await authenticate(request, { ...env, LOGIN_PROVIDER: undefined }, keyResolver, options);
+      if (service.ok && service.service) return service;
+    }
+    if (!options.allowAgent) return authenticateLogin(request, config, options.login);
   }
 
   const teamDomain = env.TEAM_DOMAIN ?? '';
