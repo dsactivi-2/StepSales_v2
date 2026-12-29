@@ -96,7 +96,10 @@ export function applyLedger(orders: Orders, req: LedgerRequest, now: Date): Engi
       const known = Object.hasOwn(orders, id) ? orders[id] : undefined;
       if (!known) orders[id] = { key, level, system, link, workflow, times: [time ?? at], openedAt: at, deliveredAt };
       else if (time && !known.times.includes(time)) known.times = [...known.times, time].slice(-MAX_TIMES);
-      if (known) known.deliveredAt ??= deliveredAt;
+      if (known) {
+        known.deliveredAt ??= deliveredAt;
+        known.workflow ??= workflow; // fehlt, wenn das Fehler-Log beim ersten Eintragen nicht lesbar war
+      }
     }
     const active = new Set(req.orders.map((o) => o.id));
     for (const [id, o] of Object.entries(orders)) {
@@ -134,13 +137,15 @@ export function applyLedger(orders: Orders, req: LedgerRequest, now: Date): Engi
   const order = orders[req.id];
   if (req.op === 'claim') {
     if (order.claimedAt) return no(409, 'already_claimed');
-    if (order.skipped) return no(409, order.skipped);
+    // Die Tagesgrenze gilt je Tag: Wer den GitHub-Lauf an einem anderen Tag neu startet, wird neu geprüft.
+    if (order.skipped && order.skipped !== 'limit') return no(409, order.skipped);
     const today = Object.values(orders).filter((o) => o.claimedAt?.slice(0, 10) === at.slice(0, 10)).length;
     const skip = order.closedAt ? 'closed' : twinOf(orders, req.id, now.getTime()) ? 'duplicate' : today >= ENGINEER_MAX_PER_DAY ? 'limit' : undefined;
     if (skip) {
       order.skipped = skip;
       return no(409, skip);
     }
+    delete order.skipped;
     order.claimedAt = at;
     return ok({ order: { kind: kindOf(order.key), level: order.level, system: order.system, time: order.times.at(-1) } });
   }

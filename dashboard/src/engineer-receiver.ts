@@ -14,6 +14,20 @@ import { ENGINEER_WEBHOOK_SIGNATURE_HEADER, verifyWebhookSignature } from './web
 const DISPATCH_URL = 'https://api.github.com/repos/dsactivi-2/StepSales_v2/actions/workflows/ingenieur-diagnose.yml/dispatches';
 const MAX_BODY = 4_000;
 
+/** Liest höchstens MAX_BODY Bytes; null = zu groß. Vor der Signaturprüfung darf niemand den Speicher füllen. */
+async function readBody(request: Request): Promise<string | null> {
+  const reader = request.body?.getReader();
+  const decoder = new TextDecoder();
+  let size = 0;
+  let text = '';
+  for (let part = await reader?.read(); part && !part.done; part = await reader?.read()) {
+    size += part.value.byteLength;
+    if (size > MAX_BODY) return null;
+    text += decoder.decode(part.value, { stream: true });
+  }
+  return text + decoder.decode();
+}
+
 export interface ReceiverEnv { ENGINEER_WEBHOOK_SECRET?: string; GITHUB_DISPATCH_TOKEN?: string }
 
 export async function handleReceiver(request: Request, env: ReceiverEnv, doFetch: typeof fetch = fetch, now: Date = new Date()): Promise<Response> {
@@ -25,9 +39,8 @@ export async function handleReceiver(request: Request, env: ReceiverEnv, doFetch
   const token = (env.GITHUB_DISPATCH_TOKEN ?? '').trim();
   if (secret.length < 16 || !token) return answer(503, 'not_configured');
   if (request.method !== 'POST') return answer(405, 'method');
-  if (Number(request.headers.get('content-length') ?? 0) > MAX_BODY) return answer(413, 'too_large');
-  const raw = await request.text();
-  if (raw.length > MAX_BODY) return answer(413, 'too_large');
+  const raw = await readBody(request);
+  if (raw === null) return answer(413, 'too_large');
   const signed = await verifyWebhookSignature(secret, raw, request.headers.get(ENGINEER_WEBHOOK_SIGNATURE_HEADER), Math.floor(now.getTime() / 1000));
   if (!signed.ok) return answer(401, 'signature');
   let order: { id?: unknown; kind?: unknown } | null;

@@ -150,14 +150,14 @@ def test_pull_request_is_a_neutral_draft_without_github_files(tmp_path: Path) ->
     (tmp_path / "aus/aenderung.patch").write_text(_git(repo, "diff"), encoding="utf-8")
     _git(repo, "checkout", "--quiet", "--", "code.ts", ".github/ci.yml")
     _fake(tmp_path, "gh", f"echo \"$@\" >> '{tmp_path}/gh.log'")
-    result = _bash(
-        _script(WRITE, "Branch und Pull Request"),
-        tmp_path,
-        GH_TOKEN="TEST",  # noqa: S106
-        PUSH_TOKEN="",
-        GH_REPO="example/repo",
-        BRANCH="diagnose/4711",
-    )
+    script = _script(WRITE, "Branch und Pull Request")
+    env = {
+        "GH_TOKEN": "TEST",
+        "PUSH_TOKEN": "",
+        "GH_REPO": "example/repo",
+        "BRANCH": "diagnose/4711",
+    }
+    result = _bash(script, tmp_path, **env)
     assert result.returncode == 0, result.stderr
     remote = tmp_path / "remote.git"
     assert _git(remote, "diff", "--name-only", "main", "diagnose/4711") == "code.ts\n"
@@ -167,3 +167,10 @@ def test_pull_request_is_a_neutral_draft_without_github_files(tmp_path: Path) ->
     body = (tmp_path / "pr-body.md").read_text(encoding="utf-8")
     assert "Gemergt wird nur von Hand." in body
     assert not re.search(r"wh-|https?://|\d{4}-\d{2}", body)
+    # Neustart nach gescheitertem Pull Request: Der Branch steht schon, der zweite Versuch gelingt.
+    before = _git(remote, "rev-parse", "diagnose/4711")
+    _git(repo, "checkout", "--quiet", "main")
+    _git(repo, "branch", "--quiet", "-D", "diagnose/4711")
+    again = _bash(script, tmp_path, GIT_COMMITTER_DATE="2001-01-01T00:00:00Z", **env)
+    assert again.returncode == 0, again.stderr
+    assert _git(remote, "rev-parse", "diagnose/4711") == before

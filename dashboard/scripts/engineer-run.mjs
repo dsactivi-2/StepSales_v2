@@ -107,7 +107,8 @@ export function patchErlaubt(patch, auftrag, id) {
   // Alles prüfen, was neu öffentlich wird: neue Zeilen und Dateinamen, auch Zeilen, die wie ein Dateikopf („+++ “) aussehen.
   const added = patch.split('\n').filter((line) => /^(?:\+|diff --git|rename to|copy to)/.test(line)).map((line) => line.replace(/^\+/, '')).join('\n');
   if (sensitiveContent(added) || added.includes(id) || /\b(?:rec|app|tbl|fld|usr)[A-Za-z0-9]{14}\b/.test(added)) return false;
-  const times = auftrag.slice(auftrag.lastIndexOf('# Daten')).match(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/g) ?? [];
+  // Der erste Treffer mit Zeilenumbruch ist die Überschrift; im JSON darunter stehen keine echten Umbrüche.
+  const times = auftrag.slice(Math.max(0, auftrag.indexOf('\n# Daten\n'))).match(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/g) ?? [];
   // Auch als bloße Uhrzeit, in UTC und in Berliner Zeit („seit 11:05 Uhr“); ISO-Zeiten anderer Tage bleiben erlaubt.
   const berlin = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' });
   const clocks = new Set(times.flatMap((time) => [time.slice(11), berlin.format(new Date(`${time}Z`))]));

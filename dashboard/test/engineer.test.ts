@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { afterEach, before, beforeEach, mock, test } from 'node:test';
 
 import { TABLES } from '../src/airtable.ts';
-import { alertOverdue, diagnosisProblem, EngineerLedger, engineerTracker, ENGINEER_MAX_PER_DAY, handleEngineer, ORDER_ID } from '../src/engineer.ts';
+import { alertOverdue, applyLedger, diagnosisProblem, EngineerLedger, engineerTracker, ENGINEER_MAX_PER_DAY, handleEngineer, ORDER_ID } from '../src/engineer.ts';
 import { handleReceiver } from '../src/engineer-receiver.ts';
 import { handle, resetStateForTests } from '../src/index.ts';
 import { runWatch } from '../src/watch.ts';
@@ -181,6 +181,9 @@ test('kein Codefehler oder ein Patch mit internen Angaben: Diagnose ja, Pull Req
     PATCH.replaceAll('n8n/workflows/src/dispatcher.ts', '.github/workflows/ci.yml'), PATCH.replaceAll('n8n/workflows/src/dispatcher.ts', '.claude/x'), `${PATCH}Binary files a/x and b/x differ\n`]) {
     assert.equal(patchErlaubt(bad, order, id), false, bad);
   }
+  // „# Daten“ in einem Wert der Daten darf davorstehende Zeiten nicht aus der Prüfung nehmen.
+  const tricky = `# Auftrag\n\n# Daten\n\n{"time": "${t.base.toISOString()}", "system": "Test # Daten"}`;
+  assert.equal(patchErlaubt(line(t.base.toISOString()), tricky, id), false);
   assert.throws(() => antwort('{"type":"text","part":{"text":"nur Text"}}'), /verwertbare/);
 });
 
@@ -266,6 +269,14 @@ test('Tagesgrenze, dieselbe Störung nach kurzer Entwarnung und vorbei: kein wei
   assert.deepEqual(codes, [...Array(ENGINEER_MAX_PER_DAY).fill('ok'), 'limit']);
   await open(at + 24 * 60, 'wh-morgen-1-f');
   assert.equal(await claim('wh-morgen-1-f'), 'ok');
+  // Der an der Tagesgrenze gescheiterte Auftrag: am nächsten Tag von Hand neu gestartet zählt die neue Grenze.
+  await open(at + 24 * 60, day.at(-1)!);
+  const refused = t.book.orders();
+  assert.equal(refused[day.at(-1)!].skipped, 'limit');
+  delete refused[day.at(-1)!].closedAt;
+  assert.equal(applyLedger(refused, { op: 'claim', id: day.at(-1)! }, new Date(noon)).body.code, 'limit');
+  assert.equal(applyLedger(refused, { op: 'claim', id: day.at(-1)! }, new Date(noon + 24 * 60 * MIN)).status, 200);
+  assert.equal(refused[day.at(-1)!].skipped, undefined);
 });
 
 test('ohne Antwort meldet Telegram genau einmal, auch wenn Telegram zuerst ausfällt; eine späte Diagnose zählt noch', async () => {
@@ -288,6 +299,31 @@ test('ohne Antwort meldet Telegram genau einmal, auch wenn Telegram zuerst ausf�
   assert.equal((await t.post({ op: 'claim', id })).status, 200);
   assert.equal((await t.post({ op: 'diagnosis', id, text: DIAGNOSE })).status, 200);
   assert.equal((await t.alerts()).engineer[0].state, 'done');
+});
+
+test('scheitern die Webhooks in einem Lauf, meldet Telegram die fehlende Antwort trotzdem', async () => {
+  const t = world();
+  t.w.errors = [errorRow('recTESTERR1', t.base.toISOString())];
+  await t.watch();
+  const store = (t.env as any).WATCH_STATE;
+  const read = store.get;
+  store.get = async (k: string) => { if (k.includes('webhook')) throw new Error('TEST-KV'); return read(k); };
+  t.later(65 * MIN);
+  await t.watch();
+  assert.ok(printed.some((line) => line.includes('TEST-KV')));
+  assert.equal(t.w.telegram.filter((m) => m.includes('OpenCode hat nicht geantwortet')).length, 1);
+});
+
+test('fehlt der Workflow beim ersten Eintragen, wird er nachgetragen; Absturz und Zeile bleiben eine Störung', async () => {
+  const t = world();
+  const time = t.base.toISOString();
+  const row = { id: 'wh-ra-1-f', key: 'error:recA', level: 'error', system: 'TEST', link: '' };
+  const crash = { id: 'wh-cr-1-f', key: 'crash:1', level: 'critical', system: 'TEST', link: '', time, workflow: 'wI' };
+  const book = engineerTracker(t.env, t.base)!;
+  await book.open([row, crash]);
+  await book.open([{ ...row, time, workflow: 'wI' }, crash]);
+  assert.equal((await t.post({ op: 'claim', id: crash.id })).status, 200);
+  assert.equal((await t.post({ op: 'claim', id: row.id })).body.code, 'duplicate');
 });
 
 test('Rückweg: nur OpenCode, nur gültig signiert, nur Buchung und Diagnose', async () => {
@@ -349,6 +385,11 @@ test('Empfänger: falsche Signatur, Entwarnung und Störung bei GitHub', async (
   assert.equal(await send({ id: 'wh-abc-def-r', kind: 'recovery' }), 202);
   assert.equal(await send({ ...fault, id: 'wh-abc\ndef-f' }), 400);
   assert.equal(await send(null), 400);
+  // Zu groß in Bytes, ohne Längenangabe: abgelehnt, bevor alles gelesen ist.
+  let pulled = 0;
+  const endless = new ReadableStream({ pull(c) { pulled += 1; c.enqueue(new TextEncoder().encode('ä'.repeat(500))); if (pulled > 50) c.close(); } });
+  assert.equal((await handleReceiver(new Request('https://hooks.test/', { method: 'POST', body: endless, duplex: 'half' } as RequestInit), env, github(204))).status, 413);
+  assert.ok(pulled < 10);
   assert.equal(calls.length, 0);
   assert.deepEqual([await send(fault, { status: 200 }), await send(fault, { status: 403 })], [202, 502]);
   assert.equal(calls.length, 2);

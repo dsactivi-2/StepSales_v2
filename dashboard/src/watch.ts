@@ -531,10 +531,14 @@ export async function runWatch(env: WatchEnv, doFetch: typeof fetch, now: Date):
       engineerTracker(env as unknown as EngineerEnv, now),
     );
     if (hooks) console.log(JSON.stringify({ message: 'watch_webhooks', ...hooks }));
-    // #844: OpenCode antwortet nicht in der festen Zeit: einmal melden.
-    await alertOverdue(env as unknown as EngineerEnv, now, (text) => sendTelegram(env, text, doFetch));
   } catch (error) {
     console.error(JSON.stringify({ message: 'watch_webhooks', ok: false, error: error instanceof Error ? error.message : String(error) }));
+  }
+  // #844: OpenCode antwortet nicht in der festen Zeit: einmal melden, auch wenn die Webhooks in diesem Lauf scheitern.
+  try {
+    await alertOverdue(env as unknown as EngineerEnv, now, (text) => sendTelegram(env, text, doFetch));
+  } catch (error) {
+    console.error(JSON.stringify({ message: 'watch_overdue', ok: false, error: error instanceof Error ? error.message : String(error) }));
   }
 }
 

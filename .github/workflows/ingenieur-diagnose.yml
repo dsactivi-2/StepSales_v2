@@ -152,7 +152,8 @@ jobs:
           git apply --index --exclude='.github/*' --exclude='.claude/*' "$RUNNER_TEMP/aus/aenderung.patch"
           if git diff --cached --quiet; then echo "Keine erlaubte Änderung."; exit 0; fi
           git -c core.hooksPath=/dev/null commit --quiet --message "OpenCode: Vorschlag für einen Codefehler"
-          git push --quiet origin "$BRANCH"
+          # Neustart, nachdem nur der Pull Request scheiterte: Der Branch steht schon, mit demselben Patch.
+          git ls-remote --exit-code origin "refs/heads/$BRANCH" > /dev/null || git push --quiet origin "$BRANCH"
           # Entwurf: Bezahlte Prüf-Workflows überspringen Entwürfe, bis ein Mensch ihn freigibt.
           # Fester Text: Anlass und Diagnose stehen nur in Voice Control.
           printf '%s\n' 'Automatischer Vorschlag von OpenCode für einen Codefehler (#844).' '' \
