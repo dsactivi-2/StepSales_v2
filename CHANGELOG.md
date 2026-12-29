@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-29
+
+- **fix:** fix(agent): Absage geht bei gestörtem Speichern nicht als no_answer verloren (#906) (#923) – @dsactivi-2
+
 Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung: [SemVer](https://semver.org/lang/de/).
 
 ## [Unreleased]
