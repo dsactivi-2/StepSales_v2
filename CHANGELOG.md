@@ -75,7 +75,6 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 
 ### Changed
 - Doku (#898, #899, #904, Reste): letzte echte Firmen- und Personennamen aus einem Testlauf und eine interne Adresse entfernt. Lebenszeichen des Dispatchers (#536) steht jetzt überall als „in n8n seit 2026-12-22“. `AGENTS.md`, `SECURITY.md` und Skill nennen fünf Pflichtprüfungen (Plugin `stepsales` 0.2.5).
-||||||| aff8d0f5
 - CHANGELOG-Automatik (2026-12-29, GitHub-Workflows): Der CHANGELOG-Generator sammelt alle Einträge unter `[Unreleased]` in einem einzigen PR statt in einem PR je Merge und überspringt PRs, die `CHANGELOG.md` selbst ändern.
 - #243 (2026-12-29, nur Doku): Rufnummern je Kampagne in `docs/runbooks/sip.md` mit offiziellen Quellen belegt (PR #881).
 - PR #882 (2026-12-29, GitHub-Workflows): Renovate schlägt Updates der Python-Version und des LiveKit-SDK getrennt vor und erst nach Freigabe.
@@ -204,9 +203,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 
 ### Fixed
 - #890 (2026-12-29, nur Quelltext; nicht in n8n übernommen): Auch „Agent-Tools“ und „Zahlung“ wiederholen nach einem kurzen Airtable-Fehler bis zu dreimal, bei Stripe nur Abfragen. Ein neues Angebot anlegen und alles Schreiben bei Stripe läuft nie von selbst doppelt.
-||||||| aff8d0f5
 - OpenCode-Autofix (#918, GitHub-Workflow): startet jetzt direkt nach einem roten Lauf von CI, Dashboard oder Security und nach jedem Push auf `main`. Bisher hing er am Zeitplan, den GitHub um 3 bis 11 Stunden verschob. Grenzen je PR unverändert.
-||||||| aff8d0f5
 - #906 (2026-12-29, nur Quelltext/Doku; nicht deployt): Eine Absage geht nicht mehr verloren, wenn das Speichern gestört ist und die Person auflegt; der Agent meldet sie beim Auflegen nach (PR #923).
 - #907 (2026-12-29, nur Quelltext/Doku; nicht deployt): Bei gestörtem n8n legt der Agent nach wenigen Sekunden auf. Ergebnis und Qualitätsmeldung laufen danach weiter, das Merkmal für den Sperrwunsch (#532) kommt weiter vor dem Auflegen.
 - #908 (2026-12-29, nur Quelltext/Doku; nicht deployt): Lehnt das Sprachmodell die Eröffnung ab, versucht der Agent es genau einmal neu. Bleibt die Agentin stumm, endet der Anruf mit einer Meldung statt in Stille.
