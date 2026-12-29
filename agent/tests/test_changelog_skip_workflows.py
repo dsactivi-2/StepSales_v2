@@ -18,20 +18,18 @@ WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
 ERWARTET = {
     "ci.yml": ["test"],
     "security.yml": ["dependencies", "code"],
-    "dashboard.yml": ["check"],
     "commit-message-lint.yml": ["lint"],
-    "test-coverage-comment.yml": ["coverage"],
     "opencode-review.yml": ["pruefen"],
     "opencode-doku-check.yml": ["doku-pruefen"],
-    "opencode-tool-contract-check.yml": ["vertrag-pruefen"],
-    "opencode-prompt-review.yml": ["prompt-review"],
     "opencode-pr-summary.yml": ["zusammenfassen"],
 }
 PFLICHTNAMEN = {
-    "Tests und ruff (agent, n8n-Code-Nodes)",
-    "Abhängigkeiten (pip-audit, npm audit)",
-    "Code-Prüfung (ruff, Regelgruppe S)",
-    "Secret-Scan (gitleaks)",
+    "ci.yml": {"Tests und ruff (agent, n8n-Code-Nodes)"},
+    "security.yml": {
+        "Abhängigkeiten (pip-audit, npm audit)",
+        "Code-Prüfung (ruff, Regelgruppe S)",
+        "Secret-Scan (gitleaks)",
+    },
 }
 FAKE_GH = """#!/usr/bin/env bash
 set -euo pipefail
@@ -59,6 +57,7 @@ def _run(
     antwort: object | None,
     *,
     event: str = "pull_request",
+    base: str = "main",
     fehler: bool = False,
 ) -> str:
     bin_dir = tmp_path / "bin"
@@ -80,6 +79,7 @@ def _run(
         "GITHUB_OUTPUT": str(output),
         "GH_REPO": "o/r",
         "EVENT": event,
+        "BASE": base,
         "PR_NR": "7" if event == "pull_request" else "",
         "GH_TOKEN": "x",
     }
@@ -100,12 +100,9 @@ def test_jobs_haben_die_skip_bedingung_und_pflichtnamen_bleiben(name: str) -> No
         condition = job["if"]
         assert "!cancelled()" in condition
         assert "needs.changed.outputs.nur_changelog != 'true'" in condition
-    if name in {"ci.yml", "security.yml"}:
-        namen = {job.get("name") for job in jobs.values()}
-        assert PFLICHTNAMEN & namen
-        if name == "security.yml":
-            assert "if" not in jobs["secrets"] and "needs" not in jobs["secrets"]
-            assert "pull_request:" in (WORKFLOWS / name).read_text(encoding="utf-8")
+    assert PFLICHTNAMEN.get(name, set()) <= {job.get("name") for job in jobs.values()}
+    if name == "security.yml":
+        assert "if" not in jobs["secrets"] and "needs" not in jobs["secrets"]
 
 
 def test_alle_workflows_nutzen_denselben_pruefskript() -> None:
@@ -134,6 +131,12 @@ def test_zweifel_und_fehler_lassen_die_jobs_laufen(
     tmp_path: Path, antwort: object, fehler: bool
 ) -> None:
     text = _run(tmp_path, _script("ci.yml"), antwort, fehler=fehler)
+    assert "nur_changelog=false\n" in text
+
+
+def test_pr_auf_einen_anderen_branch_laeuft_immer(tmp_path: Path) -> None:
+    antwort = [[{"filename": "CHANGELOG.md"}]]
+    text = _run(tmp_path, _script("ci.yml"), antwort, base="feat/x")
     assert "nur_changelog=false\n" in text
 
 

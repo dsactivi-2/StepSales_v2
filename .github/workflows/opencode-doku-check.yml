@@ -42,11 +42,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
           PR_NR: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
           nur=false
-          if [ "$EVENT" = "pull_request" ] && [ -n "$PR_NR" ]; then
+          # Nur bei Ziel main: Ein später auf main umgestellter PR behielte sonst „übersprungen“ als bestanden.
+          if [ "$EVENT" = "pull_request" ] && [ "$BASE" = "main" ] && [ -n "$PR_NR" ]; then
             if seiten=$(gh api --paginate --slurp "repos/$GH_REPO/pulls/$PR_NR/files?per_page=100"); then
               if ! nur=$(jq -r '[.[][]] as $f | (($f | length) == 1)
                 and $f[0].filename == "CHANGELOG.md"
