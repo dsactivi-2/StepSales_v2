@@ -2,7 +2,7 @@
 name = "stepsales-agent"
 version = "0.1.0"
 description = "StepSales v2 – deutschsprachige Outbound-Telesales-Agents auf LiveKit (GPT-Live / Gemini Live)"
-requires-python = ">=3.12,<3.14"
+requires-python = ">=3.15,<3.16"
 dependencies = [
     "livekit-agents~=1.9.7",
     "livekit-api",
