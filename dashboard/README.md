@@ -209,11 +209,14 @@ Karte „Systeme live“, Quelle `/api/live` (`src/live.ts`), zwischengespeicher
 | Quelle | Zeigt | Nötig |
 | --- | --- | --- |
 | LiveKit | aktive Räume, Teilnehmer, seit wann | `LIVEKIT_URL` (Variable), `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` |
+| LiveKit-Agents (#843, noch nicht deployt) | je Agent laufende Version, Deploy-Zeitpunkt und Zustand der Produktion, in der LiveKit-Karte | dieselben drei Werte |
 | n8n | Workflows mit Namen ab `N8N_NAME_PREFIX`: aktiv oder inaktiv, letzter Lauf, Fehler in 24 Stunden (`status=error` und `crashed`, geblättert) | `N8N_API_URL` (Variable), `N8N_API_KEY` |
 | Apify | Verbrauch des Monats gegen das Limit | `APIFY_TOKEN` |
 | Stripe | offene, überfällige und diesen Monat (nach Zahlungsdatum) bezahlte Rechnungen; Testmodus erkennbar | `STRIPE_API_KEY` |
 
 Geblättert wird höchstens über 10 Seiten je Liste (2.500 Ausführungen, 1.000 bezahlte Rechnungen). Gibt es mehr, steht „mindestens“ vor der Zahl (#640).
+
+**Versionen der Agents (#843, nur Quelltext; noch nicht deployt).** `src/agent-versions.ts` ruft genau eine lesende Methode auf, `CloudAgent.ListAgents`, und liefert sie in `/api/live` als `agents`: ein Subrequest mehr (höchstens 36), keine Airtable-Anfrage. Es ist eine eigene Quelle neben denen des Wächters: Fehlt das Recht oder scheitert der Abruf, bleibt die LiveKit-Karte auf OK und zeigt nur „nicht lesbar“; Telegram, Alarmzentrale und Webhooks erfahren davon nichts. Zurückwechseln gibt es nicht (Entscheidung offen, #843). Die Version stammt aus den Produktions-Deployments, sonst vom Agent; Platzhalter von LiveKit gelten als unbekannt. Nicht am Live-Projekt geprüft. Recht, Quellen und Kontrolle: Runbook, „Stufe 2“.
 
 Fehlt ein Schlüssel, steht die Quelle auf „Nicht eingerichtet“. Woher die Schlüssel kommen und mit welchen Rechten: Runbook, „Stufe 2: Systeme live“.
 
@@ -237,7 +240,7 @@ GitHub Actions `live-status.yml` (Knopf, `gh workflow run live-status.yml`, alle
 
 - Airtable fragt der Wächter nur, wenn „Alert“ keinen Erfolg hatte oder etwas zu schreiben ist. Ein Ausfall von Airtable fällt deshalb erst nach rund 30 Minuten auf.
 - Was gemeldet ist, steht im KV-Speicher `WATCH_STATE`. Scheitert Telegram oder Airtable, versucht es der nächste Lauf erneut.
-- Nicht erkannt: ein Ausfall von Cloudflare oder Telegram, eine abgestürzte Agentin (LiveKit gibt den Zustand nicht per API-Schlüssel heraus).
+- Nicht erkannt: ein Ausfall von Cloudflare oder Telegram, eine abgestürzte Agentin (der Wächter fragt den Zustand der Agents nicht ab).
 
 ### Alarmzentrale (#829)
 
@@ -284,7 +287,7 @@ Die Karte hat eine eigene Sperre (`state.reviewBusy`): Während eine Entscheidun
 
 ## Was es nicht zeigt
 
-- Den Deploy-Zustand der Agents in LiveKit (Running, Down, Version). Den gibt LiveKit nicht per API-Schlüssel heraus; dafür bleiben `lk agent status` und die LiveKit-Konsole (Runbook, „Stufe 2“). Die Karte „Systeme live“ zeigt nur laufende Räume.
+- Den Deploy-Zustand der Agents in LiveKit (Zustand, Version), bis #843 deployt ist; so lange bleiben `lk agent status` und die LiveKit-Konsole (Runbook, „Stufe 2“). Auch danach fehlen ältere Versionen und Non-Production-Deployments.
 - Ob der Dispatcher gerade wählt. Die Kachel „Wählbetrieb laut Config“ zeigt, was `Config` und die Regeln des Dispatchers erlauben; ob der Workflow „Dispatcher“ aktiv ist, zeigt die n8n-Zeile der Karte „Systeme live“, sofern `N8N_API_KEY` gesetzt ist.
 - Zahlungen aus Stripe in der Übersicht. Dort erscheinen sie so, wie sie in Airtable stehen; die Rechnungen aus Stripe zeigt nur die Karte „Systeme live“.
 - Telefonnummern, E-Mail-Adressen, Gesprächsinhalte. Der Worker liest `Telefon` nur, um „Nummer vorhanden“ zu bestimmen, und verwirft den Wert.
@@ -363,6 +366,7 @@ src/airtable.ts   Lesender Airtable-Zugriff, Tabellen-IDs, Feldnamen, Seitengren
 src/summary.ts    Auswertung als reine Funktionen
 src/live.ts       Karte „Systeme live“: LiveKit, n8n, Apify, Stripe, je Quelle mit eigenem Zustand (#67)
 src/setup.ts      Seite „Verbindungen“: je System verbunden oder der nächste Schritt (#845)
+src/agent-versions.ts  Version und Deploy-Zeitpunkt je LiveKit-Agent, nur lesend, außerhalb des Wächters (#843)
 src/watch.ts      Wächter im Zeitplan: Ausfälle an Telegram, abgestürzte Workflows ins Fehler-Log (#696), Webhook-Auslöser (#836)
 src/webhooks.ts   Signierte Webhook-Aufträge bei Störungen, Wiederholung, Stundenobergrenze, Telegram-Hinweis (#836)
 src/pricing.ts    Preise und Ablauf: Kanäle, alte Pakete und Einkaufspreise, Abfrageliste, Einreichungen; Preisprotokoll und Prüfung (#840, #896)
