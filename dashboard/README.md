@@ -382,6 +382,8 @@ npm run mock        # Terminal 1: Airtable-Ersatz mit fiktiven Daten
 npm run dev         # Terminal 2: http://localhost:8787
 ```
 
+Der lokale Airtable-Ersatz (`dev/mock-airtable.mjs`) kennt zwei Umgebungsvariablen (nicht in Worker-Secrets): `MOCK_PORT` wählt den Port (Standard `8799`), `MOCK_FAIL` lässt jede Anfrage mit diesem HTTP-Status antworten (Standard `0` = aus, zum Beispiel `MOCK_FAIL=429`).
+
 `.dev.vars` ist git-ignoriert und wird nie deployt. `DEV_NO_AUTH=true` wirkt nur auf `localhost`. `npm run dev` startet deshalb mit `--local-upstream localhost`: Ohne das meldet Wrangler dem Worker die Adresse aus `routes`, und die lokale Ausnahme greift nicht.
 
 Schalter und Knöpfe lokal ausprobieren: `npm run dev -- --var AIRTABLE_WRITE_TOKEN:lokal`. In `.dev.vars` wirkt der Name nicht, weil Wrangler von dort nur die Pflicht-Secrets aus `wrangler.jsonc` lädt. Der Ersatz ändert nur seinen Speicher und kennt die Knöpfe der Karte „Leads in Prüfung“, nicht alle Schalter.
