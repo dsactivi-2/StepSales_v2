@@ -19,6 +19,7 @@ import { parsePricingAction, runPricingUpdate, type PricingEnv } from './pricing
 import { parseTextAction, runTextAction, type TextEnv } from './texts.ts';
 import { parseSettingsAction, runSettingsAction, settingsInOrder } from './settings.ts';
 import { INFLIGHT_WAIT_MS, shareInflight } from './inflight.ts';
+import { handleMcp, resetMcpCache, type McpEnv } from './mcp.ts';
 import { loadSetup, resetSetupForTests, type SetupEnv } from './setup.ts';
 
 // Durable Objects für die Serialisierung von Text- (#839) und Preisaktionen (#840).
@@ -95,6 +96,7 @@ function pauseBase(until: number, error: SourceError): void {
 function markStale(): void {
   writes += 1;
   if (cache) cache = { ...cache, at: 0 };
+  resetMcpCache();
 }
 
 export function resetStateForTests(): void {
@@ -107,6 +109,7 @@ export function resetStateForTests(): void {
   resetAgentVersionsForTests();
   resetPagesForTests();
   resetSetupForTests();
+  resetMcpCache();
 }
 
 function respond(body: BodyInit | null, init: ResponseInit & { headers?: Record<string, string> } = {}): Response {
@@ -393,13 +396,18 @@ export function defaultLang(env: { ALLOWED_EMAILS?: string }, email: string): La
 export async function handle(request: Request, env: Env, deps: Deps = {}): Promise<Response> {
   const { pathname: path } = new URL(request.url);
   // #794: Das Service-Token ohne E-Mail gilt nur für die Status-Adresse; überall sonst bleibt email_missing.
-  const auth = await authenticate(request, env, deps.keyResolver, { allowService: path === '/api/status' });
+  // #835: Auf /mcp gelten nur die Service-Tokens der Agenten, und diese nur dort.
+  const auth = await authenticate(request, env, deps.keyResolver, { allowService: path === '/api/status', allowAgent: path === '/mcp' });
   if (!auth.ok) {
     log('error', { message: 'access_denied', reason: auth.reason, path });
     const text = auth.status === 503
       ? 'Zugangsprüfung ist nicht eingerichtet. Das Dashboard bleibt gesperrt.'
       : 'Kein Zugriff. Bitte über Cloudflare Access anmelden.';
     return respond(text, { status: auth.status, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+  }
+  if (path === '/mcp') {
+    const answer = await handleMcp(request, env as unknown as McpEnv, deps, auth.agent ?? '', pageSource(env, deps));
+    return respond(answer.body && JSON.stringify(answer.body), { status: answer.status, headers: { ...(answer.body && { 'Content-Type': 'application/json' }), ...answer.headers } });
   }
   if (path === '/api/status') {
     if (request.method !== 'GET' && request.method !== 'HEAD') {
