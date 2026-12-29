@@ -129,7 +129,7 @@ Reihenfolge bei einer neuen Sprachangabe: erst die Version deployen, die das For
 
 Stand 2026-12-14: deployt mit Version `96a0e429` (siehe „Deploy-Verlauf“). Die Kontrolle unten nach der Anmeldung steht noch aus.
 
-Seit #222 hat das Dashboard die Seiten Übersicht, Kampagnen, Leads, Scraping, Fehler und Alerts; seit #284 dazu „Berufsgruppen“, seit #833 „Termine“, seit #834 „Auswertung“, seit #836 Webhooks bei Störungen, seit #839 „Texte“ (eigene Abschnitte unten) ([`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Seiten“). Alle lesen nur. Es braucht **kein neues Secret**: Der vorhandene Lese-Token (`data.records:read` auf die Base „StepSales“) reicht auch für `Kampagnen`, `Aktionen`, `Lead-Regeln`, `Quell-Läufe`, `Termine`, `Follow-ups` und `Anrufe` der Auswertung.
+Seit #222 hat das Dashboard die Seiten Übersicht, Kampagnen, Leads, Scraping, Fehler und Alerts; seit #284 dazu „Berufsgruppen“, seit #833 „Termine“, seit #834 „Auswertung“, seit #836 Webhooks bei Störungen, seit #839 „Texte“, mit #846 „Anrufzeiten und Leitungen“ (noch nicht deployt) (eigene Abschnitte unten) ([`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Seiten“). Die meisten lesen nur; ändern lassen sich Werte auf „Texte“ (#839), „Preise und Ablauf“ (#840) und „Anrufzeiten und Leitungen“ (#846), jeweils mit dem Schreib-Token `AIRTABLE_WRITE_TOKEN`. Zum Lesen braucht es **kein neues Secret**: Der vorhandene Lese-Token (`data.records:read` auf die Base „StepSales“) reicht auch für `Kampagnen`, `Aktionen`, `Lead-Regeln`, `Quell-Läufe`, `Termine`, `Follow-ups` und `Anrufe` der Auswertung.
 
 Kontrolle nach dem Deploy, zusätzlich zu „Kontrolle danach“:
 
@@ -442,6 +442,23 @@ Kontrolle nach dem Deploy:
 | KV `WATCH_STATE` → `text_history:<art>:<id>:*` | je Stand ein eigener Schlüssel, höchstens 20 je Text, mit Person und Zeit; keine Tokens; beim Wiederherstellen kommt der ersetzte Stand hinzu |
 | Durable Object `TEXT_LOCK` | Bindung vorhanden; zwei gleichzeitige Speicherungen derselben Zeile aus verschiedenen Tabs: eine klappt, die andere bekommt 409 `conflict` |
 | Abruf überlappt eine Änderung | Der alte Abruf landet nicht im Seitenspeicher; die Seite liest frisch und zeigt den neuen Text |
+
+### Seite „Anrufzeiten und Leitungen“ (#846)
+
+Stand 2026-12-29: im Code, **noch nicht deployt**, nur mit lokalen Ersatzdiensten geprüft. Kein neues Secret, keine Migration, kein neues Durable Object. Unter **Einstellungen → Anrufzeiten und Leitungen** (`#settings`, `/api/settings`) stehen `call_days`, `call_window_start`, `call_window_end`, `sperrtage`, `max_parallel_calls` und `max_attempts` aus `Config`; andere Schlüssel sind weder les- noch änderbar. Erlaubte Werte und Ablauf: [`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Seite ‚Anrufzeiten und Leitungen‘“.
+
+Kontrolle nach dem Deploy:
+
+| Prüfung | Erwartet |
+| --- | --- |
+| Seite öffnen | sechs Werte wie in Airtable; fehlt eine Zeile oder steht sie doppelt, nennt die Seite den Schlüssel und legt nichts an |
+| Antwort von `/api/settings` | nur die sechs Schlüssel, keine Zeitzone, keine Obergrenze, keine Zugangswerte |
+| Ende des Fensters vor den Beginn legen und speichern | verständliche Meldung, kein Eintrag im Fehler-Log, Airtable unverändert |
+| Einen Sperrtag weit in der Zukunft eintragen, speichern, wieder entfernen | je Änderung ein Eintrag „Voice Control: Config.sperrtage …“ mit altem und neuem Wert, Person in `Meldung` |
+| Zwei Tabs mit demselben Stand, beide speichern | der zweite bekommt „inzwischen geändert“ (409 `conflict`) und zeigt den neuen Stand |
+| Mehr Leitungen als die Obergrenze | abgelehnt (`over_hard_limit`), Airtable unverändert |
+
+**Zurück zum alten Wert:** Er steht im Fehler-Log unter `Meldung` → `alt`; auf der Seite oder direkt in Airtable eintragen.
 
 ### Seite „Verbindungen“ (#845)
 

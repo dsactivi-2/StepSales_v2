@@ -3,10 +3,10 @@
 // /api/scraping, /api/alerts, /api/jobgroups, /api/calls und /api/transcript. Alle Werte aus den Antworten gehen über textContent in die Seite, nie als HTML.
 'use strict';
 
-const PAGES = ['overview', 'campaigns', 'leads', 'schedule', 'pricing', 'calls', 'evaluation', 'texts', 'scraping', 'alerts', 'jobgroups', 'setup'];
+const PAGES = ['overview', 'campaigns', 'leads', 'schedule', 'pricing', 'calls', 'evaluation', 'texts', 'settings', 'scraping', 'alerts', 'jobgroups', 'setup'];
 // Bereiche der neuen Navigation (#826): Seiten werden logisch geordnet, ohne ihre Adressen zu ändern.
-const PAGE_AREA = { overview: 'start', campaigns: 'sales', leads: 'sales', schedule: 'sales', pricing: 'sales', calls: 'talks', evaluation: 'reports', texts: 'settings', scraping: 'tech', alerts: 'tech', jobgroups: 'tech', setup: 'tech' };
-const AREA_PAGES = { sales: ['campaigns', 'leads', 'schedule', 'pricing'], tech: ['scraping', 'alerts', 'jobgroups', 'setup'] };
+const PAGE_AREA = { overview: 'start', campaigns: 'sales', leads: 'sales', schedule: 'sales', pricing: 'sales', calls: 'talks', evaluation: 'reports', texts: 'settings', settings: 'settings', scraping: 'tech', alerts: 'tech', jobgroups: 'tech', setup: 'tech' };
+const AREA_PAGES = { sales: ['campaigns', 'leads', 'schedule', 'pricing'], settings: ['texts', 'settings'], tech: ['scraping', 'alerts', 'jobgroups', 'setup'] };
 const AREA_HOME = { start: 'overview', sales: 'campaigns', talks: 'calls', reports: 'evaluation', settings: 'texts', tech: 'alerts' };
 const PHASE_BADGE = {
   running: ['good', '✓'], test_running: ['warning', '!'], draft: ['neutral', '○'], paused: ['neutral', '⏸'], finished: ['neutral', '■'],
@@ -33,6 +33,8 @@ const view = {
   pricingMessage: null, pricingBusy: false,
   // Texte (#839): gewählte Art und Zeile, gemerktes Formular, Meldung und Sperre während einer Änderung.
   textsKind: 'leitfaden', textsId: '', textsFormKey: '', textsFormFields: null, textsFormVersion: '', textsMessage: null, textsBusy: false,
+  // Anrufzeiten und Leitungen (#846): getippte, noch nicht gespeicherte Werte je Schlüssel, Meldung, Sperre, gezeichneter Stand.
+  settingsDraft: {}, settingsMessage: null, settingsBusy: false, settingsDrawn: '',
 };
 /** Kennzeichen, mit dem die Warteschlange load() in app.js wirklich laufen lässt. */
 const LOAD_NOW = Symbol('load-now');
@@ -1505,6 +1507,85 @@ function initTexts() {
   });
 }
 
+// --- Anrufzeiten und Leitungen (#846) ---------------------------------------
+
+/** Je Zeile ein Knopf „Speichern“; Beginn und Ende des Anruffensters gehen immer zusammen. */
+const SETTINGS_ROWS = [['call_days'], ['call_window_start', 'call_window_end'], ['sperrtage'], ['max_parallel_calls'], ['max_attempts']];
+/** Fehlercodes des Workers mit eigenem Text (settings.fail.*); alle anderen zeigen den Code. */
+const SETTINGS_FAILS = ['weekend_blocked', 'call_days_invalid', 'blocked_days_invalid', 'attempts_invalid', 'window_time_invalid', 'window_order_invalid',
+  'window_outside_schedule', 'bad_value', 'over_hard_limit', 'hard_limit_unclear', 'conflict', 'config_key_missing', 'config_key_duplicate', 'not_configured', 'change_unclear'];
+
+function showSettingsMessage(message) {
+  view.settingsMessage = message;
+  setText('settings-status', message ? t(message.key, message.params || {}) : '');
+}
+
+/** `9:00` nimmt der Dispatcher an, das Zeitfeld und der Worker nur `09:00`. */
+const settingsInput = (key, value) => (key.startsWith('call_window') && /^\d:\d\d$/.test(value) ? `0${value}` : value);
+
+/** Eingabefeld eines Werts; `change` bekommt jede Eingabe als Text in der Schreibweise von Airtable. */
+function settingsField(key, value, change) {
+  if (key === 'call_days') {
+    const chosen = new Set(value.split(',').map((day) => day.trim()));
+    return el('div', { class: 'settings-days', role: 'group', 'aria-label': t('settings.label.call_days') }, ['1', '2', '3', '4', '5'].map((day) => {
+      const box = el('input', { type: 'checkbox', id: `settings-day-${day}` });
+      box.checked = chosen.has(day);
+      box.addEventListener('change', () => {
+        if (box.checked) chosen.add(day);
+        else chosen.delete(day);
+        change(['1', '2', '3', '4', '5'].filter((one) => chosen.has(one)).join(','));
+      });
+      return el('label', {}, [box, el('span', { text: weekday(`2026-01-0${Number(day) + 4}`) })]); // 2026-01-05 ist ein Montag
+    }));
+  }
+  const input = key === 'sperrtage'
+    ? el('textarea', { id: `settings-${key}`, rows: '3' })
+    : el('input', { id: `settings-${key}`, ...(key.startsWith('call_window') ? { type: 'time' } : { type: 'number', min: key === 'max_attempts' ? '1' : '0', step: '1' }) });
+  input.value = settingsInput(key, value);
+  input.addEventListener('input', () => change(input.value));
+  return el('label', {}, [el('span', { text: t(`settings.label.${key}`) }), input]);
+}
+
+function renderSettings(d) {
+  const message = view.settingsMessage;
+  setText('settings-status', message ? t(message.key, message.params || {}) : t(d.writable ? 'settings.hint' : 'control.readOnly'));
+  // Nur bei einem neuen Stand neu zeichnen: Der Takt von 60 Sekunden nimmt sonst beim Tippen den Fokus weg.
+  const drawn = JSON.stringify([state.lang, d.writable, d.settings]);
+  if (view.settingsDrawn === drawn) return;
+  view.settingsDrawn = drawn;
+  const focused = document.activeElement;
+  const byKey = new Map(d.settings.map((setting) => [setting.key, setting]));
+  fill('settings-rows', SETTINGS_ROWS.map((keys) => {
+    const title = el('h3', { text: t(`settings.title.${keys[0]}`) });
+    const broken = keys.map((key) => byKey.get(key)).find((setting) => setting.state !== 'ok');
+    if (broken) return el('div', { class: 'settings-row' }, [title, el('p', { class: 'note', text: t(`settings.${broken.state}`, { key: broken.key }) })]);
+    const draft = view.settingsDraft;
+    const fields = keys.map((key) => settingsField(key, draft[key] ? draft[key].value : byKey.get(key).value, (value) => {
+      draft[key] = { value, seen: draft[key] ? draft[key].seen : byKey.get(key).value };
+      // Eine neue Eingabe macht die Meldung zur vorigen Speicherung ungültig.
+      if (view.settingsMessage && !view.settingsBusy) { view.settingsMessage = null; renderSettings(view.data.settings); }
+    }));
+    const button = el('button', { type: 'button', class: 'button button-small', id: `settings-save-${keys[0]}`, text: t('settings.save') });
+    button.disabled = !d.writable;
+    button.addEventListener('click', () => {
+      if (!keys.some((key) => draft[key])) { showSettingsMessage({ key: 'settings.unchanged' }); return; }
+      const values = Object.fromEntries(keys.map((key) => [key, draft[key] ? draft[key].value : settingsInput(key, byKey.get(key).value)]));
+      const seen = Object.fromEntries(keys.map((key) => [key, draft[key] ? draft[key].seen : byKey.get(key).value]));
+      const shown = (from) => keys.map((key) => from[key] || '–').join(' – ');
+      sendSettings(keys, values, seen, t('settings.confirm', { name: t(`settings.title.${keys[0]}`), old: shown(seen), new: shown(values) }));
+    });
+    return el('div', { class: 'settings-row' }, [
+      title,
+      el('p', { class: 'note', text: t(`settings.note.${keys[0]}`) }),
+      el('p', { class: 'note', text: t('settings.current', { value: keys.map((key) => byKey.get(key).value || '–').join(' – ') }) }),
+      el('div', { class: 'settings-fields' }, [...fields, button]),
+    ]);
+  }));
+  // Das neue Element mit derselben ID bekommt den Fokus des ersetzten.
+  const renewed = focused && focused.id ? $(focused.id) : null;
+  if (renewed && renewed !== focused) renewed.focus();
+}
+
 // --- Verbindungen (#845) ----------------------------------------------------
 
 function renderSetup(d) {
@@ -1522,11 +1603,11 @@ function renderSetup(d) {
 
 // --- Seitenwechsel ---------------------------------------------------------
 
-const PAGE_RENDER = { campaigns: renderCampaigns, leads: renderLeads, schedule: renderSchedule, pricing: renderPricing, calls: renderCalls, evaluation: renderEvaluation, texts: renderTexts, scraping: renderScraping, alerts: renderAlerts, jobgroups: renderJobGroups, setup: renderSetup };
+const PAGE_RENDER = { campaigns: renderCampaigns, leads: renderLeads, schedule: renderSchedule, pricing: renderPricing, calls: renderCalls, evaluation: renderEvaluation, texts: renderTexts, settings: renderSettings, scraping: renderScraping, alerts: renderAlerts, jobgroups: renderJobGroups, setup: renderSetup };
 
 /** Zeichnet eine Seite aus ihrer Antwort; die Übersicht zeichnet app.js selbst. */
 function renderPage(page, d) {
-  state.timezone = d.timezone;
+  if (d.timezone) state.timezone = d.timezone; // die Seite „Anrufzeiten und Leitungen“ nennt keine
   PAGE_RENDER[page](d);
   if (typeof labelTables === 'function') labelTables();
   if (page === 'leads') {
@@ -1578,7 +1659,7 @@ function syncViews() {
       if (Object.hasOwn(AREA_HOME, target)) link.setAttribute('href', `#${AREA_HOME[target]}`);
     }
   }
-  for (const [name, id] of [['sales', 'subnav-sales'], ['tech', 'subnav-tech']]) {
+  for (const [name, id] of [['sales', 'subnav-sales'], ['settings', 'subnav-settings'], ['tech', 'subnav-tech']]) {
     const nav = $(id);
     if (!nav) continue;
     const show = (AREA_PAGES[name] || []).includes(view.page);
@@ -1605,6 +1686,7 @@ function afterLang() {
 function showPage() {
   const nextPage = pageFromHash();
   if (nextPage !== view.page || !location.hash.includes('entry=')) view.focusedEntry = '';
+  if (nextPage !== view.page) view.settingsMessage = null;
   view.page = nextPage;
   view.problem = null; // die Meldung gehört zur vorigen Seite
   const data = pageData(view.page);

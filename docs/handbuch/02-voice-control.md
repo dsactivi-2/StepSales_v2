@@ -23,7 +23,7 @@ Kommt kein Code oder steht dort „Kein Zugriff“: [05 Fehlerfälle](05-fehlerf
 | --- | --- |
 | Datenstand | Zeitpunkt der Zahlen. Das Dashboard liest Airtable höchstens einmal je Minute |
 | Anrufe stoppen | Schaltet den Wählbetrieb sofort aus, auf jeder Seite oben. Derselbe Schalter wie „Ausschalten“ in der Karte „Steuerung“ |
-| Navigation | Seit #826 nach Bereichen geordnet: Start, Verkauf (Kampagnen, Leads, Termine), Gespräche, Auswertung (#834), Technik (Lead-Suche, Fehler und Alerts, Berufsgruppen; Berufsgruppen nur Anzeige: Monatsbericht, Vorschläge zu den Suchbegriffen, Suchbegriffe je Lead-Regel), Einstellungen (Texte, #839). Am Handy liegt die Navigation unten, mit Unterpunkten für Verkauf und Technik |
+| Navigation | Seit #826 nach Bereichen geordnet: Start, Verkauf (Kampagnen, Leads, Termine), Gespräche, Auswertung (#834), Technik (Lead-Suche, Fehler und Alerts, Berufsgruppen, Verbindungen (#845, noch nicht deployt); Berufsgruppen nur Anzeige: Monatsbericht, Vorschläge zu den Suchbegriffen, Suchbegriffe je Lead-Regel), Einstellungen (Texte, #839; Anrufzeiten und Leitungen, #846, noch nicht deployt). Am Handy liegt die Navigation unten, mit Unterpunkten für Verkauf und Technik |
 | Alle / Echtdaten / Testdaten | Filter nach dem Häkchen `Testdaten`. Gilt für alles außer den Leitungen |
 | Aktualisieren | Zahlen neu holen |
 | Sprache | Deutsch, Englisch, Bosnisch. Inhalte aus Airtable (Firmennamen, Fehlernotizen) werden nicht übersetzt |
@@ -206,6 +206,14 @@ Unter **Auswertung** (`#evaluation`) steht ein Monat zur Wahl (Vorgabe: laufende
 ## Seite „Preise und Ablauf“ (#840)
 
 Unter **Verkauf → Preise und Ablauf** stehen die aktiven Kanäle, die alten Pakete und Einkaufspreise, die Fragen nach der Zahlung und die Einreichungen. Der Filter Alle / Echtdaten / Testdaten wirkt auf die Einreichungen. Ändern lässt sich nur der Verkaufspreis eines Kanals (`Verkaufspreis netto`), also der Preis, zu dem die Agentin verkauft. Pakete und Einkaufspreise sind Altbestand und nur noch Anzeige; den Einkaufspreis eines Kanals pflegst du in Airtable. Jede Änderung fragt nach und wird zuerst im Fehler-Log protokolliert. Ein Verkaufspreis unter dem Einkaufspreis wird abgelehnt. Ist eine aktive Frage noch Platzhalter, steht das auf der Seite: Das Formular nach der Zahlung ist dann für echte Kunden gesperrt. Eingereichte Angaben warten auf die Veröffentlichung und erscheinen auf der Startseite unter „Braucht dich“ mit einem Knopf hierher. Das Team setzt „veröffentlicht“ weiter in Airtable; die Seite schreibt nur Preise.
+
+## Seite „Anrufzeiten und Leitungen“ (#846)
+
+Noch nicht deployt. Unter **Einstellungen → Anrufzeiten und Leitungen** lassen sich Anruftage, Anruffenster, Sperrtage, gleichzeitige Anrufe und Versuche je Lead lesen und ändern. Jede Änderung fragt vorher nach und steht mit altem und neuem Wert im Fehler-Log. Ungültige Werte lehnt die Seite ab, zum Beispiel Samstag und Sonntag oder ein Fensterende vor dem Beginn. Hat jemand den Wert inzwischen geändert, wird dein Speichern abgelehnt und du siehst den neuen Stand. Wählbetrieb, Testbetrieb, Zahlung und die Obergrenze der Leitungen ändert man hier nicht. Erlaubte Werte: [`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Seite ‚Anrufzeiten und Leitungen‘“.
+
+## Seite „Verbindungen“ (#845)
+
+Noch nicht deployt. Unter **Technik → Verbindungen** steht je System „Verbunden“ oder der nächste Schritt. „Verbunden“ heißt nur, dass ein lesender Abruf gerade geklappt hat. Die Seite ändert und sendet nichts.
 
 ## Seite „Texte“ (#839)
 
