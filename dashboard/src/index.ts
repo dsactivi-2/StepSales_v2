@@ -25,12 +25,14 @@ import { INFLIGHT_WAIT_MS, shareInflight } from './inflight.ts';
 import { handleLogin, loginConfig, type LoginDeps } from './login.ts';
 import { handleMcp, resetMcpCache, type McpEnv } from './mcp.ts';
 import { loadSetup, resetSetupForTests, type SetupEnv } from './setup.ts';
+import { askEvaluation, type AskEnv } from './evaluation-ask.ts';
 import { parseWorkflowAction, runWorkflowAction, withWorkflowControls, type ReleasedWorkflow, type WorkflowEnv } from './workflows.ts';
 
 // Durable Objects für die Serialisierung von Text- (#839) und Preisaktionen (#840).
 export { PriceLock } from './price-lock.ts';
 export { TextLock } from './text-lock.ts';
 export { WorkflowLock } from './workflow-lock.ts'; // #842
+export { AskBudget } from './ask-budget.ts'; // #841
 type KeyResolver = Parameters<typeof authenticate>[2];
 
 export interface Deps {
@@ -509,6 +511,15 @@ async function route(request: Request, env: Env, deps: Deps, path: string, auth:
     if (typeof q !== 'string') return json({ ok: false, code: 'bad_request' }, 400);
     const found = await handlePage(path, request, env, deps, auth.email, pageSource(env, deps), q);
     return found ? json(found.body, found.status) : json({ error: 'not_found' }, 404);
+  }
+  // #841: Fragen an die Auswertung. Wie bei der Suche steht der Text nie in der Adresse.
+  if (path === '/api/evaluation/ask' && request.method === 'POST') {
+    const body = await ownJson(request, 2_000);
+    if (body instanceof Response) return body;
+    const page = new Request(new URL('/api/evaluation', request.url));
+    const answer = await askEvaluation(body, env as unknown as AskEnv, auth.email, { now: deps.now ?? (() => new Date()), fetchImpl: deps.fetchImpl ?? fetch },
+      (question) => handlePage('/api/evaluation', page, env, deps, auth.email, pageSource(env, deps), question));
+    return json(answer.body, answer.status);
   }
   if (path === '/api/campaign-import') return campaignImport(request, env, deps, auth.email);
   if (path === '/api/control/options' && request.method === 'GET') return controlOptions(env, deps);

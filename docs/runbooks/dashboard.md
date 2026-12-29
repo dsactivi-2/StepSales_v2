@@ -436,6 +436,32 @@ Kontrolle nach dem Deploy:
 | „Anruf öffnen" (#837) | Detailkarte zeigt Zusammenfassung (oder „Zusammenfassung fehlt."), Transkript (aus der R2-Ablage; sonst Zustand wie bei „Gespräche"), Langfuse-Link (nur http/https) oder „Langfuse-Link fehlt.", Angebote und Termine. Log `evaluation_call_read` mit `call`, `transcript`, `hasSummary`, ohne Inhalt |
 | Testdaten in Drill/Detail | Testanrufe und Testzahlungen erscheinen nie; `id` eines Testanrufs beantwortet `/api/evaluation/call` mit 404 vor jeder Detailabfrage |
 
+### Fragen an die Auswertung (#841)
+
+Stand 2026-12-29: im Code, **noch nicht deployt**, nur mit Ersatzdiensten geprüft; ein echter Aufruf bei OpenRouter steht aus. Technik: [`dashboard/README.md`](../../dashboard/README.md), „Seite Auswertung“; Entscheidung: [ADR-0046](../adr/0046-fragen-an-die-auswertung.md). Ohne die folgenden Schritte zeigt die Karte „nicht eingerichtet“, alles andere bleibt gleich.
+
+Einrichten (nur der Owner):
+
+1. Modell `mistralai/mistral-small-2603` bestätigen (0,15 $ / 0,60 $ je 1 Mio. Token, gelesen am 2026-12-29) und den [aktuellen Preis](https://openrouter.ai/mistralai/mistral-small-2603) prüfen. Ist er gestiegen, lehnt OpenRouter die Anfragen ab, bis der Preis in `src/evaluation-ask.ts` angepasst ist.
+2. Bei OpenRouter einen **eigenen** Schlüssel nur für Voice Control anlegen, nicht den von OpenCode. Eigene Obergrenze **10 $**, Zurücksetzen **monatlich**. Das ist die zweite Sperre neben dem Konto im Worker.
+3. In den Datenschutz-Einstellungen des Kontos nur Anbieter ohne Training und ohne Datenspeicherung („ZDR only“) zulassen. Das gilt für das ganze Konto: vorher prüfen, ob OpenCode dann noch sein Modell bekommt.
+4. Hinterlegen: `npx wrangler secret put OPENROUTER_API_KEY` (im Ordner `dashboard/`). Dann deployen. Dieser Deploy legt das Durable Object `ASK_BUDGET` an (Migration `v1-ask-budget`, nicht rücknehmbar, siehe „Rollback“).
+
+Kontrolle nach dem Deploy:
+
+| Prüfung | Erwartet |
+| --- | --- |
+| „Wie lief der ausgehende Agent im November?“ | „Verstanden als: November … · Ausgehend · alle Agenten · alle Kampagnen“, kurzer Text, Tabelle mit Vormonat |
+| Klick auf eine Zahl | Anrufliste mit derselben Zahl |
+| Monat ohne Anrufe und Zahlungen | „Für diese Auswahl gibt es keine Daten“; bei OpenRouter kein neuer Eintrag |
+| „Wie ist das Wetter?“, „Umsatz seit August“, „Wie lief Agent Beispiel im November?“ | je ein Hinweis, keine Antwort |
+| Workers-Logs `evaluation_ask` | `result`, `reservedMicroUsd`, `costMicroUsd` (Millionstel Dollar); weder Frage noch Antwort |
+| Aktivität bei OpenRouter | Anbieter Mistral, Preis wie `costMicroUsd` |
+
+Störungen: `budget_used` = Monatsgrenze erreicht, geht am Monatsersten (UTC) weiter. `result` = `unavailable` mit `status` 401, 402 oder 403 = Schlüssel ungültig oder seine Obergrenze erreicht; 404 = kein Angebot passt zu Preis und Datenschutz (Statuscode dafür nicht belegt). Viele `rejected` = das Modell hält sich nicht an die Platzhalter, die Zahlen stimmen trotzdem.
+
+**Abschalten:** `npx wrangler secret delete OPENROUTER_API_KEY` und den Schlüssel bei OpenRouter löschen. Die Karte zeigt dann wieder „nicht eingerichtet“.
+
 ### Seite „Preise und Ablauf“ (#840)
 
 Unter **Verkauf → Preise und Ablauf** (`#pricing`, `/api/pricing`) zeigt Voice Control die aktiven `Kanäle` mit änderbarem `Verkaufspreis netto` (#896), als Altbestand nur zur Anzeige `Pakete` (inkl. `Einkauf netto` als Rollup) und `Einkaufspreise`, dazu `Abfrageliste` und `Einreichungen` (nur `Status`, Daten, `Testdaten`, `Notiz Team`; nie Token, Antworten, Dateien oder Verknüpfungen). Die Abfrageliste zeigt, ob eine aktive Frage noch `Platzhalter` ist (`placeholderBlocked`). Der Filter Alle / Echtdaten / Testdaten wirkt auf die Einreichungen.
@@ -800,6 +826,8 @@ npx wrangler rollback            # vorherige Version wieder aktiv
 ```
 
 **Nach dem Deploy von #842** gilt dasselbe für alle Versionen davor (Durable Object `WorkflowLock`).
+
+**Nach dem Deploy von #841** gilt dasselbe für alle Versionen davor (Durable Object `AskBudget`).
 
 **Nicht auf Versionen vor dem 2026-12-29 (`83732e19`).** Dieser Deploy hat die Durable Objects `TextLock` und `PriceLock` angelegt. Cloudflare lehnt eine Rücknahme über eine solche Änderung hinweg ab ([Doku „Rollbacks“, Abschnitt „Limits“](https://developers.cloudflare.com/workers/configuration/versions-and-deployments/rollbacks/), gelesen 2026-12-29). Zwischen späteren Versionen ohne neue Migration geht `wrangler rollback` weiter.
 
