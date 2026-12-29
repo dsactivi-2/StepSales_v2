@@ -503,6 +503,7 @@ test('Preise und Ablauf: die Seite lädt und zeichnet ohne Fehler; leere Tabelle
   assert.deepEqual(ui.errors, []);
   assert.equal(ui.byId('page-pricing').hidden, false);
   assert.ok(ui.fetched.some((path) => path.startsWith('/api/pricing?scope=')), ui.fetched.join(' '));
+  assert.ok(textOf(ui.byId('pricing-channels')).includes('Keine aktiven Kanäle'), textOf(ui.byId('pricing-channels')));
   assert.ok(textOf(ui.byId('pricing-packages')).includes('Keine Pakete'), textOf(ui.byId('pricing-packages')));
   assert.ok(textOf(ui.byId('pricing-purchases')).includes('Keine Einkaufspreise'), textOf(ui.byId('pricing-purchases')));
   assert.ok(textOf(ui.byId('pricing-questions')).includes('Keine Fragen'), textOf(ui.byId('pricing-questions')));
@@ -587,37 +588,45 @@ test('Texte: Konflikt und abgelaufene Anmeldung zeigen verständliche Hinweise s
 test('Preise und Ablauf: abgelehnte Eingabe und Fehler beim Speichern lassen andere ungespeicherte Preise stehen', async () => {
   const response = {
     page: 'pricing', scope: 'all', generatedAt: '2026-12-15T12:00:00.000Z', dataAt: '2026-12-15T12:00:00.000Z', timezone: 'Europe/Berlin', truncated: [],
-    packages: [
-      { id: 'recPAKET000000001', packageId: 'TEST_S', name: 'TEST Start', durationDays: 30, price: 490, cost: 300, maxDiscount: 0.1, margin: 141, active: true, placeholder: false, order: 1, version: '0123456789abcdef' },
-      { id: 'recPAKET000000002', packageId: 'TEST_M', name: 'TEST Plus', durationDays: 30, price: 990, cost: 620, maxDiscount: 0.1, margin: 271, active: true, placeholder: false, order: 2, version: 'fedcba9876543210' },
-      { id: 'recPAKET000000003', packageId: 'TEST_L', name: 'TEST Ohne Einkauf', durationDays: 30, price: 1200, cost: null, maxDiscount: 0.1, margin: null, active: true, placeholder: false, order: 3, version: '1111222233334444' },
+    channels: [
+      { id: 'recKANAL000000001', name: 'TEST Kanal 1', durationDays: 30, price: 490, cost: 300, marketPrice: 600, maxDiscount: 5, offerable: true, version: '0123456789abcdef' },
+      { id: 'recKANAL000000002', name: 'TEST Kanal 2', durationDays: 30, price: 990, cost: 620, marketPrice: 1200, maxDiscount: null, offerable: true, version: 'fedcba9876543210' },
+      { id: 'recKANAL000000003', name: 'TEST Ohne Einkauf', durationDays: 30, price: 1200, cost: null, marketPrice: 1500, maxDiscount: null, offerable: false, version: '1111222233334444' },
     ],
-    purchasePrices: [], questions: [], submissions: [], placeholderBlocked: false,
+    packages: [{ id: 'recPAKET000000001', packageId: 'TEST_S', name: 'TEST Start', durationDays: 30, price: 490, cost: 300, maxDiscount: 0.1, margin: 141, active: true, placeholder: false, order: 1 }],
+    purchasePrices: [{ id: 'recEINKAUF0000001', service: 'TEST Leistung', type: 'Service', price: 120, durationDays: 30, note: '' }],
+    questions: [], submissions: [], placeholderBlocked: false,
   };
   const ui = boot({ hash: '#pricing', respond: (path) => (path.startsWith('/api/pricing') ? jsonResponse(200, response) : undefined) });
   await ui.settled();
-  const one = ui.byId('pricing-package-recPAKET000000001');
-  const two = ui.byId('pricing-package-recPAKET000000002');
+  const one = ui.byId('pricing-channel-recKANAL000000001');
+  const two = ui.byId('pricing-channel-recKANAL000000002');
   assert.equal(one.value, '490');
   assert.equal(two.value, '990');
-  assert.ok(ui.byId('pricing-packages').children.length >= 3, 'Preiszeilen gerendert');
+  assert.ok(ui.byId('pricing-channels').children.length >= 3, 'Preiszeilen gerendert');
+  assert.ok(textOf(ui.byId('pricing-channels')).includes('nicht anbietbar'));
+  // Pakete und ihre Einkaufspreise sind Altbestand: nur Text, kein Speichern-Knopf (#896).
+  for (const id of ['pricing-packages', 'pricing-purchases']) {
+    assert.ok(textOf(ui.byId(id)).includes('TEST'), id);
+    assert.ok(!textOf(ui.byId(id)).includes('Speichern'), id);
+  }
   two.value = '1234';
   one.value = '200'; // unter Einkaufspreis
-  ui.byId('pricing-save-package-recPAKET000000001').click();
+  ui.byId('pricing-save-channel-recKANAL000000001').click();
   assert.ok(textOf(ui.byId('pricing-status')).includes('unter dem Einkaufspreis'), textOf(ui.byId('pricing-status')));
-  assert.equal(ui.byId('pricing-package-recPAKET000000002').value, '1234');
+  assert.equal(ui.byId('pricing-channel-recKANAL000000002').value, '1234');
   // Serverfehler beim Speichern lädt die Seite nicht neu und lässt die andere Eingabe stehen.
   ui.run("postControl = async () => ({ key: 'control.failed', params: { code: 'price_below_cost' } });");
   one.value = '550';
   const before = ui.fetched.filter((path) => path.startsWith('/api/pricing')).length;
-  ui.byId('pricing-save-package-recPAKET000000001').click();
+  ui.byId('pricing-save-channel-recKANAL000000001').click();
   await new Promise<void>((resolve) => { setTimeout(resolve, 20); });
   assert.equal(ui.fetched.filter((path) => path.startsWith('/api/pricing')).length, before);
-  assert.equal(ui.byId('pricing-package-recPAKET000000002').value, '1234');
+  assert.equal(ui.byId('pricing-channel-recKANAL000000002').value, '1234');
   assert.ok(textOf(ui.byId('pricing-status')).includes('unter dem Einkaufspreis'), textOf(ui.byId('pricing-status')));
   // Ohne bekannten Einkaufspreis gibt es eine eigene Meldung statt „unter dem Einkaufspreis“.
-  ui.byId('pricing-package-recPAKET000000003').value = '1000';
-  ui.byId('pricing-save-package-recPAKET000000003').click();
+  ui.byId('pricing-channel-recKANAL000000003').value = '1000';
+  ui.byId('pricing-save-channel-recKANAL000000003').click();
   assert.ok(textOf(ui.byId('pricing-status')).includes('fehlt ein Einkaufspreis'), textOf(ui.byId('pricing-status')));
   assert.deepEqual(ui.errors, []);
 });
