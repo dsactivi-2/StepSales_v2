@@ -1,11 +1,18 @@
 name: OpenCode – Autofix bei Konflikt oder CI-Fehler
 
-# Prüft alle 10 Minuten offene PRs von dsactivi-2 und von OpenCode selbst (github-actions, Branch opencode/…) und startet opencode.yml für:
+# Prüft nach jedem roten Lauf von CI, Dashboard oder Security und nach jedem Push auf main (neue Konflikte) offene PRs von dsactivi-2 und von OpenCode selbst (github-actions, Branch opencode/…) und startet opencode.yml für:
 # - einen Merge-Konflikt mit main (mergeable CONFLICTING / mergeStateStatus DIRTY),
 # - einen fehlgeschlagenen relevanten CI-Check (Tests und ruff, Dashboard, Code-Prüfung).
 # Der Scanner selbst ruft kein Modell auf. Maximal 2 Autofix-Versuche je PR-Commit, insgesamt höchstens
 # 6 je PR, 30 Minuten Cooldown. Graphify, Secret-Scan und Abhängigkeits-Audit werden nicht automatisch behoben.
+# Der Zeitplan ist nur Reserve: GitHub verschiebt geplante Läufe, gemessen 3 bis 11 Stunden (#918).
+# workflow_run läuft mit den Rechten von main: hier nie Code aus einem PR auschecken oder ausführen.
 'on':
+  workflow_run:
+    workflows: [CI, Dashboard, Security]
+    types: [completed]
+  push:
+    branches: [main]
   schedule:
     - cron: '*/10 * * * *'
   workflow_dispatch:
@@ -18,7 +25,9 @@ concurrency:
 
 jobs:
   scannen:
-    if: github.repository == 'dsactivi-2/StepSales_v2'
+    if: >-
+      github.repository == 'dsactivi-2/StepSales_v2' &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -36,12 +45,17 @@ jobs:
           RELEVANT='["Tests und ruff (agent, n8n-Code-Nodes)","Dashboard (Typen, Tests, Probe-Build)","Code-Prüfung (ruff, Regelgruppe S)"]'
           FIELDS='number,author,isCrossRepository,isDraft,headRefName,headRefOid,mergeable,mergeStateStatus,statusCheckRollup'
           # Der Autor wird vor dem Limit gefiltert: Viele fremde PRs dürfen die eigenen nicht verdrängen.
-          if ! own=$(gh pr list --repo "$GH_REPO" --state open --base main --author dsactivi-2 --limit 100 --json "$FIELDS") ||
-             ! bot=$(gh pr list --repo "$GH_REPO" --state open --base main --author app/github-actions --limit 100 --json "$FIELDS") ||
-             ! prs=$(jq -s 'add | unique_by(.number)' <<< "$own $bot"); then
-            echo "::error::PR-Liste konnte nicht gelesen werden." >&2
-            exit 1
-          fi
+          # Nach einem Push auf main rechnet GitHub die Konflikte erst aus (UNKNOWN): kurz warten, neu lesen.
+          for versuch in 1 2 3; do
+            if ! own=$(gh pr list --repo "$GH_REPO" --state open --base main --author dsactivi-2 --limit 100 --json "$FIELDS") ||
+               ! bot=$(gh pr list --repo "$GH_REPO" --state open --base main --author app/github-actions --limit 100 --json "$FIELDS") ||
+               ! prs=$(jq -s 'add | unique_by(.number)' <<< "$own $bot"); then
+              echo "::error::PR-Liste konnte nicht gelesen werden." >&2
+              exit 1
+            fi
+            jq -e 'any(.[]; .mergeable == "UNKNOWN")' <<< "$prs" > /dev/null || break
+            [ "$versuch" -eq 3 ] || sleep 20
+          done
           while IFS= read -r pr; do
             nr=$(jq -r '.number' <<< "$pr")
             sha=$(jq -r '.headRefOid' <<< "$pr")
