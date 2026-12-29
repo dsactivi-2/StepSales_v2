@@ -38,7 +38,7 @@ function errorCode(error: unknown): string {
   return 'error';
 }
 
-async function loadConfigSwitches(env: StatusEnv, fetchImpl: typeof fetch, sleep?: (ms: number) => Promise<void>): Promise<Loaded<Record<string, string>>> {
+export async function loadConfigSwitches(env: StatusEnv, fetchImpl: typeof fetch, sleep?: (ms: number) => Promise<void>): Promise<Loaded<Record<string, string>>> {
   if (!env.AIRTABLE_TOKEN || !env.AIRTABLE_BASE_ID) return { ok: false, code: 'not_configured' };
   try {
     const client = createClient({

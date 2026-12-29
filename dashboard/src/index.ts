@@ -17,6 +17,7 @@ import { parseScheduleAction, runScheduleAction } from './schedule.ts';
 import { parsePricingAction, runPricingUpdate, type PricingEnv } from './pricing.ts';
 import { parseTextAction, runTextAction, type TextEnv } from './texts.ts';
 import { INFLIGHT_WAIT_MS, shareInflight } from './inflight.ts';
+import { loadSetup, resetSetupForTests, type SetupEnv } from './setup.ts';
 
 // Durable Objects für die Serialisierung von Text- (#839) und Preisaktionen (#840).
 export { PriceLock } from './price-lock.ts';
@@ -102,6 +103,7 @@ export function resetStateForTests(): void {
   lastError = NO_ERROR;
   resetLiveForTests();
   resetPagesForTests();
+  resetSetupForTests();
 }
 
 function respond(body: BodyInit | null, init: ResponseInit & { headers?: Record<string, string> } = {}): Response {
@@ -406,6 +408,8 @@ export async function handle(request: Request, env: Env, deps: Deps = {}): Promi
     const now = (deps.now ?? (() => new Date()))();
     return json(await loadLive(env as unknown as LiveEnv, deps.fetchImpl ?? fetch, now, ttlMs));
   }
+  // #845: Seite „Verbindungen“; antwortet auch, wenn Airtable fehlt oder ausfällt.
+  if (pathname === '/api/setup') return json({ ...(await loadSetup(env as unknown as SetupEnv, deps, pageSource(env, deps))), viewer: auth.email });
   if (pathname === '/api/me') return json({ email: auth.email, lang: defaultLang(env, auth.email) });
   // Zahl der offenen Vorschläge zu den Suchbegriffen für die Übersicht (#284): eigene Adresse, höchstens alle 3 Stunden gelesen.
   if (pathname === '/api/jobgroups/open') {

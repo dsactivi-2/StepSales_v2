@@ -431,6 +431,26 @@ Kontrolle nach dem Deploy:
 | Durable Object `TEXT_LOCK` | Bindung vorhanden; zwei gleichzeitige Speicherungen derselben Zeile aus verschiedenen Tabs: eine klappt, die andere bekommt 409 `conflict` |
 | Abruf überlappt eine Änderung | Der alte Abruf landet nicht im Seitenspeicher; die Seite liest frisch und zeigt den neuen Text |
 
+### Seite „Verbindungen“ (#845)
+
+Stand 2026-12-29: nur im Quelltext, **noch nicht deployt**. Unter **Technik → Verbindungen** (`#setup`, `/api/setup`) steht je System „Verbunden“ oder der nächste Schritt. Kein neues Secret, keine neue Bindung. Die Prüfung liest nur; an Telegram geht `getChat`, keine Nachricht.
+
+Kontrolle nach dem Deploy:
+
+| Prüfung | Erwartet |
+| --- | --- |
+| Seite öffnen | acht Zeilen; Airtable, n8n, LiveKit, Stripe, Apify, Telegram und R2 „Verbunden“, sofern die Secrets gesetzt sind; Langfuse immer „Hier nicht prüfbar“ |
+| Gruppe „StepSales Telegram“ | keine neue Nachricht durch das Öffnen der Seite |
+| Antwort von `/api/setup` im Browser ansehen | je System nur `id` und `code`, kein Schlüssel und keine Adresse |
+
+| Anzeige | Vorgehen |
+| --- | --- |
+| „Nicht eingerichtet“, „Zugang abgelehnt“ | Secret aus der Zeile neu setzen: Abschnitt „Stufe 2“, für Telegram „Wächter“, für Airtable „Erster Deploy“, Schritt 1 |
+| „Zielchat nicht erreichbar“ (Telegram) | Bot in die Gruppe aufnehmen, `TELEGRAM_CHAT_ID` mit `Config.telegram_chat_id` vergleichen |
+| „Fehler“ | Workers-Logs: `live_http` (n8n, LiveKit, Stripe, Apify) oder `setup_telegram` mit Status. Bei n8n mit 404 die Configuration Rule aus „Stufe 2“ prüfen |
+| R2 „Nicht eingerichtet“ | Bindung `TRANSCRIPTS` fehlt am Worker: „Seite ‚Gespräche‘ und Transkript-Ablage“ |
+| Langfuse | in Langfuse nachsehen, ob der letzte Anruf einen Trace hat; fehlt er, `LANGFUSE_*` am Agent prüfen ([deploy.md](deploy.md)) |
+
 ## Wächter (Issue #696)
 
 Was er prüft: [`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Wächter“. Stand 2026-12-23: deployt mit Version `b96c7e06` (siehe „Deploy-Verlauf“), beide Secrets gesetzt, Probe der Nachricht bestanden.
