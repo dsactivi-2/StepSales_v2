@@ -983,7 +983,11 @@ def test_failed_invoice_workflow_is_logged_and_does_not_stop_the_run(agent_tools
         return run_node(extract_js(agent_tools_src, "Payment link: error entry"), nodes=nodes)
 
     entry = first_json(entries({"error": "Bad request"}))
-    assert entry["Kurztext"] == "Rechnung fehlgeschlagen · x:create_offer:2"
+    # Uhrzeit im Schlüssel: Ein zweiter Abbruch bekommt eine eigene Zeile und wird wieder gemeldet
+    assert re.fullmatch(
+        r"Rechnung fehlgeschlagen · x:create_offer:2 · \d{4}-\d\d-\d\d \d\d:\d\d:\d\d",
+        entry["Kurztext"],
+    )
     assert entry["Stufe"] == "error" and entry["Lead-ID"] == LEAD["id"]
     assert "Bad request" in entry["Meldung"]
     assert entries({"ok": True, "data": {}}) == []

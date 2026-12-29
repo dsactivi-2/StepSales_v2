@@ -1255,7 +1255,7 @@ if (typeof r.ok === 'boolean') return [];
 const c = $('Payment link: check').first().json;
 const lead = $('Get lead').first().json;
 const why = String((r.error && r.error.message) || r.error || 'keine Antwort').slice(0, 300);
-return [{ json: { 'Kurztext': 'Rechnung fehlgeschlagen · ' + c.angebot_id, 'Zeit': DateTime.now().toUTC().toISO(), 'Stufe': 'error', 'Quelle': 'n8n', 'Workflow': 'StepSales – Agent-Tools', 'Meldung': '„Zahlung“ ist abgebrochen: ' + why + '. Lauf in n8n und Rechnung in Stripe prüfen.', 'Lead-ID': c.lead_id, 'Testdaten': (lead.fields || lead)['Testdaten'] === true } }];` } },
+return [{ json: { 'Kurztext': 'Rechnung fehlgeschlagen · ' + c.angebot_id + ' · ' + DateTime.now().setZone('Europe/Berlin').toFormat('yyyy-MM-dd HH:mm:ss'), 'Zeit': DateTime.now().toUTC().toISO(), 'Stufe': 'error', 'Quelle': 'n8n', 'Workflow': 'StepSales – Agent-Tools', 'Meldung': '„Zahlung“ ist abgebrochen: ' + why + '. Lauf in n8n und Rechnung in Stripe prüfen.', 'Lead-ID': c.lead_id, 'Testdaten': (lead.fields || lead)['Testdaten'] === true } }];` } },
   output: [{ json: { Kurztext: 'Rechnung fehlgeschlagen · call-TEST-0001:create_offer:2', Stufe: 'error' } }]
 });
 
