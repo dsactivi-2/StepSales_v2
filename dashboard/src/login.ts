@@ -41,6 +41,8 @@ interface WorkosAnswer {
 const API = 'https://api.workos.com';
 export const SESSION_COOKIE = '__Host-vc_session';
 export const LOGIN_COOKIE = '__Host-vc_login';
+/** ID der abgemeldeten Sitzung: Setzt die späte Antwort einer Erneuerung ihr Cookie danach neu, gilt es trotzdem nicht. */
+const LOGOUT_COOKIE = '__Host-vc_logout';
 /** So alt darf ein Zugriffstoken höchstens sein, egal was in WorkOS eingestellt ist: Danach muss WorkOS die Sitzung bestätigen. */
 export const MAX_TOKEN_AGE_S = 300;
 const LOGIN_MAX_AGE_S = 600;
@@ -111,7 +113,7 @@ async function verify(config: LoginConfig, deps: LoginDeps, token: string): Prom
   }
 }
 
-/** Anfrage an WorkOS. Fehlertexte von WorkOS werden weder gezeigt noch geloggt, nur der Status. */
+/** Anfrage an WorkOS: ein Objekt oder der Grund. Texte von WorkOS werden weder gezeigt noch geloggt, nur der Status. */
 async function callWorkos<T>(config: LoginConfig, { fetchImpl = fetch }: LoginDeps, path: string, body?: Record<string, string>): Promise<T | string> {
   try {
     const response = await fetchImpl(`${API}/user_management/${path}`, {
@@ -120,7 +122,10 @@ async function callWorkos<T>(config: LoginConfig, { fetchImpl = fetch }: LoginDe
         ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ client_id: config.clientId, client_secret: config.apiKey, ...body }) }
         : { headers: { Authorization: `Bearer ${config.apiKey}` } }),
     });
-    if (response.ok) return await response.json() as T;
+    if (response.ok) {
+      const data: unknown = await response.json();
+      return typeof data === 'object' && data !== null ? data as T : 'login_unavailable';
+    }
     const transient = response.status === 408 || response.status === 429 || response.status >= 500;
     return transient ? 'login_unavailable' : `workos_${response.status}`;
   } catch {
@@ -141,6 +146,12 @@ async function accept(config: LoginConfig, deps: LoginDeps, answer: WorkosAnswer
   return config.allowed.includes(email) ? { session: { access, refresh, email }, claims } : 'email_not_allowed';
 }
 
+/** Das Sitzungs-Cookie oder null, wenn der Browser es wegen seiner Größe verwerfen würde. */
+async function sessionCookie(config: LoginConfig, session: Session): Promise<string | null> {
+  const cookie = setCookie(SESSION_COOKIE, await seal(config, 'session', session));
+  return cookie.length > COOKIE_LIMIT ? null : cookie;
+}
+
 const denied = (reason: string): AuthResult => ({ ok: false, status: reason === 'login_unavailable' ? 503 : 403, reason });
 
 /** Prüft die Sitzung einer Person; ein abgelaufenes Zugriffstoken wird bei WorkOS erneuert. */
@@ -148,6 +159,7 @@ export async function authenticateLogin(request: Request, config: LoginConfig, d
   const session = await unseal<Session>(config, 'session', readCookie(request, SESSION_COOKIE));
   if (!session) return denied('login_required');
   if (!config.allowed.includes(session.email)) return denied('email_not_allowed');
+  if (decodeJwt(session.access).sid === readCookie(request, LOGOUT_COOKIE)) return denied('login_signed_out');
   const claims = await verify(config, deps, session.access);
   if (typeof claims !== 'string') return { ok: true, email: session.email };
   if (claims !== 'login_expired') return denied(claims);
@@ -161,7 +173,10 @@ export async function authenticateLogin(request: Request, config: LoginConfig, d
     return next.claims.sub === decodeJwt(session.access).sub ? next.session : 'login_wrong_user';
   });
   if (typeof renewed === 'string') return denied(renewed);
-  return { ok: true, email: renewed.email, cookies: [setCookie(SESSION_COOKIE, await seal(config, 'session', renewed))] };
+  const cookie = await sessionCookie(config, renewed);
+  // Das alte Cookie muss weg, sonst fragt jede weitere Anfrage wieder bei WorkOS an.
+  if (!cookie) return { ok: false, status: 403, reason: 'login_cookie_too_large', cookies: [setCookie(SESSION_COOKIE, '', 0)] };
+  return { ok: true, email: renewed.email, cookies: [cookie] };
 }
 
 /** WorkOS beendet die Sitzung über den Browser; `return_to` muss dort als Sign-out URI eingetragen sein. */
@@ -200,14 +215,15 @@ async function callback(url: URL, request: Request, config: LoginConfig, deps: L
   // Das Token nennt den zweiten Faktor nicht (WorkOS-Doku). Prüfbar ist, ob die Person einen hat; dass er abgefragt
   // wird, erzwingt die Einstellung „MFA: Required“ in WorkOS (ADR-0045). Ein Passkey erfüllt die Pflicht selbst.
   if (answer.authentication_method !== 'Passkey') {
-    const factors = await callWorkos<{ data?: { type?: unknown }[] }>(config, deps, `users/${encodeURIComponent(String(accepted.claims.sub))}/auth_factors`);
+    const factors = await callWorkos<{ data?: unknown }>(config, deps, `users/${encodeURIComponent(String(accepted.claims.sub))}/auth_factors`);
     if (typeof factors === 'string') return refuse(factors, retry);
-    if (!factors.data?.some((factor) => factor.type === 'totp')) return refuse('second_factor_missing', retry);
+    if (!Array.isArray(factors.data)) return refuse('login_unavailable', retry);
+    if (!factors.data.some((factor: { type?: unknown } | null) => factor?.type === 'totp')) return refuse('second_factor_missing', retry);
   }
-  const cookie = setCookie(SESSION_COOKIE, await seal(config, 'session', accepted.session));
-  if (cookie.length > COOKIE_LIMIT) return refuse('login_cookie_too_large', retry);
+  const cookie = await sessionCookie(config, accepted.session);
+  if (!cookie) return refuse('login_cookie_too_large', retry);
   // Festes Ziel: Es gibt keinen Parameter für die Rückkehr und damit keine offene Weiterleitung.
-  return { status: 303, headers: { Location: '/' }, body: null, cookies: [cookie, setCookie(LOGIN_COOKIE, '', 0)] };
+  return { status: 303, headers: { Location: '/' }, body: null, cookies: [cookie, setCookie(LOGIN_COOKIE, '', 0), setCookie(LOGOUT_COOKIE, '', 0)] };
 }
 
 /** Adressen unter /auth/. Den Origin von /auth/logout prüft der Aufrufer wie bei allen Schreibwegen. */
@@ -217,8 +233,10 @@ export async function handleLogin(request: Request, config: LoginConfig | null, 
   if (!config) return { status: 503, headers: text, body: 'Die Anmeldung ist nicht eingerichtet. Das Dashboard bleibt gesperrt.', cookies: [], reason: 'login_settings_missing_or_invalid' };
   if (url.pathname === '/auth/logout') {
     const session = await unseal<Session>(config, 'session', readCookie(request, SESSION_COOKIE));
-    const target = session ? logoutUrl(url.origin, decodeJwt(session.access).sid) : '/auth/signed-out';
-    return { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8' }, body: JSON.stringify({ url: target }), cookies: [setCookie(SESSION_COOKIE, '', 0)] };
+    const sid = session && String(decodeJwt(session.access).sid);
+    const target = sid ? logoutUrl(url.origin, sid) : '/auth/signed-out';
+    const cookies = [setCookie(SESSION_COOKIE, '', 0), ...(sid ? [setCookie(LOGOUT_COOKIE, sid)] : [])];
+    return { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8' }, body: JSON.stringify({ url: target }), cookies };
   }
   if (request.method !== 'GET') return { status: 405, headers: { ...text, Allow: 'GET' }, body: 'Nur GET.', cookies: [] };
   if (url.pathname === '/auth/login') {

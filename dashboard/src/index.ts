@@ -461,13 +461,13 @@ export async function handle(request: Request, env: Env, deps: Deps = {}): Promi
   if (!auth.ok) {
     // #830: Wer eine Seite öffnet, kommt zur Anmeldung; Abrufe der Oberfläche bekommen 403 („Anmeldung abgelaufen“).
     if (loginEnv.LOGIN_PROVIDER && auth.status === 403 && request.headers.get('sec-fetch-mode') === 'navigate' && !path.startsWith('/api/') && path !== '/mcp') {
-      return respond(null, { status: 302, headers: { Location: '/auth/login' } });
+      return withCookies(respond(null, { status: 302, headers: { Location: '/auth/login' } }), auth.cookies);
     }
     log('error', { message: 'access_denied', reason: auth.reason, path });
     const text = auth.status === 503
       ? auth.reason === 'login_unavailable' ? 'Die Anmeldung ist gerade nicht erreichbar. Bitte gleich noch einmal versuchen.' : 'Zugangsprüfung ist nicht eingerichtet. Das Dashboard bleibt gesperrt.'
       : loginEnv.LOGIN_PROVIDER ? 'Kein Zugriff. Bitte neu anmelden.' : 'Kein Zugriff. Bitte über Cloudflare Access anmelden.';
-    return respond(text, { status: auth.status, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+    return withCookies(respond(text, { status: auth.status, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }), auth.cookies);
   }
   return withCookies(await route(request, env, deps, path, auth), auth.cookies);
 }

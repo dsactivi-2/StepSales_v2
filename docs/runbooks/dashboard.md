@@ -628,7 +628,7 @@ Inhalt aus Voice Control: Zeitstempel, n8n-Workflows aktiv/inaktiv mit Version u
 
 Stand 2026-12-29: nur Quelltext, **nicht deployt und nicht eingerichtet**. Ohne `LOGIN_PROVIDER` ändert ein Deploy nichts an der Anmeldung. Begründung, Quellen und offene Punkte: [ADR-0045](../adr/0045-eigener-login-mit-workos.md); Verhalten: `dashboard/README.md`, „Eigene Anmeldung mit WorkOS“.
 
-**Vor dem Einschalten entscheidet der Owner:** Eine EU-Region ist bei WorkOS nicht belegt; der Vertrag zur Auftragsverarbeitung erlaubt die Übertragung in die USA. Ohne diese Entscheidung keine echte Person in WorkOS anlegen.
+**Vor dem Einschalten entscheidet der Owner:** WorkOS speichert Kundendaten nach eigener Angabe in den USA (AWS us-east-1, Sicherungen us-west-2; [Sicherheitsangaben](https://workos.com/blog/workos-security-review), gelesen am 2026-12-29); eine EU-Region ist nicht belegt. Dürfen Name, Mail, IP-Adresse und Anmeldezeiten dort liegen? Ohne diese Entscheidung keine echte Person in WorkOS anlegen.
 
 **Einrichten (macht nur der Owner, nach „bestätige“):** Zuerst alles in der Staging-Umgebung von WorkOS mit einer Testperson durchspielen, dann in Produktion.
 
@@ -658,13 +658,14 @@ Stand 2026-12-29: nur Quelltext, **nicht deployt und nicht eingerichtet**. Ohne 
 | Beobachtung | Vorgehen |
 | --- | --- |
 | 503, im Log `login_settings_missing_or_invalid` | `LOGIN_PROVIDER` ist gesetzt, aber ein Wert fehlt oder hat die falsche Form |
-| 503, im Log `login_unavailable` | WorkOS nicht erreichbar oder begrenzt die Anfragen; `status.workos.com` ansehen, notfalls Rücknahme |
+| 503, im Log `login_unavailable` | WorkOS nicht erreichbar, antwortet unerwartet oder begrenzt die Anfragen; `status.workos.com` ansehen, notfalls Rücknahme |
 | 403 `ERR_JWT_CLAIM_VALIDATION_FAILED` | `WORKOS_ISSUER` passt nicht zum Aussteller der Umgebung (Schritt 6) |
 | 403 `login_state_invalid` | Anmeldung älter als 10 Minuten, in zwei Tabs begonnen oder Cookies gesperrt: neu anmelden |
 | 403 `second_factor_missing` | Person hat keinen Code-Generator eingerichtet; Schritt 2 prüfen |
 | 403 `login_method_not_allowed` | Anmeldung über SSO, fremdes Konto oder Impersonation |
 | 403 `email_not_allowed` | Adresse fehlt in `ALLOWED_EMAILS`. Der Link auf der Seite beendet die Sitzung in WorkOS, danach mit der richtigen Adresse anmelden |
-| 403 `login_cookie_too_large` | Zugriffstoken zu groß: Rollen, Rechte oder eigene Angaben (JWT template) in WorkOS verkleinern |
+| 403 `login_signed_out` | Nach dem Abmelden traf noch eine laufende Erneuerung ein und wurde abgewiesen: kein Fehler, neu anmelden |
+| 403 `login_cookie_too_large` | Zugriffstoken zu groß, bei der Anmeldung oder später bei einer Erneuerung (dann ist die Person abgemeldet): Rollen, Rechte oder eigene Angaben (JWT template) in WorkOS verkleinern |
 | 403 `workos_400`, `workos_401` | Code oder Sitzung ungültig bzw. API-Schlüssel falsch |
 
 **Rücknahme:** `npx wrangler secret delete LOGIN_PROVIDER`; sofort gilt wieder nur Cloudflare Access, solange Access noch davor steht.

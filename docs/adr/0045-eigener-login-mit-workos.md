@@ -13,7 +13,7 @@ Voice Control steht hinter Cloudflare Access (Einmal-Code per Mail, kein zweiter
 
 | Frage | Befund | Quelle |
 | --- | --- | --- |
-| Speicherort | **Keine EU-Region belegt.** Der Vertrag erlaubt die Übertragung aus dem EWR in die USA, mit EU-Standardvertragsklauseln (Abschnitte 5.1, 5.2; Fassung vom 2026-12-16). Doku, Preisseite und Datenschutzerklärung nennen keine wählbare Region. Ein Blogbeitrag wirbt dafür, die Anmeldung außerhalb der Region zu lassen. Die Liste der Unterauftragnehmer war nicht lesbar (lädt nur mit Skript). | [DPA](https://workos.com/legal/data-processing-addendum), [Blog](https://workos.com/blog/data-residency-for-enterprise-saas) |
+| Speicherort | **USA.** WorkOS schreibt (Beitrag vom 2026-11-10): „WorkOS hosts customer data on AWS in the United States, in the us-east-1 region, with backups replicated to us-west-2.“ Eine EU-Region ist nirgends belegt. Der Vertrag erlaubt die Übertragung aus dem EWR in die USA, mit EU-Standardvertragsklauseln (Abschnitte 5.1, 5.2; Fassung vom 2026-12-16). Doku, Preisseite und Datenschutzerklärung nennen keine wählbare Region. Ein Blogbeitrag wirbt dafür, die Anmeldung außerhalb der Region zu lassen. Die Liste der Unterauftragnehmer war nicht lesbar (lädt nur mit Skript). | [Sicherheitsangaben](https://workos.com/blog/workos-security-review), [DPA](https://workos.com/legal/data-processing-addendum), [Blog](https://workos.com/blog/data-residency-for-enterprise-saas) |
 | Kosten | AuthKit bis 1 Million aktive Nutzer im Monat kostenlos, zweiter Faktor in der Liste der Funktionen. Eigene Domain für die Anmeldeseite 99 USD im Monat; nicht vorgesehen. Für Produktion ist eine Kreditkarte nötig. | [Preise](https://workos.com/pricing) |
 | Einladungspflicht | „Sign up“ je Umgebung abschaltbar; neue Konten entstehen dann nur mit gültiger Einladung. Eine Einladung ohne Organisation kann mit einer **anderen** Adresse angenommen werden. | [Invite-only](https://workos.com/docs/authkit/invite-only-signup), [Invitations](https://workos.com/docs/authkit/invitations) |
 | Zweiter Faktor | Einstellung „Required“ erzwingt ihn bei Passwort, Mail-Code und fremden Konten; ein Passkey erfüllt ihn. Für SSO gilt sie nicht. **Das Token enthält keinen Nachweis** (`amr`, `acr` fehlen; `auth_time` ist keiner). Über die API lesbar ist nur, ob ein Faktor eingerichtet ist. | [MFA](https://workos.com/docs/authkit/mfa) |
@@ -31,7 +31,7 @@ Voice Control steht hinter Cloudflare Access (Einmal-Code per Mail, kein zweiter
 5. **Bestätigung alle fünf Minuten.** Der Worker nimmt kein Zugriffstoken an, das älter ist, egal was in WorkOS eingestellt ist (dazu 10 Sekunden für Uhrabweichung). So lange kann ein Widerruf in WorkOS höchstens dauern. `ALLOWED_EMAILS` wird bei jeder Anfrage geprüft.
 6. **Zweiter Faktor, so weit prüfbar.** Bei jeder Anmeldung muss WorkOS für die Person einen TOTP-Faktor melden; bei einem Passkey entfällt das. Zugelassen sind nur Passwort, Mail-Code und Passkey. Das beweist nicht, dass der Code in dieser Sitzung abgefragt wurde: Das leistet allein die Einstellung „Required“.
 7. **Einladung.** Die Pflicht erzwingt die Einstellung „Sign up: aus“. Weil eine Einladung mit fremder Adresse angenommen werden kann, bleibt `ALLOWED_EMAILS` nötig; die Adresse muss in WorkOS bestätigt sein.
-8. **Abmelden** löscht das Cookie und schickt den Browser zur Abmeldeadresse von WorkOS. Darin steht die Sitzungs-ID, wie von WorkOS vorgesehen, kein Token.
+8. **Abmelden** löscht das Cookie und schickt den Browser zur Abmeldeadresse von WorkOS. Darin steht die Sitzungs-ID, wie von WorkOS vorgesehen, kein Token. Dieselbe ID bleibt im Cookie `__Host-vc_logout`, bis die Person sich neu anmeldet oder der Browser seine Sitzungs-Cookies löscht: Trifft danach noch die Antwort einer laufenden Erneuerung ein, wird deren Sitzungs-Cookie abgewiesen.
 9. **Schreibwege** prüfen weiter den `Origin` (`ownJson`), auch `/auth/logout`.
 10. **Live-Status und `/mcp`** bleiben bei Access-Service-Tokens.
 
@@ -61,7 +61,7 @@ Voice Control steht hinter Cloudflare Access (Einmal-Code per Mail, kein zweiter
 
 ## Offen (Owner)
 
-- **Speicherort:** Dürfen Name, Mail, IP-Adresse und Anmeldezeiten der Mitarbeitenden in den USA liegen, oder verlangt WorkOS schriftlich eine EU-Region? Vor dem Einschalten zu klären, samt Vertrag zur Auftragsverarbeitung.
+- **Speicherort:** Die Daten liegen laut WorkOS in den USA (AWS us-east-1, Sicherungen us-west-2). Dürfen Name, Mail, IP-Adresse und Anmeldezeiten der Mitarbeitenden dort liegen? Vor dem Einschalten zu entscheiden, samt Vertrag zur Auftragsverarbeitung.
 - Längste Sitzung und Abmeldung bei Untätigkeit in WorkOS.
 - Wann eingeschaltet wird und wer eingeladen ist.
 - Ob fremde Konten (Google, Microsoft) später erlaubt sein sollen.

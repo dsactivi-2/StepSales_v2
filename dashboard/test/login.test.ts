@@ -41,13 +41,13 @@ function accessToken(claims: Record<string, unknown> = {}, { ageS = 0, livesS = 
     .setProtectedHeader({ alg: 'RS256', kid: 'k1' }).setIssuer(issuer).setIssuedAt(iat).setExpirationTime(iat + livesS).sign(key);
 }
 
-interface World { token: string; user: Record<string, unknown>; method?: string; factors: unknown[]; extra: Record<string, unknown>; refresh: () => Promise<Response> }
+interface World { token: string; user: Record<string, unknown>; method?: string; factors: unknown[]; extra: Record<string, unknown>; /** Rohe Antwort je Adresse (letzter Teil des Pfads). */ raw: Record<string, unknown>; refresh: () => Promise<Response> }
 
 function setup(envOver: Record<string, unknown> = {}, over: Partial<World> = {}) {
   const airtable = mockAirtable(new Date());
   const calls: { url: string; body: Record<string, string>; auth: string | null }[] = [];
   const world: World = {
-    token: '', user: { id: USER, email: 'Denis@example.com', email_verified: true }, method: 'Password', factors: [{ type: 'totp' }], extra: {},
+    token: '', user: { id: USER, email: 'Denis@example.com', email_verified: true }, method: 'Password', factors: [{ type: 'totp' }], extra: {}, raw: {},
     refresh: async () => answer(await accessToken()), ...over,
   };
   const answer = (token: string): Response =>
@@ -57,6 +57,8 @@ function setup(envOver: Record<string, unknown> = {}, over: Partial<World> = {})
     if (!url.startsWith('https://api.workos.com/')) return airtable.fetchImpl(input as never, init);
     const body = init?.body ? JSON.parse(String(init.body)) as Record<string, string> : {};
     calls.push({ url, body, auth: new Headers(init?.headers).get('authorization') });
+    const last = url.split('/').pop()!;
+    if (last in world.raw) return Response.json(world.raw[last]);
     if (url.endsWith('/auth_factors')) return Response.json({ data: world.factors });
     return body.grant_type === 'refresh_token' ? world.refresh() : answer(world.token || await accessToken());
   }) as typeof fetch;
@@ -291,6 +293,65 @@ test('Abmelden: nur vom eigenen Ursprung, löscht das Cookie und beendet die Wor
   assert.equal(w.jar.has(SESSION_COOKIE), false);
   assert.equal((await w.get('/api/me')).status, 403);
   assert.equal((await w.get('/auth/signed-out')).status, 200); // keine Weiterleitung, sonst wäre man gleich wieder drin
+});
+
+test('Abmelden während einer Erneuerung hält: Die späte Antwort öffnet die Sitzung nicht wieder, eine neue Anmeldung schon', async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const w = await agedSession({ refresh: async () => { await gate; return w.answer(await accessToken()); } });
+  await w.later(async () => {
+    const late = w.get('/api/me');
+    while (!w.calls.some((c) => c.body.grant_type === 'refresh_token')) await new Promise((resolve) => setTimeout(resolve, 1));
+    const out = await w.get('/auth/logout', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: ORIGIN }, body: '{}' });
+    assert.equal(out.status, 200);
+    release();
+    await late;
+    assert.equal(w.jar.has(SESSION_COOKIE), true); // das Cookie der späten Antwort liegt im Browser
+    const count = w.calls.length;
+    for (const path of ['/api/me', '/api/summary']) assert.equal((await w.get(path)).status, 403, path);
+    assert.equal(w.calls.length, count);
+    // Auch wenn WorkOS dieselbe Sitzung noch kennt (Browser vor der Abmeldeseite geschlossen), geht eine neue Anmeldung.
+    w.world.token = await accessToken();
+    assert.equal((await w.login()).status, 303);
+    assert.equal((await w.get('/api/me')).status, 200);
+  });
+});
+
+test('Erneuerung mit zu großem Token: abgewiesen und gemeldet, keine Dauerschleife bei WorkOS', async () => {
+  const w = await agedSession({ refresh: async () => w.answer(await accessToken({ roles: 'x'.repeat(2500) })) });
+  await w.later(async () => {
+    let first!: Response;
+    const lines = await logged(async () => { first = await w.get('/api/me'); });
+    assert.equal(first.status, 403);
+    assert.ok(lines.includes('"reason":"login_cookie_too_large"'), lines);
+    const count = w.calls.length;
+    assert.equal((await w.get('/api/me')).status, 403);
+    assert.equal(w.calls.length, count);
+  });
+});
+
+test('unerwartete Antworten von WorkOS mit Status 200: zu (503), nichts daraus im Log', async () => {
+  const text = 'koeder@example.com';
+  const check = async (run: () => Promise<Response>, name: string): Promise<Response> => {
+    let response!: Response;
+    const lines = await logged(async () => { response = await run(); });
+    assert.equal(response.status, 503, name);
+    assert.ok(lines.includes('"reason":"login_unavailable"') && !lines.includes(text), `${name}: ${lines}`);
+    return response;
+  };
+  const factors = [null, text, [], {}, { data: text }, { data: {} }].map((value) => ({ auth_factors: value }));
+  for (const raw of [{ authenticate: null }, { authenticate: text }, { authenticate: 7 }, ...factors]) {
+    const w = setup({}, { raw });
+    const response = await check(() => w.login(), JSON.stringify(raw));
+    assert.match(await response.text(), /sessions\/logout|href="\/auth\/login"/);
+    assert.equal(w.jar.size, 0);
+  }
+  assert.equal((await setup({}, { factors: [null] }).login()).status, 403);
+  for (const value of [null, text]) {
+    const w = await agedSession({ refresh: async () => Response.json(value) });
+    await w.later(() => check(() => w.get('/api/me'), `Erneuerung ${value}`));
+    assert.equal(w.jar.has(SESSION_COOKIE), true);
+  }
 });
 
 test('Schreibwege bleiben mit gültiger Sitzung gegen fremde Seiten geschützt', async () => {

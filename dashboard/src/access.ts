@@ -28,7 +28,7 @@ export interface AccessEnv extends LoginEnv {
 
 export type AuthResult =
   | { ok: true; email: string; service?: boolean; agent?: string; /** Erneuerte Sitzung (#830): gehört an die Antwort. */ cookies?: string[] }
-  | { ok: false; status: 403 | 503; reason: string };
+  | { ok: false; status: 403 | 503; reason: string; cookies?: string[] };
 
 export interface AuthenticateOptions {
   /** Nur die Status-Adresse (#794) nimmt ein Cloudflare-Access-Service-Token ohne E-Mail an. */
