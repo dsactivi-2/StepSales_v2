@@ -146,7 +146,7 @@ Kontrolle nach dem Deploy, zusätzlich zu „Kontrolle danach“:
 
 ### Seite „Berufsgruppen“ (Issue #284)
 
-Stand 2026-12-14: deployt mit Version `96a0e429` (siehe „Deploy-Verlauf“); Kontrolle nach der Anmeldung steht noch aus. Sechste Seite, Adresse endet auf `#jobgroups`, Daten von `/api/jobgroups`. Sie liest `Berufsgruppen-Berichte`, `Suchbegriff-Vorschläge` und `Lead-Regeln` (drei Anfragen, nur wenn die Seite offen ist) mit dem vorhandenen Lese-Token; kein neues Secret. Sie schreibt nichts und hat keinen Knopf: Angenommen und abgelehnt wird in Airtable, der Begriff führt zur Zeile.
+Seit 2026-12-14 deployt, zuerst mit Version `96a0e429` (siehe „Deploy-Verlauf“). Stichprobe nach der Anmeldung am 2026-12-29, 17:34 Uhr: Kacheln, Leerzustände und die Zahl der Suchbegriffe je Lead-Regel (dreimal 46) stimmen mit Airtable überein. Berichte und Vorschläge waren leer; Zahlen und Link eines echten Vorschlags sind deshalb noch nicht geprüft, das geht erst nach dem ersten Monatslauf (nach dem Pilot). Workers-Logs nicht geprüft. Sechste Seite, Adresse endet auf `#jobgroups`, Daten von `/api/jobgroups`. Sie liest `Berufsgruppen-Berichte`, `Suchbegriff-Vorschläge` und `Lead-Regeln` (drei Anfragen, nur wenn die Seite offen ist) mit dem vorhandenen Lese-Token; kein neues Secret. Sie schreibt nichts und hat keinen Knopf: Angenommen und abgelehnt wird in Airtable, der Begriff führt zur Zeile.
 
 Kontrolle nach dem Deploy:
 
@@ -158,7 +158,7 @@ Kontrolle nach dem Deploy:
 | Begriff eines Vorschlags anklicken | Airtable öffnet die Zeile in `Suchbegriff-Vorschläge` |
 | Workers-Logs: `airtable_refresh` | zusätzlich ein Eintrag mit `part` = `jobgroups` |
 
-**Zahl auf der Übersicht (Stand 2026-12-14: im Repo, noch nicht deployt).** Die Übersicht zeigt die Karte „Vorschläge zu den Suchbegriffen“ mit der Zahl der offenen Vorschläge, ihrem Stand und einem Link zur Seite. Daten von `/api/jobgroups/open`: eine Anfrage an `Suchbegriff-Vorschläge`, höchstens alle 3 Stunden je Worker-Instanz, auch nach einem Fehler (`dashboard/README.md`, „Schutz der Airtable-Base“; Entscheidung von Denis am 2026-12-14). Die Zahl kann bis zu 3 Stunden alt sein. Die Karte schreibt nichts und hat keinen Knopf.
+**Zahl auf der Übersicht (deployt seit 2026-12-14, 23:40 Uhr, Version `9e99c31b`; am 2026-12-29 geprüft: Die Karte zeigt „(0)“ wie Airtable).** Die Übersicht zeigt die Karte „Vorschläge zu den Suchbegriffen“ mit der Zahl der offenen Vorschläge, ihrem Stand und einem Link zur Seite. Daten von `/api/jobgroups/open`: eine Anfrage an `Suchbegriff-Vorschläge`, höchstens alle 3 Stunden je Worker-Instanz, auch nach einem Fehler (`dashboard/README.md`, „Schutz der Airtable-Base“; Entscheidung von Denis am 2026-12-14). Die Zahl kann bis zu 3 Stunden alt sein. Die Karte schreibt nichts und hat keinen Knopf.
 
 | Prüfung nach dem Deploy | Erwartet |
 | --- | --- |
