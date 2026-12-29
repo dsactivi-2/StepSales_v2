@@ -1,0 +1,166 @@
+name: Ingenieur-Agent – Diagnose bei Störungen
+
+# #844, ADR-0048: Der Empfänger (dashboard/src/engineer-receiver.ts) startet diesen Lauf nur mit einer Auftragskennung.
+# Das Repo ist ÖFFENTLICH, also auch Protokoll, Artefakte und PR. Deshalb gilt hier:
+#   - Kennung, Auftrag, Modell-Ausgabe, Diagnose und Ablehnungsgründe erscheinen nie im Protokoll oder als Artefakt.
+#   - Die Diagnose geht nur signiert an Voice Control; öffentlich wird höchstens ein geprüfter Patch.
+# Job „diagnose“: Modell, keine Schreibrechte, keine Shell. Job „vorschlagen“: Schreibrechte, kein Modell, keine Schlüssel.
+# Aus, solange die Secrets VC_ACCESS_CLIENT_ID, VC_ACCESS_CLIENT_SECRET und ENGINEER_DIAGNOSIS_SECRET fehlen.
+# Kosten: höchstens 3 Modellläufe je Tag; die Grenze zählt Voice Control vor dem Start des Modells.
+# Der Dateiname beginnt absichtlich nicht mit „opencode“: Diese Läufe schreiben den Fehlergrund ins Protokoll.
+run-name: Ingenieur-Agent
+
+'on':
+  workflow_dispatch:
+    inputs:
+      auftrag:
+        description: Auftragskennung aus Voice Control
+        required: true
+
+permissions: {}
+
+jobs:
+  diagnose:
+    if: >-
+      github.repository == 'dsactivi-2/StepSales_v2' &&
+      github.ref == 'refs/heads/main' &&
+      github.triggering_actor == github.actor &&
+      contains(fromJSON('["dsactivi-2","adelddev"]'), github.actor)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    outputs:
+      pr: ${{ steps.senden.outputs.pr }}
+    steps:
+      - name: Kennung maskieren und Einrichtung prüfen
+        id: bereit
+        env:
+          ACCESS_CLIENT_ID: ${{ secrets.VC_ACCESS_CLIENT_ID }}
+          ACCESS_CLIENT_SECRET: ${{ secrets.VC_ACCESS_CLIENT_SECRET }}
+          ENGINEER_DIAGNOSIS_SECRET: ${{ secrets.ENGINEER_DIAGNOSIS_SECRET }}
+          OPENROUTER_API_KEY: ${{ secrets.OPEN_ROUTER_API_KEY }}
+        run: |
+          set -euo pipefail
+          # Aus der Ereignisdatei statt über env: GitHub druckt env-Werte ins Protokoll.
+          jq -r '.inputs.auftrag // "" | select(test("^[a-z0-9-]{8,60}$")) | "::add-mask::" + .' "$GITHUB_EVENT_PATH"
+          if [ -n "$ACCESS_CLIENT_ID" ] && [ -n "$ACCESS_CLIENT_SECRET" ] && [ -n "$ENGINEER_DIAGNOSIS_SECRET" ] && [ -n "$OPENROUTER_API_KEY" ]; then
+            echo "ja=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Der Ingenieur-Agent ist nicht eingerichtet."
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.bereit.outputs.ja == 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.bereit.outputs.ja == 'true'
+        with:
+          node-version: "22"
+      - name: OpenCode installieren, Skript und Rechte vor dem Modell sichern
+        if: steps.bereit.outputs.ja == 'true'
+        run: |
+          set -euo pipefail
+          npm install --global opencode-ai@1.19.6
+          mkdir "$RUNNER_TEMP/fest"
+          cp -R dashboard/src dashboard/scripts dashboard/package.json "$RUNNER_TEMP/fest/"
+          # Keine Shell: Vom Modell geschriebener Code läuft in diesem Job nie. „*“ = deny sperrt auch Pfade außerhalb des Repos.
+          jq '.permission.bash = "deny"' .github/opencode.json > "$RUNNER_TEMP/opencode.json"
+
+      - name: Auftrag buchen und Details lesen (ohne Modell)
+        id: holen
+        if: steps.bereit.outputs.ja == 'true'
+        env:
+          VOICE_CONTROL_URL: https://vc.activi.io
+          ACCESS_CLIENT_ID: ${{ secrets.VC_ACCESS_CLIENT_ID }}
+          ACCESS_CLIENT_SECRET: ${{ secrets.VC_ACCESS_CLIENT_SECRET }}
+          ENGINEER_DIAGNOSIS_SECRET: ${{ secrets.ENGINEER_DIAGNOSIS_SECRET }}
+        run: node "$RUNNER_TEMP/fest/scripts/engineer-run.mjs" holen
+
+      - name: OpenCode (nur lesen und Dateien ändern)
+        if: steps.holen.outputs.weiter == 'true'
+        timeout-minutes: 15
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPEN_ROUTER_API_KEY }}
+          OPENCODE_CONFIG: ${{ runner.temp }}/opencode.json
+        run: |
+          set -uo pipefail
+          code=0
+          opencode run --format json --model openrouter/deepseek/deepseek-v4.1-flash-1214 --variant high \
+            < "$RUNNER_TEMP/auftrag.md" > "$RUNNER_TEMP/lauf.jsonl" 2> "$RUNNER_TEMP/lauf.log" || code=$?
+          if [ "$code" -ne 0 ]; then
+            echo "::error::Der Modelllauf ist gescheitert (Code $code). Der Grund steht wegen des öffentlichen Protokolls nicht hier."
+            exit 1
+          fi
+          git add --all
+          git diff --cached > "$RUNNER_TEMP/aenderung.patch"
+          if grep -qF -- "$OPENROUTER_API_KEY" "$RUNNER_TEMP/lauf.jsonl" "$RUNNER_TEMP/aenderung.patch"; then
+            echo "::error::Ein Schlüssel steht in der Ausgabe, nichts wird weitergegeben."
+            exit 1
+          fi
+
+      - name: Prüfen und Diagnose an Voice Control senden (ohne Modell)
+        id: senden
+        if: steps.holen.outputs.weiter == 'true'
+        env:
+          VOICE_CONTROL_URL: https://vc.activi.io
+          ACCESS_CLIENT_ID: ${{ secrets.VC_ACCESS_CLIENT_ID }}
+          ACCESS_CLIENT_SECRET: ${{ secrets.VC_ACCESS_CLIENT_SECRET }}
+          ENGINEER_DIAGNOSIS_SECRET: ${{ secrets.ENGINEER_DIAGNOSIS_SECRET }}
+        run: node "$RUNNER_TEMP/fest/scripts/engineer-run.mjs" senden
+
+      - name: Geprüften Patch weitergeben
+        if: steps.senden.outputs.pr == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vorschlag
+          path: ${{ runner.temp }}/aenderung.patch
+          if-no-files-found: error
+          retention-days: 3
+
+  # Hier liegen die Schreibrechte: kein Modell, keine Schlüssel, es läuft nichts aus der Änderung. Gemergt wird nie.
+  vorschlagen:
+    needs: diagnose
+    if: needs.diagnose.outputs.pr == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write # ohne OPENCODE_PUSH_TOKEN startet GitHub die Prüfungen nicht von selbst
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          token: ${{ secrets.OPENCODE_PUSH_TOKEN || github.token }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vorschlag
+          path: ${{ runner.temp }}/aus
+      - name: Branch und Pull Request
+        env:
+          GH_TOKEN: ${{ secrets.OPENCODE_PUSH_TOKEN || github.token }}
+          PUSH_TOKEN: ${{ secrets.OPENCODE_PUSH_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          # Nicht „opencode/…“: opencode-autofix.yml würde dafür weitere bezahlte Läufe starten.
+          BRANCH: diagnose/${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch --quiet --create "$BRANCH"
+          git apply --index --exclude='.github/*' --exclude='.claude/*' "$RUNNER_TEMP/aus/aenderung.patch"
+          if git diff --cached --quiet; then echo "Keine erlaubte Änderung."; exit 0; fi
+          git -c core.hooksPath=/dev/null commit --quiet --message "OpenCode: Vorschlag für einen Codefehler"
+          # Eigener Branch je Versuch: Ein Neustart kann einen anderen Patch liefern, nie den alten einreichen.
+          git push --quiet origin "$BRANCH"
+          # Entwurf: Bezahlte Prüf-Workflows überspringen Entwürfe, bis ein Mensch ihn freigibt.
+          # Fester Text: Anlass und Diagnose stehen nur in Voice Control.
+          printf '%s\n' 'Automatischer Vorschlag von OpenCode für einen Codefehler (#844).' '' \
+            'Nicht geprüft und nicht getestet; bitte Änderung und Prüfungen ansehen. Gemergt wird nur von Hand.' > "$RUNNER_TEMP/pr-body.md"
+          gh pr create --draft --base main --head "$BRANCH" --title "OpenCode: Vorschlag für einen Codefehler" --body-file "$RUNNER_TEMP/pr-body.md"
+          if [ -z "${PUSH_TOKEN:-}" ]; then
+            for wf in ci.yml security.yml dashboard.yml; do
+              gh workflow run "$wf" --repo "$GH_REPO" --ref "$BRANCH" || echo "::warning::Workflow $wf konnte nicht gestartet werden."
+            done
+          fi
