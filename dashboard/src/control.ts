@@ -386,6 +386,23 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
     }
     return fail(502, 'log_failed_not_changed');
   }
+  // #831: Hat inzwischen jemand den Status geändert (zum Beispiel auf „Beendet“), darf „Fortsetzen“ das nicht überschreiben.
+  if (req.action === 'campaign_status') {
+    let changed: ControlResult | null = null;
+    try {
+      if (((await w.get(table, id)).fields['Status'] ?? '') !== oldValue) changed = fail(409, 'conflict');
+    } catch (error) {
+      changed = errorCode(error instanceof WriteError ? error.status : -1);
+    }
+    if (changed) {
+      try {
+        await w.log(notDone(false, codeOf(changed)));
+      } catch {
+        return fail(502, 'not_changed_log_stale');
+      }
+      return changed;
+    }
+  }
   const { failed, unclear } = await write();
   if (!failed) {
     if (dialBefore) {

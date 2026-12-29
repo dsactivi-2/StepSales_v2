@@ -5,7 +5,7 @@
 import { authenticate } from './access.ts';
 import { AirtableError, createClient, INTERFACE_PAGES, loadRaw, TABLES } from './airtable.ts';
 import { loadAgentVersions, resetAgentVersionsForTests } from './agent-versions.ts';
-import { loadLive, resetLiveForTests, type LiveEnv } from './live.ts';
+import { invalidateLive, loadLive, resetLiveForTests, type LiveEnv } from './live.ts';
 import { hardLimitOf, LEAD_RULES_TABLE, parseControl, runControl } from './control.ts';
 import { isStaleReview, runReview } from './review.ts';
 import { IMPORT_MAX_BYTES, parseImport, runImport, type ImportEnv } from './campaign-import.ts';
@@ -15,16 +15,20 @@ import { buildStatus, type StatusEnv } from './status.ts';
 import type { Lang, Raw, Scope, WatchStore } from './types.ts';
 import { handleOpenProposals, handlePage, invalidatePricingCache, invalidateScheduleCache, invalidateSettingsCache, invalidateTextsCache, resetPagesForTests, type PageSource } from './page-routes.ts';
 import { parseScheduleAction, runScheduleAction } from './schedule.ts';
+import { parseCampaignAction, runCampaignAction } from './campaign-edit.ts';
 import { parsePricingAction, runPricingUpdate, type PricingEnv } from './pricing.ts';
 import { parseLeadAction, runLeadAction } from './lead-edit.ts';
 import { parseTextAction, runTextAction, type TextEnv } from './texts.ts';
 import { parseSettingsAction, runSettingsAction, settingsInOrder } from './settings.ts';
 import { INFLIGHT_WAIT_MS, shareInflight } from './inflight.ts';
+import { handleMcp, resetMcpCache, type McpEnv } from './mcp.ts';
 import { loadSetup, resetSetupForTests, type SetupEnv } from './setup.ts';
+import { parseWorkflowAction, runWorkflowAction, withWorkflowControls, type ReleasedWorkflow, type WorkflowEnv } from './workflows.ts';
 
 // Durable Objects für die Serialisierung von Text- (#839) und Preisaktionen (#840).
 export { PriceLock } from './price-lock.ts';
 export { TextLock } from './text-lock.ts';
+export { WorkflowLock } from './workflow-lock.ts'; // #842
 type KeyResolver = Parameters<typeof authenticate>[2];
 
 export interface Deps {
@@ -34,6 +38,8 @@ export interface Deps {
   keyResolver?: KeyResolver;
   /** Nur für Tests: wie lange eine Anfrage höchstens auf den laufenden Abruf einer anderen wartet. */
   inflightWaitMs?: number;
+  /** Nur für Tests: andere Liste freigegebener n8n-Workflows (#842). */
+  releasedWorkflows?: readonly ReleasedWorkflow[];
 }
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -96,6 +102,7 @@ function pauseBase(until: number, error: SourceError): void {
 function markStale(): void {
   writes += 1;
   if (cache) cache = { ...cache, at: 0 };
+  resetMcpCache();
 }
 
 export function resetStateForTests(): void {
@@ -108,6 +115,7 @@ export function resetStateForTests(): void {
   resetAgentVersionsForTests();
   resetPagesForTests();
   resetSetupForTests();
+  resetMcpCache();
 }
 
 function respond(body: BodyInit | null, init: ResponseInit & { headers?: Record<string, string> } = {}): Response {
@@ -356,6 +364,26 @@ async function control(request: Request, env: Env, deps: Deps, viewer: string): 
     if (result.ok && result.changed) markStale();
     return json(result, result.ok ? 200 : result.status);
   }
+  // #831: Kampagne als Entwurf anlegen oder bearbeiten; feste Liste in campaign-edit.ts, nie mit Status.
+  if (actionName === 'campaign_create' || actionName === 'campaign_update') {
+    const action = parseCampaignAction(body);
+    if (typeof action === 'string') return json({ ok: false, code: action }, 400);
+    const result = await runCampaignAction(action, env as unknown as PricingEnv, viewer, now);
+    log(result.ok ? 'log' : 'error', { message: 'campaign_edit', viewer, action: action.action, fields: Object.keys(action.values), ...(result.ok ? { changed: result.changed } : { code: result.code }) });
+    // Auch nach einem Fehler: Bei conflict oder unklarem Ausgang ist der gemerkte Stand alt.
+    markStale();
+    return json(result, result.ok ? 200 : result.status);
+  }
+  // #842: n8n-Workflow schalten oder einen fehlgeschlagenen Lauf wiederholen; feste Liste in workflows.ts.
+  if (actionName === 'workflow_toggle' || actionName === 'workflow_retry') {
+    const action = parseWorkflowAction(body);
+    if (typeof action === 'string') return json({ ok: false, code: action }, 400);
+    const result = await runWorkflowAction(action, env as unknown as WorkflowEnv, viewer, now, deps.releasedWorkflows);
+    log(result.ok ? 'log' : 'error', { message: 'workflows', viewer, action: action.action, id: action.id, ...(result.ok ? { changed: result.changed } : { code: result.code }) });
+    // Auch nach einem Fehler: Bei conflict oder unklarem Ausgang ist der gemerkte Stand alt.
+    invalidateLive();
+    return json(result, result.ok ? 200 : result.status);
+  }
   const parsed = parseControl(body);
   if (typeof parsed === 'string') return json({ ok: false, code: parsed }, 400);
   const writeEnv = env as unknown as Parameters<typeof runControl>[1];
@@ -407,13 +435,18 @@ export function defaultLang(env: { ALLOWED_EMAILS?: string }, email: string): La
 export async function handle(request: Request, env: Env, deps: Deps = {}): Promise<Response> {
   const { pathname: path } = new URL(request.url);
   // #794: Das Service-Token ohne E-Mail gilt nur für die Status-Adresse; überall sonst bleibt email_missing.
-  const auth = await authenticate(request, env, deps.keyResolver, { allowService: path === '/api/status' });
+  // #835: Auf /mcp gelten nur die Service-Tokens der Agenten, und diese nur dort.
+  const auth = await authenticate(request, env, deps.keyResolver, { allowService: path === '/api/status', allowAgent: path === '/mcp' });
   if (!auth.ok) {
     log('error', { message: 'access_denied', reason: auth.reason, path });
     const text = auth.status === 503
       ? 'Zugangsprüfung ist nicht eingerichtet. Das Dashboard bleibt gesperrt.'
       : 'Kein Zugriff. Bitte über Cloudflare Access anmelden.';
     return respond(text, { status: auth.status, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+  }
+  if (path === '/mcp') {
+    const answer = await handleMcp(request, env as unknown as McpEnv, deps, auth.agent ?? '', pageSource(env, deps));
+    return respond(answer.body && JSON.stringify(answer.body), { status: answer.status, headers: { ...(answer.body && { 'Content-Type': 'application/json' }), ...answer.headers } });
   }
   if (path === '/api/status') {
     if (request.method !== 'GET' && request.method !== 'HEAD') {
@@ -450,7 +483,7 @@ export async function handle(request: Request, env: Env, deps: Deps = {}): Promi
     const args = [env as unknown as LiveEnv, deps.fetchImpl ?? fetch, now, ttlMs] as const;
     // Versionen der Agents (#843) neben den Quellen, die der Wächter prüft: ein Subrequest mehr, höchstens 36 von 50.
     const [live, agents] = await Promise.all([loadLive(...args), loadAgentVersions(...args)]);
-    return json({ ...live, agents });
+    return json({ ...withWorkflowControls(live, env as unknown as WorkflowEnv, deps.releasedWorkflows), agents });
   }
   // #845: Seite „Verbindungen“; antwortet auch, wenn Airtable fehlt oder ausfällt.
   if (pathname === '/api/setup') return json({ ...(await loadSetup(env as unknown as SetupEnv, deps, pageSource(env, deps))), viewer: auth.email });

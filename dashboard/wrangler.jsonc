@@ -43,12 +43,17 @@
     "bindings": [
       { "name": "TEXT_LOCK", "class_name": "TextLock" },
       { "name": "PRICE_LOCK", "class_name": "PriceLock" },
+      { "name": "WORKFLOW_LOCK", "class_name": "WorkflowLock" }, // #842: je n8n-Workflow
     ],
   },
   "migrations": [
     { "tag": "v1-text-lock", "new_sqlite_classes": ["TextLock"] },
     { "tag": "v1-price-lock", "new_sqlite_classes": ["PriceLock"] },
+    { "tag": "v1-workflow-lock", "new_sqlite_classes": ["WorkflowLock"] },
   ],
+  // MCP-Zugang (#835): höchstens 60 Anfragen je Agent und Minute, gezählt je Cloudflare-Standort. Die namespace_id ist
+  // eine frei gewählte Zahl, die im Cloudflare-Konto nur einmal vorkommen darf.
+  "ratelimits": [{ "name": "MCP_LIMIT", "namespace_id": "835", "simple": { "limit": 60, "period": 60 } }],
   // Werte setzt der Owner beim Deploy mit `wrangler secret put` (docs/runbooks/dashboard.md).
   "secrets": {
     "required": ["AIRTABLE_TOKEN", "TEAM_DOMAIN", "POLICY_AUD", "ALLOWED_EMAILS"]

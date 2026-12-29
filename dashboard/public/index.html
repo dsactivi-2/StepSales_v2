@@ -331,6 +331,12 @@
             </table>
           </div>
         </section>
+        <section class="card" aria-labelledby="camp-form-title">
+          <h2 id="camp-form-title" data-i18n="campform.title">Kampagne anlegen oder bearbeiten</h2>
+          <p class="card-sub" data-i18n="campform.sub">Eine neue Kampagne ist immer ein Entwurf und ruft niemanden an. Jede Änderung fragt nach und steht im Fehler-Log.</p>
+          <div id="camp-form"></div>
+          <p id="camp-form-status" class="import-status" role="status"></p>
+        </section>
         <section class="card" aria-labelledby="import-title">
           <h2 id="import-title" data-i18n="import.title">Kampagne aus Datei anlegen</h2>
           <p class="card-sub" data-i18n="import.sub">Prüfen schreibt nichts. Danach entsteht ein Entwurf: Er ruft niemanden an, und vorhandene Werte werden nie überschrieben.</p>
@@ -1033,6 +1039,7 @@
   <script src="/pages.js" defer></script>
   <script src="/lead-edit.js" defer></script>
   <script src="/import.js" defer></script>
+  <script src="/campaign-edit.js" defer></script>
   <script src="/app.js" defer></script>
 </body>
 </html>

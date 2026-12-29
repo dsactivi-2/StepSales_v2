@@ -19,6 +19,7 @@ import { loadWatchData } from './watch.ts';
 import { contactFormula, findByContact, loadLeadEdit, readErrorCode } from './lead-edit.ts';
 import { buildPricingPage } from './pricing.ts';
 import { buildTextsPage } from './texts.ts';
+import { loadCampaignForm, type CampaignForm } from './campaign-edit.ts';
 import { loadSettingsExtra, type SettingsExtra } from './settings.ts';
 import type { AlertsExtra, CallQualityExtra, CampaignExtra, EvaluationExtra, EvaluationMonthSnapshot, JobGroupsExtra, PageName, PricingExtra, Raw, ScheduleExtra, Scope, ScrapingExtra, TextsExtra, WatchStore } from './types.ts';
 
@@ -68,6 +69,7 @@ const PAGES = new Map<string, PageName>([
   ['/api/pricing', 'pricing'],
   ['/api/texts', 'texts'],
   ['/api/settings', 'settings'],
+  ['/api/campaign', 'campaign'],
 ]);
 
 /** Wie in index.ts: höchstens 3 Anfragen pro Sekunde (der Takt selbst gilt für alle Clients, airtable.ts); nach einem 429 sperrt Airtable die Base 30 Sekunden. */
@@ -264,7 +266,7 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
   }
   const url = new URL(request.url);
   const leadId = url.searchParams.get('id');
-  if ((name === 'lead' || name === 'leadedit' || name === 'transcript' || name === 'evaluationcall') && !isRecordId(leadId)) return { status: 400, body: { error: 'bad_request' } };
+  if ((name === 'lead' || name === 'leadedit' || name === 'transcript' || name === 'evaluationcall' || name === 'campaign') && !isRecordId(leadId)) return { status: 400, body: { error: 'bad_request' } };
   const monthParam = url.searchParams.get('month');
   if ((name === 'evaluation' || name === 'evaluationdrill') && parseEvaluationMonth(monthParam, '2000-01') === null) return { status: 400, body: { error: 'bad_request' } };
   const drillQuery = name === 'evaluationdrill' ? parseEvaluationDrillQuery(url.searchParams) : null;
@@ -273,6 +275,7 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
   const now = (deps.now ?? (() => new Date()))();
   if (name === 'settings') return settingsPage(url, env, deps, viewer, source, now);
   if (name === 'leadedit') return leadEditPage(leadId as string, env, deps, viewer, source);
+  if (name === 'campaign') return campaignForm(leadId as string, env, deps, viewer, source, now);
   const base = await source.raw(now);
   const raw = base.raw;
   const failed = (error: SourceError): PageResult => ({ status: 502, body: { source: sourceOf(error, false), viewer } });
@@ -429,7 +432,7 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
   // Seite „Kampagnen“, Seite „Gespräche“, Historie eines Leads und ein Transkript teilen sich die Anrufe.
   const extra = await extraOf('campaigns', { get: () => held.campaigns, set: (next) => { held.campaigns = next; } }, () => loadCampaignExtra(client, now));
   if (!extra.data) return failed(extra.error);
-  if (name === 'campaigns') return done(buildCampaigns(raw, extra.data, now, scope), extra.error);
+  if (name === 'campaigns') return done({ ...buildCampaigns(raw, extra.data, now, scope), writable: !!env.AIRTABLE_WRITE_TOKEN }, extra.error);
   if (name === 'calls') return done(buildCalls(raw, extra.data, now, scope, !!env.TRANSCRIPTS), extra.error);
   if (name === 'transcript') {
     // Erst der Anruf aus dem eigenen Stand, dann die Ablage: Der Schlüssel entsteht aus Anrufe.Call-ID, nie aus der Anfrage.
@@ -494,4 +497,19 @@ async function settingsPage(url: URL, env: PageEnv, deps: PageDeps, viewer: stri
       },
     };
   }
+}
+
+/** Formular einer Kampagne (#831): immer frisch, ohne Zwischenspeicher, weil der Stand als `seen` zurückkommt. */
+async function campaignForm(id: string, env: PageEnv, deps: PageDeps, viewer: string, source: PageSource, now: Date): Promise<PageResult> {
+  const client = createClient({
+    token: env.AIRTABLE_TOKEN, baseId: env.AIRTABLE_BASE_ID, apiUrl: env.AIRTABLE_API_URL,
+    spacingMs: SPACING_MS, fetchImpl: deps.fetchImpl, sleep: deps.sleep,
+  });
+  let read: Held<CampaignForm> | null = null;
+  const { data, error } = await refresh(
+    `campaign:${id}`, { get: () => read, set: (next) => { read = next; } }, env, now, client, source, deps.inflightWaitMs ?? INFLIGHT_WAIT_MS,
+    () => (deps.now ?? (() => new Date()))().getTime(), () => loadCampaignForm(client, id),
+  );
+  if (!data) return { status: 502, body: { source: sourceOf(error, false), viewer } };
+  return data.form ? { status: 200, body: { page: 'campaign', ...data.form, writable: !!env.AIRTABLE_WRITE_TOKEN, viewer } } : { status: 404, body: { error: 'not_found' } };
 }
