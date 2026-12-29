@@ -70,6 +70,8 @@ export async function loadConfigSwitches(env: StatusEnv, fetchImpl: typeof fetch
     }
     return { ok: true, data };
   } catch (error) {
+    // Nur der Status, nie der Fehlertext des Anbieters.
+    console.error(JSON.stringify({ message: 'airtable_config', status: (error as { status?: unknown })?.status ?? 0 }));
     return { ok: false, code: errorCode(error) };
   }
 }

@@ -82,7 +82,7 @@ Unter **Einstellungen → Texte** (`#texts`, Daten von `/api/texts`) lassen sich
 | R2 | ein Lesezugriff auf eine Datei, die es nicht gibt (`src/transcripts.ts`); „fehlt“ belegt, dass die Ablage antwortet |
 | Langfuse | immer „Hier nicht prüfbar“: Die Schlüssel liegen nur am Agent, nicht im Worker |
 
-- **Antwort:** je System nur `id` und `code` (`ok`, `not_configured`, `auth`, `no_chat`, `rate_limit`, `unreachable`, `error`, `unverifiable`), nie Schlüssel, Adressen oder Fehlertexte der Anbieter. Der Test dazu (`test/setup.test.ts`) legt je System Köder-Schlüssel an und lässt die Anbieter sie in Fehlern zurückgeben.
+- **Antwort:** je System nur `id` und `code` (`ok`, `not_configured`, `auth`, `no_chat`, `rate_limit`, `unreachable`, `error`, `unverifiable`), nie Schlüssel, Adressen oder Fehlertexte der Anbieter. Der Test dazu (`test/setup.test.ts`) legt je System Köder-Schlüssel an und lässt die Anbieter sie in Fehlern zurückgeben. Bei „Fehler“ stehen Status bzw. R2-Nummer ohne Fehlertext im Workers-Log (`airtable_config`, `transcript_store_read`, `setup_telegram`).
 - **Aufwand:** höchstens 38 Subrequests je Prüfung, davon eine an Airtable; je Worker-Instanz höchstens eine Prüfung je `CACHE_TTL_SECONDS`. Die Seite antwortet auch, wenn Airtable fehlt oder ausfällt.
 - **Zugang:** wie alle Seiten; das Service-Token für `/api/status` gilt hier nicht. Kein neues Secret.
 

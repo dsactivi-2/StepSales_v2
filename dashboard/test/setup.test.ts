@@ -122,6 +122,20 @@ test('Fehler je System: abgelehnt, nicht erreichbar, Ablage defekt; die anderen 
   assert.deepEqual([one.stripe, one.airtable, one.telegram], ['error', 'ok', 'ok']);
 });
 
+test('Fehler bei Airtable und R2 stehen mit Status bzw. R2-Nummer im Log, ohne Fehlertext (Schritt „Logs ansehen“)', async () => {
+  const run = async (status: number, message: string) => {
+    resetStateForTests();
+    const t = setup((host, url) => (host === 'airtable.test' ? Response.json({ error: { message: BAITS.AIRTABLE_TOKEN } }, { status }) : answerOk(host, url)),
+      { TRANSCRIPTS: { get: async () => { throw new Error(message); } } });
+    let codes: Record<string, string> = {};
+    const lines = (await logged(async () => { codes = await t.codes(); })).split('\n').filter((l) => /airtable_config|transcript_store_read/.test(l));
+    assert.deepEqual([codes.airtable, codes.r2], ['error', 'error']);
+    return lines.map((l) => JSON.parse(l)).sort((a, b) => a.message.localeCompare(b.message));
+  };
+  assert.deepEqual(await run(404, `get: ${BAITS.R2_SECRET_ACCESS_KEY} (10006)`), [{ message: 'airtable_config', status: 404 }, { message: 'transcript_store_read', code: 10006 }]);
+  assert.deepEqual(await run(422, BAITS.R2_SECRET_ACCESS_KEY), [{ message: 'airtable_config', status: 422 }, { message: 'transcript_store_read', code: 0 }]);
+});
+
 test('Telegram: Zielchat fehlt oder ist nicht erreichbar, Ratenlimit, 200 ohne ok ist nicht verbunden', async () => {
   const telegram = async (answer: () => Response, over = {}) => {
     resetStateForTests();

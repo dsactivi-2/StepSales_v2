@@ -447,7 +447,7 @@ Kontrolle nach dem Deploy:
 | --- | --- |
 | „Nicht eingerichtet“, „Zugang abgelehnt“ | Secret aus der Zeile neu setzen: Abschnitt „Stufe 2“, für Telegram „Wächter“, für Airtable „Erster Deploy“, Schritt 1 |
 | „Zielchat nicht erreichbar“ (Telegram) | Bot in die Gruppe aufnehmen, `TELEGRAM_CHAT_ID` mit `Config.telegram_chat_id` vergleichen |
-| „Fehler“ | Workers-Logs: `live_http` (n8n, LiveKit, Stripe, Apify) oder `setup_telegram` mit Status. Bei n8n mit 404 die Configuration Rule aus „Stufe 2“ prüfen |
+| „Fehler“ | Workers-Logs: `live_http` (n8n, LiveKit, Stripe, Apify) oder `setup_telegram` mit Status. Bei n8n mit 404 die Configuration Rule aus „Stufe 2“ prüfen. Airtable: `airtable_config` (während einer Pause der letzte `airtable_refresh`) mit Status (404: `AIRTABLE_BASE_ID` prüfen, 422: Feldnamen in `Config`). R2: `transcript_store_read` mit der [R2-Nummer](https://developers.cloudflare.com/r2/api/error-codes/) (10006: Bucket `stepsales-transkripte` fehlt, 0: R2 nannte keine) |
 | R2 „Nicht eingerichtet“ | Bindung `TRANSCRIPTS` fehlt am Worker: „Seite ‚Gespräche‘ und Transkript-Ablage“ |
 | Langfuse | in Langfuse nachsehen, ob der letzte Anruf einen Trace hat; fehlt er, `LANGFUSE_*` am Agent prüfen ([deploy.md](deploy.md)) |
 
