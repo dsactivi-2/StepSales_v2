@@ -253,11 +253,10 @@ export async function verifyWebhookSignature(
 // ---- Störungen aus dem Fehler-Log -----------------------------------------------------------------------------
 
 /**
- * Offene Fehler-Einträge der Stufen `error` und `critical` als Störungen. Gelesen werden nur Stufe, Zeit, Quelle und Workflow;
- * `Kurztext` und `Meldung` (Fehlertext) werden weder angefragt noch weitergegeben. null = nicht lesbar (dann werden
- * bestehende Fehler-Störungen in diesem Lauf nicht fälschlich als Entwarnung behandelt).
+ * Offene Fehler-Einträge der Stufen `error` und `critical`, für die Webhooks und die Erinnerung (#895). Gelesen werden nur Stufe, Zeit, Quelle und Workflow;
+ * `Kurztext` und `Meldung` (Fehlertext) werden weder angefragt noch weitergegeben. null = nicht lesbar.
  */
-export async function loadOpenErrorFaults(env: WebhookEnv, doFetch: typeof fetch): Promise<WebhookFault[] | null> {
+export async function readOpenErrors(env: WebhookEnv, doFetch: typeof fetch): Promise<{ faults: WebhookFault[]; truncated: boolean } | null> {
   const token = env.AIRTABLE_TOKEN || env.AIRTABLE_WRITE_TOKEN;
   if (!token || !env.AIRTABLE_BASE_ID || !env.AIRTABLE_API_URL) return null;
   try {
@@ -269,13 +268,7 @@ export async function loadOpenErrorFaults(env: WebhookEnv, doFetch: typeof fetch
       filterByFormula: "AND(NOT({Erledigt}), OR({Stufe}='error', {Stufe}='critical'))",
       maxPages: 2,
     });
-    if (result.truncated) {
-      // Abgeschnittene Liste ist keine vollständige Sicht: wie ein Lesefehler behandeln, damit keine
-      // offenen Fehler fälschlich als erledigt und keine falschen Entwarnungen verschickt werden.
-      logEvent('error', { ok: false, code: 'errors_truncated' });
-      return null;
-    }
-    return result.records.flatMap(({ id, fields }) => {
+    const faults = result.records.flatMap<WebhookFault>(({ id, fields }) => {
       const level = fields.Stufe === 'critical' ? 'critical' : fields.Stufe === 'error' ? 'error' : null;
       if (!level) return [];
       const quelle = typeof fields.Quelle === 'string' && fields.Quelle ? fields.Quelle : '';
@@ -289,11 +282,22 @@ export async function loadOpenErrorFaults(env: WebhookEnv, doFetch: typeof fetch
         ...(typeof fields.Workflow === 'string' && fields.Workflow ? { workflow: fields.Workflow } : {}),
       }];
     });
+    return { faults, truncated: result.truncated };
   } catch (error) {
     const status = typeof (error as { status?: unknown })?.status === 'number' ? (error as { status: number }).status : 0;
     logEvent('error', { ok: false, code: 'errors_unreadable', status });
     return null;
   }
+}
+
+/** Offene Fehler als Störungen für die Webhooks; null = nicht vollständig lesbar, dann gibt es keine Entwarnung. */
+export async function loadOpenErrorFaults(env: WebhookEnv, doFetch: typeof fetch): Promise<WebhookFault[] | null> {
+  const read = await readOpenErrors(env, doFetch);
+  if (!read?.truncated) return read && read.faults;
+  // Abgeschnittene Liste ist keine vollständige Sicht: wie ein Lesefehler behandeln, damit keine
+  // offenen Fehler fälschlich als erledigt und keine falschen Entwarnungen verschickt werden.
+  logEvent('error', { ok: false, code: 'errors_truncated' });
+  return null;
 }
 
 // ---- Zustellung, Wiederholung, Obergrenze, Telegram ---------------------------------------------------------
