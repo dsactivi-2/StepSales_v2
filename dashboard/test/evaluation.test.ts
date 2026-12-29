@@ -320,6 +320,8 @@ test('Auswertung-Anrufliste: ein Klick auf eine Zahl zeigt genau die gezählten 
   assert.deepEqual([mismatch.rows.length, mismatch.transactions, mismatch.rows[0].direction, mismatch.rows[0].amount], [1, 1, 'outbound', 50]);
   const unassigned = buildEvaluationDrill(raw, extra, '2026-10', drillQuery('unassigned'), NOW);
   assert.deepEqual([unassigned.rows, unassigned.transactions, unassigned.withoutCall], [[], 3, 3]);
+  const unassignedAgent = buildEvaluationDrill(raw, extra, '2026-10', drillQuery('unassigned', 'agent=stepsales-gptlive'), NOW);
+  assert.deepEqual([unassignedAgent.transactions, unassignedAgent.withoutCall], [0, 0]);
   const none = buildEvaluationDrill(raw, extra, '2026-10', drillQuery('calls', 'agent=unbekannt'), NOW);
   assert.deepEqual([none.rows, none.transactions, none.withoutCall], [[], 0, 0]);
 
