@@ -36,6 +36,8 @@ Outcome = Literal[
     "dnc_requested",
     "wrong_person",
 ]
+# #906: Absagen. Wird das Speichern gestört, meldet der Code die Absage am Ende selbst.
+REFUSAL_OUTCOMES = frozenset({"no_interest", "no_fit", "wrong_person"})
 Objection = Literal[
     "price", "timing", "trust", "authority", "existing_provider", "no_need", "other", "none"
 ]
@@ -149,6 +151,8 @@ class CallState:
     human_reported: bool = False
     # Das Modell hat einen Sperrwunsch gemeldet; gilt auch, wenn das Speichern scheitert
     dnc_requested: bool = False
+    # #906: Absage vor dem Speichern gemerkt; gilt bei einer Störung, nicht bei ToolRejected
+    refusal_outcome: str | None = None
     payment_link_sent: bool = False
     # nur Inbound: geprüfte Kampagnen-ID nach der Zuordnung (Session Tag am Ende, #327)
     campaign_id: str | None = None
@@ -718,6 +722,11 @@ class SalesAgent(Agent):
             self._state.human_requested = True
         if outcome == "dnc_requested":
             self._state.dnc_requested = True  # ebenso
+        previous_refusal = self._state.refusal_outcome
+        refusal = outcome in REFUSAL_OUTCOMES
+        if refusal:
+            # #906: Absage vor dem Speichern merken, damit sie bei einer Störung nicht verloren geht
+            self._state.refusal_outcome = outcome
         human = self._state.human_requested and outcome != "dnc_requested"
         if outcome == "callback_agreed" and not (human and not self._state.confirmed_callback_iso):
             # #592: „Rückruf vereinbart“ nur mit im Gespräch bestätigter Zeit, sonst keine
@@ -726,26 +735,34 @@ class SalesAgent(Agent):
         elif human:
             callback_iso = None  # ein Kollege ruft zurück, nicht die Agentin
         questions = clean_open_questions(open_questions)
-        data = await self._call(
-            "log_call_outcome",
-            {
-                "outcome": outcome,
-                "summary": summary,
-                "next_step": next_step,
-                "objection_type": objection_type,
-                "interest_level": interest_level,
-                "callback_iso": callback_iso,
-                "confidence": confidence,
-                **({"human_requested": True} if human else {}),
-                **({"open_questions": questions} if questions else {}),
-            },
-        )
+        try:
+            data = await self._call(
+                "log_call_outcome",
+                {
+                    "outcome": outcome,
+                    "summary": summary,
+                    "next_step": next_step,
+                    "objection_type": objection_type,
+                    "interest_level": interest_level,
+                    "callback_iso": callback_iso,
+                    "confidence": confidence,
+                    **({"human_requested": True} if human else {}),
+                    **({"open_questions": questions} if questions else {}),
+                },
+            )
+        except ToolError as exc:
+            if refusal and isinstance(exc.__cause__, ToolRejected):
+                # n8n hat bewusst abgelehnt: keine Störung, kein technischer Rückfall. Eine frühere
+                # gemerkte Absage bleibt stehen (#906, Graphify P1).
+                self._state.refusal_outcome = previous_refusal
+            raise
         # erst nach bestätigtem Schreiben als erledigt markieren
         self._state.outcome_logged = True
         kept = data.get("outcome")
         if kept and kept != outcome:
             # n8n behält das erste Ergebnis (nur dnc_requested geht vor)
             self._state.outcome = kept
+            self._state.refusal_outcome = None
             self._state.human_reported = bool(data.get("human_requested"))
             wish = " Der Wunsch nach einem Menschen ist gespeichert."
             raise ToolError(
@@ -754,5 +771,6 @@ class SalesAgent(Agent):
                 + (wish if self._state.human_reported else "")
             )
         self._state.outcome = outcome
+        self._state.refusal_outcome = None
         self._state.human_reported = human
         return data

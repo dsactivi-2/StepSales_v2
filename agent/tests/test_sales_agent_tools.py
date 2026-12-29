@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from livekit.agents.llm import ToolError
 
-from stepsales_agent.main import _report_technical_outcome
+from stepsales_agent.main import _report_technical_outcome, fallback_outcome
 from stepsales_agent.n8n_client import ToolRejected, ToolsUnavailable
 from stepsales_agent.sales_agent import MAX_MAILS_PER_CALL, CallState, SalesAgent
 
@@ -310,6 +310,54 @@ async def test_outcome_marked_only_after_successful_write() -> None:
     client.responses["log_call_outcome"] = {"ok": True}
     await agent.log_call_outcome(None, outcome="no_interest", summary="kein Bedarf")
     assert state.outcome_logged is True and state.outcome == "no_interest"
+
+
+@pytest.mark.parametrize("outcome", ["no_interest", "no_fit", "wrong_person"])
+async def test_refusal_is_remembered_before_saving(outcome: str) -> None:
+    """#906: Scheitert das Speichern, darf die Absage nicht als no_answer verloren gehen."""
+    client = FakeClient({"log_call_outcome": ToolsUnavailable("down")})
+    agent, state = _agent(client)
+    with pytest.raises(ToolError):
+        await agent.log_call_outcome(None, outcome=outcome, summary="kein Bedarf")
+    assert state.outcome_logged is False
+    assert state.refusal_outcome == outcome
+
+
+async def test_rejected_second_refusal_keeps_the_earlier_unsaved_refusal() -> None:
+    """#906, Graphify P1: Die abgelehnte zweite Absage darf die erste nicht löschen."""
+    client = FakeClient({"log_call_outcome": ToolsUnavailable("down")})
+    agent, state = _agent(client)
+    with pytest.raises(ToolError):
+        await agent.log_call_outcome(None, outcome="no_interest", summary="kein Bedarf")
+    client.responses["log_call_outcome"] = ToolRejected("outcome_invalid", "ungültig")
+    with pytest.raises(ToolError, match="abgelehnt"):
+        await agent.log_call_outcome(None, outcome="no_fit", summary="kein Bedarf")
+    assert state.refusal_outcome == "no_interest"
+
+
+@pytest.mark.parametrize("outcome", ["no_interest", "no_fit", "wrong_person"])
+async def test_failed_refusal_is_reported_at_end(outcome: str) -> None:
+    """#906: Echte Störung beim Speichern, danach Auflegen: Die Absage geht am Ende raus."""
+    client = FakeClient({"log_call_outcome": ToolsUnavailable("down")})
+    agent, state = _agent(client)
+    with pytest.raises(ToolError):
+        await agent.log_call_outcome(None, outcome=outcome, summary="kein Bedarf")
+    client.responses = {}
+    technical = {"outcome": "failed", "reason": "x", "hung_up": "true"}
+    await _report_technical_outcome(client, state, *fallback_outcome(technical, state))  # type: ignore[arg-type]
+    tool, args = client.calls[-1]
+    assert tool == "log_call_outcome" and args["outcome"] == outcome
+
+
+@pytest.mark.parametrize("outcome", ["no_interest", "no_fit", "wrong_person"])
+async def test_rejected_refusal_is_not_a_technical_fallback(outcome: str) -> None:
+    """#906: Eine bewusste Ablehnung von n8n ist keine Störung."""
+    client = FakeClient({"log_call_outcome": ToolRejected("outcome_invalid", "ungültig")})
+    agent, state = _agent(client)
+    with pytest.raises(ToolError, match="abgelehnt"):
+        await agent.log_call_outcome(None, outcome=outcome, summary="kein Bedarf")
+    assert state.outcome_logged is False
+    assert state.refusal_outcome is None
 
 
 async def test_a_second_different_outcome_is_not_reported_as_saved() -> None:
