@@ -62,11 +62,11 @@ test('der Zustand einer Kampagne in types.ts und in pages.js nennt dieselben Wer
 test('jede Seite hat einen Eintrag in der Navigation und einen eigenen Bereich', () => {
   const html = read('index.html');
   const links = [...html.matchAll(/<a href="#([a-z]+)" data-page="([a-z]+)"/g)].map((m) => [m[1], m[2]]);
-  assert.deepEqual(links.map(([hash]) => hash), ['overview', 'campaigns', 'leads', 'schedule', 'pricing', 'calls', 'evaluation', 'texts', 'scraping', 'alerts', 'jobgroups']);
+  assert.deepEqual(links.map(([hash]) => hash), ['overview', 'campaigns', 'leads', 'schedule', 'pricing', 'calls', 'evaluation', 'texts', 'scraping', 'alerts', 'jobgroups', 'setup']);
   for (const [hash, page] of links) assert.equal(hash, page);
-  assert.match(read('pages.js'), /const PAGES = \['overview', 'campaigns', 'leads', 'schedule', 'pricing', 'calls', 'evaluation', 'texts', 'scraping', 'alerts', 'jobgroups'\];/);
+  assert.match(read('pages.js'), /const PAGES = \['overview', 'campaigns', 'leads', 'schedule', 'pricing', 'calls', 'evaluation', 'texts', 'scraping', 'alerts', 'jobgroups', 'setup'\];/);
   assert.ok(html.includes('<main id="content" hidden>'));
-  for (const page of ['campaigns', 'leads', 'schedule', 'pricing', 'calls', 'evaluation', 'texts', 'scraping', 'alerts', 'jobgroups']) assert.ok(html.includes(`<main id="page-${page}" hidden>`), page);
+  for (const page of ['campaigns', 'leads', 'schedule', 'pricing', 'calls', 'evaluation', 'texts', 'scraping', 'alerts', 'jobgroups', 'setup']) assert.ok(html.includes(`<main id="page-${page}" hidden>`), page);
 });
 
 test('pages.js wird vor app.js geladen und app.js ruft seine Anschlussstellen auf', () => {
@@ -139,7 +139,7 @@ test('die Historie schickt den Filter mit und lädt nach einem Filterwechsel neu
 
 /** Lädt pages.js mit einem Ersatz für die wenigen Dinge, die initPages() vom Browser und von app.js braucht. */
 function pagesWith(hash: string, missing: string[] = []) {
-  const ids = ['content', 'page-campaigns', 'page-leads', 'page-schedule', 'page-pricing', 'page-calls', 'page-evaluation', 'page-texts', 'page-scraping', 'page-alerts', 'page-jobgroups', 'leads-q', 'leads-status', 'leads-campaign', 'history-close', 'transcript-close'];
+  const ids = ['content', 'page-campaigns', 'page-leads', 'page-schedule', 'page-pricing', 'page-calls', 'page-evaluation', 'page-texts', 'page-scraping', 'page-alerts', 'page-jobgroups', 'page-setup', 'leads-q', 'leads-status', 'leads-campaign', 'history-close', 'transcript-close'];
   const elements = new Map(ids.filter((id) => !missing.includes(id)).map((id) => [id, { hidden: true, listeners: [] as string[], addEventListener(type: string) { this.listeners.push(type); } }]));
   const windowEvents: string[] = [];
   const context = vm.createContext({

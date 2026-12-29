@@ -66,7 +66,10 @@ export async function readTranscript(
     if (typeof object.size === 'number' && object.size > TRANSCRIPT_MAX_BYTES) return none('invalid');
     const parsed = parseTranscript(await object.text(), callId);
     return parsed ? { state: 'ok', ...parsed } : none('invalid');
-  } catch {
+  } catch (error) {
+    // Nur die Nummer, die R2 ans Ende der Meldung hängt (https://developers.cloudflare.com/r2/api/error-codes/), nie der Text.
+    const code = Number(/\((\d{5})\)$/.exec(error instanceof Error ? error.message : '')?.[1] ?? 0);
+    console.error(JSON.stringify({ message: 'transcript_store_read', code }));
     return none('error');
   }
 }

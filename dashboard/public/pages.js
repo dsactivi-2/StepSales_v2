@@ -3,10 +3,10 @@
 // /api/scraping, /api/alerts, /api/jobgroups, /api/calls und /api/transcript. Alle Werte aus den Antworten gehen über textContent in die Seite, nie als HTML.
 'use strict';
 
-const PAGES = ['overview', 'campaigns', 'leads', 'schedule', 'pricing', 'calls', 'evaluation', 'texts', 'scraping', 'alerts', 'jobgroups'];
+const PAGES = ['overview', 'campaigns', 'leads', 'schedule', 'pricing', 'calls', 'evaluation', 'texts', 'scraping', 'alerts', 'jobgroups', 'setup'];
 // Bereiche der neuen Navigation (#826): Seiten werden logisch geordnet, ohne ihre Adressen zu ändern.
-const PAGE_AREA = { overview: 'start', campaigns: 'sales', leads: 'sales', schedule: 'sales', pricing: 'sales', calls: 'talks', evaluation: 'reports', texts: 'settings', scraping: 'tech', alerts: 'tech', jobgroups: 'tech' };
-const AREA_PAGES = { sales: ['campaigns', 'leads', 'schedule', 'pricing'], tech: ['scraping', 'alerts', 'jobgroups'] };
+const PAGE_AREA = { overview: 'start', campaigns: 'sales', leads: 'sales', schedule: 'sales', pricing: 'sales', calls: 'talks', evaluation: 'reports', texts: 'settings', scraping: 'tech', alerts: 'tech', jobgroups: 'tech', setup: 'tech' };
+const AREA_PAGES = { sales: ['campaigns', 'leads', 'schedule', 'pricing'], tech: ['scraping', 'alerts', 'jobgroups', 'setup'] };
 const AREA_HOME = { start: 'overview', sales: 'campaigns', talks: 'calls', reports: 'evaluation', settings: 'texts', tech: 'alerts' };
 const PHASE_BADGE = {
   running: ['good', '✓'], test_running: ['warning', '!'], draft: ['neutral', '○'], paused: ['neutral', '⏸'], finished: ['neutral', '■'],
@@ -14,6 +14,8 @@ const PHASE_BADGE = {
 };
 const RUN_BADGE = { succeeded: ['good', '✓'], partial: ['warning', '!'], failed: ['critical', '✕'], running: ['neutral', '…'] };
 const PROPOSAL_BADGE = { vorgeschlagen: ['warning', '!'], angenommen: ['good', '✓'], abgelehnt: ['neutral', '✕'], verfallen: ['neutral', '…'], umgesetzt: ['good', '●'] };
+const SETUP_BADGE = { ok: ['good', '✓'], not_configured: ['warning', '!'], no_chat: ['warning', '!'], rate_limit: ['warning', '!'], unverifiable: ['neutral', '?'] };
+const SETUP_NAME = { airtable: 'Airtable', n8n: 'n8n', livekit: 'LiveKit', stripe: 'Stripe', apify: 'Apify', telegram: 'Telegram', r2: 'Cloudflare R2', langfuse: 'Langfuse' };
 const SEARCH_DELAY_MS = 350;
 
 // Zustand der Seiten: Antworten je Seite, Suche der Seite „Leads“, geöffnete Historie.
@@ -1503,9 +1505,24 @@ function initTexts() {
   });
 }
 
+// --- Verbindungen (#845) ----------------------------------------------------
+
+function renderSetup(d) {
+  fill('setup-rows', d.systems.map(({ id, code }) => {
+    const [kind, icon] = ownOr(SETUP_BADGE, code, ['critical', '✕']);
+    // Bei fehlendem oder abgelehntem Zugang nennt der Text, was genau bei diesem System zu hinterlegen ist.
+    const step = code === 'not_configured' || code === 'auth' ? `${id}.${code}` : code;
+    return el('tr', {}, [
+      el('td', {}, el('strong', { text: SETUP_NAME[id] })),
+      el('td', {}, badge(kind, icon, t(`setup.state.${code}`))),
+      el('td', { text: t(`setup.step.${step}`, { name: SETUP_NAME[id] }) }),
+    ]);
+  }));
+}
+
 // --- Seitenwechsel ---------------------------------------------------------
 
-const PAGE_RENDER = { campaigns: renderCampaigns, leads: renderLeads, schedule: renderSchedule, pricing: renderPricing, calls: renderCalls, evaluation: renderEvaluation, texts: renderTexts, scraping: renderScraping, alerts: renderAlerts, jobgroups: renderJobGroups };
+const PAGE_RENDER = { campaigns: renderCampaigns, leads: renderLeads, schedule: renderSchedule, pricing: renderPricing, calls: renderCalls, evaluation: renderEvaluation, texts: renderTexts, scraping: renderScraping, alerts: renderAlerts, jobgroups: renderJobGroups, setup: renderSetup };
 
 /** Zeichnet eine Seite aus ihrer Antwort; die Übersicht zeichnet app.js selbst. */
 function renderPage(page, d) {
