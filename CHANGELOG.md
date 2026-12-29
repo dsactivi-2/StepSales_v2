@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-29
+
+- **docs:** docs(testing): Eintrag zu #906 in der Änderungsliste nachtragen (#947) (#950) – @dsactivi-2
+
 Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung: [SemVer](https://semver.org/lang/de/).
 
 ## [Unreleased]
