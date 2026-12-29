@@ -1,6 +1,6 @@
 # Abnahme vor dem Live-Gang (#238)
 
-Stand: 2026-12-29 (T11 und T12 nachgezogen; am 2026-12-25 Übersicht, T7, T8, P6, K5 und R5; übrige Punkte vom 2026-12-24). Vorbereitet von Claude, **noch nicht abgezeichnet**.
+Stand: 2026-12-29 (Entscheidungen von Denis vom selben Tag eingetragen: T12, F4, K3, K4, R7, R8, R10, S6, D3; T11 nachgezogen; am 2026-12-25 Übersicht, T7, T8, P6, K5 und R5; übrige Punkte vom 2026-12-24). Vorbereitet von Claude, **noch nicht abgezeichnet**.
 
 **So wird sie benutzt**
 
@@ -18,7 +18,7 @@ Stand: 2026-12-29 (T11 und T12 nachgezogen; am 2026-12-25 Übersicht, T7, T8, P6
 | Telefonie | 2 | 0 | 1 | 3 |
 | Zahlung | 3 | 0 | 0 | 5 |
 | Angebot und Kampagne | 2 | 0 | 1 | 2 |
-| Datenschutz und Recht | 4 | 2 | 0 | 3 |
+| Datenschutz und Recht | 4 | 2 | 0 | 4 |
 | Sicherheit | 1 | 1 | 0 | 6 |
 | Doku und Handbuch | 2 | 0 | 0 | 3 |
 
@@ -37,7 +37,7 @@ Stand: 2026-12-29 (T11 und T12 nachgezogen; am 2026-12-25 Übersicht, T7, T8, P6
 | T9 | Telegram-Meldung bei „mit einem Menschen sprechen“ im echten Ablauf | entfällt als eigener Test, nie im echten Ablauf geprüft | Denis, 2026-12-24 | #637 |
 | T10 | Preise und Budgets für die Kostenwarnung | nach dem Pilot | Denis, 2026-12-22, 13:29 Uhr | #233 |
 | T11 | „Ergebnisabgleich“ veröffentlichen, **vor** `dial_enabled` = `true` (fängt Anrufe ohne Ergebnis, verpasste Zweittermine und überfällige Rückrufe ab) | offen | – | #180, Kommentar vom 2026-12-24; `n8n/workflows/README.md` |
-| T12 | „Follow-up-Sequenz“ veröffentlichen oder für den Pilot bewusst aus lassen | offen | – | #180, Kommentar vom 2026-12-24; `n8n/workflows/README.md` |
+| T12 | „Follow-up-Sequenz“ veröffentlichen oder für den Pilot bewusst aus lassen | offen; entschieden: im Pilot einschalten. Veröffentlichen braucht eine eigene Freigabe | Denis, 2026-12-29 (Fragenboard) | #180, Kommentar vom 2026-12-24; `n8n/workflows/README.md` |
 
 ## Tests
 
@@ -59,7 +59,7 @@ Stand: 2026-12-29 (T11 und T12 nachgezogen; am 2026-12-25 Übersicht, T7, T8, P6
 | F1 | Trunks und Dispatch-Regel angelegt, Testanruf intern | erledigt | Adel, 2026-12-17 | #18 |
 | F2 | Berliner Nummer wird angezeigt | erledigt | Adel, 2026-12-15 | #18 |
 | F3 | Beide Agents vom Web-Test auf Telefonie umstellen | offen | – | #180 |
-| F4 | Beschränkung des eingehenden Trunks auf die Testnummer aufheben | offen. Ohne diesen Schritt erreicht kein Kunde die Agentin | – | #18, letzter Kommentar |
+| F4 | Beschränkung des eingehenden Trunks auf die Testnummer aufheben | offen. Ohne diesen Schritt erreicht kein Kunde die Agentin. Höchstdauer dabei: 2070 Sekunden (entschieden) | Denis, 2026-12-29 (Fragenboard) | #18, letzter Kommentar; [`sip.md`](../runbooks/sip.md) |
 | F5 | Agentin wartet auf die Begrüßung; Mailbox wird erkannt | entfällt als eigener Test (im Code, nicht am echten Anruf geprüft) | Denis, 2026-12-24 | #495 |
 | F6 | Eingehender Anruf: Zuordnung, Sperrwunsch, unbekannter Anrufer | offen | – | #180 |
 
@@ -82,8 +82,8 @@ Stand: 2026-12-29 (T11 und T12 nachgezogen; am 2026-12-25 Übersicht, T7, T8, P6
 | --- | --- | --- | --- | --- |
 | K1 | Texte der 11 aktiven Kanäle freigegeben und in Airtable | erledigt | Denis (Freigabe), Claude (gelesen), 2026-12-22 | #438, #434 |
 | K2 | Preisregel im Quelltext: fester Verkaufspreis, nie unter Einkauf | erledigt | 2026-12-22 | #460, AGENTS.md §5 |
-| K3 | Echte Preise und `Max Rabatt %` je Kanal | offen | – | #460 |
-| K4 | Kampagne 1 auf `Aktiv` | offen | – | #180, Abschnitt 3 |
+| K3 | Echte Preise und `Max Rabatt %` je Kanal | offen; entschieden: je Kanal ein eigener Preis. Die Werte für 11 Kanäle fehlen | Denis, 2026-12-29 (Fragenboard) | #460, #900 |
+| K4 | Kampagne 1 auf `Aktiv` | offen; entschieden: direkt freigeben, ohne die acht Testgespräche KA01 bis KA08. Umstellen in Airtable braucht eine eigene Freigabe | Denis, 2026-12-29 (Fragenboard) | #180, Abschnitt 3; #902 |
 | K5 | Kampagne 2: Leitfaden, Kanäle, Rabatt | entfällt als Voraussetzung: Kampagne 1 startet allein, Kampagne 2 ruft erst nach der Rechtsprüfung an | Denis, 2026-12-24, 18:15 Uhr | #638, #21 |
 
 ## Datenschutz und Recht
@@ -96,9 +96,10 @@ Stand: 2026-12-29 (T11 und T12 nachgezogen; am 2026-12-25 Übersicht, T7, T8, P6
 | R4 | „Nicht mehr anrufen“ sperrt den Lead dauerhaft | erledigt im Quelltext | Tests im Repo | #640 Punkt 7, #532 |
 | R5 | Fachliche Prüfung (§ 7 UWG, Art. 14 DSGVO) | nach dem Pilot; für Kampagne 2 vor dem ersten Anruf. Das Risiko liegt bis dahin bei der Step2Job GmbH | Denis, 2026-12-22, 13:31 Uhr; Kampagne 2: 2026-12-24, 18:15 Uhr | #155, #638 |
 | R6 | Löschfristen je Situation für Anzeigentexte | nach dem Pilot | Denis, 2026-12-06, 01:23 Uhr | #153 |
-| R7 | Datenschutz-Hinweis als Seite auf stepsales.net veröffentlichen | offen, Entwurf liegt vor | – | #155, [Entwurf](../compliance/art14-seite-stepsales-net.md) |
-| R8 | Transkripte in R2: Frist, Leserechte | offen | – | #180, Kommentar zu #483 |
+| R7 | Datenschutz-Hinweis als Seite auf stepsales.net veröffentlichen | offen; Seite ist online. Entschieden: freigeben, sobald der Satz zur Löschfrist berichtigt ist, TheirStack nicht nennen; Vorschau an Denis folgt | Denis, 2026-12-29 (Fragenboard) | #155, #761, #903, [Entwurf](../compliance/art14-seite-stepsales-net.md) |
+| R8 | Transkripte in R2: Frist, Leserechte | offen; entschieden: 90 Tage, nur Denis und Adel. Löschregel und Leserechte fehlen noch | Denis, 2026-12-29 (Fragenboard) | #180, Kommentar zu #483 |
 | R9 | TheirStack-Bedingungen: B2B-Vertrieb ist erlaubt (§ 4.3), Telefonakquise nicht ausdrücklich genannt. § 4.5 verlangt eine Quellenangabe, wenn man Kunden die Daten zeigt | offen: Quellenangabe klären | Claude (gelesen), 2026-12-24 | #155 |
+| R10 | Vertrag zur Auftragsverarbeitung (AVV) mit OpenAI, **vor** dem ersten echten Anruf | offen; entschieden: Vertrag abschließen, Verarbeitung bleibt in den USA | Denis, 2026-12-29 (Fragenboard) | #897 |
 
 ## Sicherheit
 
@@ -109,7 +110,7 @@ Stand: 2026-12-29 (T11 und T12 nachgezogen; am 2026-12-25 Übersicht, T7, T8, P6
 | S3 | Schlüssel nach dem Aufbau tauschen | offen, Runbook da | – | #180, M3 |
 | S4 | Rechte der Claude-Verbindungen | offen | – | #180, M5 |
 | S5 | Apify-Token, LiveKit-Secret, n8n-Credentials trennen | offen | – | #180, M4, M6, N4 |
-| S6 | Error-Workflow und Timeout für „Zahlung“, „Nach Zahlung“, „Agent-Tools“ | teilweise offen: „Agent-Tools“ (30 s) und „Zahlung“ (300 s) haben beides, live gelesen; „Nach Zahlung“ (inaktiv) hat keins von beiden. Vor `payment_enabled` = `true` entscheiden, ob ein einzelner Rechnungsfehler das Wählen stoppen soll ([Vertrag](../contracts/zahlung.md)) | Claude (n8n gelesen), 2026-12-29 | #180, #895, N7 |
+| S6 | Error-Workflow und Timeout für „Zahlung“, „Nach Zahlung“, „Agent-Tools“ | teilweise offen: „Agent-Tools“ (30 s) und „Zahlung“ (300 s) haben beides, live gelesen; „Nach Zahlung“ (inaktiv) hat keins von beiden. Entschieden (Denis, 2026-12-29): Ein Rechnungsfehler stoppt das Wählen nicht, er wird stark gemeldet, bis er erledigt ist; vor `payment_enabled` = `true` bauen und übernehmen ([Vertrag](../contracts/zahlung.md)) | Claude (n8n gelesen), 2026-12-29 | #180, #895, N7 |
 | S7 | Lücke in `pillow` (kein Fix verfügbar, bei uns nicht erreichbar) | offen, Ausnahme von Denis freigegeben | Claude (PyPI gelesen), 2026-12-24 | #601 |
 | S8 | Eigener Nur-Lese-Zugang für Airtable | nach dem Pilot | Denis, 2026-12-22, 13:30 Uhr | `SECURITY.md`, N7 |
 
@@ -119,7 +120,7 @@ Stand: 2026-12-29 (T11 und T12 nachgezogen; am 2026-12-25 Übersicht, T7, T8, P6
 | --- | --- | --- | --- | --- |
 | D1 | Technische Doku | erledigt | 2026-12-21 | #236, [`docs/technik/`](../technik/README.md) |
 | D2 | Runbooks: Kill-Switch, Rollback, Störung, Backup | erledigt | Adel, 2026-12-23 | #227, [`docs/runbooks/`](../runbooks/README.md) |
-| D3 | Handbuch: Texte freigeben | offen | – | #180, Kommentar zu #237 |
+| D3 | Handbuch: Texte freigeben | offen; entschieden: Deutsch, Bosnisch und Englisch. Freigabe der Texte fehlt | Denis, 2026-12-29 (Fragenboard) | #180, Kommentar zu #237 |
 | D4 | Handbuch: Probe mit einer Person, die das System nicht kennt | offen | – | #180, Kommentar zu #237 |
 | D5 | Handbuch: Stellen mit ⏳ nachprüfen, Bilder erneuern | teilweise erledigt: Stellen mit ⏳ am 2026-12-25 geprüft und Zeichen entfernt; Bilder erneuern offen | Claude, 2026-12-25 | #237, [Handbuch](../handbuch/README.md) |
 
