@@ -212,7 +212,7 @@ Für einen Rückfall folgt daraus (Chronik (`n8n/workflows/CHRONIK.md`), „Erst
 | **Telefonie in LiveKit** (Trunks, Dispatch-Regel) und der eingetragene Webhook | von Hand eingerichtet, nicht im Repo | nach [`inbound.md`](inbound.md) und Chronik (`n8n/workflows/CHRONIK.md`) („Rückfall bei Anrufen ohne Ergebnis“) neu einrichten |
 | **Secrets des Dashboards in Cloudflare** und die Access-Regel | Nicht im Repo. Namen in [`dashboard.md`](dashboard.md) | neu setzen nach [`dashboard.md`](dashboard.md), Schritte 3 und 4 |
 | **Einstellungen in Stripe** (Unternehmensdaten, Nummernkreis, Steuersatz, Zahlungsarten, Webhook) | von Hand eingerichtet. Sollwerte in [`stripe-test.md`](stripe-test.md) | nach [`stripe-test.md`](stripe-test.md) neu einrichten. Die ID des Steuersatzes steht in `Config.stripe_tax_rate_id` |
-| **Transkripte und Traces** (LiveKit, Langfuse) | liegen nur beim Anbieter | Aufbewahrung offen ([`SECURITY.md`](../../SECURITY.md), „Personendaten“) |
+| **Transkripte und Traces** (LiveKit, Langfuse) | liegen nur beim Anbieter | LiveKit 30 Tage, Langfuse 15 Tage entschieden, Einrichtung nicht belegt; R2-Ablage 90 Tage, noch leer ([`transkripte.md`](transkripte.md), [`SECURITY.md`](../../SECURITY.md), „Personendaten“) |
 | **Airtable-Snapshot vor einem großen Schritt** | Airtable nimmt Snapshots von selbst, aber nicht zu einem festen Zeitpunkt | vor dem Schritt von Hand einen nehmen (Abschnitt 2.3) |
 | **CSV-Export außerhalb von Airtable** | gibt es nur, wenn ihn jemand anlegt | Abschnitt 2.3; ob und wie oft, ist nicht entschieden (Frage 2) |
 | **Revisionsverlauf** | steckt nicht im Snapshot und lässt sich nicht exportieren (Q1, Q3) | bleibt nur in der ursprünglichen Base |

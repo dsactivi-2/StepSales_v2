@@ -268,7 +268,8 @@ Je Anruf mit Call-ID gibt es „Lesen“: `/api/transcript?id=<Record-ID des Anr
 - Der Filter Alle, Echtdaten, Testdaten gilt auch hier: Ein Testgespräch ist unter „Echtdaten“ nicht lesbar.
 - Jedes Öffnen steht im Log des Workers (`transcript_read`: E-Mail der Person, Record-ID des Anrufs, Zustand, Zahl der Einträge), ohne Inhalt.
 - Fehlt die Bindung, bleibt die Liste und sagt „Transkript-Ablage ist nicht angeschlossen“.
-- Offen (Denis, #4): Frist, wer lesen darf, Hinweis im Gespräch. Heute liest jede Person aus `ALLOWED_EMAILS`.
+- **Leserkreis (#180):** nur Adressen aus `TRANSKRIPT_PERSONEN` (Denis und Adel); alle anderen bekommen 403 `transcript_forbidden` und sehen „Kein Zugriff“, auch in der Auswertung unter „Anruf öffnen“. Abgewiesene Versuche stehen als `transcript_denied` im Log. Fehlt das Secret, liest niemand.
+- Frist 90 Tage (#180): Löschregel am Bucket, noch nicht eingerichtet ([Runbook](../docs/runbooks/transkripte.md)). Offen (Denis, #4): Hinweis im Gespräch.
 
 ## Design und Sprache (Issue #86)
 
@@ -555,6 +556,7 @@ Schalter und Knöpfe lokal ausprobieren: `npm run dev -- --var AIRTABLE_WRITE_TO
 | `STATUS_CLIENT_ID` | Secret, optional | Client-ID des Service-Tokens für `/api/status` (#794); fehlt sie, gilt dort kein Service-Token |
 | `AGENT_CLIENT_IDS` | Secret, optional | Agenten für `/mcp` (#835): `name=client-id`, kommagetrennt. Name: Kleinbuchstaben, Ziffern, Bindestrich, keine Personennamen. Fehlt es oder ist ein Eintrag falsch oder doppelt: `/mcp` ist zu |
 | `ALLOWED_EMAILS` | Secret | Kommagetrennte Adressen, die zugreifen dürfen; je Adresse optional die voreingestellte Sprache (`adresse=bs`, `=en`, `=de`) |
+| `TRANSKRIPT_PERSONEN` | Secret, optional | Kommagetrennte Adressen, die Transkripte lesen dürfen (#180), zusätzlich zu `ALLOWED_EMAILS`. Fehlt es: niemand |
 | `AIRTABLE_WRITE_TOKEN` | Secret, optional | Eigener Token mit `data.records:read` und `data.records:write`, nur Base „StepSales“; nur für die Schalter (Stufe 3) und die Knöpfe der Karte „Leads in Prüfung“. Fehlt er: nur Anzeige |
 | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `N8N_API_KEY`, `APIFY_TOKEN`, `STRIPE_API_KEY` | Secret, optional | Karte „Systeme live“ (Stufe 2). Fehlt einer: diese Quelle „Nicht eingerichtet“ |
 | `N8N_WRITE_API_KEY` | Secret, optional | Eigener n8n-Schlüssel nur zum Schalten und Wiederholen (#842). Fehlt er: nur Anzeige, `/api/control` antwortet dafür 503 |

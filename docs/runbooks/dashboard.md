@@ -202,9 +202,10 @@ npx wrangler r2 bucket create stepsales-transkripte --jurisdiction eu
 ```
 
 - Bucket privat lassen: keine öffentliche Adresse (`r2.dev` aus), keine eigene Domain.
-- Die Löschregel (Lifecycle) kommt erst, wenn die Frist entschieden ist (#4).
+- Löschregel (Lifecycle, 90 Tage, #180): noch nicht eingerichtet, Befehle in [transkripte.md](transkripte.md), „Frist einrichten“.
+- Lesen dürfen nur Adressen aus dem Secret `TRANSKRIPT_PERSONEN` (#180). Vor dem Deploy setzen, sonst sehen auch Denis und Adel „Kein Zugriff“: [transkripte.md](transkripte.md), „Leserkreis einrichten“.
 - Kontrolle nach dem Deploy: Reiter „Gespräche“ zeigt die Anrufe; ein Anruf mit Call-ID zeigt „kein Transkript in der Ablage“, solange nichts abgelegt wird. Steht dort „nicht angeschlossen“, fehlt die Bindung.
-- Wer ein Transkript geöffnet hat: Logs des Workers, Meldung `transcript_read`.
+- Wer ein Transkript geöffnet hat: Logs des Workers, Meldung `transcript_read`; abgewiesene Versuche: `transcript_denied`.
 
 ## Stufe 2: Systeme live (Issue #67)
 
@@ -433,7 +434,7 @@ Kontrolle nach dem Deploy:
 | KV `WATCH_STATE` → `evaluation_month:<Monat>` (#838) | Summen je Monat, Agent, Richtung und Kampagne; keine Namen, Nummern, E-Mails, Zusammenfassungen oder Datensatz-IDs von Anruf/Lead/Angebot/Zahlung. Ein späterer Abruf desselben Monats mit neuer Zahlung/Erstattung überschreibt den Schlüssel; ein leerer Live-Lauf lässt ihn stehen |
 | Monatsvergleich nach Datenlöschung (#838) | Nach dem Entfernen der Live-Daten eines Monats (Anrufe/Zahlungen) zeigt die Seite für diesen Monat weiter die gespeicherten Summen; fehlt der KV-Schlüssel, bleibt die Seite mit live gerechneten Werten lesbar |
 | Klick auf eine Zahl (#837) | Die Anrufliste erscheint; ihre Zahl stimmt mit der angeklickten Zahl überein (bei Zahlungs-Metriken ggf. mit Hinweis auf Zahlungen ohne Anruf/`transactions`). Jede Zeile nennt Dauer, Einwand, Antwortzeit, Tool-Fehler, Prompt-Version, Angebote; fehlende Werte stehen als „fehlt", nie als 0 |
-| „Anruf öffnen" (#837) | Detailkarte zeigt Zusammenfassung (oder „Zusammenfassung fehlt."), Transkript (aus der R2-Ablage; sonst Zustand wie bei „Gespräche"), Langfuse-Link (nur http/https) oder „Langfuse-Link fehlt.", Angebote und Termine. Log `evaluation_call_read` mit `call`, `transcript`, `hasSummary`, ohne Inhalt |
+| „Anruf öffnen" (#837) | Detailkarte zeigt Zusammenfassung (oder „Zusammenfassung fehlt."), Transkript (aus der R2-Ablage, nur für Personen aus `TRANSKRIPT_PERSONEN`; sonst Zustand wie bei „Gespräche"), Langfuse-Link (nur http/https) oder „Langfuse-Link fehlt.", Angebote und Termine. Log `evaluation_call_read` mit `call`, `transcript`, `hasSummary`, ohne Inhalt |
 | Testdaten in Drill/Detail | Testanrufe und Testzahlungen erscheinen nie; `id` eines Testanrufs beantwortet `/api/evaluation/call` mit 404 vor jeder Detailabfrage |
 
 ### Fragen an die Auswertung (#841)
