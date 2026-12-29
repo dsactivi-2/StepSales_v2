@@ -160,7 +160,9 @@ export async function previewRollback(id: string, env: AgentRollbackEnv, doFetch
   if (!older.length) return fail(409, 'no_previous');
   const latest = (key: 'created' | 'deployed') => older.reduce((a, b) => (b[key] > a[key] ? b : a));
   const previous = latest('created');
-  if (previous !== latest('deployed') || previous.created === current.created || previous.status !== 'available') return fail(409, 'previous_unclear');
+  // Gleicher Zeitpunkt bei zwei Versionen: Dann entschiede nur die Reihenfolge der Antwort.
+  const tied = older.some((v) => v !== previous && (v.created === previous.created || v.deployed === previous.deployed));
+  if (tied || previous !== latest('deployed') || previous.created === current.created || previous.status !== 'available') return fail(409, 'previous_unclear');
   return { ok: true, id, name: agent.name, current: current.version, previous: previous.version, previousCreatedAt: new Date(previous.created).toISOString(), previousCommit: previous.commit, calls };
 }
 

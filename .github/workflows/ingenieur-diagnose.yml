@@ -143,7 +143,7 @@ jobs:
           PUSH_TOKEN: ${{ secrets.OPENCODE_PUSH_TOKEN }}
           GH_REPO: ${{ github.repository }}
           # Nicht „opencode/…“: opencode-autofix.yml würde dafür weitere bezahlte Läufe starten.
-          BRANCH: diagnose/${{ github.run_id }}
+          BRANCH: diagnose/${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set -euo pipefail
           git config user.name 'github-actions[bot]'
@@ -152,8 +152,8 @@ jobs:
           git apply --index --exclude='.github/*' --exclude='.claude/*' "$RUNNER_TEMP/aus/aenderung.patch"
           if git diff --cached --quiet; then echo "Keine erlaubte Änderung."; exit 0; fi
           git -c core.hooksPath=/dev/null commit --quiet --message "OpenCode: Vorschlag für einen Codefehler"
-          # Neustart, nachdem nur der Pull Request scheiterte: Der Branch steht schon, mit demselben Patch.
-          git ls-remote --exit-code origin "refs/heads/$BRANCH" > /dev/null || git push --quiet origin "$BRANCH"
+          # Eigener Branch je Versuch: Ein Neustart kann einen anderen Patch liefern, nie den alten einreichen.
+          git push --quiet origin "$BRANCH"
           # Entwurf: Bezahlte Prüf-Workflows überspringen Entwürfe, bis ein Mensch ihn freigibt.
           # Fester Text: Anlass und Diagnose stehen nur in Voice Control.
           printf '%s\n' 'Automatischer Vorschlag von OpenCode für einen Codefehler (#844).' '' \
