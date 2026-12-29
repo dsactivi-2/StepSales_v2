@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-29
+
+- **docs:** docs: Nachtrag zu Zahlungsfixes #887, #888, #889, #893 (#938) (#945) – @dsactivi-2
+
 Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung: [SemVer](https://semver.org/lang/de/).
 
 ## [Unreleased]
