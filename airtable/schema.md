@@ -488,8 +488,8 @@ Ein Datensatz je Kampagne: Zeitraum, Priorität, Grenzen, Status. Schreibt: Owne
 | Rechtsgrundlage | Single select | Werte: `uwg7_b2b_presumed_consent_job_ad`. Gleiche Werte wie `Leads.Rechtsgrundlage`. Leer = es wird nicht gewählt. Ein neuer Wert braucht eine Entscheidung des Owners |
 | Inbound-Bezug | Text, mehrzeilig | Worauf sich die Agentin bei einem Rückruf bezieht (#214). Ergänzt gegenüber ADR-0028 |
 | Inbound-Hinweise | Text, mehrzeilig | Eine Zeile je Hinweis für eingehende Anrufe (#214). Ergänzt gegenüber ADR-0028 |
-| Rufnummer | Text | **Vorschlag #243, in Airtable noch nicht angelegt** (Platzhalter-ID in `schema.json`). Eigene Nummer der Kampagne in E.164 (`+49…`, ohne Leerzeichen): Absendernummer beim Wählen, und ein Rückruf auf diese Nummer gehört zu dieser Kampagne. Leer = gemeinsame Nummer (`Config.anzeigenummer`) |
-| SIP-Trunk | Text | **Vorschlag #243, in Airtable noch nicht angelegt.** ID des LiveKit-Outbound-Trunks (`ST_…`), der die Rufnummer trägt. Nur zusammen mit `Rufnummer`: Ist nur eines gesetzt oder ungültig, wird für die Kampagne nicht gewählt |
+| Rufnummer | Text | Seit 2026-12-29 (#243). Eigene Nummer der Kampagne in E.164 (`+49…`, ohne Leerzeichen): Absendernummer beim Wählen, und ein Rückruf auf diese Nummer gehört zu dieser Kampagne. Leer = gemeinsame Nummer (`Config.anzeigenummer`) |
+| SIP-Trunk | Text | Seit 2026-12-29 (#243). ID des LiveKit-Outbound-Trunks (`ST_…`), der die Rufnummer trägt. Nur zusammen mit `Rufnummer`: Ist nur eines gesetzt oder ungültig, wird für die Kampagne nicht gewählt |
 | Läuft gerade | Formel | Nur Anzeige. n8n rechnet selbst mit `Config.timezone`. Formel ist ein Entwurf und wird beim Anlegen geprüft. Formel: `IF(AND({Status} = 'Aktiv', {Start}, {Start} <= TODAY(), OR(NOT({Ende}), {Ende} >= TODAY())), 'ja', 'nein')` |
 | Aufnahme-Datei | Anhang (`fldzLziJ9Z83W5ZcT`) | Importierte Aufnahme-Datei als JSON; schreibt nur der Kampagnen-Import (#245, unten) |
 | Testdaten | Checkbox | Wie in den anderen Tabellen |
