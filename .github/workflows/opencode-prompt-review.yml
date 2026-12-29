@@ -137,12 +137,17 @@ jobs:
           opencode run --format json \
             --model "openrouter/deepseek/deepseek-v4.1-flash-1214" \
             --variant high \
-            < "$RUNNER_TEMP/auftrag.md" > "$RUNNER_TEMP/lauf.jsonl"
-          code=$?
+            < "$RUNNER_TEMP/auftrag.md" > "$RUNNER_TEMP/lauf.jsonl" || {
+              # GitHub startet mit „bash -e“: ohne diesen Zweig endete der Schritt ohne Grund im Protokoll.
+              code=$?
+              grund=$(jq -rs 'map(select(.type == "error") | .error.data.message // .error.name) | unique | join("; ")' "$RUNNER_TEMP/lauf.jsonl" || true)
+              echo "::error::OpenCode endete mit Code $code: ${grund:-ohne Meldung}"
+              exit "$code"
+            }
           jq -rs '(map(select(.type == "error") | "**Fehler:** " + (.error.data.message // .error.name)) | unique | .[]),
             (map(select(.type == "text")) | last | .part.text // empty)' \
             "$RUNNER_TEMP/lauf.jsonl" > "$RUNNER_TEMP/prompt-review.md"
-          [ -s "$RUNNER_TEMP/prompt-review.md" ] || echo "**Fehler:** Kein Ergebnis (Code $code)." > "$RUNNER_TEMP/prompt-review.md"
+          [ -s "$RUNNER_TEMP/prompt-review.md" ] || echo "**Fehler:** Kein Ergebnis." > "$RUNNER_TEMP/prompt-review.md"
           if [ -n "$OPENROUTER_API_KEY" ] && grep -qF -- "$OPENROUTER_API_KEY" "$RUNNER_TEMP/prompt-review.md"; then
             echo "**Fehler:** API-Schlüssel in der Ausgabe." > "$RUNNER_TEMP/prompt-review.md"
           fi

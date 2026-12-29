@@ -410,8 +410,8 @@ jobs:
         run: |
           set -uo pipefail
           aus="$RUNNER_TEMP/aus"
-          opencode run --format json --model "openrouter/$MODELL" --variant high < "$RUNNER_TEMP/auftrag.md" > "$RUNNER_TEMP/lauf.jsonl"
-          code=$?
+          code=0 # GitHub startet mit „bash -e“: ohne „||“ endete der Schritt hier ohne Antwort
+          opencode run --format json --model "openrouter/$MODELL" --variant high < "$RUNNER_TEMP/auftrag.md" > "$RUNNER_TEMP/lauf.jsonl" || code=$?
           jq -rs '(map(select(.type == "error") | "**Fehler:** " + (.error.data.message // .error.name)) | unique | .[]),
             (map(select(.type == "text")) | last | .part.text // empty)' "$RUNNER_TEMP/lauf.jsonl" > "$aus/antwort.md"
           [ -s "$aus/antwort.md" ] || { echo "**Fehler:** keine Antwort (Code $code)." > "$aus/antwort.md"; code=1; }

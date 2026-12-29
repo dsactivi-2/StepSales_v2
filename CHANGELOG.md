@@ -203,6 +203,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 
 ### Fixed
 - #890 (2026-12-29, nur Quelltext; nicht in n8n übernommen): Auch „Agent-Tools“ und „Zahlung“ wiederholen nach einem kurzen Airtable-Fehler bis zu dreimal, bei Stripe nur Abfragen. Ein neues Angebot anlegen und alles Schreiben bei Stripe läuft nie von selbst doppelt.
+- OpenCode-Abläufe (2026-12-29, GitHub-Workflows): Scheitert OpenCode, steht der Grund jetzt im Protokoll, bei `/oc` auch in der Antwort. Bisher endete der Schritt ohne Meldung, weil GitHub ihn mit `bash -e` startet.
 - OpenCode-Autofix (#918, GitHub-Workflow): startet jetzt direkt nach einem roten Lauf von CI, Dashboard oder Security und nach jedem Push auf `main`. Bisher hing er am Zeitplan, den GitHub um 3 bis 11 Stunden verschob. Grenzen je PR unverändert.
 - #906 (2026-12-29, nur Quelltext/Doku; nicht deployt): Eine Absage geht nicht mehr verloren, wenn das Speichern gestört ist und die Person auflegt; der Agent meldet sie beim Auflegen nach (PR #923).
 - #907 (2026-12-29, nur Quelltext/Doku; nicht deployt): Bei gestörtem n8n legt der Agent nach wenigen Sekunden auf. Ergebnis und Qualitätsmeldung laufen danach weiter, das Merkmal für den Sperrwunsch (#532) kommt weiter vor dem Auflegen.
