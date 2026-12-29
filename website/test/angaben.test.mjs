@@ -124,6 +124,27 @@ test("angaben.js: Text für jeden Status, kein HTML aus Daten, Token nie in der 
   assert.deepEqual([...js.matchAll(/fetch\(([^,]+),/g)].map((m) => m[1]), ['"/angaben/api"']);
 });
 
+test("ohne JavaScript steht nur der Hinweis da, nicht „wird geladen“", () => {
+  const html = read("../public/angaben.html");
+  assert.match(html, /<noscript>.*JavaScript eingeschaltet/);
+  assert.doesNotMatch(html, /wird geladen/);
+  assert.match(read("../public/angaben.js"), /wird geladen/);
+});
+
+test("styles.css: Der rote Rahmen am fehlerhaften Feld gewinnt gegen den grauen", () => {
+  const regeln = [...read("../public/styles.css").matchAll(/^(\.feld [^{]+)\{([^}]*)\}/gm)].map(([, wer, was]) => [wer.split(",").map((s) => s.trim()), was]);
+  const grau = regeln.findIndex(([, was]) => was.includes("border: 1px solid #76809a"));
+  const rot = regeln.findIndex(([, was]) => was.includes("border-color: #b3261e"));
+  // Bei gleichem Gewicht gewinnt Rot, weil es später steht. Gewicht: Klassen und Attribute, dann Elemente.
+  assert.ok(grau >= 0 && rot > grau);
+  const gewicht = (s) => s.match(/[.[]/g).length * 100 + (/ [a-z]/.test(s) ? 1 : 0);
+  for (const g of regeln[grau][0]) {
+    const element = g.match(/ ([a-z]+)/)[1];
+    const treffer = regeln[rot][0].filter((s) => ['.feld [aria-invalid="true"]', `.feld ${element}[aria-invalid="true"]`].includes(s));
+    assert.ok(treffer.some((s) => gewicht(s) >= gewicht(g)), g);
+  }
+});
+
 test("Kopfzeilen der Seite: eigene CSP, kein Referrer, kein Speichern", () => {
   const regel = read("../public/_headers").split("\n/angaben\n")[1];
   assert.match(regel, /! Content-Security-Policy\n\s+Content-Security-Policy: default-src 'none';.*connect-src 'self';.*form-action 'none'; frame-ancestors 'none'/);

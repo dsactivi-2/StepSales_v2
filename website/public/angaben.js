@@ -176,6 +176,8 @@ document.querySelector(".skip").addEventListener("click", (ev) => {
 
 (async () => {
   if (!/^[a-f0-9]{16,64}$/.test(token)) return zeige("ungueltig");
+  // Erst hier, nicht im HTML: Ohne JavaScript bliebe der Satz neben dem Hinweis dazu stehen.
+  el("text").textContent = "Das Formular wird geladen …";
   const r = await sende("oeffnen");
   if (r.status !== "offen" || !Array.isArray(r.fragen)) return zeige(r.status);
   stand = r.stand;
