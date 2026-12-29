@@ -1177,6 +1177,46 @@ def test_no_interest_outcome_is_not_dnc(agent_tools_src: str) -> None:
     assert out["_lead"]["Status"] == "closed_lost"
 
 
+@pytest.mark.parametrize(
+    ("outcome", "status"),
+    [("no_interest", "closed_lost"), ("no_fit", "no_fit"), ("wrong_person", None)],
+)
+def test_refusal_fallback_does_not_plan_a_retry(
+    agent_tools_src: str, outcome: str, status: str | None
+) -> None:
+    """#906: Auch die technische Absage am Gesprächsende sperrt den Lead wie eine normale."""
+    code = extract_js(agent_tools_src, "Outcome: decide")
+    req = dict(REQ)
+    req.update(
+        tool="log_call_outcome",
+        seq=5,
+        key="call-TEST-0001:log_call_outcome:5",
+        args={
+            "outcome": outcome,
+            "summary": "Absage gemeldet, Speichern fehlgeschlagen",
+            "technical": True,
+        },
+    )
+    out = first_json(
+        run_node(
+            code,
+            nodes={
+                "Validate request": [req],
+                "Load config": config_rows(
+                    timezone="Europe/Berlin", retry_hours="24", max_attempts="3"
+                ),
+                "Get lead": [dict(LEAD)],
+                "Find call": [dict(CALL)],
+            },
+        )
+    )
+    lead = out["_lead"]
+    assert lead["Wählbar"] is False
+    assert "Nächster Versuch" not in lead
+    if status is not None:
+        assert lead["Status"] == status
+
+
 def _no_answer(
     agent_tools_src: str,
     attempts: int,
