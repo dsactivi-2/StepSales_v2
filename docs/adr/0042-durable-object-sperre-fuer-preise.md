@@ -23,4 +23,5 @@ Die Seite „Preise und Ablauf“ ändert `Pakete.Listenpreis netto` und `Einkau
 - `wrangler.jsonc` bekommt `durable_objects.bindings` (`PRICE_LOCK` → `PriceLock`) und die Migration `v1-price-lock` (`new_sqlite_classes: ["PriceLock"]`), die der nächste Deploy anlegt. Kein neues Secret.
 - Die Migration ist nicht rücknehmbar; ein Code-Rollback kann die Bindung ungenutzt lassen.
 - Der Grundstand liest zusätzlich `Einreichungen` (nur Eckdaten) für „Braucht dich“; eine Anfrage mehr je Übersicht (neun statt acht).
+- **Restfenster:** Die Sperre gilt nur für Änderungen aus Voice Control. Ändert jemand den Preis direkt in Airtable zwischen dem letzten Lesen und dem Patch, wird diese Änderung überschrieben. Airtable bietet dafür keinen Schutz.
 - Keine Änderung an Schaltern, Terminen oder Texten.

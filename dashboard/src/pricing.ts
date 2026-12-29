@@ -131,6 +131,8 @@ export async function runPricingUpdateDirect(
   } catch {
     return { ok: false, status: 502, code: 'log_failed' };
   }
+  // Restfenster (ADR-0042): Airtable kennt kein bedingtes Schreiben. Eine Änderung direkt in Airtable zwischen diesem Lesen
+  // und dem Patch wird überschrieben; der alte Wert steht nur im Protokoll, wenn er schon beim ersten Lesen galt.
   const recheck = await readCurrent();
   if (!recheck.ok) {
     try { await w.log(protocol(`Voice Control: Preisänderung nicht ausgeführt · ${PRICE.label} · ${req.id}`, {
