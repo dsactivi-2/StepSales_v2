@@ -1001,12 +1001,30 @@ export interface JobGroupsPage extends PageBase {
 
 // ---- Seite „Preise und Ablauf“ (#840) ----
 
+/** Kanal, den die Agentin verkauft (#896). Nur `Verkaufspreis netto` ist änderbar. */
+export interface PricingChannel {
+  id: string;
+  name: string;
+  durationDays: number | null;
+  /** Kanäle.Verkaufspreis netto. */
+  price: number | null;
+  cost: number | null;
+  /** Marktpreis: Kanäle.Listenpreis SC. */
+  marketPrice: number | null;
+  /** Kanäle.Max Rabatt % (10 = 10 %). */
+  maxDiscount: number | null;
+  /** Wie kanalPreis in „Agent-Tools“: Einkauf > 0, Marktpreis > 0 und Verkaufspreis >= Einkauf. */
+  offerable: boolean;
+  version: string;
+}
+
+/** Altbestand, nur Anzeige: Die Agentin verkauft keine Pakete mehr (#440). */
 export interface PricingPackage {
   id: string;
   packageId: string;
   name: string;
   durationDays: number | null;
-  /** Verkaufspreis: Pakete.Listenpreis netto. */
+  /** Pakete.Listenpreis netto. */
   price: number | null;
   /** Einkaufspreis: Pakete.Einkauf netto (Rollup); leer, wenn kein Einkaufspreis verknüpft ist. */
   cost: number | null;
@@ -1015,9 +1033,9 @@ export interface PricingPackage {
   active: boolean;
   placeholder: boolean;
   order: number | null;
-  version: string;
 }
 
+/** Altbestand, nur Anzeige: wirkt nur auf Pakete.Einkauf netto, nicht auf Kanäle. */
 export interface PricingPurchase {
   id: string;
   service: string;
@@ -1025,7 +1043,6 @@ export interface PricingPurchase {
   price: number | null;
   durationDays: number | null;
   note: string;
-  version: string;
 }
 
 export interface PricingQuestion {
@@ -1044,6 +1061,7 @@ export type PricingSubmission = Submission;
 
 export interface PricingExtra {
   fetchedAt: string;
+  channels: PricingChannel[];
   packages: PricingPackage[];
   purchasePrices: PricingPurchase[];
   questions: PricingQuestion[];
@@ -1053,6 +1071,7 @@ export interface PricingExtra {
 
 export interface PricingPage extends PageBase {
   page: 'pricing';
+  channels: PricingChannel[];
   packages: PricingPackage[];
   purchasePrices: PricingPurchase[];
   questions: PricingQuestion[];

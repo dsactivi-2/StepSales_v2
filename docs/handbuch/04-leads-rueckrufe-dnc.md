@@ -100,9 +100,9 @@ Die DNC-Sperre gilt für alle Kampagnen. Beim Löschen alter Leads behält ein D
 
 ## Neue Anzeige einer bekannten Firma (Wiederansprache)
 
-Entscheidung Denis vom 2026-12-17 (#500, Option B; #501): Jede neue Stellenanzeige einer bekannten Firma bringt einen neuen Anruf, außer die Firma oder der Lead steht auf DNC. **Stand: im Quelltext, noch nicht in n8n.** Auch danach passiert nichts, solange in `Config` der Schlüssel `wiederansprache_ab` fehlt.
+Entscheidung Denis vom 2026-12-17 (#500, Option B; #501): Jede neue Stellenanzeige einer bekannten Firma bringt einen neuen Anruf, außer die Firma oder der Lead steht auf DNC. **Stand: in n8n übernommen, aber „Leads aus Firmen“ ist inaktiv und läuft nur von Hand.** Auch bei einem Lauf passiert nichts, solange in `Config` der Schlüssel `wiederansprache_ab` fehlt.
 
-Seit #650 (im Quelltext, noch nicht in n8n) schreibt „Leads aus Firmen“ nur Leads mit `Testdaten`, solange `Config.leads_nur_testdaten` nicht `false` ist. Echte Leads ändern sich erst nach dieser Umstellung.
+Seit #650 (in n8n übernommen) schreibt „Leads aus Firmen“ nur Leads mit `Testdaten`, solange `Config.leads_nur_testdaten` nicht `false` ist. Echte Leads ändern sich erst nach dieser Umstellung.
 
 Was Sie in Airtable sehen, wenn „Leads aus Firmen“ läuft:
 

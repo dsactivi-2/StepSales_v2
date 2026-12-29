@@ -20,7 +20,7 @@ Diese Seite gibt den Überblick. Sie führt **keine** Feldliste. Verbindlich sin
 
 Seit PR #292 (nach `cb51c8f`, über GitHub gelesen) gibt es zwei weitere Tabellen: `Suchbegriff-Vorschläge` und `Berufsgruppen-Berichte` ([ADR-0031](../adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md)). Am 2026-12-14 zählt `schema.json` 23 Tabellen und 389 Felder. Seit PR #309 liest und schreibt der Workflow „Vorschlag umsetzen“ die Tabelle `Suchbegriff-Vorschläge` ([03 Workflows](03-workflows.md)); das Dashboard liest beide Tabellen für die Seite „Berufsgruppen“ (#284). Ob in der Base Zeilen stehen, ist hier nicht gelesen.
 
-Seit #438 (2026-12-21, [ADR-0038](../adr/0038-wissensdatenbank-kanaele.md)) gibt es die Tabelle `Marketing-Aussagen` (Primärfeld `Aussage`): Aussagen, die die Agentin zu einem Kanal sagen darf, je mit Quelle und Freigabe. Schreibt: Owner. Liest: Agent-Tools (`kanaele_empfehlen`), im Quelltext; in n8n noch nicht übernommen. `Kanäle` hat dazu die Felder `Leistungen`, `Quelle Inhalt`, `Geprüft am` und das Gegenfeld `Marketing-Aussagen`. `schema.json` zählt damit 24 Tabellen und 405 Felder (gezählt aus der Datei).
+Seit #438 (2026-12-21, [ADR-0038](../adr/0038-wissensdatenbank-kanaele.md)) gibt es die Tabelle `Marketing-Aussagen` (Primärfeld `Aussage`): Aussagen, die die Agentin zu einem Kanal sagen darf, je mit Quelle und Freigabe. Schreibt: Owner. Liest: Agent-Tools (`kanaele_empfehlen`), in n8n übernommen und aktiv. `Kanäle` hat dazu die Felder `Leistungen`, `Quelle Inhalt`, `Geprüft am` und das Gegenfeld `Marketing-Aussagen`. `schema.json` zählt damit 24 Tabellen und 405 Felder (gezählt aus der Datei).
 
 ## Regeln, die man kennen muss
 
@@ -115,7 +115,7 @@ Die Link-Felder und ihre Zieltabellen sind aus `schema.json` gelesen (Typ `multi
 
 Der Workflow „Lead-Quellen (TheirStack)“ (PR #287, nach `cb51c8f`) schreibt dieselben drei Tabellen und zusätzlich ins `Fehler-Log` (sechs schreibende Nodes). Er liest `Kampagnen` und `Lead-Regeln`.
 
-Seit #499 (nur Quelltext; Felder in Airtable am 2026-12-24 angelegt, siehe `airtable/schema.md`, „Kurzbrief“): Der TheirStack-Import und „Lead-Quellen (TheirStack)“ schreiben an `Stellenanzeigen` zusätzlich `Anzahl Anzeigen 30 Tage` (aus `company_object.num_jobs_last_30_days`) und `Anzahl Anzeigen Stand` (Abruftag in `Europe/Berlin`). Bei Apify-Anzeigen bleiben beide leer. Dispatcher und Inbound lesen sie über die verknüpfte Anzeige und geben sie optional an den Agent weiter; das Alter der Anzeige rechnet der Agent aus `Leads.Anzeigen-Datum` in `Europe/Berlin` am Tag des Anrufs. Keine Personendaten, keine neue Löschregel.
+Seit #499 (in n8n übernommen; Dispatcher und Inbound aktiv, die beiden TheirStack-Workflows inaktiv; Felder in Airtable am 2026-12-24 angelegt, siehe `airtable/schema.md`, „Kurzbrief“): Der TheirStack-Import und „Lead-Quellen (TheirStack)“ schreiben an `Stellenanzeigen` zusätzlich `Anzahl Anzeigen 30 Tage` (aus `company_object.num_jobs_last_30_days`) und `Anzahl Anzeigen Stand` (Abruftag in `Europe/Berlin`). Bei Apify-Anzeigen bleiben beide leer. Dispatcher und Inbound lesen sie über die verknüpfte Anzeige und geben sie optional an den Agent weiter; das Alter der Anzeige rechnet der Agent aus `Leads.Anzeigen-Datum` in `Europe/Berlin` am Tag des Anrufs. Keine Personendaten, keine neue Löschregel.
 
 Neben Airtable gibt es eine n8n-Data-Table „StepSales Lead-Stichprobe“. Sie gehörte zu zwei älteren Stichproben-Workflows (in n8n archiviert, Quelltext seit 2026-12-23 nicht mehr im Repo) und ist kein Teil der Base.
 

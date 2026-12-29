@@ -204,7 +204,7 @@ Kosten LiveKit ≈ Simulationen × Turns je Simulation × Preis je Audio-Turn
 
 1. **Freigabe der Texte:** Denis gibt die Szenarien frei; `freigabe` wird im selben PR auf `freigegeben` gesetzt.
 2. **Kostenrechnung ins Ticket:** Zahl der Simulationen × erwartete Turns × Preis, dazu der Hinweis auf die Modellkosten. Start erst nach „bestätige“ (`AGENTS.md` §4; `lk agent simulate` ist in `.claude/settings.json` mit Rückfrage belegt).
-3. **Deployte Version festhalten:** `lk agent versions` bzw. „Zuletzt deployt“ oben. Heute ist das `ba80a98`, nicht `main`. Auf `ba80a98` fehlen `kanaele_empfehlen` und `save_billing_address`; die Erwartungen verlangen diese Tools deshalb nicht.
+3. **Deployte Version festhalten:** `lk agent versions` bzw. „Zuletzt deployt“ oben. Sie kann älter sein als `main`. Die Erwartungen der Szenarien dürfen nur Tools verlangen, die diese Version schon hat.
 4. **Lauf** mit dem Befehl oben, Lauf-ID notieren.
 5. **Ergebnis ins Ticket:** je Szenario bestanden oder nicht, pass@k und pass^k, Lauf-ID, deployte Version. **Kein Transkript** ins Ticket oder Repo.
 6. **Fehlschläge trennen:**

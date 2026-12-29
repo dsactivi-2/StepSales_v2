@@ -7,13 +7,14 @@ steht, was der eigene Code mit dem Ergebnis macht und wann er die Erkennung übe
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import time
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from conftest import ROOM, make_metadata, make_settings
+from conftest import ROOM, Spoken, make_metadata, make_settings
 from livekit import api, rtc
 from livekit.agents import AMD, AMDCategory, AMDCompletedEvent, AMDLifecycle, AMDReason, llm
 
@@ -39,11 +40,14 @@ class FakeCtx:
 
 
 class FakeSession:
+    user_state = "listening"
+
     def __init__(self) -> None:
         self.nudges: list[str] = []
 
-    def generate_reply(self, *, instructions: str) -> None:
+    def generate_reply(self, *, instructions: str) -> Spoken:
         self.nudges.append(instructions)
+        return Spoken()
 
 
 def completed(
@@ -277,6 +281,21 @@ async def test_phone_call_dials_the_lead_with_detection_already_running(
     assert technical == {"outcome": "failed", "reason": "x"}
 
 
+@pytest.mark.parametrize(("metadata", "limit"), [({}, 600), ({"max_call_seconds": 300}, 300)])
+async def test_livekit_ends_the_call_after_our_own_watchdog(
+    monkeypatch: pytest.MonkeyPatch, metadata: dict[str, Any], limit: int
+) -> None:
+    """#911: Stürzt der Agent ab, beendet LiveKit den Anruf. LiveKit zählt ab dem Wählen, der eigene
+    Wächter erst nach der Mailbox-Erkennung; er muss trotzdem zuerst greifen."""
+    ctx = DialCtx()
+    await dial(monkeypatch, ctx, HUMAN, **metadata)
+    [(request, options)] = ctx.requests
+    own_end = limit + main.WRAP_UP_GRACE_S
+    detection = inspect.signature(AMD.__init__).parameters["timeout"].default
+    reserve = request.max_call_duration.ToSeconds() - own_end
+    assert options["timeout"] + detection < reserve <= 180
+
+
 async def test_phone_call_opens_after_silence(monkeypatch: pytest.MonkeyPatch) -> None:
     ctx = DialCtx()
     silence = completed(AMDCategory.UNCERTAIN, AMDReason.IDLE_TIMEOUT)
@@ -451,8 +470,9 @@ class PhoneSession(rtc.EventEmitter[str]):
     def _cancel_pending(self) -> None:
         self.pending_speeches_cancelled += 1
 
-    def generate_reply(self, *, instructions: str = "") -> None:
+    def generate_reply(self, *, instructions: str = "") -> Spoken:
         self.nudges.append(instructions)
+        return Spoken()
 
     def _on_amd_prediction(self, _event: Any) -> None:
         return None

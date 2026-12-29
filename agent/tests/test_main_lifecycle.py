@@ -14,12 +14,16 @@ import asyncio
 import dataclasses
 import json
 import logging
+import re
 import threading
+import time
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from conftest import ROOM, make_metadata, make_settings
+from conftest import ROOM, Spoken, make_metadata, make_settings
+from livekit.agents import llm
+from livekit.agents.voice import SpeechHandle
 
 from stepsales_agent import main
 from stepsales_agent.main import CALLEE_IDENTITY, AMDCategory, CloseReason
@@ -35,11 +39,18 @@ class FakeSession:
     def __init__(self, **kwargs: Any) -> None:
         self.kwargs = kwargs
         self.replies: list[str] = []
+        self.pending: list[SpeechHandle] = []
         self.handlers: dict[str, Any] = {}
+        self.user_state = "listening"
         FakeSession.instances.append(self)
 
     def on(self, event: str) -> Any:
-        return lambda fn: self.handlers.setdefault(event, fn)
+        def add(fn: Any) -> Any:
+            first = self.handlers.get(event)
+            self.handlers[event] = (lambda ev: (first(ev), fn(ev))) if first else fn
+            return fn
+
+        return add
 
     def hang_up(self) -> None:
         self.handlers["close"](SimpleNamespace(reason=CloseReason.PARTICIPANT_DISCONNECTED))
@@ -50,8 +61,23 @@ class FakeSession:
     async def start(self, **_kwargs: Any) -> None:
         return None
 
-    def generate_reply(self, instructions: str = "") -> None:
+    def user_speaks(self, state: str = "speaking") -> None:
+        self.user_state = state
+        self.handlers["user_state_changed"](SimpleNamespace(new_state=state))
+
+    def user_stops(self) -> None:
+        self.user_speaks("listening")
+
+    def generate_reply(self, instructions: str = "") -> SpeechHandle:
         self.replies.append(instructions)
+        self.pending.append(SpeechHandle.create())
+        return self.pending[-1]
+
+    async def decline(self) -> None:
+        """Wie das SDK, wenn das Modell nach zehn Sekunden nicht angefangen hat."""
+        self.pending[-1]._mark_done(error=llm.RealtimeError("the model did not start speaking"))
+        for _ in range(3):
+            await asyncio.sleep(0)
 
 
 class FakeAMD:
@@ -104,6 +130,9 @@ class Hangup:
         return None
 
     def on_agent_state(self, _state: str) -> None:
+        return None
+
+    def on_user_state(self, _state: str) -> None:
         return None
 
 
@@ -263,6 +292,14 @@ async def test_hang_up_is_a_new_attempt_not_a_failure() -> None:
     assert (await _hang_up_after())["outcome"] == "no_answer"
 
 
+@pytest.mark.parametrize("refusal", ["no_interest", "no_fit", "wrong_person"])
+async def test_hang_up_reports_remembered_refusal(refusal: str) -> None:
+    # #906: gemerkte Absage, Person legt auf (echter Speicherfehler: test_sales_agent_tools)
+    args = await _hang_up_after(refusal_outcome=refusal)
+    assert args["outcome"] == refusal
+    assert "Absage" in args["summary"]
+
+
 async def test_hang_up_on_a_silent_agent_stays_a_failure() -> None:
     # sonst wählte der Dispatcher mit einem stummen Agenten endlos weiter (#520)
     assert (await _hang_up_after(speaks=False))["outcome"] == "failed"
@@ -314,6 +351,18 @@ def test_close_during_voicemail_detection_and_other_reasons() -> None:
     assert main.fallback_outcome(error, CallState())[0] == "failed"
     dnc = {**early, "dnc_detected": "true"}
     assert main.fallback_outcome(dnc, CallState(second_call_booked=True))[0] == "dnc_requested"
+    # #906: Reihenfolge Sperrwunsch, Zusagen, Absagen, Technik
+    refusal = CallState(refusal_outcome="no_interest")
+    assert main.fallback_outcome(dnc, refusal)[0] == "dnc_requested"
+    assert main.fallback_outcome({**early, "hung_up": "true"}, refusal)[0] == "no_interest"
+    assert (
+        main.fallback_outcome(early, CallState(refusal_outcome="no_fit", offer_sent=True))[0]
+        == "offer_promised"
+    )
+    assert (
+        main.fallback_outcome(early, CallState(refusal_outcome="no_fit", human_requested=True))[0]
+        == "callback_agreed"
+    )
 
 
 # ---------- Web-Test ----------
@@ -355,8 +404,9 @@ async def test_setup_order_and_event_wiring(monkeypatch: pytest.MonkeyPatch, rol
         async def start(self, **_kwargs: Any) -> None:
             log.append("start")
 
-        def generate_reply(self, instructions: str = "") -> None:
+        def generate_reply(self, instructions: str = "") -> Any:
             log.append("limit" if "maximale Gesprächszeit" in instructions else "opening")
+            return Spoken()
 
     class LoggedHangup(Hangup):
         def start(self) -> None:
@@ -456,6 +506,7 @@ async def _run_role(
     known: bool = True,
     on_lookup: Any = lambda: None,
     leaves_during_lookup: bool = False,
+    lookup_s: float = 0,
     **settings: Any,
 ) -> FakeCtx:
     lead = {"lead_id": INBOUND_LEAD, "firma": "TEST Musterbau GmbH"}
@@ -465,6 +516,7 @@ async def _run_role(
         async def call(self, *args: Any) -> dict[str, Any]:
             ctx.lookups.append(args)
             on_lookup()
+            await asyncio.sleep(lookup_s)
             if leaves_during_lookup:
                 ctx.room.remote_participants.clear()
             return dict(found) if known else {"identified": False, "matches": []}
@@ -477,6 +529,8 @@ async def _run_role(
     if role == "outbound":
         await main._run_call(ctx, _settings(**settings))  # type: ignore[arg-type]
         return ctx
+    # #910: der Raumname eines eingehenden Anrufs enthält die Anrufernummer
+    ctx.room.name = f"inbound-{CALLER}-abc"
 
     async def join() -> Any:
         ctx.room.remote_participants["caller"] = object()
@@ -500,6 +554,26 @@ async def test_first_lookup_names_the_called_number(monkeypatch: pytest.MonkeyPa
     """#243: Die angerufene Nummer (sip.trunkPhoneNumber) bestimmt die Kampagne."""
     ctx = await _run_role(monkeypatch, "inbound")
     assert ctx.lookups == [("lookup_caller", {"caller_number": CALLER, "called_number": CALLED})]
+
+
+async def test_caller_is_greeted_although_n8n_does_not_answer(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """#912: begrüßen als unbekannter Anrufer, ohne Lead; damit bleiben die Verkaufs-Tools zu."""
+    monkeypatch.setattr(main, "LOOKUP_TIMEOUT_S", 0.05, raising=False)
+    caplog.set_level(logging.INFO, logger="stepsales")
+    started = time.monotonic()
+    ctx = await _run_role(monkeypatch, "inbound", lookup_s=1)
+    assert time.monotonic() - started < 0.8
+    assert FakeSession.instances[0].replies == [main.INBOUND_NUDGE]
+    [record] = [r for r in caplog.records if r.message == "inbound call"]
+    assert record.situation == "unknown" and record.lead_id is None  # type: ignore[attr-defined]
+    assert Recorder.created[0][1].lead_id == ""
+    await ctx.finish()
+
+
+def test_lookup_limit_leaves_time_to_greet() -> None:
+    assert main.LOOKUP_TIMEOUT_S < main.SILENT_AGENT_AFTER_S
 
 
 @pytest.mark.parametrize(
@@ -547,6 +621,88 @@ async def test_errors_while_hanging_up_are_reported_too(
     assert reported == ["stepsales: could not report technical outcome (ToolsUnavailable)"]
 
 
+@pytest.mark.parametrize("role", ["outbound", "inbound"])
+async def test_broken_n8n_does_not_hold_the_line(
+    monkeypatch: pytest.MonkeyPatch, role: str
+) -> None:
+    """#907: Merkmal (#532) vor dem Auflegen, die Meldung an n8n läuft danach weiter."""
+    monkeypatch.setattr(main, "HANGUP_WAIT_S", 0.05, raising=False)
+    steps: list[tuple[str, int]] = []
+
+    class SlowN8n(Recorder):
+        async def call(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
+            await asyncio.sleep(0.3)
+            steps.append((args.get("outcome", tool), ctx.deleted))
+            return {"stored": True}
+
+        async def aclose(self) -> None:
+            steps.append(("aclose", ctx.deleted))
+
+    async def mark(_request: Any) -> None:
+        await asyncio.sleep(0.1)  # länger als die Wartezeit auf n8n
+        steps.append(("marker", ctx.deleted))
+
+    monkeypatch.setattr(main, "ToolsClient", lambda **k: SlowN8n("real", **k))
+    ctx = await _run_role(monkeypatch, role)
+    ctx.api.room = SimpleNamespace(update_room_metadata=mark)
+    ctx.room.metadata = ""
+    item = SimpleNamespace(role="user", text_content="Bitte rufen Sie mich nie wieder an.")
+    FakeSession.instances[0].handlers["conversation_item_added"](SimpleNamespace(item=item))
+    await ctx.finish()
+    # Zahl = Raum schon gelöscht
+    assert steps == [("marker", 0), ("dnc_requested", 1), ("aclose", 1)]
+
+
+@pytest.mark.parametrize("role", ["outbound", "inbound"])
+async def test_unexpected_report_error_does_not_skip_the_cleanup(
+    monkeypatch: pytest.MonkeyPatch, role: str
+) -> None:
+    """#907: Auch ein unerwarteter Fehler darf die Schritte danach nicht stoppen."""
+    steps: list[tuple[str, int]] = []
+
+    class Broken(Recorder):
+        async def call(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
+            if tool == "log_call_outcome":
+                raise ValueError("unerwartet")
+            return {"stored": True}
+
+        async def aclose(self) -> None:
+            steps.append(("aclose", ctx.deleted))
+
+    monkeypatch.setattr(main, "ToolsClient", lambda **k: Broken("real", **k))
+    ctx = await _run_role(monkeypatch, role)
+    await ctx.finish()
+    assert steps == [("aclose", 1)]
+
+
+async def test_quality_report_does_not_hold_the_line(monkeypatch: pytest.MonkeyPatch) -> None:
+    """#907: Der Hook läuft im SDK vor dem Auflegen; seine Meldung an n8n darf es nicht aufhalten,
+    muss aber vor dem Schließen des Clients fertig sein."""
+    monkeypatch.setattr(main, "HANGUP_WAIT_S", 0.05, raising=False)
+    monkeypatch.setenv("STEPSALES_VARIANT", "gemini")
+    monkeypatch.setenv("STEPSALES_WEB_TEST", "true")
+    monkeypatch.delenv("LIVEKIT_SIP_OUTBOUND_TRUNK_ID", raising=False)
+    steps: list[tuple[str, int]] = []
+
+    async def slow_hook(_ctx: Any) -> None:
+        steps.append(("tags", ctx.deleted))
+        await asyncio.sleep(0.3)
+        steps.append(("quality", ctx.deleted))
+
+    class Client(Recorder):
+        async def aclose(self) -> None:
+            steps.append(("aclose", ctx.deleted))
+
+    monkeypatch.setattr(main, "on_session_end", slow_hook)
+    monkeypatch.setattr(main, "ToolsClient", lambda **k: Client("real", **k))
+    ctx = await _run_role(monkeypatch, "outbound")
+    hook = main.build_server(main.load_settings())._session_end_fnc
+    assert hook is not None
+    await hook(ctx)  # type: ignore[arg-type]
+    await ctx.finish()
+    assert steps == [("tags", 0), ("quality", 1), ("aclose", 1)]
+
+
 @pytest.mark.parametrize(
     ("role", "known", "lead_id", "call_type"),
     [
@@ -577,9 +733,17 @@ async def test_both_roles_trace_to_langfuse(
     )
 
     s = _settings()
+    session_id = traced[0]["langfuse.session.id"]
+    if role == "inbound":
+        # #910: Call-ID ohne Anrufernummer statt Raumname, weiterhin zum Anruf passend
+        assert re.fullmatch(r"inbound-abc-[0-9a-f]{12}", session_id), session_id
+        assert not re.search(r"\d", session_id.rsplit("-", 1)[0])
+    else:
+        assert session_id == ROOM
+    assert ctx.log_context_fields == {"call_id": session_id, "agent": s.label}
     assert traced == [
         {
-            "langfuse.session.id": ROOM,
+            "langfuse.session.id": session_id,
             "stepsales.agent": s.label,
             "stepsales.model": s.model,
             "stepsales.lead_id": lead_id,
@@ -673,6 +837,133 @@ async def test_hang_up_during_the_lookup_ends_the_job_as_no_answer(
     assert (tool, args["outcome"]) == ("log_call_outcome", "no_answer")
     assert args["summary"].startswith(main.SILENT_AGENT_SUMMARY) is reported
     assert ctx.deleted == 1
+
+
+# ---------- Modell lehnt die Eröffnung ab (#908) ----------
+
+
+async def _opening(monkeypatch: pytest.MonkeyPatch, role: str) -> tuple[FakeCtx, FakeSession]:
+    async def silence(_self: FakeAMD) -> Any:
+        return SimpleNamespace(category=AMDCategory.UNCERTAIN, reason="idle_timeout")
+
+    monkeypatch.setattr(FakeAMD, "execute", silence)
+    ctx = await _run_role(monkeypatch, role)
+    [session] = FakeSession.instances
+    assert len(session.replies) == 1
+    return ctx, session
+
+
+@pytest.mark.parametrize(("role", "outcome"), [("outbound", "failed"), ("inbound", "no_answer")])
+async def test_declined_opening_is_retried_once_then_ends_the_call(
+    monkeypatch: pytest.MonkeyPatch, role: str, outcome: str
+) -> None:
+    ctx, session = await _opening(monkeypatch, role)
+    await session.decline()
+    assert session.replies == [session.replies[0]] * 2  # gleicher Wortlaut
+    assert ctx.shutdown_reasons == []
+    await session.decline()
+    assert len(session.replies) == 2
+    assert ctx.shutdown_reasons == ["opening declined"]
+    await ctx.finish()
+    tool, args = Recorder.created[0][1].sent[0]
+    # Inbound nie failed: das sperrte den Lead (#669). „Alert“ sucht diesen Anfang.
+    assert (tool, args["outcome"]) == ("log_call_outcome", outcome)
+    assert args["summary"].startswith(main.SILENT_AGENT_SUMMARY)
+    assert ctx.deleted == 1
+
+
+@pytest.mark.parametrize("role", ["outbound", "inbound"])
+async def test_accepted_retry_continues_the_call(
+    monkeypatch: pytest.MonkeyPatch, role: str
+) -> None:
+    ctx, session = await _opening(monkeypatch, role)
+    await session.decline()
+    session.pending[-1]._mark_done()
+    await asyncio.sleep(0)
+    assert len(session.replies) == 2 and ctx.shutdown_reasons == []
+
+
+async def test_no_second_greeting_once_the_agent_has_spoken(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ctx, session = await _opening(monkeypatch, "inbound")
+    session.agent_speaks()
+    await session.decline()
+    assert len(session.replies) == 1 and ctx.shutdown_reasons == []
+
+
+@pytest.mark.parametrize("answers", [True, False])
+async def test_no_second_greeting_once_the_person_has_spoken(
+    monkeypatch: pytest.MonkeyPatch, answers: bool
+) -> None:
+    """Das Modell antwortet dann von selbst. Bleibt es stumm, endet der Anruf trotzdem."""
+    monkeypatch.setattr(main, "ANSWER_WAIT_S", 0.02, raising=False)
+    ctx, session = await _opening(monkeypatch, "inbound")
+    session.user_speaks()
+    session.user_stops()
+    await session.decline()
+    if answers:
+        session.agent_speaks()
+    await asyncio.sleep(0.05)
+    assert len(session.replies) == 1
+    assert ctx.shutdown_reasons == ([] if answers else ["opening declined"])
+
+
+@pytest.mark.parametrize("role", ["outbound", "inbound"])
+async def test_nobody_is_cut_off_while_speaking(monkeypatch: pytest.MonkeyPatch, role: str) -> None:
+    """Die Frist läuft erst ab dem Ende der letzten Äußerung."""
+    monkeypatch.setattr(main, "ANSWER_WAIT_S", 0.05)
+    ctx, session = await _opening(monkeypatch, role)
+    session.user_speaks()
+    await session.decline()
+    await asyncio.sleep(0.1)  # spricht über die Frist hinaus
+    assert ctx.shutdown_reasons == []
+    session.user_stops()
+    session.user_speaks()  # spricht vor Ablauf der Frist weiter
+    await asyncio.sleep(0.1)
+    assert ctx.shutdown_reasons == []
+    session.user_stops()
+    session.user_speaks("away")  # Schweigen verlängert die Frist nicht
+    await asyncio.sleep(0.1)
+    assert ctx.shutdown_reasons == ["opening declined"]
+    assert len(session.replies) == 1
+
+
+async def test_person_already_speaking_at_the_opening_is_not_greeted_twice(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def start(self: FakeSession, **_kwargs: Any) -> None:
+        self.user_speaks()
+
+    monkeypatch.setattr(FakeSession, "start", start)
+    monkeypatch.setattr(main, "ANSWER_WAIT_S", 0.02)
+    ctx, session = await _opening(monkeypatch, "inbound")
+    await session.decline()
+    await asyncio.sleep(0.05)
+    assert len(session.replies) == 1 and ctx.shutdown_reasons == []
+
+
+async def test_closing_session_is_not_asked_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    ctx, session = await _opening(monkeypatch, "inbound")
+
+    def closed(**_kwargs: Any) -> Any:
+        raise RuntimeError("AgentSession is closing, cannot use generate_reply()")
+
+    session.generate_reply = closed  # type: ignore[method-assign]
+    await session.decline()
+    assert ctx.shutdown_reasons == []
+
+
+async def test_declined_wrap_up_is_asked_once_more() -> None:
+    ctx = FakeCtx(make_metadata())
+    await main._run_call(ctx, _settings(max_call_seconds=0))  # type: ignore[arg-type]
+    await asyncio.sleep(0.01)
+    [session] = FakeSession.instances
+    await session.decline()
+    await session.decline()
+    assert len(session.replies) == 2 and "maximale Gesprächszeit" in session.replies[1]
+    assert ctx.shutdown_reasons == []  # das Ende setzt weiter der Wächter
+    await ctx.finish()
 
 
 def _fake_clock(

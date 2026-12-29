@@ -43,7 +43,7 @@ Ursprünglicher Plan vom 2026-11-25: zwei Outbound-Agents (`stepsales-gptlive`, 
 | 12 | Zweittermin | Kalender und Durchführung (Mensch/Agent) konfigurierbar ([ADR-0010](adr/0010-mail-und-kalender-konfigurierbar.md)) |
 | 13 | Rechtsgrundlage Kaltanrufe (UWG §7) | Vom Owner geklärt (2026-11-25) |
 | 14 | Langfuse | Cloud EU (`cloud.langfuse.com`, AWS eu-west-1), Projekt „stepsales“ |
-| 15 | Modellzugang | LiveKit Inference |
+| 15 | Modellzugang | LiveKit Inference. **Ersetzt:** GPT-Live läuft direkt über OpenAI ([ADR-0036](adr/0036-gpt-live-1-1-direkt-ueber-openai.md), [ADR-0039](adr/0039-gpt-live-1-2-und-gpt-6-luna.md)); LiveKit Inference bleibt Rückfall |
 | 16 | Persona | „Lena Berger, StepSales“ für beide Agents |
 | 17 | LiveKit | Projekt `p_5dj6vv0ce47`, `wss://stepsalesv2-walghbs5.livekit.cloud` |
 
@@ -87,9 +87,9 @@ Anrufstart durch n8n: [docs/contracts/dispatch-metadata.md](contracts/dispatch-m
 | `send_followup` | Angebot/Recap/Material per Mail (Material: empfohlene Kanäle über `kanal_ids`, ohne Preis, #627), nur an die mit `confirm_email` bestätigte Adresse; höchstens 5 Mails je Gespräch über alle Tools (#523) | Follow-ups |
 | `schedule_second_call` | Zweittermin; Bestätigungsmail nur an die bestätigte Adresse | Termine |
 | `save_billing_address` | Im Gespräch bestätigte Rechnungsanschrift speichern (ADR-0025) | Leads |
-| `send_payment_link` | Stripe-Rechnung erzeugen, Stripe verschickt sie (ADR-0024); nur mit Kaufzusage (`purchase_confirmed`), bestätigter E-Mail und in diesem Gespräch gespeicherter Rechnungsanschrift (#523); solange `Config.payment_enabled` aus ist: `payment_not_enabled` | Zahlungen, Follow-ups |
-| `kanaele_empfehlen` | Bis zu 3 Kanäle aus dem Katalog, Preis = `Kanäle.Verkaufspreis netto`, Rabatt = der kleinere Wert aus `Aktionen.Prozent` (Kampagne des Leads) und `Kanäle.Max Rabatt %` (#136, #460). Je Kanal `leistungen` (`Kanäle.Leistungen`) und höchstens 2 `aussagen` aus der Tabelle `Marketing-Aussagen`, nur mit Freigabe und Quelle (#438, ADR-0038). Mit `berufsfeld` und Empfehlungsregeln, sobald sie in Airtable stehen; Listenpreis des Anbieters und Ersparnis nur mit `Config.kanal_listenpreis_nennen` (nur Quelltext) | – |
-| `kanal_suchen` | Sucht ein bestimmtes Portal oder Produkt im ganzen Katalog (Name, Aliasse, Tippfehler): im Angebot → Kanal mit Preis und Inhalten, sonst klares Nein ohne Preis, mit Bundle oder Alternative (#435, #438, ADR-0038 Schritt B; nur Quelltext) | – |
+| `send_payment_link` | Stripe-Rechnung erzeugen oder vorhandene Rechnung zum Angebot weiterführen/übernehmen (#889), Stripe verschickt sie (ADR-0024); nur mit Kaufzusage (`purchase_confirmed`), bestätigter E-Mail und in diesem Gespräch gespeicherter Rechnungsanschrift (#523); solange `Config.payment_enabled` aus ist: `payment_not_enabled`; bricht „Zahlung“ ab: `payment_failed` und Eintrag im Fehler-Log; weitere Codes im [Zahlungsvertrag](contracts/zahlung.md) (`invoice_recipient_differs`, `invoice_needs_review` usw.) | Zahlungen, Follow-ups |
+| `kanaele_empfehlen` | Bis zu 3 Kanäle aus dem Katalog, Preis = `Kanäle.Verkaufspreis netto`, Rabatt = der kleinere Wert aus `Aktionen.Prozent` (Kampagne des Leads) und `Kanäle.Max Rabatt %` (#136, #460). Je Kanal `leistungen` (`Kanäle.Leistungen`) und höchstens 2 `aussagen` aus der Tabelle `Marketing-Aussagen`, nur mit Freigabe und Quelle (#438, ADR-0038). Mit `berufsfeld` und Empfehlungsregeln, sobald sie in Airtable stehen; Listenpreis des Anbieters und Ersparnis nur mit `Config.kanal_listenpreis_nennen` | – |
+| `kanal_suchen` | Sucht ein bestimmtes Portal oder Produkt im ganzen Katalog (Name, Aliasse, Tippfehler): im Angebot → Kanal mit Preis und Inhalten, sonst klares Nein ohne Preis, mit Bundle oder Alternative (#435, #438, ADR-0038 Schritt B) | – |
 | `log_call_outcome` | Pflicht am Gesprächsende (sonst technischer Fallback durch Code); `human_requested` = Person will einen Menschen sprechen (#637); `open_questions` = unbeantwortete Fragen ohne Namen, Nummern oder Links (#611), E-Mail-Adressen im Klartext, höchstens 5 Fragen mit insgesamt höchstens 10.000 Zeichen | Anrufe (`Offene Fragen` nach Anlage), bei `human_requested` auch Fehler-Log |
 | `report_error` | Kein Modell-Tool: Der Code meldet am Gesprächsende technische Fehler (#697) | Fehler-Log |
 | `report_call_quality` | Kein Modell-Tool: Der Code schickt am Gesprächsende Kennzahlen zur Gesprächsqualität, nur Zahlen und die LiveKit-Session-ID (#313) | Anrufe |
@@ -153,17 +153,17 @@ Abgleich Soll gegen Ist am 2026-12-01. Es gelten die Entscheidungen; Tickets und
 | 23 | Marke und Vertragspartner | „StepSales, eine Marke der Step2Job GmbH“; Rechnungssteller Step2Job GmbH, Berlin ([ADR-0017](adr/0017-marke-stepsales-vertragspartner-step2job.md)) |
 | 24 | Zahlung und Onboarding | Rechnung mit Zahlungsziel und Sofortzahlung; Zahlungsprüfung; danach Abfrageliste aus Airtable; Veröffentlichung vorerst manuell durch den Owner ([ADR-0018](adr/0018-rechnung-zahlung-und-onboarding.md)) |
 | 25 | Monitoring | Dashboard für Denis und Adel, Alerts per E-Mail und Telegram, tägliche Prüfung ([ADR-0019](adr/0019-monitoring-dashboard-und-alerts.md)). Dashboard in zwei Stufen: erst nur aus Airtable (#63), dann Live-Daten aus LiveKit, n8n und Stripe (#67); bestätigt 2026-12-01, 21:59 CET |
-| 26 | Schutz für `main` (2026-12-02) | Nur per PR, vier Pflichtprüfungen, kein Force-Push, kein Löschen; gilt ohne Ausnahme auch für den Owner (#100, [`SECURITY.md`](../SECURITY.md)) |
+| 26 | Schutz für `main` (2026-12-02) | Nur per PR, vier Pflichtprüfungen (heute fünf, dazu Graphify; gelesen 2026-12-29), kein Force-Push, kein Löschen; gilt ohne Ausnahme auch für den Owner (#100, [`SECURITY.md`](../SECURITY.md)) |
 | 27 | Zweitfreigabe (2026-12-02) | Keine; jeder mergt seinen PR selbst. Copilot prüft je PR einmal automatisch, ohne zu blockieren (#100) |
 | 28 | Sichtbarkeit des Repos (2026-12-02) | Bleibt öffentlich (#100). Am selben Tag ersetzt durch Entscheidung 30 |
 | 29 | Tester und Coach (2026-12-02) | Tester ist ein Projekt in Codex bzw. ChatGPT, Coach ist Claude anhand des LiveKit-Transkripts, Prompting bei Denis, Technik kann an Adel gehen; zwei Phasen (Basis, dann Verkauf); Änderungen nach festen Regeln (#104, [ADR-0022](adr/0022-tester-coach-und-aenderungsregeln.md), [`docs/testing/`](testing/README.md)) |
-| 30 | Sichtbarkeit des Repos (2026-12-02, nachmittags) | Privat; das Konto läuft laut Owner auf GitHub Pro, damit der Schutz von `main` weiter gilt (#108, [`SECURITY.md`](../SECURITY.md)) |
+| 30 | Sichtbarkeit des Repos (2026-12-02, nachmittags) | Privat; das Konto läuft laut Owner auf GitHub Pro, damit der Schutz von `main` weiter gilt (#108, [`SECURITY.md`](../SECURITY.md)). **Ersetzt am 2026-12-15 (#467):** öffentlich bis nach dem Pilot (#21), danach privat |
 | 31 | Rechnungsangaben (2026-12-04) | Steuernummer statt USt-IdNr., in der Fußzeile der Rechnung; eigener Nummernkreis „SA“ in Stripe (`SA-0001`); keine Bankverbindung der GmbH auf der Rechnung; Stripe-Layout mit Logo der Step2Job GmbH, PDF in A4 (#134, #70, [ADR-0018](adr/0018-rechnung-zahlung-und-onboarding.md), Ergänzung) |
 | 32 | Zahlungsarten und Kundenmails (2026-12-05) | Karte und Banküberweisung, SEPA-Lastschrift bleibt aus; Mail `payment_link_v1` benennt die Rechnung („Ihre Rechnung für …“); Zahlungsbeleg von Stripe an; Auszahlung vorerst manuell; Icon übersprungen (#138, #122, [ADR-0018](adr/0018-rechnung-zahlung-und-onboarding.md), Ergänzung 2026-12-05) |
 | 33 | Rechnungsversand (2026-12-05, Denis) | Stripe verschickt die Rechnung (Versand-Aufruf nach dem Finalisieren), keine eigene Gmail-Mail mit Link; Sperren DNC und Testmodus vor der Rechnung; Eintrag in Follow-ups nach dem Versand; Absender vorerst Standard von Stripe; Erinnerung später über Stripe (#141, #142, [ADR-0024](adr/0024-rechnungsversand-durch-stripe.md)) |
 | 34 | Rechnungsanschrift (2026-12-05, Denis; Tool-Weg 2026-12-07) | Die Anschrift wird im Gespräch bestätigt oder abgefragt und zurückgelesen; eigenes Tool `save_billing_address`, Felder am Lead; keine Rechnung ohne Anschrift; keine Wählsperre (#143, #144, [ADR-0025](adr/0025-rechnungsanschrift-im-gespraech.md)) |
 
-Entscheidung 23 präzisiert Entscheidung 6. Entscheidung 30 ersetzt Entscheidung 28.
+Entscheidung 23 präzisiert Entscheidung 6. Entscheidung 30 ersetzt Entscheidung 28 und ist selbst seit dem 2026-12-15 ersetzt (#467, [`SECURITY.md`](../SECURITY.md), „Sichtbarkeit des Repos“).
 
 ## Kampagnen-System (2026-12-09 und 2026-12-10)
 

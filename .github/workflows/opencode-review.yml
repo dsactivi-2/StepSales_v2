@@ -1,0 +1,149 @@
+name: OpenCode – PR-Review
+
+# Automatischer Code-Review per OpenCode für jeden PR.
+# Prüft den Diff gegen AGENTS.md und postet das Ergebnis als PR-Kommentar.
+# Einrichten: Secret OPEN_ROUTER_API_KEY im Repo hinterlegen.
+
+'on':
+  pull_request:
+    types: [opened, synchronize]
+    paths-ignore:
+      - '.github/**'
+
+permissions: {}
+
+concurrency:
+  group: opencode-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pruefen:
+    if: >-
+      github.event.pull_request.draft != true &&
+      !github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Diff gegen main erstellen
+        run: |
+          set -euo pipefail
+          git diff "${{ github.event.pull_request.base.sha }}...HEAD" > "$RUNNER_TEMP/diff.patch"
+          echo "Diff-Größe: $(wc -c < "$RUNNER_TEMP/diff.patch") Bytes"
+          if [ ! -s "$RUNNER_TEMP/diff.patch" ]; then
+            echo "Leerer Diff, kein Review nötig."
+            echo "SKIP=true" >> "$GITHUB_ENV"
+          fi
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: env.SKIP != 'true'
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: env.SKIP != 'true'
+        with:
+          node-version: "22"
+
+      - name: OpenCode installieren
+        if: env.SKIP != 'true'
+        run: npm install --global opencode-ai@1.19.6
+
+      - name: Auftrag zusammenstellen
+        if: env.SKIP != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          {
+            cat <<'REGELN'
+          Du bist ein unabhängiger Code-Reviewer. Deine Aufgabe: den folgenden Diff
+          gegen die Regeln in AGENTS.md prüfen. Du änderst nichts, du schreibst keinen
+          Code, du führst keine Befehle aus. Lies AGENTS.md und den Diff, dann bewerte.
+
+          Prüfe auf:
+          1. Verstöße gegen AGENTS.md §5 (fachliche Leitplanken)
+          2. Fehlende Tests oder Doku laut AGENTS.md §6 (Tabelle „Geändert / Auch aktualisieren")
+          3. Secrets, echte Personendaten oder Zugangsdaten im Diff (§7)
+          4. Sicherheitsprobleme (Injection, unsicherer Input, fehlende Validierung)
+          5. Logikfehler oder offensichtliche Bugs
+
+          Am Ende genau eine Bewertung:
+          - ✅ **Kann gemergt werden** – keine Probleme gefunden
+          - ⚠️ **Kleinigkeiten** – Hinweise, die nicht blockieren
+          - ❌ **Blockiert** – muss vor dem Merge behoben werden
+
+          Sei kurz und konkret. Nenne Datei und Zeile bei jedem Fund.
+          Erfinde keine Probleme. Wenn alles in Ordnung ist, sag das.
+          REGELN
+
+            echo ""
+            echo "# Pull Request #$PR_NR"
+            gh api "repos/$GH_REPO/pulls/$PR_NR" --jq '"\(.title)\n\n\(.body // "")"'
+            echo ""
+            echo "# Diff"
+            fence=$(printf '%100001s' '' | tr ' ' $'\x60')
+            printf '%sdiff\n' "$fence"
+            head -c 100000 "$RUNNER_TEMP/diff.patch" | { iconv -f UTF-8 -t UTF-8 -c || true; }
+            if [ "$(wc -c < "$RUNNER_TEMP/diff.patch")" -gt 100000 ]; then
+              printf '\n[Diff gekuerzt: weitere Aenderungen ausgelassen]\n'
+            fi
+            printf '\n%s\n' "$fence"
+          } > "$RUNNER_TEMP/review-auftrag.md"
+
+      - name: Read-only-Konfiguration bereitstellen
+        if: env.SKIP != 'true'
+        run: |
+          cat <<'EOF' > "$RUNNER_TEMP/opencode.json"
+          {"$schema":"https://opencode.ai/config.json","autoupdate":false,
+           "enabled_providers":["openrouter"],
+           "small_model":"openrouter/deepseek/deepseek-v4.1-flash-1214",
+           "provider":{"openrouter":{"models":{"deepseek/deepseek-v4.1-flash-1214":{"name":"DeepSeek V4.1 Flash 1214","tool_call":true,"limit":{"context":200000,"output":32000}}}}},
+           "agent":{"build":{"steps":30}},
+           "permission":{"*":"deny","read":{"*":"allow",".git/**":"deny"},"glob":"allow","grep":"allow","edit":"deny","write":"deny","bash":"deny","todowrite":"deny"}}
+          EOF
+
+      - name: OpenCode Review
+        if: env.SKIP != 'true'
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPEN_ROUTER_API_KEY }}
+          OPENCODE_CONFIG: ${{ runner.temp }}/opencode.json
+        run: |
+          set -uo pipefail
+          opencode run --format json \
+            --model "openrouter/deepseek/deepseek-v4.1-flash-1214" \
+            --variant high \
+            < "$RUNNER_TEMP/review-auftrag.md" > "$RUNNER_TEMP/lauf.jsonl"
+          code=$?
+          jq -rs '(map(select(.type == "error") | "**Fehler:** " + (.error.data.message // .error.name)) | unique | .[]),
+            (map(select(.type == "text")) | last | .part.text // empty)' \
+            "$RUNNER_TEMP/lauf.jsonl" > "$RUNNER_TEMP/review.md"
+          [ -s "$RUNNER_TEMP/review.md" ] || echo "**Fehler:** Kein Ergebnis (Code $code)." > "$RUNNER_TEMP/review.md"
+          if [ -n "$OPENROUTER_API_KEY" ] && grep -qF -- "$OPENROUTER_API_KEY" "$RUNNER_TEMP/review.md"; then
+            echo "**Fehler:** API-Schlüssel in der Ausgabe erkannt, Review wird nicht gepostet." > "$RUNNER_TEMP/review.md"
+          fi
+
+      - name: Review posten
+        if: env.SKIP != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NR: ${{ github.event.pull_request.number }}
+          LAUF: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## OpenCode Review"
+            echo ""
+            jq -Rrs '.[0:60000]' "$RUNNER_TEMP/review.md"
+            echo ""
+            echo "---"
+            echo "[Lauf ansehen]($LAUF)"
+          } > "$RUNNER_TEMP/kommentar.md"
+          gh pr comment "$PR_NR" --body-file "$RUNNER_TEMP/kommentar.md"

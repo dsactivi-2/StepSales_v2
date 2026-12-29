@@ -1,6 +1,6 @@
 // Termine und Follow-ups in Voice Control (#833): anlegen, verschieben, Status ändern.
 // Jede Änderung wird zuerst im Fehler-Log protokolliert (wer, wann, was, alt, neu) und danach in Airtable geschrieben.
-// Termine außerhalb der Anrufzeiten werden abgelehnt; gesperrte Leads (DNC) bekommen keinen neuen Termin.
+// Termine folgen denselben Zeitregeln wie bei der Agentin (#914, Node „Appointment: check slot“ in Agent-Tools); gesperrte Leads (DNC) bekommen keinen neuen Termin.
 
 import { TABLES } from './airtable.ts';
 import { writer, WriteError, type ControlEnv } from './control.ts';
@@ -85,17 +85,17 @@ export function parseScheduleAction(body: unknown): ScheduleRequest | string {
   return 'bad_action';
 }
 
-function localParts(iso: string, timezone: string): { day: number; minutes: number } | null {
+function localParts(iso: string, timezone: string): { date: string; day: number; minutes: number } | null {
   try {
     const parts = new Intl.DateTimeFormat('en-GB', {
-      timeZone: timezone, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+      timeZone: timezone, weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
     }).formatToParts(new Date(iso));
     const get = (type: string) => parts.find((part) => part.type === type)?.value ?? '';
     const day = WEEKDAYS[get('weekday')];
     const hours = Number(get('hour'));
     const minutes = Number(get('minute'));
     if (!day || !Number.isFinite(hours) || !Number.isFinite(minutes)) return null;
-    return { day, minutes: hours * 60 + minutes };
+    return { date: `${get('year')}-${get('month')}-${get('day')}`, day, minutes: hours * 60 + minutes };
   } catch {
     return null;
   }
@@ -107,22 +107,44 @@ function hm(value: string, fallback: number): number {
   return Number(match[1]) * 60 + Number(match[2]);
 }
 
-/** Prüft, ob Start (und Ende mit Dauer) in den Anrufzeiten aus Config liegen. */
+/** Prüft, ob Start (und Ende mit Dauer) in den Anrufzeiten aus Config liegen und der Start mindestens 15 Minuten vor deren Ende. */
 export function withinCallWindow(startIso: string, durationMin: number, cfg: Record<string, string>): boolean {
   const timezone = cfg.timezone || DEFAULT_TZ;
-  const configured = (cfg.call_days || '1,2,3,4,5').split(',').map((part) => Number(part.trim())).filter((day) => Number.isInteger(day) && day >= 1 && day <= 7);
-  const days = configured.length ? configured : [1, 2, 3, 4, 5];
+  // #508: Wochenende fest gesperrt, auch wenn call_days 6 oder 7 enthält.
+  const days = (cfg.call_days || '1,2,3,4,5').split(',').map((part) => Number(part.trim())).filter((day) => day >= 1 && day <= 5);
   const local = localParts(startIso, timezone);
   if (!local) return false;
   const from = hm(cfg.call_window_start || '09:00', 9 * 60);
   const to = hm(cfg.call_window_end || '17:00', 17 * 60);
-  return days.includes(local.day) && local.minutes >= from && local.minutes + durationMin <= to;
+  return days.includes(local.day) && local.minutes >= from && local.minutes + durationMin <= to && local.minutes <= to - 15;
+}
+
+/** Grund, warum ein Termin nicht geht, oder null. `newStart`: Abstand zu jetzt nur prüfen, wenn der Beginn neu gesetzt wird. */
+function slotError(startIso: string, durationMin: number, cfg: Record<string, string>, now: Date, newStart: boolean): string | null {
+  const timezone = cfg.timezone || DEFAULT_TZ;
+  const local = localParts(startIso, timezone);
+  const today = localParts(now.toISOString(), timezone);
+  if (!local || !today) return 'outside_call_hours';
+  if (newStart) {
+    if (Date.parse(startIso) < now.getTime() + 30 * 60_000) return 'start_too_soon';
+    // 60 Kalendertage in Ortszeit wie luxon in n8n, damit die Zeitumstellung die Grenze nicht verschiebt.
+    const lastDate = new Date(Date.parse(today.date) + 60 * 86_400_000).toISOString().slice(0, 10);
+    if (local.date > lastDate || (local.date === lastDate && local.minutes > today.minutes)) return 'start_too_far';
+  }
+  if ((cfg.sperrtage || '').split(/[\s,;]+/).includes(local.date)) return 'day_blocked';
+  return withinCallWindow(startIso, durationMin, cfg) ? null : 'outside_call_hours';
 }
 
 function configValue(rows: { fields: Record<string, unknown> }[], key: string): string {
   const row = rows.filter((item) => item.fields['Schlüssel'] === key).at(-1);
   const value = row?.fields['Wert'];
   return typeof value === 'string' ? value.trim() : '';
+}
+
+const SLOT_KEYS = ['timezone', 'call_days', 'call_window_start', 'call_window_end', 'sperrtage'];
+async function slotConfig(w: ReturnType<typeof writer>): Promise<Record<string, string>> {
+  const rows = await w.configRows(SLOT_KEYS);
+  return Object.fromEntries(SLOT_KEYS.map((key) => [key, configValue(rows, key)]));
 }
 
 function protocol(short: string, details: Record<string, unknown>, level = 'info'): Record<string, unknown> {
@@ -169,12 +191,8 @@ async function runScheduleActionNow(
   const stamp = now.toISOString();
   try {
     if (req.action === 'appointment_create') {
-      const cfgRows = await w.configRows(['timezone', 'call_days', 'call_window_start', 'call_window_end']);
-      const cfg = {
-        timezone: configValue(cfgRows, 'timezone'), call_days: configValue(cfgRows, 'call_days'),
-        call_window_start: configValue(cfgRows, 'call_window_start'), call_window_end: configValue(cfgRows, 'call_window_end'),
-      };
-      if (!withinCallWindow(req.start, req.durationMin, cfg)) return fail(422, 'outside_call_hours');
+      const slot = slotError(req.start, req.durationMin, await slotConfig(w), now, true);
+      if (slot) return fail(422, slot);
       const lead = await w.get(TABLES.leads, req.leadId);
       if (lead.fields['DNC'] === true || lead.fields['Status'] === 'dnc') return fail(409, 'lead_dnc');
       const key = `T-${stamp.slice(0, 10).replace(/-/g, '')}-${req.leadId}-${Date.parse(req.start).toString(36)}`;
@@ -215,13 +233,9 @@ async function runScheduleActionNow(
       if (req.start !== undefined || req.durationMin !== undefined) {
         const nextStart = typeof (patch.Start ?? rec.fields['Start']) === 'string' ? String(patch.Start ?? rec.fields['Start']) : '';
         const nextDuration = typeof (patch['Dauer Min'] ?? rec.fields['Dauer Min']) === 'number' ? Number(patch['Dauer Min'] ?? rec.fields['Dauer Min']) : 15;
-        const cfgRows = await w.configRows(['timezone', 'call_days', 'call_window_start', 'call_window_end']);
-        const cfg = {
-          timezone: configValue(cfgRows, 'timezone'), call_days: configValue(cfgRows, 'call_days'),
-          call_window_start: configValue(cfgRows, 'call_window_start'), call_window_end: configValue(cfgRows, 'call_window_end'),
-        };
         const normalizedStart = isoDate(nextStart);
-        if (!normalizedStart || !withinCallWindow(normalizedStart, nextDuration, cfg)) return fail(422, 'outside_call_hours');
+        const slot = normalizedStart ? slotError(normalizedStart, nextDuration, await slotConfig(w), now, patch.Start !== undefined) : 'outside_call_hours';
+        if (slot) return fail(422, slot);
       }
       if (req.execution !== undefined && req.execution !== rec.fields['Durchführung']) {
         old['Durchführung'] = rec.fields['Durchführung']; patch['Durchführung'] = req.execution;
