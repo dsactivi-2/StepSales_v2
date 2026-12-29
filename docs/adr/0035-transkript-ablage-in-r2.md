@@ -1,6 +1,6 @@
 # ADR-0035: Transkripte dauerhaft in Cloudflare R2 ablegen und im Dashboard lesbar machen
 
-- **Status:** Vorschlag. Entschieden sind nur die Punkte unter „Entschieden“. Frist, Leserkreis und Hinweis im Gespräch sind offen (Denis, #4). Bau-Stand 2026-12-29: Leseseite im Dashboard deployt (2026-12-16); Workflow „Transkript ablegen“ in n8n angelegt (2026-12-16), inaktiv, es wird also nichts abgelegt.
+- **Status:** Vorschlag. Entschieden sind nur die Punkte unter „Entschieden“, seit 2026-12-29 auch Frist und Leserkreis. Der Hinweis im Gespräch ist offen (Denis, #4). Bau-Stand 2026-12-29: Leseseite im Dashboard deployt (2026-12-16); Workflow „Transkript ablegen“ in n8n angelegt (2026-12-16), inaktiv, es wird also nichts abgelegt.
 - **Datum:** 2026-12-16
 - **Issue:** #483 (Ablage und Dashboard), #4 (Löschfrist und Zugriff), ergänzt [ADR-0008](0008-langfuse-tracing-mit-transkripten.md)
 
@@ -15,6 +15,11 @@ Geprüft am 2026-12-16 (LiveKit-Doku, Seiten „Session observability“ und „
 1. **Ablage in Cloudflare R2**, Bucket mit EU-Jurisdiktion, privat.
 2. **Lesen im bestehenden Dashboard `vc.activi.io`**, eigener Reiter „Gespräche“ mit der Gesprächshistorie; je Gespräch das Transkript. Kein eigener Worker und keine eigene Adresse: Cloudflare Access und `ALLOWED_EMAILS` gelten schon.
 
+## Entschieden (Denis, 2026-12-29, #180, Kommentar zu #483)
+
+3. **Frist: 90 Tage**, gelöscht durch eine Lifecycle-Regel am Bucket. Einrichten ist ein eigener Schritt am echten System ([Runbook](../runbooks/transkripte.md)).
+4. **Lesen dürfen nur Denis und Adel.** Eigenes Worker-Secret `TRANSKRIPT_PERSONEN` zusätzlich zu `ALLOWED_EMAILS`, damit weitere Nutzer des Dashboards keine Transkripte sehen; fehlt es, liest niemand.
+
 ## Vorschlag (mit dem Bau zu bestätigen)
 
 - **Format und Schlüssel:** [`docs/contracts/transkript-ablage.md`](../contracts/transkript-ablage.md). Eine JSON-Datei je Gespräch unter `transkripte/v1/<Call-ID>.json`.
@@ -28,16 +33,14 @@ Geprüft am 2026-12-16 (LiveKit-Doku, Seiten „Session observability“ und „
 
 ## Offen (Denis)
 
-- Aufbewahrungsfrist für Transkripte (#4, #153, #466).
-- Wer lesen darf. Heute liest jede Person aus `ALLOWED_EMAILS`.
 - Hinweis im Gespräch, dass mitgeschrieben wird, und die Rechtsgrundlage dafür.
 
-Bis dahin werden nur Gespräche von Testdaten-Leads abgelegt.
+Bis dahin werden nur Gespräche von Testdaten-Leads abgelegt; das Umschalten ist eine eigene Freigabe.
 
 ## Konsequenzen
 
 - Das Dashboard zeigt erstmals Gesprächsinhalte. Die Aussage „keine Gesprächsinhalte“ gilt weiter für Übersicht, Kampagnen und die Historie eines Leads, nicht für den Reiter „Gespräche“.
-- Eine dritte Stelle mit personenbezogenen Gesprächsdaten: Sie gehört in das Löschkonzept und in das Backup-Runbook.
+- Eine dritte Stelle mit personenbezogenen Gesprächsdaten: Sie gehört in das Löschkonzept und in das Backup-Runbook. Die 90 Tage gelten nur für R2; Langfuse hat eine eigene Frist (ADR-0037).
 - Der Deploy des Dashboards setzt voraus, dass der Bucket besteht (`docs/runbooks/dashboard.md`).
 
 ## Verworfene Alternativen

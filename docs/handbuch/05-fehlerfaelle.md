@@ -20,7 +20,7 @@ Grundregel: **Im Zweifel stoppen** ([Not-Stopp](03-alerts-und-tagesbericht.md#no
 | „Die Zahlen unten sind von … und können veraltet sein.“ | Airtable war beim letzten Versuch nicht lesbar; die Zahlen sind älter | abwarten; nächster Versuch nach einer Minute |
 | „Seite nicht geladen. Der Server antwortet mit einem Fehler (…)“ | Dashboard-Fehler, oft kurz nach einem Deploy | neu laden; bleibt es: Issue mit dem Inhalt der Klammer |
 | „Seite nicht vollständig dargestellt.“ | Fehler beim Zeichnen im Browser | Konsole des Browsers öffnen, Eintrag `renderPage` ins Issue kopieren (ohne Firmennamen) |
-| Nur die Übersicht, keine Navigation | `pages.js` nicht geladen (Seiten sind seit 2026-12-14 deployt) | neu laden; sonst Runbook `dashboard.md`, Fehlersuche |
+| Nur die Startseite, die Navigation fehlt oder reagiert nicht | `pages.js` nicht geladen (Seiten sind seit 2026-12-14 deployt) | neu laden; sonst Runbook `dashboard.md`, Fehlersuche |
 | Zahlen passen nicht zu dem, was gewählt wird | Regeln im Dispatcher und im Dashboard laufen auseinander | Issue anlegen |
 
 ## Schalter in Voice Control

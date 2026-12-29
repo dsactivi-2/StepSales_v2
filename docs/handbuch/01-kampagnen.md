@@ -1,11 +1,13 @@
 # 01 Kampagnen
 
-- **Stand:** 2026-12-25, `main` `73c453f`. An diesem Tag nachgeprüft: Status, Test, Start, Pause, Leitfaden und Aktion (Schritte 3 bis 7). Der Rest ist vom 2026-12-10.
+- **Stand:** 2026-12-25, `main` `73c453f`. An diesem Tag nachgeprüft: Status, Test, Start, Pause, Leitfaden und Aktion (Schritte 3 bis 7). Der Rest ist vom 2026-12-10. Was seit dem Deploy vom 2026-12-29 in Voice Control geht, ist am Quelltext geprüft.
 - **Belege:** [`kampagnen-verwaltung.md`](../runbooks/kampagnen-verwaltung.md) (wo man klickt), [`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md) (was danach passiert), [`airtable/schema.md`](../../airtable/schema.md) (Abschnitt „Kampagnen“), [`dispatcher.ts`](../../n8n/workflows/src/dispatcher.ts) (Prüfungen beim Wählen). Technik dazu: [06 Kampagnen](../technik/06-kampagnen.md).
 
 > **Wichtig:** Der Dispatcher mit den Kampagnen-Regeln ist seit dem 2026-12-23 in n8n aktiv. **Gewählt wird trotzdem niemand, solange der Wählbetrieb aus ist** (`Config.dial_enabled` = `false`, gelesen am 2026-12-24); auch die Agents laufen noch im Web-Test. Die Schritte 3 bis 7 wirken auf Anrufe deshalb erst mit eingeschaltetem Wählbetrieb. Ihre Regeln sind am 2026-12-25 am Quelltext geprüft, der so in n8n läuft; mit einem echten Anruf ausprobiert sind sie nicht (#180).
 
 Gearbeitet wird im Airtable-Interface **„Kampagnen-Verwaltung“** der Base StepSales. Es hat fünf Seiten: Kampagnen, Leitfäden, Lead-Regeln, Aktionen, Leads ([`kampagnen-verwaltung.md`](../runbooks/kampagnen-verwaltung.md), „Seiten“). Das Interface sperrt falsche Eingaben nicht. Das Feld `Prüfhinweis` zeigt bei Kampagnen, Aktionen und Lead-Regeln, was fehlt (seit 2026-12-24); leer = in Ordnung.
+
+Die Texte eines Leitfadens lassen sich seit dem 2026-12-29 auch in Voice Control ändern: Seite „Texte“ ([02](02-voice-control.md)). Für freigegebene Leitfäden bitte trotzdem Schritt 6 beachten.
 
 ## Überblick: Lebenslauf einer Kampagne
 
@@ -143,6 +145,8 @@ Belege: `dispatcher.ts`, `guideOk` und `pickGuide`; Einzelheiten [06 Kampagnen](
 1. Neuen Datensatz anlegen: gleiche Kampagne, gleicher Einsatz, **höhere Version**, Status `Test`.
 2. Testen wie in Schritt 3. Test-Leads bekommen die neue Fassung, echte Leads weiter die alte.
 3. Nach Freigabe durch Denis: neuen Leitfaden auf `Aktiv` und Freigabe-Felder füllen, den alten auf `Archiv`.
+
+**Achtung bei der Seite „Texte“ in Voice Control:** Sie überschreibt den gewählten Leitfaden sofort, auch einen aktiven, und erhöht die Version nicht. Dort deshalb nur einen Leitfaden im `Entwurf` oder `Test` ändern. Einsatz, Status und Version stehen dort beim gewählten Text.
 
 **Ergebnis:** In `Anrufe` zeigt `Prompt-Version` bei neuen Anrufen die neue Version (vor dem „+“; dahinter steht die Kennung der Kampagnentexte, #224). Zeigt sie weiter die alte, ist die neue ungültig (Tabelle oben prüfen) oder ihre Version ist nicht höher: Bei mehreren gültigen Leitfäden gewinnt die höchste Version.
 

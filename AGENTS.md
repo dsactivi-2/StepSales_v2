@@ -49,7 +49,7 @@ docs/analysis.md     Verifizierung, Lücken, Risiken
 docs/adr/            Architecture Decision Records (NNNN-titel.md)
 docs/agent-pack/     Fachliche Aufgabe
 docs/technik/        Technische Doku für Neue: Überblick, Datenmodell, Workflows, Verträge, Agent, Kampagnen, Betrieb; beschreibt den Quelltext (#236)
-docs/handbuch/       Handbuch für Nutzer: Kampagnen, Voice Control, Alerts und Tagesbericht, Leads und DNC, Fehlerfälle; Bildschirmfotos mit fiktiven Daten (#237)
+docs/handbuch/       Handbuch für Nutzer: Kampagnen, Voice Control, Alerts und Tagesbericht, Leads und DNC, Fehlerfälle; Bildschirmfotos mit fiktiven Daten (#237); deutsch, bosnisch (`bs/`) und englisch (`en/`), Änderungen immer in allen drei Sprachen
 docs/kampagnen/      Aufnahme einer neuen Kampagne (Checkliste, Vorlage, Schema; #244), Regeln je Status und Weg zu „Aktiv“ (#224) und Plan für die Pakete für AI-Agents (#239)
 docs/lead-intelligence/  Lead-Beschaffung: Entwurf, Datenvertrag, Backlog, TheirStack-Skills (ADR-0015, ADR-0030)
 docs/wissensdatenbank/  Wissensdatenbank Kanäle: Recherche „welcher Kanal für welchen Kunden“ mit Quellen, Hugging Face (ADR-0038, #435)

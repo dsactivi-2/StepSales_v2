@@ -6,7 +6,7 @@ import { before, beforeEach, test } from 'node:test';
 import { TABLES } from '../src/airtable.ts';
 import { handle, resetStateForTests } from '../src/index.ts';
 import {
-  parseTranscript, readTranscript, TRANSCRIPT_ITEMS_LIMIT, TRANSCRIPT_MAX_BYTES, TRANSCRIPT_TEXT_LIMIT, transcriptKey, type TranscriptStore,
+  mayReadTranscripts, parseTranscript, readTranscript, TRANSCRIPT_ITEMS_LIMIT, TRANSCRIPT_MAX_BYTES, TRANSCRIPT_TEXT_LIMIT, transcriptKey, type TranscriptStore,
 } from '../src/transcripts.ts';
 import { makeEnv, makeKeys, mockAirtable, SECRET_MARKERS, type Keys } from './helpers.ts';
 
@@ -100,7 +100,7 @@ beforeEach(() => resetStateForTests());
 
 
 /** Nachbau mit Record-IDs in der Form von Airtable. */
-function setupWithCalls(objects: Record<string, string> | null = { [KEY]: file() }, storeOptions: { fail?: boolean } = {}) {
+function setupWithCalls(objects: Record<string, string> | null = { [KEY]: file() }, storeOptions: { fail?: boolean } = {}, readers: string | null = 'Denis@example.com') {
   const airtable = mockAirtable(START, (data) => {
     data[TABLES.calls] = [[
       { id: 'recTESTCALL000001', fields: { Start: '2026-12-01T08:30:00.000Z', Ergebnis: 'offer_promised', Agent: 'stepsales-gptlive', Testdaten: true, Kampagne: ['recTESTKAMPAGNE1'], Lead: ['recTESTLEAD000001'], Typ: 'erstgespraech', 'Dauer Sek': 184, Zusammenfassung: 'TEST Gesprächsinhalt', 'Call-ID': CALL_ID } },
@@ -109,7 +109,7 @@ function setupWithCalls(objects: Record<string, string> | null = { [KEY]: file()
     ]];
   });
   const fake = objects ? fakeStore(objects, storeOptions) : null;
-  const { env } = makeEnv(fake ? { TRANSCRIPTS: fake.store } : {});
+  const { env } = makeEnv({ ...(fake ? { TRANSCRIPTS: fake.store } : {}), ...(readers === null ? {} : { TRANSKRIPT_PERSONEN: readers }) });
   const logs: string[] = [];
   const deps = { now: () => START, fetchImpl: airtable.fetchImpl, sleep: async () => {}, keyResolver: keys.resolver };
   const get = async (path: string, init: RequestInit = {}, withToken = true) => {
@@ -223,6 +223,34 @@ test('Transkript: kein Eintrag in der Ablage, Anruf ohne Call-ID, Ablage nicht e
   const down = await setupWithCalls({}, { fail: true }).get(TRANSCRIPT);
   assert.equal(down.status, 200);
   assert.equal(((await down.json()) as any).state, 'error');
+});
+
+test('Transkript: wer nicht in TRANSKRIPT_PERSONEN steht, bekommt 403 ohne Zugriff auf Airtable und Ablage (#180)', async () => {
+  // Angemeldet ist denis@example.com. Fehlt die Einstellung oder ist sie leer, ist der Zugang zu.
+  for (const readers of [null, '', ' , ', 'adel@example.com', 'denis@example.com.test']) {
+    const t = setupWithCalls(undefined, {}, readers);
+    const response = await t.get(TRANSCRIPT);
+    assert.equal(response.status, 403, String(readers));
+    assert.deepEqual(await response.json(), { error: 'transcript_forbidden' });
+    assert.deepEqual([t.storeKeys(), t.airtable.calls.length], [[], 0]);
+    assert.ok(t.logs.some((l) => l.includes('"transcript_denied"') && l.includes('denis@example.com')));
+    assert.equal((await t.get('/api/calls')).status, 200);
+  }
+  // Agenten und Service-Tokens haben keine Adresse.
+  for (const readers of [undefined, '', ',']) assert.equal(mayReadTranscripts({ TRANSKRIPT_PERSONEN: readers }, ''), false);
+  assert.equal(mayReadTranscripts({ TRANSKRIPT_PERSONEN: 'denis@example.com, Adel@Example.com' }, 'adel@example.com'), true);
+});
+
+test('Transkript: Service-Token und Agent bekommen 403, auch mit gültiger Kennung (#180)', async () => {
+  const client = 'test-client.access';
+  const service = await keys.sign({ type: 'app', sub: '', common_name: client } as any);
+  const store = fakeStore({ [KEY]: file() });
+  const { env } = makeEnv({ TRANSCRIPTS: store.store, TRANSKRIPT_PERSONEN: 'denis@example.com' });
+  for (const over of [{ STATUS_CLIENT_ID: client }, { AGENT_CLIENT_IDS: `test-agent=${client}` }]) {
+    const response = await handle(new Request(`https://dashboard.example.com${TRANSCRIPT}`, { headers: { 'Cf-Access-Jwt-Assertion': service } }), { ...env, ...over }, { now: () => START, keyResolver: keys.resolver });
+    assert.equal(response.status, 403);
+  }
+  assert.deepEqual(store.keys, []);
 });
 
 test('Transkript: das Log nennt, wer welchen Anruf geöffnet hat, aber nichts vom Inhalt und keine Call-ID', async () => {

@@ -1,9 +1,10 @@
 # Vertrag: Transkript-Ablage (R2)
 
-Stand: 2026-12-16, Version 1. Bezug: #483, [ADR-0035](../adr/0035-transkript-ablage-in-r2.md).
+Stand: 2026-12-29, Version 1. Bezug: #483, [ADR-0035](../adr/0035-transkript-ablage-in-r2.md).
 
 **Wer schreibt:** n8n, Workflow „StepSales – Transkript ablegen“ (`n8n/workflows/src/transkript-ablegen.ts`), mit den Daten, die der Agent am Gesprächsende schickt (`agent/src/stepsales_agent/transcript.py`). In n8n seit dem 2026-12-16 angelegt, inaktiv.
-**Wer liest:** das Dashboard (`dashboard/src/transcripts.ts`), nur lesend. Gebaut.
+**Wer liest:** das Dashboard (`dashboard/src/transcripts.ts`), nur lesend. Gebaut. Der Server gibt den Text nur an Personen aus dem Secret `TRANSKRIPT_PERSONEN` (Denis und Adel; Denis, 2026-12-29, #180, Kommentar zu #483). Fehlt es, liest niemand. Im Quelltext seit 2026-12-29, noch nicht deployt.
+**Frist:** 90 Tage ab dem Schreiben der Datei, danach löscht eine Lifecycle-Regel am Bucket (gleiche Entscheidung). Noch nicht eingerichtet: [Runbook](../runbooks/transkripte.md), „Frist einrichten“.
 
 ## Ort
 
@@ -15,7 +16,7 @@ Stand: 2026-12-16, Version 1. Bezug: #483, [ADR-0035](../adr/0035-transkript-abl
 | Inhaltstyp | `application/json`, UTF-8 |
 | Größe | höchstens 1.000.000 Bytes; größere Dateien liest das Dashboard nicht |
 
-Eine Datei je Gespräch. Ein zweites Schreiben mit derselben Call-ID ersetzt die Datei.
+Eine Datei je Gespräch. Ein zweites Schreiben mit derselben Call-ID ersetzt die Datei; die 90 Tage dürften dann neu beginnen (die Cloudflare-Doku nennt den Startpunkt nicht ausdrücklich).
 
 ## Datei
 
@@ -79,6 +80,8 @@ Der Agent schickt nichts, wenn `N8N_TRANSCRIPT_WEBHOOK_URL` leer ist, im Web-Tes
 ## Was das Dashboard daraus macht
 
 - Zeigt höchstens 1.000 Einträge und je Eintrag höchstens 4.000 Zeichen; die Zahl aller Einträge steht dabei.
+- Wer nicht in `TRANSKRIPT_PERSONEN` steht, bekommt auf `/api/transcript` 403 `transcript_forbidden`, ohne Zugriff auf Airtable und Ablage. `/api/evaluation/call` antwortet mit dem Rest des Anrufs und `transcript.state` = `forbidden`, ohne Einträge.
+- Agenten und Service-Tokens bekommen nie einen Gesprächstext: `/mcp` kennt nur feste Zahlen- und Statusfelder, die Fragen an die Auswertung (#841) geben nur Zahlen an das Modell.
 - Zustände der Antwort `/api/transcript`: `ok`, `missing` (keine Datei), `invalid` (kein JSON, falsche Version, fremde Call-ID, zu groß), `no_call_id` (Anruf ohne Call-ID), `not_configured` (keine Bindung), `error` (Ablage antwortet nicht).
 - Der Text geht als Text in die Seite, nie als HTML.
 
