@@ -59,7 +59,7 @@ Bricht ein Lauf ab, bevor die Zahlung in Airtable steht, kennt nur Stripe den Zw
 
 Stripe lehnt einen Idempotency-Key ab, wenn sich der Inhalt geändert hat, und merkt ihn sich mindestens 24 Stunden ([Stripe-Doku](https://docs.stripe.com/api/idempotent_requests), gelesen 2026-12-29). Der Schlüssel des Kunden enthält deshalb eine Prüfsumme des Inhalts. Der Schlüssel der Rechnung hängt nur am Angebot: Zwei gleichzeitige Läufe mit verschiedenen Angaben bekommen einen Fehler statt zweier Rechnungen.
 
-Bricht „Zahlung“ mit einem Fehler ab (zum Beispiel lehnt Stripe ab), antwortet `send_payment_link` mit `ok:false`, Code `payment_failed`, und schreibt „Rechnung fehlgeschlagen · <Angebot-ID> · Lauf <Lauf-ID>“ ins Fehler-Log (`error`). Der Lauf von „Agent-Tools“ gilt nicht als Fehler, ein einzelner Rechnungsfehler löst also keinen Fehler-Stopp aus.
+Bricht „Zahlung“ mit einem Fehler ab (zum Beispiel lehnt Stripe ab), antwortet `send_payment_link` mit `ok:false`, Code `payment_failed`, und schreibt „Rechnung fehlgeschlagen · <Angebot-ID> · Lauf <Lauf-ID>“ ins Fehler-Log (`error`). Der Lauf von „Agent-Tools“ gilt nicht als Fehler. „Zahlung“ hat aber seit dem 2026-12-29 selbst den Error-Workflow „Fehler-Stopp“ (#895): Laut n8n-Quelltext startet ihn auch ein abgebrochener Unterworkflow, ein einzelner Rechnungsfehler setzt also voraussichtlich `dial_enabled` = `false`. Live nicht ausprobiert; ob das so bleiben soll, ist in #895 offen.
 
 ### Versand durch Stripe (ADR-0024, #144)
 
