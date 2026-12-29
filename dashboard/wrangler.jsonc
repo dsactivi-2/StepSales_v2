@@ -27,6 +27,9 @@
     "LIVEKIT_URL": "https://stepsalesv2-walghbs5.livekit.cloud",
     // Nur StepSales-Workflows zeigen; auf derselben n8n-Instanz laufen auch andere Projekte.
     "N8N_NAME_PREFIX": "StepSales",
+    // Fragen an die Auswertung (#841, ADR-0046). Schlüssel: optionales Secret OPENROUTER_API_KEY. Ein anderes Modell braucht
+    // auch Preis und Anbieter in src/evaluation-ask.ts.
+    "OPENROUTER_MODEL": "mistralai/mistral-small-2603",
     // Bleibt hier immer "false". Nur .dev.vars darf es lokal auf "true" setzen.
     "DEV_NO_AUTH": "false"
   },
@@ -44,12 +47,14 @@
       { "name": "TEXT_LOCK", "class_name": "TextLock" },
       { "name": "PRICE_LOCK", "class_name": "PriceLock" },
       { "name": "WORKFLOW_LOCK", "class_name": "WorkflowLock" }, // #842: je n8n-Workflow
+      { "name": "ASK_BUDGET", "class_name": "AskBudget" }, // #841: Monatskonto der Fragen
     ],
   },
   "migrations": [
     { "tag": "v1-text-lock", "new_sqlite_classes": ["TextLock"] },
     { "tag": "v1-price-lock", "new_sqlite_classes": ["PriceLock"] },
     { "tag": "v1-workflow-lock", "new_sqlite_classes": ["WorkflowLock"] },
+    { "tag": "v1-ask-budget", "new_sqlite_classes": ["AskBudget"] },
   ],
   // MCP-Zugang (#835): höchstens 60 Anfragen je Agent und Minute, gezählt je Cloudflare-Standort. Die namespace_id ist
   // eine frei gewählte Zahl, die im Cloudflare-Konto nur einmal vorkommen darf.

@@ -11,6 +11,7 @@
 // Annahme: Eine Zahlung zählt zu der Kampagne ihres Angebots (Zahlungen.Angebot → Angebote.Kampagne);
 // Zahlungen hat kein eigenes Feld für die Kampagne.
 
+import { isRecordId } from './airtable.ts';
 import { buildBudget, callCosts, leadCosts, ratesOf } from './costs.ts';
 import { transcriptKey } from './transcripts.ts';
 import {
@@ -18,7 +19,7 @@ import {
 } from './summary.ts';
 import type {
   AlertsExtra, AlertsPage, Appointment, CallRow, CallsPage, Campaign, CampaignCall, CampaignExtra, CampaignPhase, CampaignRow, CampaignsPage, ErrorRow, EvaluationAgentRow, EvaluationAppointment, EvaluationCall,
-  EvaluationCallDetailPage, EvaluationCallRecord, EvaluationDirection, EvaluationDirectionSummary, EvaluationDrillMetric, EvaluationDrillPage, EvaluationDrillRow, EvaluationExtra, EvaluationMoney, EvaluationMonthGroup, EvaluationMonthSnapshot, EvaluationPage,
+  EvaluationCallDetailPage, EvaluationCallRecord, EvaluationDirection, EvaluationDirectionSummary, EvaluationDrillMetric, EvaluationDrillPage, EvaluationDrillRow, EvaluationExtra, EvaluationFilter, EvaluationMoney, EvaluationMonthGroup, EvaluationMonthSnapshot, EvaluationPage,
   EvaluationPeriodSummary, FollowUp, JobGroupsExtra, JobGroupsPage, Lead,
   LeadDetail, LeadItem, LeadsPage, LeadsQuery, MoneyStats, Offer, PageBase, PageName, Payment, Proposal, ProposalRow, ProposalStatus, QualityCall,
   QualityPage, QualityRole, QualityRow, Raw, RunTotals, ScheduleExtra, SchedulePage, Scope, ScrapingExtra, ScrapingPage, SourceRun,
@@ -646,6 +647,16 @@ export const evaluationSnapshotHasActivity = (snapshot: EvaluationMonthSnapshot)
   snapshot.groups.some((g) => g.calls > 0 || g.closed > 0 || moneyHas(g.paid) || moneyHas(g.refunded) || moneyHas(g.mismatch))
   || moneyHas(snapshot.unassigned.paid) || moneyHas(snapshot.unassigned.refunded) || moneyHas(snapshot.unassigned.mismatch);
 
+/** Nur eine Richtung, ein Agent oder eine Kampagne (#841). Zahlungen ohne Anruf gehören zu keiner Auswahl. */
+function narrowSnapshot(snapshot: EvaluationMonthSnapshot, filter: EvaluationFilter | null): EvaluationMonthSnapshot {
+  if (!filter || (!filter.direction && !filter.agent && !filter.campaign)) return snapshot;
+  return {
+    ...snapshot,
+    groups: snapshot.groups.filter((g) => (!filter.direction || g.direction === filter.direction) && (!filter.agent || g.agent === filter.agent) && (!filter.campaign || g.campaign === filter.campaign)),
+    unassigned: { paid: emptyMoney(), refunded: emptyMoney(), mismatch: emptyMoney() },
+  };
+}
+
 const emptyDirection = (): EvaluationDirectionSummary => ({ calls: 0, closed: 0, quota: null, paid: emptyMoney() });
 
 function summaryFromSnapshot(snapshot: EvaluationMonthSnapshot, month: string, today: string): EvaluationPeriodSummary {
@@ -726,7 +737,7 @@ const metric = (bucket: AgentBucket | undefined): { calls: number; closed: numbe
  * Erstattungen.
  */
 export function buildEvaluation(
-  raw: Raw, extra: EvaluationExtra, month: string, now: Date, stored: Record<string, EvaluationMonthSnapshot> = {},
+  raw: Raw, extra: EvaluationExtra, month: string, now: Date, stored: Record<string, EvaluationMonthSnapshot> = {}, filter: EvaluationFilter | null = null,
 ): EvaluationPage {
   const ctx = evaluationContext(raw, extra, now);
   const previousMonth = shiftMonth(month, -1);
@@ -742,11 +753,11 @@ export function buildEvaluation(
     if (evaluationSnapshotHasActivity(liveSnap)) return liveSnap;
     return stored[m] ?? liveSnap;
   };
-  const summary = (m: string): EvaluationPeriodSummary => summaryFromSnapshot(snapshotOf(m), m, ctx.today);
+  const summary = (m: string): EvaluationPeriodSummary => summaryFromSnapshot(narrowSnapshot(snapshotOf(m), filter), m, ctx.today);
   const current = summary(month);
   const previous = summary(previousMonth);
-  const currentBuckets = bucketsFromSnapshot(snapshotOf(month));
-  const previousBuckets = bucketsFromSnapshot(snapshotOf(previousMonth));
+  const currentBuckets = bucketsFromSnapshot(narrowSnapshot(snapshotOf(month), filter));
+  const previousBuckets = bucketsFromSnapshot(narrowSnapshot(snapshotOf(previousMonth), filter));
   const keys = new Set([...currentBuckets.keys(), ...previousBuckets.keys()]);
 
   const rows: EvaluationAgentRow[] = [...keys].map((key) => {
@@ -826,13 +837,15 @@ export function buildEvaluation(
 export const EVALUATION_DRILL_METRICS: readonly EvaluationDrillMetric[] = ['calls', 'paid', 'closed', 'unassigned', 'refunded', 'mismatch'];
 
 /** Eingaben der Anrufliste hinter einer Zahl; `null` = ungültig (400). Keine Eingabe wird zu einer Airtable-Formel. */
-export function parseEvaluationDrillQuery(params: URLSearchParams): { metric: EvaluationDrillMetric; direction: EvaluationDirection | null; agent: string | null } | null {
+export function parseEvaluationDrillQuery(params: URLSearchParams): { metric: EvaluationDrillMetric; direction: EvaluationDirection | null; agent: string | null; campaign?: string } | null {
   const metric = (params.get('metric') ?? '').trim();
   if (!(EVALUATION_DRILL_METRICS as readonly string[]).includes(metric)) return null;
   const dir = (params.get('direction') ?? '').trim();
   if (dir && dir !== 'outbound' && dir !== 'inbound') return null;
   const agent = (params.get('agent') ?? '').trim().slice(0, 100);
-  return { metric: metric as EvaluationDrillMetric, direction: dir ? (dir as EvaluationDirection) : null, agent: agent || null };
+  const campaign = params.get('campaign');
+  if (campaign && !isRecordId(campaign)) return null;
+  return { metric: metric as EvaluationDrillMetric, direction: dir ? (dir as EvaluationDirection) : null, agent: agent || null, ...(campaign && { campaign }) };
 }
 
 /**
@@ -842,7 +855,7 @@ export function parseEvaluationDrillQuery(params: URLSearchParams): { metric: Ev
  * dahinterstehen (Summe der `payments` = `transactions`). Zahlungen ohne Anruf stehen in `withoutCall`.
  */
 export function buildEvaluationDrill(
-  raw: Raw, extra: EvaluationExtra, month: string, query: { metric: EvaluationDrillMetric; direction: EvaluationDirection | null; agent: string | null }, now: Date,
+  raw: Raw, extra: EvaluationExtra, month: string, query: { metric: EvaluationDrillMetric; direction: EvaluationDirection | null; agent: string | null; campaign?: string }, now: Date,
 ): EvaluationDrillPage {
   const ctx = evaluationContext(raw, extra, now);
   const offersByCall = new Map<string, number>();
@@ -851,8 +864,8 @@ export function buildEvaluationDrill(
     offersByCall.set(offer.call, (offersByCall.get(offer.call) ?? 0) + 1);
   }
   const rows = new Map<string, EvaluationDrillRow>();
-  const matchesFilter = (agent: string, direction: EvaluationDirection): boolean =>
-    (!query.direction || direction === query.direction) && (!query.agent || agent.trim() === query.agent);
+  const matchesFilter = (agent: string, direction: EvaluationDirection, campaign: string | null): boolean =>
+    (!query.direction || direction === query.direction) && (!query.agent || agent.trim() === query.agent) && (!query.campaign || campaign === query.campaign);
   const addRow = (call: EvaluationCall, direction: EvaluationDirection, payment?: Payment, counted = true): void => {
     let row = rows.get(call.id);
     if (!row) {
@@ -886,11 +899,11 @@ export function buildEvaluationDrill(
 
   let transactions = 0;
   let withoutCall = 0;
-  const globalFilter = !query.direction && !query.agent;
+  const globalFilter = !query.direction && !query.agent && !query.campaign;
 
   if (query.metric === 'calls') {
     for (const entry of ctx.calls) {
-      if (entry.month !== month || !matchesFilter(entry.call.agent, entry.direction)) continue;
+      if (entry.month !== month || !matchesFilter(entry.call.agent, entry.direction, entry.call.campaign)) continue;
       addRow(entry.call, entry.direction, undefined, true);
     }
     transactions = [...rows.values()].reduce((sum, row) => sum + row.payments, 0);
@@ -903,7 +916,7 @@ export function buildEvaluationDrill(
     for (const { payment, paidMonth, chain } of ctx.payments) {
       if (query.metric === 'closed') {
         if (payment.status !== 'paid' || !chain || chain.callMonth !== month) continue;
-        if (!matchesFilter(chain.agent, chain.direction)) continue;
+        if (!matchesFilter(chain.agent, chain.direction, chain.call.campaign)) continue;
         addRow(chain.call, chain.direction, payment);
       } else if (query.metric === 'paid') {
         if (payment.status !== 'paid' || paidMonth !== month) continue;
@@ -911,7 +924,7 @@ export function buildEvaluationDrill(
           if (globalFilter) withoutCall += 1;
           continue;
         }
-        if (!matchesFilter(chain.agent, chain.direction)) continue;
+        if (!matchesFilter(chain.agent, chain.direction, chain.call.campaign)) continue;
         addRow(chain.call, chain.direction, payment);
       } else {
         const wanted = query.metric === 'mismatch' ? 'amount_mismatch' : query.metric;
@@ -920,7 +933,7 @@ export function buildEvaluationDrill(
           if (globalFilter) withoutCall += 1;
           continue;
         }
-        if (!matchesFilter(chain.agent, chain.direction)) continue;
+        if (!matchesFilter(chain.agent, chain.direction, chain.call.campaign)) continue;
         addRow(chain.call, chain.direction, payment);
       }
     }
@@ -935,6 +948,7 @@ export function buildEvaluationDrill(
     metric: query.metric,
     direction: query.direction,
     agent: query.agent,
+    campaign: query.campaign ? raw.campaigns.find((c) => c.id === query.campaign)?.name || query.campaign : null,
     rows: ordered,
     transactions,
     withoutCall,

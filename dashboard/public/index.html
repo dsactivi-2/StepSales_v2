@@ -569,6 +569,29 @@
           </div>
           <p class="note" data-i18n="eval.scopeNote">Testdaten bleiben draußen; der Filter Alle / Echtdaten / Testdaten gilt hier nicht. Bezahlt ist nur Status paid, gezählt nach Zahlungsdatum; die Abschlussquote zählt nach dem Monat des Anrufs.</p>
         </section>
+        <section class="card" id="evaluation-ask">
+          <h2 data-i18n="ask.title">Frage zur Auswertung</h2>
+          <p class="note" id="ask-off" data-i18n="ask.off">Diese Funktion ist noch nicht eingerichtet. Es fehlt der Zugang zum KI-Anbieter; die Zahlen auf dieser Seite sind davon nicht betroffen.</p>
+          <form id="ask-form" hidden>
+            <div class="evaluation-controls">
+              <label><span data-i18n="ask.label">Frage</span> <input type="text" id="ask-question" maxlength="300" size="50" autocomplete="off" required></label>
+              <button type="submit" id="ask-send" class="button" data-i18n="ask.send">Fragen</button>
+            </div>
+            <p class="note" data-i18n="ask.hint">Zum Beispiel: Wie lief der ausgehende Agent im November? Möglich sind ein Monat, Richtung, Agent, Kampagne und Kennzahl. Der Text der Frage geht nicht an den KI-Anbieter, nur die Zahlen dazu.</p>
+          </form>
+          <p class="note" id="ask-state" role="status"></p>
+          <div id="ask-answer" hidden>
+            <p class="card-sub" id="ask-scope"></p>
+            <p id="ask-text"></p>
+            <p class="note" id="ask-note"></p>
+            <div class="table-wrap" id="ask-table">
+              <table>
+                <thead><tr><th data-i18n="ask.col.figure">Kennzahl</th><th class="num" id="ask-col-month"></th><th class="num" id="ask-col-previous"></th></tr></thead>
+                <tbody id="ask-figures"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
         <section class="tiles" id="evaluation-tiles" data-i18n-aria="eval.summaryAria"></section>
 
         <section class="card" id="evaluation-drill" hidden>
@@ -1038,6 +1061,7 @@
   <script src="/i18n.js" defer></script>
   <script src="/pages.js" defer></script>
   <script src="/lead-edit.js" defer></script>
+  <script src="/evaluation-ask.js" defer></script>
   <script src="/import.js" defer></script>
   <script src="/campaign-edit.js" defer></script>
   <script src="/app.js" defer></script>
