@@ -55,7 +55,7 @@ Erst wenn die Ursache behoben ist:
 
 ## Dispatcher läuft nicht
 
-Gilt ab der Übernahme von #536 nach n8n (Stand 2026-12-22: nur Quelltext; der Schlüssel `dispatcher_last_run` ist in Airtable nicht angelegt).
+In n8n seit 2026-12-22 (#536), der Schlüssel `dispatcher_last_run` ist in Airtable angelegt ([Chronik](../../n8n/workflows/CHRONIK.md)).
 
 Der Kill-Switch und der Fehler-Stopp fangen Fehler **in** einem Lauf ab. Läuft der Dispatcher gar nicht mehr (in n8n deaktiviert, n8n steht, Fehler vor dem Error-Workflow), gibt es keinen Lauf und keinen Fehler. Dafür schreibt jeder Lauf sein Lebenszeichen nach `Config.dispatcher_last_run` (Zeitpunkt in UTC), auch wenn er nicht wählt.
 
