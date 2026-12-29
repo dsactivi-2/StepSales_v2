@@ -424,7 +424,7 @@ def test_gmail_error_text_is_cut_without_splitting_a_character(mail_src: str) ->
         run_node(
             code,
             nodes={"Render mail": [{"FU-ID": "call-TEST-0001:send_followup:3", "Status": "sent"}]},
-            input_json={"error": {"message": message}},
+            input_json={"error": {"message": message, "status": 400}},
         )
     )
     assert out["Fehler"] == "mail_failed: " + "x" * 499 + "\U0001f600"
@@ -462,7 +462,8 @@ def test_action_lookup_reads_only_existing_fields(mail_src: str) -> None:
     assert "fields: ['Aktion', 'Aktiv', 'Gültig bis']" in action_block
     assert "$('Find offer')" in action_block
     chain = mail_src[mail_src.index("export default workflow") :]
-    assert ".to(getLead)\n  .to(findOffer)\n  .to(findAction)\n  .to(renderMail)" in chain
+    order = ("getLead", "findOffer", "findAction", "claimToken", "findExisting", "renderMail")
+    assert "\n  ".join(f".to({n})" for n in order) in chain
 
 
 def test_action_placeholders_are_documented(mail_src: str) -> None:

@@ -243,6 +243,9 @@ class SalesAgent(Agent):
             blocked.pop(action, None)
             return data
         except ToolRejected as exc:
+            if exc.code == "mail_unclear":
+                # #891: Die Mail kann raus sein; ein neuer Aufruf bekäme eine neue FU-ID
+                raise ToolError(self._mark_unclear(action, args)) from exc
             blocked.pop(action, None)
             # fachliche Ablehnung: Fakt für das Modell, kein Absturz
             raise ToolError(f"abgelehnt ({exc.code}): {exc.message}") from exc

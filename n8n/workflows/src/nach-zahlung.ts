@@ -234,7 +234,12 @@ reqs.forEach((r, i) => {
     // Vorher blieb das still, und der Planer versuchte es alle 10 Minuten erneut. Nur Code und IDs (Regel 17).
     const code = String((out.error && out.error.code) || (out.error ? 'mail_failed' : 'keine_antwort')).replace(/[^A-Za-z0-9_]/g, '').slice(0, 60) || 'unbekannt';
     const what = (NAMES[r.zweck] || 'Mail') + (String(r.fu_id || '').endsWith(':reminder') ? ' (Erinnerung)' : '');
-    logs.push({ 'Kurztext': what + ' blockiert · ' + r.sub_id, 'Zeit': now, 'Quelle': 'n8n', 'Stufe': 'warn', 'Workflow': 'StepSales – Nach Zahlung', 'Meldung': what + ' nach Zahlung nicht verschickt (' + code + '). Der Planer versucht es weiter; bitte Ursache beheben.', 'Lead-ID': r.lead_id || '', 'Testdaten': r._test === true });
+    // #891: Die Mail kann draußen sein; „Mail senden“ sendet diese FU-ID nicht erneut, bis ein Mensch entscheidet.
+    const unclear = code === 'mail_unclear';
+    const text = unclear
+      ? ' nach Zahlung: unklar, ob die Mail rausging (mail_unclear). Sie wird nicht erneut gesendet; weiter wie in der Meldung „Versand unklar“ beschrieben.'
+      : ' nach Zahlung nicht verschickt (' + code + '). Der Planer versucht es weiter; bitte Ursache beheben.';
+    logs.push({ 'Kurztext': what + (unclear ? ' unklar · ' : ' blockiert · ') + r.sub_id, 'Zeit': now, 'Quelle': 'n8n', 'Stufe': 'warn', 'Workflow': 'StepSales – Nach Zahlung', 'Meldung': what + text, 'Lead-ID': r.lead_id || '', 'Testdaten': r._test === true });
     return;
   }
   subs.push(Object.assign({ id: r.sub_id }, r._set));
