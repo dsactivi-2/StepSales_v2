@@ -82,7 +82,7 @@ npx wrangler r2 bucket lock list stepsales-transkripte --jurisdiction eu
 
 ## Weitere Kopien des Gesprächs
 
-Die 90 Tage und der Leserkreis gelten nur für R2 und das Dashboard. Stand 2026-12-29, aus Quelltext und Doku; an den Diensten selbst nicht nachgesehen:
+Die 90 Tage und der Leserkreis gelten nur für R2 und das Dashboard. Stand 2026-12-29, aus Quelltext und Doku; an den Diensten selbst nicht nachgesehen. Entscheidungen von Denis, 2026-12-30 (Fragenboard): Langfuse bleibt, wie es ist, die 90 Tage gelten dort also nicht; die Zusammenfassung eines Anrufs sehen weiter alle Personen im Dashboard.
 
 | Stelle | Was dort liegt | Wie lange | Wer liest |
 | --- | --- | --- | --- |
@@ -101,7 +101,7 @@ Jeder Schritt mit eigener Freigabe; erst weiter, wenn die Kontrolle stimmt.
 2. Löschregel einrichten und prüfen („Frist einrichten“).
 3. Workflow veröffentlichen und Adresse am Agent setzen („Einrichten“, Schritte 4 und 6). Beide Schalter „Nur Testgespräche“ bleiben an.
 4. Testgespräche führen („Kontrolle danach“), dazu die Gegenprobe: Ein Anruf ohne `Testdaten` wird nicht abgelegt.
-5. Langfuse klären: Frist einstellen oder Tracing abschalten, Mitglieder prüfen.
+5. Langfuse: bleibt unverändert (Entscheidung Denis, 2026-12-30). Offen ist nur, wer dort Mitglied ist.
 6. Hinweis im Gespräch: Laut [ADR-0037](../adr/0037-aufzeichnung-von-gespraechen.md) kommt er als Ansage des Dialers. Beleg nötig, dass sie läuft und die eigene Ablage mit abdeckt; Rechtsgrundlage bestätigt Denis (#4).
 7. **Eigene Freigabe von Denis, eigener PR:** zuerst n8n (`ONLY_TEST = false` in „Build file“, Workflow übernehmen), zuletzt den Agent (`STEPSALES_TRANSCRIPT_TEST_ONLY=false`). Erst mit dem zweiten Schalter wird das erste echte Gespräch abgelegt. Zurück in umgekehrter Reihenfolge: Agent wieder auf `true`.
 

@@ -82,7 +82,7 @@ Stand: 2026-12-29 (Entscheidungen von Denis vom selben Tag eingetragen: T12, F4,
 | --- | --- | --- | --- | --- |
 | K1 | Texte der 11 aktiven Kanäle freigegeben und in Airtable | erledigt | Denis (Freigabe), Claude (gelesen), 2026-12-22 | #438, #434 |
 | K2 | Preisregel im Quelltext: fester Verkaufspreis, nie unter Einkauf | erledigt | 2026-12-22 | #460, AGENTS.md §5 |
-| K3 | Echte Preise und `Max Rabatt %` je Kanal | offen; entschieden: je Kanal ein eigener Preis. Die Werte für 11 Kanäle fehlen | Denis, 2026-12-29 (Fragenboard) | #460, #900 |
+| K3 | Echte Preise und `Max Rabatt %` je Kanal | nach dem Pilot; Denis trägt je Kanal einen eigenen Preis ein (Voice Control, „Preise und Ablauf“). Im Pilot gelten die Testpreise | Denis, 2026-12-29 und 2026-12-30 (Fragenboard) | #460, #900 |
 | K4 | Kampagne 1 auf `Aktiv` | offen; entschieden: direkt freigeben, ohne die acht Testgespräche KA01 bis KA08. Umstellen in Airtable braucht eine eigene Freigabe | Denis, 2026-12-29 (Fragenboard) | #180, Abschnitt 3; #902 |
 | K5 | Kampagne 2: Leitfaden, Kanäle, Rabatt | entfällt als Voraussetzung: Kampagne 1 startet allein, Kampagne 2 ruft erst nach der Rechtsprüfung an | Denis, 2026-12-24, 18:15 Uhr | #638, #21 |
 
@@ -90,7 +90,7 @@ Stand: 2026-12-29 (Entscheidungen von Denis vom selben Tag eingetragen: T12, F4,
 
 | Nr. | Punkt | Status | Geprüft von, Datum | Beleg |
 | --- | --- | --- | --- | --- |
-| R1 | Aufzeichnung: Zugriff, Frist, Ansage im Dialer | entschieden und erledigt; Langfuse 15 Tage laut Denis, nicht nachgeprüft | Denis, 2026-12-17 und 2026-12-21 | #4, #504, #505 |
+| R1 | Aufzeichnung: Zugriff, Frist, Ansage im Dialer | entschieden und erledigt; Langfuse bleibt unverändert, ohne belegte Löschfrist | Denis, 2026-12-17, 2026-12-21 und 2026-12-30 | #4, #504, #505 |
 | R2 | Löschfrist für Leads ohne Kauf: 6 Monate, aktiv | erledigt | Claude (Airtable gelesen), 2026-12-24 | #466, #640 Punkt 9 |
 | R3 | Hinweis, dass eine KI spricht, in der Eröffnung | erledigt | Test im Repo | AGENTS.md §5 |
 | R4 | „Nicht mehr anrufen“ sperrt den Lead dauerhaft | erledigt im Quelltext | Tests im Repo | #640 Punkt 7, #532 |
