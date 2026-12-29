@@ -63,9 +63,9 @@ function boot(options: { hash?: string; withPages?: boolean; respond?: Respond; 
     return elements.get(id);
   };
   // Wie in index.html: alle Bereiche sind zu Beginn verborgen.
-  for (const id of ['content', 'page-campaigns', 'page-leads', 'page-schedule', 'page-pricing', 'page-calls', 'page-evaluation', 'page-texts', 'page-scraping', 'page-alerts', 'page-jobgroups', 'lead-detail', 'call-transcript']) byId(id).hidden = true;
+  for (const id of ['content', 'page-campaigns', 'page-leads', 'page-schedule', 'page-pricing', 'page-calls', 'page-evaluation', 'page-texts', 'page-scraping', 'page-alerts', 'page-jobgroups', 'page-setup', 'lead-detail', 'call-transcript']) byId(id).hidden = true;
   const nav = fakeElement();
-  const links = ['overview', 'campaigns', 'leads', 'schedule', 'pricing', 'calls', 'evaluation', 'texts', 'scraping', 'alerts', 'jobgroups'].map((page) => Object.assign(fakeElement(), { dataset: { page } }));
+  const links = ['overview', 'campaigns', 'leads', 'schedule', 'pricing', 'calls', 'evaluation', 'texts', 'scraping', 'alerts', 'jobgroups', 'setup'].map((page) => Object.assign(fakeElement(), { dataset: { page } }));
   const errors: unknown[][] = [];
   const fetched: string[] = [];
   const intervals: number[] = [];

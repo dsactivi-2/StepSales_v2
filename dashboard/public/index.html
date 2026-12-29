@@ -61,6 +61,7 @@
           <a href="#scraping" data-page="scraping" data-i18n="nav.scraping">Lead-Suche</a>
           <a href="#alerts" data-page="alerts" data-i18n="nav.alerts">Fehler und Alerts</a>
           <a href="#jobgroups" data-page="jobgroups" data-i18n="nav.jobgroups">Berufsgruppen</a>
+          <a href="#setup" data-page="setup" data-i18n="nav.setup">Verbindungen</a>
         </div>
       </nav>
     </aside>
@@ -96,6 +97,7 @@
         <a href="#scraping" data-subpage="scraping" data-i18n="nav.scraping">Lead-Suche</a>
         <a href="#alerts" data-subpage="alerts" data-i18n="nav.alerts">Fehler und Alerts</a>
         <a href="#jobgroups" data-subpage="jobgroups" data-i18n="nav.jobgroups">Berufsgruppen</a>
+        <a href="#setup" data-subpage="setup" data-i18n="nav.setup">Verbindungen</a>
       </nav>
 
       <div id="banners" class="banners" aria-live="assertive"></div>
@@ -925,6 +927,25 @@
           </div>
         </section>
         <p class="page-note" data-i18n="jobs.note">Diese Seite schreibt nichts. Angenommen und abgelehnt wird in Airtable; der Filter Echtdaten / Testdaten wirkt hier nicht, weil die Tabellen kein Feld „Testdaten“ haben. Lange Texte sind gekürzt, der ganze Text steht in Airtable.</p>
+      </main>
+
+      <main id="page-setup" hidden>
+        <section class="card">
+          <h2 data-i18n="setup.title">Verbindungen</h2>
+          <p class="card-sub" data-i18n="setup.sub">Welche Systeme verbunden sind und was sonst als Nächstes zu tun ist. Die Prüfung liest nur; sie ändert nichts und sendet keine Nachricht.</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr>
+                <th data-i18n="setup.col.system">System</th>
+                <th data-i18n="setup.col.state">Zustand</th>
+                <th data-i18n="setup.col.step">Nächster Schritt</th>
+              </tr></thead>
+              <tbody id="setup-rows"></tbody>
+            </table>
+          </div>
+          <p class="note" data-i18n="setup.where">Schlüssel trägt nur der Owner ein: in Cloudflare unter Workers &amp; Pages → stepsales-dashboard → Settings → Variables and Secrets, Typ Secret. Hier erscheinen nur ihre Namen, nie ihre Werte.</p>
+          <p class="note" data-i18n="setup.note">„Verbunden“ heißt: Voice Control konnte gerade lesen. Ob Schreiben, Anrufe oder Zahlungen klappen, ist damit nicht geprüft. Nach einer Änderung kann es bis zu zwei Minuten dauern, bis sie hier erscheint. Der Filter Alle / Echtdaten / Testdaten gilt hier nicht.</p>
+        </section>
       </main>
 
       <footer class="foot">
