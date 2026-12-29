@@ -150,7 +150,12 @@ class ToolsClient:
                 if body["ok"] is True:
                     data = body.get("data")
                     return data if isinstance(data, dict) else {}
-                err = body.get("error") or {}
+                err = body.get("error")
+                if err is not None and not isinstance(err, dict):
+                    last_error = ToolsUnavailable("n8n-Antwort hat ein ungültiges 'error'-Feld")
+                    unclear = True
+                    break
+                err = err or {}
                 raise ToolRejected(
                     code=str(err.get("code") or "rejected"),
                     message=str(err.get("message") or "Aktion abgelehnt"),
@@ -251,7 +256,12 @@ class InboundClient:
                 if body["ok"] is True:
                     data = body.get("data")
                     return data if isinstance(data, dict) else {}
-                err = body.get("error") or {}
+                err = body.get("error")
+                if err is not None and not isinstance(err, dict):
+                    last_error = ToolsUnavailable("n8n-Antwort hat ein ungültiges 'error'-Feld")
+                    unclear = True
+                    break
+                err = err or {}
                 raise ToolRejected(
                     code=str(err.get("code") or "rejected"),
                     message=str(err.get("message") or "Aktion abgelehnt"),

@@ -128,6 +128,32 @@ async def test_fake_channel_offer_sums_prices_and_caps_discount() -> None:
     assert unknown.value.code == "kanal_not_found"
 
 
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+async def test_fake_offer_rejects_non_finite_discount(value: float) -> None:
+    client = FakeToolsClient(call_id=ROOM)
+    with pytest.raises(ToolRejected) as exc:
+        await client.call(
+            "create_offer", {"kanal_ids": ["recWEBTESTKANAL01"], "discount_percent": value}
+        )
+    assert exc.value.code == "discount_invalid"
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+async def test_fake_channels_reject_non_finite_budget(value: float) -> None:
+    client = FakeToolsClient(call_id=ROOM)
+    with pytest.raises(ToolRejected) as exc:
+        await client.call("kanaele_empfehlen", {"budget": value})
+    assert exc.value.code == "invalid_budget"
+
+
+@pytest.mark.parametrize("value", [0, -1])
+async def test_fake_channels_reject_non_positive_budget(value: float) -> None:
+    client = FakeToolsClient(call_id=ROOM)
+    with pytest.raises(ToolRejected) as exc:
+        await client.call("kanaele_empfehlen", {"budget": value})
+    assert exc.value.code == "invalid_budget"
+
+
 async def test_fake_second_call_requires_topic() -> None:
     client = FakeToolsClient(call_id=ROOM)
     with pytest.raises(ToolRejected) as exc:
