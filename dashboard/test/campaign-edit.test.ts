@@ -212,6 +212,31 @@ test('Personendaten stehen weder im Fehler-Log noch im Log des Workers', async (
   assert.equal(w.rows.get(ID)!.Verantwortlich, 'TEST Person Neu');
 });
 
+test('Fehler-Log: Texte mit einem Datum bleiben lesbar, alles was eine Telefonnummer sein kann nicht', async () => {
+  const hidden = '(nicht protokolliert)';
+  for (const text of ['Aktion bis 31.01.2027', 'ab 2027-01-31', '1.1.2027 - 31.1.2027', '01.01. - 31.01.2027, 20 Pl채tze', '2027-01-01 / 2027-01-31']) {
+    const w = world({ fields: { Ziel: text } });
+    assert.equal((await w.post(update({ Ziel: 'TEST neu' }, { Ziel: text }))).body.changed, true);
+    assert.deepEqual([w.logs()[0].alt.Ziel, w.logs()[0].neu.Ziel], [text, 'TEST neu'], text);
+  }
+  for (const text of ['+49 30 0000 0001', '0049 (30) 00000001', '030/0000-0001', '030 31.01.2027', '31.01.2027 030 0000001', '030 00.00.00.01', 'bis 31.01.2027, Tel. 0300000001', '0000-0001']) {
+    const w = world();
+    await w.post(update({ Ziel: text }));
+    assert.equal(w.logs()[0].neu.Ziel, hidden, text);
+  }
+});
+
+test('eine Telefonnummer als Kampagnen-ID: beim Anlegen abgelehnt, aus Airtable nie im Fehler-Log', async () => {
+  const w = world();
+  for (const id of ['4930000000012', 'TEST_4930000000012', '4930_0000_0012']) assert.equal((await w.post(create({ 'Kampagnen-ID': id }))).body.code, 'id_invalid', id);
+  assert.equal(w.calls.length, 0);
+  assert.equal((await w.post(create({ 'Kampagnen-ID': 'TEST_2027_01_31' }))).body.changed, true);
+  const old = world({ fields: { 'Kampagnen-ID': '4930000000012' } });
+  assert.equal((await old.post(update({ Ziel: 'TEST neu' }, { 'Kampagnen-ID': '4930000000012' }))).body.changed, true);
+  assert.ok(!old.logs()[0].raw.includes('4930000000012'));
+  assert.ok(old.logs()[0].short.includes(ID));
+});
+
 const REJECTED: [string, string, string][] = [
   ['Kampagne', '', 'name_invalid'], ['Kampagne', 'x'.repeat(121), 'name_invalid'], ['Produkt', ' ', 'product_invalid'], ['Produkt', 'x'.repeat(601), 'product_invalid'],
   ...['', 'AB', 'test_neu', 'TEST-NEU', "A' OR 1", 'X'.repeat(41)].map((v): [string, string, string] => ['Kampagnen-ID', v, 'id_invalid']),
@@ -382,6 +407,48 @@ test('Oberfl채che: conflict holt den neuen Stand, Getipptes bleibt nur in unber�
   const input = p.byId('camp-form-note');
   p.context.syncCampaignForm({ writable: true });
   assert.equal(p.byId('camp-form-note'), input);
+});
+
+test('Oberfl채che: w채hrend des Speicherns sind alle Felder gesperrt, nach einem Fehler wieder frei', async () => {
+  const inputs = ['name', 'product', 'goal', 'note', 'limit', 'end'];
+  const p = page();
+  await p.context.openCampaignForm(ID);
+  const locked = () => [...inputs, 'id', 'test'].map((key) => p.byId(`camp-form-${key}`).disabled as boolean);
+  const free = [...inputs.map(() => false), true, true]; // Kampagnen-ID und Testdaten gibt es nur beim Anlegen
+  assert.deepEqual(locked(), free);
+  p.type('goal', 'TEST meins');
+  p.world.answer = { key: 'control.failed', params: { code: 'log_failed_not_changed' } };
+  const saving = p.click('camp-form-save');
+  assert.equal(p.sent.length, 1);
+  assert.ok(locked().every(Boolean));
+  await saving;
+  assert.deepEqual(locked(), free);
+  assert.equal(p.byId('camp-form-goal').value, 'TEST meins');
+  await p.context.openCampaignForm('new');
+  assert.ok(locked().every((value) => !value));
+});
+
+test('Oberfl채che: der Fokus auf einem Knopf der Karte 체bersteht das Neuzeichnen, auch nach Pausieren', () => {
+  const p = page();
+  const doc = p.context.document as any;
+  const source = read('../public/pages.js');
+  vm.runInContext(source.slice(source.indexOf('function renderCampaigns(d) {'), source.indexOf('// --- Leads ---')), p.context);
+  Object.assign(p.context, {
+    renderBudget() {}, inBrackets: String, dayOnly: String, period: () => '', phaseOf: () => 'x', PHASE_BADGE: { x: ['', ''] }, badge: () => null, testTag: () => null,
+    campaignCells: () => [], emptyRow: () => null, t: (key: string) => key, campaignCard: (d: any, c: any) => p.context.campaignButtons(d, c),
+  });
+  const draw = (status: string) => {
+    p.context.renderCampaigns({ writable: true, campaigns: [{ id: ID, name: 'TEST Kampagne', status }], unassigned: {} });
+    return p.byId(`camp-switch-${ID}`);
+  };
+  const first = draw('Aktiv');
+  doc.activeElement = first;
+  let focused = 0;
+  const real = p.context.el;
+  p.context.el = (...args: any[]) => { const n = real(...args); n.focus = () => { focused += 1; doc.activeElement = n; }; return n; };
+  const next = draw('Pausiert');
+  assert.notEqual(next, first);
+  assert.deepEqual([doc.activeElement === next, focused, next.textContent], [true, 1, 'control.resume']);
 });
 
 test('campaign-edit.js: vor app.js geladen, kein HTML, eine Leseadresse, geschrieben wird nur 체ber postControl und sendControl', () => {

@@ -480,7 +480,7 @@ Kontrolle nach dem Deploy (mit Häkchen „Als Testdaten kennzeichnen“):
 | „Unklar, ob gespeichert wurde“ (`change_unclear`) | in Airtable `Kampagnen` nach der Kampagnen-ID ansehen; erneutes Anlegen mit denselben Werten legt nichts doppelt an, wenn der Entwurf schon steht |
 | `lock_failed` | Durable Object hat nicht geantwortet; Fehler-Log und Kampagne ansehen, dann erneut versuchen |
 
-**Zurück zum alten Wert:** Er steht im Fehler-Log unter `Meldung` → `alt` (außer bei Personendaten: dort hilft nur der Verlauf des Datensatzes in Airtable). Gelöscht wird eine falsch angelegte Kampagne in Airtable.
+**Zurück zum alten Wert:** Er steht im Fehler-Log unter `Meldung` → `alt` (außer bei `Verantwortlich`, `Notiz` und Texten mit E-Mail-Adresse oder einer Folge ab 7 Ziffern, die kein Datum ist, zum Beispiel `1500-2000`: dort steht „(nicht protokolliert)“, und es hilft nur der Verlauf des Datensatzes in Airtable). Gelöscht wird eine falsch angelegte Kampagne in Airtable.
 
 ### Seite „Verbindungen“ (#845)
 

@@ -46,8 +46,14 @@ export const FIELDS: Readonly<Record<string, Field>> = {
 const NAMES = Object.keys(FIELDS);
 const CAMPAIGN_ID = /^[A-Z0-9_]{3,40}$/;
 const DRAFT = 'Entwurf';
-/** E-Mail-Adresse oder Telefonnummer in einem freien Text. */
-const CONTACT = /\S@\S|\d(?:[\s()/.-]*\d){6,}/;
+/** Ab 7 Ziffern, auch mit Trennzeichen: kann eine Telefonnummer sein. */
+const DIGITS = /\d(?:[\s()/.-]*\d){6,}/g;
+/** 2027-01-31, 31.01.2027 und der Anfang von „01.01. - 31.01.2027“. */
+const DATE = /(?<!\d)(?:20\d\d-[01]\d-[0-3]\d|[0-3]?\d\.\s?[01]?\d\.(?:\s?20\d\d|(?=\s*-)))(?!\d)/g;
+/** E-Mail-Adresse oder Telefonnummer in einem freien Text. Nur eine Ziffernfolge, die ganz aus Datumsangaben besteht, zählt nicht; im Zweifel ja. */
+const hasContact = (text: string): boolean => /\S@\S/.test(text) || (text.match(DIGITS) ?? []).some((run) => /\d/.test(run.replace(DATE, '')));
+/** Die Kampagnen-ID steht offen im Fehler-Log und im Betrieb: Sie darf keine Telefonnummer sein. */
+const idHasContact = (id: string): boolean => hasContact(id.replaceAll('_', '-'));
 
 type Values = Record<string, string>;
 export type CampaignRequest =
@@ -74,7 +80,7 @@ function checked(name: string, raw: string): { value: string } | string {
     return /^\d{1,6}$/.test(value) && n >= (field.min ?? 0) && n <= (field.max ?? 0) ? { value: String(n) } : field.code;
   }
   if (value.length > (field.max ?? 0)) return field.code;
-  if (name === 'Kampagnen-ID' && !CAMPAIGN_ID.test(value)) return field.code;
+  if (name === 'Kampagnen-ID' && (!CAMPAIGN_ID.test(value) || idHasContact(value))) return field.code;
   if (name === 'Inbound-Hinweise') {
     const lines = value.split('\n').map((line) => line.trim()).filter(Boolean);
     if (lines.length > 8 || lines.some((line) => line.length > 300)) return field.code;
@@ -126,7 +132,7 @@ const forAirtable = (values: Values): Record<string, unknown> => Object.fromEntr
 /** Werte fürs Fehler-Log ohne Personendaten. */
 const forLog = (values: Values): Values => Object.fromEntries(Object.entries(values).map(([name, value]) => {
   const { personal, kind } = FIELDS[name];
-  return [name, personal || ((kind === 'line' || kind === 'text') && CONTACT.test(value)) ? '(nicht protokolliert)' : value];
+  return [name, personal || ((kind === 'line' || kind === 'text') && hasContact(value)) ? '(nicht protokolliert)' : value];
 }));
 
 /** Einstieg für /api/control: reiht die Aktion in die gemeinsame Sperre ein. */
@@ -140,7 +146,9 @@ export async function runCampaignActionDirect(req: CampaignRequest, env: Pricing
   const w = writer(env, doFetch);
   const codeOf = (error: unknown): ControlResult => errorCode(error instanceof WriteError ? error.status : -1);
   const stamp = now.toISOString();
-  const key = req.action === 'campaign_create' ? req.values['Kampagnen-ID'] : req.seen['Kampagnen-ID'] || req.id;
+  const seenId = req.action === 'campaign_create' ? '' : req.seen['Kampagnen-ID'];
+  // Eine in Airtable gesetzte ID kann wie eine Telefonnummer aussehen: dann nennt das Fehler-Log den Datensatz.
+  const key = req.action === 'campaign_create' ? req.values['Kampagnen-ID'] : seenId && !idHasContact(seenId) ? seenId : req.id;
 
   let change: Values = req.values;
   let old: Values = {};

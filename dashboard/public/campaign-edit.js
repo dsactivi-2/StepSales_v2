@@ -30,6 +30,14 @@ function showCampaignMessage(message) {
   setText('camp-form-status', message ? t(message.key, message.params || {}) : '');
 }
 
+/** Solange gespeichert wird, sind die Felder gesperrt: Was dann noch getippt würde, ginge beim Schließen verloren. */
+function lockCampaignForm() {
+  // Die Kampagnen-ID ändert sich nach dem Anlegen nie; Testdaten gibt es nur beim Anlegen.
+  const fixed = campForm.open !== 'new';
+  for (const [name, key] of CAMPAIGN_FIELDS) $(`camp-form-${key}`).disabled = campForm.busy || (fixed && name === 'Kampagnen-ID');
+  $('camp-form-test').disabled = campForm.busy || fixed;
+}
+
 function closeCampaignForm() {
   Object.assign(campForm, { open: '', seen: {}, draft: {}, test: false });
   drawCampaignForm();
@@ -87,6 +95,7 @@ async function saveCampaign() {
     : t('campform.confirmEdit', { name: seen.Kampagne || seen['Kampagnen-ID'], fields }) + (live ? ` ${t('campform.confirmLive', { status: label('cstatus', seen.Status) })}` : '');
   if (!window.confirm(question)) return;
   campForm.busy = true;
+  lockCampaignForm();
   showCampaignMessage({ key: 'settings.saving' });
   const message = await postControl(creating
     ? { action: 'campaign_create', values, test }
@@ -95,6 +104,7 @@ async function saveCampaign() {
   // Von jemand anderem geändert: den neuen Stand holen. Getipptes bleibt nur in Feldern stehen, die sonst niemand geändert hat.
   const fresh = code === 'conflict' ? await readCampaign(open) : null;
   campForm.busy = false;
+  lockCampaignForm();
   if (fresh) {
     for (const name of Object.keys(draft)) if (fresh.state[name] !== seen[name]) delete draft[name];
     campForm.seen = fresh.state;
@@ -114,8 +124,6 @@ async function saveCampaign() {
 function campaignInput([name, key, kind, limits]) {
   const input = el(kind === 'area' ? 'textarea' : 'input', { id: `camp-form-${key}`, ...(kind === 'area' ? { rows: '3' } : { type: kind }), ...limits });
   input.value = name in campForm.draft ? campForm.draft[name] : campForm.seen[name] || '';
-  // Die Kampagnen-ID ändert sich nach dem Anlegen nie.
-  if (name === 'Kampagnen-ID' && campForm.open !== 'new') input.disabled = true;
   input.addEventListener('input', () => { campForm.draft[name] = input.value; });
   return el('label', {}, [el('span', { text: t(`campform.f.${key}`) }), input]);
 }
@@ -144,7 +152,6 @@ function drawCampaignForm() {
   const creating = campForm.open === 'new';
   const test = el('input', { type: 'checkbox', id: 'camp-form-test' });
   test.checked = campForm.test;
-  test.disabled = !creating;
   test.addEventListener('change', () => { campForm.test = test.checked; });
   fill('camp-form', [
     el('h3', { text: creating ? t('campform.titleNew') : t('campform.titleEdit', { name: campForm.seen.Kampagne || campForm.seen['Kampagnen-ID'], status: label('cstatus', campForm.seen.Status) }) }),
@@ -157,6 +164,7 @@ function drawCampaignForm() {
       button('campform.cancel', 'camp-form-cancel', () => { if (!campForm.busy) { closeCampaignForm(); showCampaignMessage(null); } }),
     ]),
   ]);
+  lockCampaignForm();
 }
 
 /** Von renderCampaigns() bei jedem neuen Stand aufgerufen. */
@@ -169,15 +177,16 @@ function syncCampaignForm(d) {
 function campaignButtons(d, c) {
   if (d.writable !== true) return null;
   const name = c.name || c.key || c.id;
-  const button = (key, job) => {
-    const node = el('button', { type: 'button', class: 'button button-small', text: t(key), 'aria-label': `${t(key)}: ${name}` });
+  // Feste id: renderCampaigns() gibt dem neu gezeichneten Knopf den Fokus zurück, auch nach Pausieren ↔ Fortsetzen.
+  const button = (key, kind, job) => {
+    const node = el('button', { type: 'button', class: 'button button-small', id: `camp-${kind}-${c.id}`, text: t(key), 'aria-label': `${t(key)}: ${name}` });
     node.addEventListener('click', job);
     return node;
   };
   const running = c.status === 'Aktiv';
   return el('div', { class: 'filters filters-inner' }, [
-    button('campform.edit', () => openCampaignForm(c.id)),
-    running || c.status === 'Pausiert' ? button(running ? 'control.pause' : 'control.resume', () => sendControl(
+    button('campform.edit', 'edit', () => openCampaignForm(c.id)),
+    running || c.status === 'Pausiert' ? button(running ? 'control.pause' : 'control.resume', 'switch', () => sendControl(
       { action: 'campaign_status', id: c.id, value: running ? 'Pausiert' : 'Aktiv' },
       t(running ? 'control.confirmPause' : 'control.confirmResume', { name }),
     )) : null,

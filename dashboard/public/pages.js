@@ -341,7 +341,11 @@ function renderCampaigns(d) {
   if (!rows.length) rows.push(emptyRow(8, t('camp.empty')));
   rows.push(el('tr', {}, [el('td', { class: 'muted', text: t('camp.unassigned') }), el('td', { text: '' }), el('td', { text: '' }), ...campaignCells(d.unassigned)]));
   fill('camp-rows', rows);
+  // Wie in renderSettings(): Der neu gezeichnete Knopf mit derselben ID bekommt den Fokus des ersetzten (#831).
+  const focused = document.activeElement;
   fill('camp-cards', d.campaigns.map((c) => campaignCard(d, c)));
+  const renewed = focused && focused.id ? $(focused.id) : null;
+  if (renewed && renewed !== focused) renewed.focus();
 }
 
 // --- Leads -----------------------------------------------------------------
