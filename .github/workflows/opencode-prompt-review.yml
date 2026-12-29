@@ -94,13 +94,14 @@ jobs:
             echo ""
             echo "# Pull Request #$PR_NR"
             pr_title=$(gh api "repos/$GH_REPO/pulls/$PR_NR" --jq '.title // ""')
-            gh api "repos/$GH_REPO/pulls/$PR_NR" --jq '.body // ""' | head -c 10000 > "$RUNNER_TEMP/pr-body.txt"
+            # Erst ganz speichern: „gh | head“ bricht bei langen Texten unter pipefail ab.
+            gh api "repos/$GH_REPO/pulls/$PR_NR" --jq '.body // ""' > "$RUNNER_TEMP/pr-body.txt"
             echo "Titel: $pr_title"
             echo ""
             pr_fence=$(printf '%10001s' '' | tr ' ' $'\x60')
             printf '%smarkdown\n' "$pr_fence"
-            cat "$RUNNER_TEMP/pr-body.txt"
-            if [ "$(wc -c < "$RUNNER_TEMP/pr-body.txt")" -ge 10000 ]; then
+            head -c 10000 "$RUNNER_TEMP/pr-body.txt" | { iconv -f UTF-8 -t UTF-8 -c || true; }
+            if [ "$(wc -c < "$RUNNER_TEMP/pr-body.txt")" -gt 10000 ]; then
               printf '\n[PR-Body gekuerzt: laenger als 10000 Bytes]\n'
             fi
             printf '\n%s\n' "$pr_fence"

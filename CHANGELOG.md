@@ -206,6 +206,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 - #498, #494, #204 (2026-12-17, n8n; Freigabe Denis im Chat 20:00 Uhr): „Lead-Quellen (TheirStack)“, „Leads aus Firmen“ und „Lead-Quellen (Apify)“ in n8n auf `main` `14c5b25` gebracht (Branchenfilter, `lead-core` `2026-12-17.7`, 46 Suchbegriffe). Alle drei inaktiv, nichts ausgeführt; Vergleich und Versionen in `n8n/workflows/README.md`, Abschnitt „Lead-Workflows auf `main` `14c5b25`“.
 
 ### Fixed
+- #878, Nachtrag (2026-12-29, GitHub-Workflows): Lange PR-Beschreibungen brechen die OpenCode-Reviews nicht mehr ab; der Text ist in beiden Reviews begrenzt und als Zitat abgegrenzt.
 - #890 (2026-12-29, nur Quelltext; nicht in n8n übernommen): Auch „Agent-Tools“ und „Zahlung“ wiederholen nach einem kurzen Airtable-Fehler bis zu dreimal, bei Stripe nur Abfragen. Ein neues Angebot anlegen und alles Schreiben bei Stripe läuft nie von selbst doppelt.
 - OpenCode-Abläufe (2026-12-29, GitHub-Workflows): Scheitert OpenCode, steht der Grund jetzt im Protokoll, bei `/oc` auch in der Antwort. Bisher endete der Schritt ohne Meldung, weil GitHub ihn mit `bash -e` startet.
 - #915, #917 (2026-12-29, GitHub-Workflows): Der Dashboard-Lauf und wartende OpenCode-Aufträge gehen nicht mehr verloren (PR #929).
