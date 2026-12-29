@@ -150,6 +150,21 @@ async def test_ok_false_without_error_object_uses_defaults(n8n: FakeN8n) -> None
     assert "abgelehnt" in exc.value.message
 
 
+@pytest.mark.parametrize("kind", ["tools", "inbound"])
+async def test_malformed_error_object_is_unavailable(n8n: FakeN8n, kind: str) -> None:
+    n8n.responses = [(200, {"ok": False, "error": "kaputt"})]
+    client: Any
+    if kind == "tools":
+        client = _client(n8n)
+    else:
+        client = InboundClient(url=n8n.url, secret="s", call_id="c")  # type: ignore[attr-defined]
+    with pytest.raises(ToolsUnavailable) as exc:
+        await client.call("lookup_caller")
+    await client.aclose()
+    assert exc.value.unclear is True
+    assert len(n8n.requests) == 1
+
+
 async def test_sequence_increments_per_call(n8n: FakeN8n) -> None:
     client = _client(n8n)
     await client.call("get_packages")

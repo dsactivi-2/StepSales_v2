@@ -138,10 +138,10 @@ Neun Tools der Agentin gehen über den Tools-Webhook an n8n. Dazu kommen die zwe
 
 | Tool | Zweck | Prüfung schon im Agent |
 | --- | --- | --- |
-| `kanaele_empfehlen` | bis zu drei Kanäle aus dem Katalog mit Preis und Begründung; seit #438 liefert n8n je Kanal zusätzlich `leistungen` und `aussagen` (der Agent-Code reicht das Ergebnis unverändert durch; Tool-Beschreibung und Prompt nennen die Schlüssel noch nicht) | `dringlichkeit` nur niedrig, mittel, hoch; `budget` positiv; `berufsfeld` nur einer von 13 Werten |
+| `kanaele_empfehlen` | bis zu drei Kanäle aus dem Katalog mit Preis und Begründung; seit #438 liefert n8n je Kanal zusätzlich `leistungen` und `aussagen` (der Agent-Code reicht das Ergebnis unverändert durch; Tool-Beschreibung und Prompt nennen die Schlüssel noch nicht) | `dringlichkeit` nur niedrig, mittel, hoch; `budget` endlich und positiv; `berufsfeld` nur einer von 13 Werten |
 | `kanal_suchen` | bestimmtes Portal oder Produkt im ganzen Katalog suchen; nicht im Angebot → klares Nein mit Alternative (ADR-0038) | `suchbegriff` 2 bis 80 Zeichen |
 | `qualify_lead` | Qualifizierung speichern (nur genannte Felder) | – |
-| `create_offer` | Angebot für ein bis drei Kanäle, keine Pakete (#440; n8n lehnt `package_id` ab) | ein bis drei verschiedene `kanal_ids`; Rabatt nicht negativ und höchstens der Wert aus dem JSON (#460); bei Rabatt Begründung Pflicht |
+| `create_offer` | Angebot für ein bis drei Kanäle, keine Pakete (#440; n8n lehnt `package_id` ab) | ein bis drei verschiedene `kanal_ids`; Rabatt endlich, nicht negativ und höchstens der Wert aus dem JSON (#460); bei Rabatt Begründung Pflicht |
 | `confirm_email` | bestätigte E-Mail-Adresse als Zustand festhalten (#523); läuft im Agent, kein Webhook | nur mit `confirmed=true` und gültiger Adresse |
 | `confirm_callback` | im Gespräch vereinbarte Rückrufzeit als Zustand festhalten (#592); läuft im Agent, kein Webhook | nur mit `confirmed=true` und einer Zeitangabe in ISO 8601 (Zeitpunkt, Tag oder Woche, #645); `log_call_outcome` mit `callback_agreed` nur danach |
 | `send_followup` | Mail (Angebot, Zusammenfassung, Material) an die bestätigte Adresse | bei `offer` muss eine `offer_id` da sein, bei `material` ein bis drei `kanal_ids` (#627); Adresse muss die aus `confirm_email` sein; höchstens 5 Mails je Gespräch |
@@ -156,6 +156,8 @@ Neun Tools der Agentin gehen über den Tools-Webhook an n8n. Dazu kommen die zwe
 Bewusst **kein** Tool: eine Zahlung als bezahlt markieren ([ADR-0006](../adr/0006-zahlungsstatus-nur-per-stripe-webhook.md)).
 
 Tools liefern Fakten als kompaktes Objekt, keine fertigen Sätze. Lehnt n8n fachlich ab, bekommt das Modell den Fehlercode als Fakt. Ist n8n nicht erreichbar, bekommt es den Hinweis, das offen zu sagen. Bleibt nach einer Zeitüberschreitung unklar, ob n8n gearbeitet hat, behauptet die Agentin weder Erfolg noch Fehlschlag, und der Code löst die Aktion nicht noch einmal aus (#639). Im Inbound sind die Verkaufs-Tools gesperrt, bis der Anrufer einem Lead zugeordnet ist.
+
+Bei der Antwortprüfung tolerieren `ToolsClient` und `InboundClient` ein fehlendes `error`-Feld oder einen `error`-Wert von `null` mit den bisherigen Standardwerten. Ein anders typisiertes `error`-Feld ist eine unlesbare Antwort: Der Client meldet `ToolsUnavailable` mit `unclear=True`, wiederholt die Anfrage nicht und erfindet keine fachliche Ablehnung.
 
 Argumente, Rückgaben und Regeln in n8n: [`tools-webhook.md`](../contracts/tools-webhook.md), [`inbound-webhook.md`](../contracts/inbound-webhook.md). Zusammenfassung: [04 Verträge](04-vertraege.md).
 
