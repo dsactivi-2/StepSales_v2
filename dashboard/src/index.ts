@@ -24,6 +24,7 @@ import { parseSettingsAction, runSettingsAction, settingsInOrder } from './setti
 import { INFLIGHT_WAIT_MS, shareInflight } from './inflight.ts';
 import { handleLogin, loginConfig, type LoginDeps } from './login.ts';
 import { handleMcp, resetMcpCache, type McpEnv } from './mcp.ts';
+import { handleEngineer, type EngineerEnv } from './engineer.ts';
 import { loadSetup, resetSetupForTests, type SetupEnv } from './setup.ts';
 import { askEvaluation, type AskEnv } from './evaluation-ask.ts';
 import { parseWorkflowAction, runWorkflowAction, withWorkflowControls, type ReleasedWorkflow, type WorkflowEnv } from './workflows.ts';
@@ -32,6 +33,7 @@ import { parseWorkflowAction, runWorkflowAction, withWorkflowControls, type Rele
 export { PriceLock } from './price-lock.ts';
 export { TextLock } from './text-lock.ts';
 export { WorkflowLock } from './workflow-lock.ts'; // #842
+export { EngineerLedger } from './engineer.ts'; // #844
 export { AskBudget } from './ask-budget.ts'; // #841
 type KeyResolver = Parameters<typeof authenticate>[2];
 
@@ -469,8 +471,8 @@ export async function handle(request: Request, env: Env, deps: Deps = {}): Promi
     return withCookies(respond(answer.body, { status: answer.status, headers: answer.headers }), answer.cookies);
   }
   // #794: Das Service-Token ohne E-Mail gilt nur für die Status-Adresse; überall sonst bleibt email_missing.
-  // #835: Auf /mcp gelten nur die Service-Tokens der Agenten, und diese nur dort.
-  const auth = await authenticate(request, env, deps.keyResolver, { allowService: path === '/api/status', allowAgent: path === '/mcp', login });
+  // #835, #844: Auf /mcp und /api/engineer gelten nur die Service-Tokens der Agenten, und diese nur dort.
+  const auth = await authenticate(request, env, deps.keyResolver, { allowService: path === '/api/status', allowAgent: path === '/mcp' || path === '/api/engineer', login });
   if (!auth.ok) {
     // #830: Wer eine Seite öffnet, kommt zur Anmeldung; Abrufe der Oberfläche bekommen 403 („Anmeldung abgelaufen“).
     if (loginEnv.LOGIN_PROVIDER && auth.status === 403 && request.headers.get('sec-fetch-mode') === 'navigate' && !path.startsWith('/api/') && path !== '/mcp') {
@@ -490,6 +492,10 @@ async function route(request: Request, env: Env, deps: Deps, path: string, auth:
   if (path === '/mcp') {
     const answer = await handleMcp(request, env as unknown as McpEnv, deps, auth.agent ?? '', pageSource(env, deps));
     return respond(answer.body && JSON.stringify(answer.body), { status: answer.status, headers: { ...(answer.body && { 'Content-Type': 'application/json' }), ...answer.headers } });
+  }
+  if (path === '/api/engineer') {
+    const answer = await handleEngineer(request, env as unknown as EngineerEnv, auth.agent ?? '', (deps.now ?? (() => new Date()))());
+    return json(answer.body, answer.status);
   }
   if (path === '/api/status') {
     if (request.method !== 'GET' && request.method !== 'HEAD') {
