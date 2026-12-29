@@ -1233,7 +1233,7 @@ const paymentResult = node({
       jsCode: `const c = $('Payment link: check').first().json;
 if (c._action !== 'invoice') return [{ json: c._response }];
 const r = $('Payment link: create invoice').first().json;
-if (!r || typeof r.ok !== 'boolean') return [{ json: { ok: false, error: { code: 'payment_failed', message: 'Die Rechnung konnte gerade nicht erstellt werden. Dem Kunden sagen, dass es technisch nicht geklappt hat, und sie nicht als verschickt melden.' } } }];
+if (!r || typeof r.ok !== 'boolean') return [{ json: { ok: false, error: { code: 'payment_failed', message: 'Technischer Fehler bei der Rechnung; ob sie verschickt wurde, ist unklar. Das offen sagen und sie nicht als verschickt melden.' } } }];
 if (!r.ok) return [{ json: r }];
 const d = r.data || {};
 // Versand nicht belegt (sent fehlt oder ist nicht true): nie als verschickt melden. Gilt für die offene Rechnung aus einem
