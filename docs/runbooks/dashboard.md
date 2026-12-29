@@ -665,6 +665,52 @@ Inhalt aus Voice Control: Zeitstempel, n8n-Workflows aktiv/inaktiv mit Version u
 
 **Rücknahme:** GitHub-Secrets `CF_ACCESS_CLIENT_ID`/`CF_ACCESS_CLIENT_SECRET` löschen und/oder Service-Token in Cloudflare deaktivieren; Workflow `live-status.yml` deaktivieren. Für ganz zurück: vorige Worker-Version ausrollen. Das Issue „Live-Status“ bleibt als Text stehen, bis es jemand schließt/löscht.
 
+## Eigene Anmeldung mit WorkOS (Issue #830)
+
+Stand 2026-12-29: nur Quelltext, **nicht deployt und nicht eingerichtet**. Ohne `LOGIN_PROVIDER` ändert ein Deploy nichts an der Anmeldung. Begründung, Quellen und offene Punkte: [ADR-0045](../adr/0045-eigener-login-mit-workos.md); Verhalten: `dashboard/README.md`, „Eigene Anmeldung mit WorkOS“.
+
+**Vor dem Einschalten entscheidet der Owner:** WorkOS speichert Kundendaten nach eigener Angabe in den USA (AWS us-east-1, Sicherungen us-west-2; [Sicherheitsangaben](https://workos.com/blog/workos-security-review), gelesen am 2026-12-29); eine EU-Region ist nicht belegt. Dürfen Name, Mail, IP-Adresse und Anmeldezeiten dort liegen? Ohne diese Entscheidung keine echte Person in WorkOS anlegen.
+
+**Einrichten (macht nur der Owner, nach „bestätige“):** Zuerst alles in der Staging-Umgebung von WorkOS mit einer Testperson durchspielen, dann in Produktion.
+
+1. **WorkOS-Umgebung** nur für Voice Control. Der API-Schlüssel gilt für die ganze Umgebung.
+2. **Authentication:** „Sign up“ aus. „Multi-factor auth“ auf **Required**. Nur Passwort, Mail-Code (Magic Auth) oder Passkey einschalten; SSO und fremde Konten (Google usw.) aus, der Worker lehnt sie ab.
+3. **Applications → Redirects:** Redirect URI `https://vc.activi.io/auth/callback`, Initiate login URI `https://vc.activi.io/auth/login`, Sign-out URI `https://vc.activi.io/auth/signed-out` als Standard.
+4. **Applications → Sessions:** „Access token duration“ kurz lassen, höchstens 5 Minuten. „Maximum session length“ und „Inactivity timeout“ legt der Owner fest (offen).
+5. **Einladen:** Users → Invites, je Person eine Einladung. Dieselbe Adresse muss in `ALLOWED_EMAILS` und in der Access-Regel stehen.
+6. **Aussteller lesen:** `https://api.workos.com/user_management/<Client-ID>/.well-known/openid-configuration` öffnen, den Wert `issuer` genau übernehmen. Hat die Umgebung einen abweichenden Aussteller eingestellt, gilt dieser (WorkOS-Support fragen).
+7. **Deploy** wie unter „Neue Version“, noch ohne `LOGIN_PROVIDER`. Kontrolle: Anmeldung über Access wie bisher.
+8. **Secrets setzen**, `LOGIN_PROVIDER` zuletzt (Werte nur in die Eingabe von Wrangler, nie in Chat oder Issue):
+
+   ```
+   npx wrangler secret put WORKOS_CLIENT_ID
+   npx wrangler secret put WORKOS_API_KEY
+   npx wrangler secret put WORKOS_ISSUER
+   openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n' | npx wrangler secret put WORKOS_COOKIE_KEY
+   npx wrangler secret put LOGIN_PROVIDER      # Wert: workos
+   ```
+
+9. **Kontrolle:** Privates Fenster: Access, dann AuthKit mit zweitem Faktor, dann die Übersicht. „Abmelden“ führt auf „Du bist abgemeldet“; „Anmelden“ fragt danach wieder nach Passwort und Code. Eine Person ohne Einladung und eine eingeladene Person außerhalb von `ALLOWED_EMAILS` kommen nicht hinein. Danach Workflow **Live-Status** starten: Er muss grün bleiben. In WorkOS bei der Testperson die Sitzung beenden: spätestens nach rund fünf Minuten „Anmeldung abgelaufen“.
+
+**Eine Person sperren:** 1. Adresse aus `ALLOWED_EMAILS` nehmen (`npx wrangler secret put ALLOWED_EMAILS`), das wirkt mit der nächsten Anfrage. 2. In WorkOS ihre Sitzungen beenden (Users → Person → Sessions; belegt ist der Weg über die API, `POST /user_management/sessions/revoke`, der Knopf im Dashboard ist nicht geprüft), dann die Person löschen und eine offene Einladung zurückziehen. 3. Access-Regel wie unter „Zugang ändern“. **Zweiten Faktor zurücksetzen:** in WorkOS bei der Person, danach auch ihre Sitzungen beenden.
+
+**Alle abmelden** (Verdacht auf kopierte Cookies): neuen `WORKOS_COOKIE_KEY` setzen und in WorkOS die Sitzungen beenden.
+
+| Beobachtung | Vorgehen |
+| --- | --- |
+| 503, im Log `login_settings_missing_or_invalid` | `LOGIN_PROVIDER` ist gesetzt, aber ein Wert fehlt oder hat die falsche Form |
+| 503, im Log `login_unavailable` | WorkOS nicht erreichbar, antwortet unerwartet oder begrenzt die Anfragen; `status.workos.com` ansehen, notfalls Rücknahme |
+| 403 `ERR_JWT_CLAIM_VALIDATION_FAILED` | `WORKOS_ISSUER` passt nicht zum Aussteller der Umgebung (Schritt 6) |
+| 403 `login_state_invalid` | Anmeldung älter als 10 Minuten, in zwei Tabs begonnen oder Cookies gesperrt: neu anmelden |
+| 403 `second_factor_missing` | Person hat keinen Code-Generator eingerichtet; Schritt 2 prüfen |
+| 403 `login_method_not_allowed` | Anmeldung über SSO, fremdes Konto oder Impersonation |
+| 403 `email_not_allowed` | Adresse fehlt in `ALLOWED_EMAILS`. Der Link auf der Seite beendet die Sitzung in WorkOS, danach mit der richtigen Adresse anmelden |
+| 403 `login_signed_out` | Nach dem Abmelden traf noch eine laufende Erneuerung ein und wurde abgewiesen: kein Fehler, neu anmelden |
+| 403 `login_cookie_too_large` | Zugriffstoken zu groß, bei der Anmeldung oder später bei einer Erneuerung (dann ist die Person abgemeldet): Rollen, Rechte oder eigene Angaben (JWT template) in WorkOS verkleinern |
+| 403 `workos_400`, `workos_401` | Code oder Sitzung ungültig bzw. API-Schlüssel falsch |
+
+**Rücknahme:** `npx wrangler secret delete LOGIN_PROVIDER`; sofort gilt wieder nur Cloudflare Access, solange Access noch davor steht.
+
 ## MCP-Zugang für Agenten (Issue #835)
 
 Stand 2026-12-29: nur Quelltext, **nicht deployt und nicht eingerichtet**. Unter `/mcp` lesen Agenten Status, offene Fehler, Kennzahlen und Kampagnen ohne Personendaten ([ADR-0043](../adr/0043-mcp-zugang-fuer-agenten.md); Inhalt und Grenzen: `dashboard/README.md`, „MCP-Zugang für Agenten“). Welche Agenten Zugang bekommen, ist offen.
