@@ -637,7 +637,7 @@ async def test_broken_n8n_does_not_hold_the_line(
 async def test_unexpected_report_error_does_not_skip_the_cleanup(
     monkeypatch: pytest.MonkeyPatch, role: str
 ) -> None:
-    """#907, Graphify PR 925: Auch ein unerwarteter Fehler darf die Schritte danach nicht stoppen."""
+    """#907: Auch ein unerwarteter Fehler darf die Schritte danach nicht stoppen."""
     steps: list[tuple[str, int]] = []
 
     class Broken(Recorder):
