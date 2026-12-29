@@ -202,7 +202,6 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 
 ### Fixed
 - OpenCode-Autofix (#918, GitHub-Workflow): startet jetzt direkt nach einem roten Lauf von CI, Dashboard oder Security und nach jedem Push auf `main`. Bisher hing er am Zeitplan, den GitHub um 3 bis 11 Stunden verschob. Grenzen je PR unverändert.
-||||||| aff8d0f5
 - #906 (2026-12-29, nur Quelltext/Doku; nicht deployt): Eine Absage geht nicht mehr verloren, wenn das Speichern gestört ist und die Person auflegt; der Agent meldet sie beim Auflegen nach (PR #923).
 - #907 (2026-12-29, nur Quelltext/Doku; nicht deployt): Bei gestörtem n8n legt der Agent nach wenigen Sekunden auf. Ergebnis und Qualitätsmeldung laufen danach weiter, das Merkmal für den Sperrwunsch (#532) kommt weiter vor dem Auflegen.
 - #908 (2026-12-29, nur Quelltext/Doku; nicht deployt): Lehnt das Sprachmodell die Eröffnung ab, versucht der Agent es genau einmal neu. Bleibt die Agentin stumm, endet der Anruf mit einer Meldung statt in Stille.
