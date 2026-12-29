@@ -13,7 +13,7 @@ keine Schreibzugriffe auf n8n, Airtable, LiveKit oder Stripe.
 | Airtable-Aufrufe und Cron-Tabellen sind erzeugt/aktuell | `agent/tests/test_airtable_calls.py` | pytest |
 | Agent-Werte passen zu `airtable/schema.json` | `agent/tests/test_schema_contract.py` | pytest |
 | Plugin-Paket und Version passen zu `.claude/skills/` | `agent/tests/test_plugin_paket.py` | pytest |
-| Pflicht-Folgestellen nach geänderten Dateien | `agent/tests/doku_regeln.py` | eigener Schritt im bestehenden CI-Job „Tests und ruff (agent, n8n-Code-Nodes)“, bei jedem PR und wenn `opencode.yml` die CI nach einem eigenen Push per `workflow_dispatch` neu startet; nicht bei Push auf `main` |
+| Pflicht-Folgestellen nach geänderten Dateien | `agent/tests/doku_regeln.py` | eigener Schritt im bestehenden CI-Job „Tests und ruff (agent, n8n-Code-Nodes)“, bei jedem PR (außer es ändert sich nur `CHANGELOG.md`) und wenn `opencode.yml` die CI nach einem eigenen Push per `workflow_dispatch` neu startet; nicht bei Push auf `main` |
 | Alle Agent-Tools stehen in der Tool-Tabelle von `docs/PLAN.md` | `agent/tests/test_doku_werte.py` | pytest |
 
 Die fünf Pflichtprüfungen aus [`SECURITY.md`](../../SECURITY.md), Abschnitt „Schutz von `main`“,
