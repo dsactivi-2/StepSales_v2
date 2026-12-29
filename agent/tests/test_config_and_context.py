@@ -115,6 +115,36 @@ def test_webhook_must_be_https(monkeypatch) -> None:
         load_settings()
 
 
+@pytest.mark.parametrize("name", ["N8N_TOOLS_WEBHOOK_URL", "N8N_INBOUND_WEBHOOK_URL"])
+@pytest.mark.parametrize(
+    ("url", "ok"),
+    [
+        ("http://localhost.example.com/webhook/x", False),
+        ("http://localhost@example.com/webhook/x", False),
+        ("http://localhost:5678/webhook/x", True),
+        ("https://n8n.example/webhook/x", True),
+    ],
+)
+def test_http_only_for_this_machine(monkeypatch, name: str, url: str, ok: bool) -> None:
+    """#913: Der Host zählt, nicht der Textanfang; sonst ginge das Secret unverschlüsselt raus."""
+    monkeypatch.delenv("N8N_INBOUND_WEBHOOK_URL", raising=False)
+    urls = {"N8N_TOOLS_WEBHOOK_URL": "https://n8n.example/webhook/stepsales-tools", name: url}
+    if name == "N8N_TOOLS_WEBHOOK_URL":
+        urls["N8N_INBOUND_WEBHOOK_URL"] = "https://n8n.example/webhook/stepsales-inbound"
+    _env(
+        monkeypatch,
+        STEPSALES_VARIANT="gemini",
+        STEPSALES_ROLE="inbound",
+        N8N_TOOLS_WEBHOOK_SECRET="s",
+        **urls,
+    )
+    if ok:
+        load_settings()
+    else:
+        with pytest.raises(ConfigError, match=name):
+            load_settings()
+
+
 def test_missing_secret_fails(monkeypatch) -> None:
     _env(monkeypatch, STEPSALES_VARIANT="gemini", N8N_TOOLS_WEBHOOK_URL="https://x")
     with pytest.raises(ConfigError):
