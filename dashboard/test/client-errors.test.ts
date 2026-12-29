@@ -1478,6 +1478,16 @@ test('Leads: Suche ohne Begriff in der Adresse; Herkunft, Bearbeiten und Anlegen
   assert.equal(ui.byId('lead-edit-phone').value, '');
   assert.match(textOf(ui.byId('lead-edit-status')), /Gespeichert/);
 
+  // Beim Speichern sind die Felder gesperrt; wechselt der Lead inzwischen, steht das Ergebnis nicht beim neuen.
+  ui.byId('lead-edit-phone').value = '030 0000004';
+  const saving = ui.run("changeLead('lead_update')");
+  assert.deepEqual(['lead-edit-phone', 'lead-new-phone'].map((id) => ui.byId(id).disabled), [true, true]);
+  ui.run("Object.assign(leadEdit, { id: 'recTESTLEAD000009', message: null })");
+  await saving;
+  assert.equal(textOf(ui.byId('lead-edit-status')), '');
+  assert.deepEqual(['lead-edit-phone', 'lead-new-phone'].map((id) => ui.byId(id).disabled), [false, false]);
+  ui.run("leadEdit.id = 'recTESTLEAD000001'");
+
   // Zwei Klicks auf „Anlegen“: Während der erste läuft, geht kein zweiter ab.
   answer = () => jsonResponse(409, { ok: false, status: 409, code: 'lead_duplicate', leads: ['recTESTLEAD000002'] });
   ui.byId('lead-new-company').value = 'TEST Beispiel AG';

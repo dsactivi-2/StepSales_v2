@@ -48,8 +48,10 @@ function showLeadMessage(id, message) {
 /** Schickt eine bestätigte Aktion; während sie läuft, sind alle Knöpfe gesperrt. Liefert das Ergebnis oder null. */
 async function sendLeadAction(body, question, messageKey, doneKey) {
   if (leadEdit.busy || !window.confirm(question)) return null;
+  // Inzwischen ein anderer Lead geöffnet: Dort hat das Ergebnis nichts zu suchen.
+  const say = (message) => { if (!body.id || leadEdit.id === body.id) leadEdit[messageKey] = message; };
   leadEdit.busy = true;
-  leadEdit[messageKey] = { key: 'leadedit.saving' };
+  say({ key: 'leadedit.saving' });
   drawLeadEdit();
   let result = null;
   try {
@@ -57,14 +59,14 @@ async function sendLeadAction(body, question, messageKey, doneKey) {
     const answer = await response.json().catch(() => null);
     const code = answer && typeof answer.code === 'string' && /^[a-z0-9_]{1,40}$/.test(answer.code) ? answer.code : '';
     if (response.ok && answer && answer.ok === true) result = answer;
-    else if (response.type === 'opaqueredirect' || ((response.status === 401 || response.status === 403) && !code)) leadEdit[messageKey] = { key: 'banner.session' };
-    else leadEdit[messageKey] = { key: `leadedit.fail.${code}`, params: { code: code || response.status }, lead: answer && Array.isArray(answer.leads) ? answer.leads[0] : '' };
+    else if (response.type === 'opaqueredirect' || ((response.status === 401 || response.status === 403) && !code)) say({ key: 'banner.session' });
+    else say({ key: `leadedit.fail.${code}`, params: { code: code || response.status }, lead: answer && Array.isArray(answer.leads) ? answer.leads[0] : '' });
   } catch {
     // Die Antwort fehlt; die Änderung kann trotzdem angekommen sein.
-    leadEdit[messageKey] = { key: 'leadedit.fail.change_unclear' };
+    say({ key: 'leadedit.fail.change_unclear' });
   }
   leadEdit.busy = false;
-  if (result) leadEdit[messageKey] = { key: result.changed ? doneKey : 'leadedit.unchanged' };
+  if (result) say({ key: result.changed ? doneKey : 'leadedit.unchanged' });
   drawLeadEdit();
   return result;
 }
@@ -142,7 +144,11 @@ function drawLeadEdit() {
   showLeadMessage('lead-edit-status', leadEdit.message);
   const locked = !d || d.dnc || leadEdit.busy;
   $('lead-edit-save').disabled = locked;
-  for (const name of Object.values(LEAD_INPUTS)) $(`lead-edit-${name}`).disabled = !d || d.dnc;
+  // Auch beim Speichern gesperrt: Danach werden die Felder geleert, Getipptes ginge verloren.
+  for (const name of Object.values(LEAD_INPUTS)) {
+    $(`lead-edit-${name}`).disabled = locked;
+    $(`lead-new-${name}`).disabled = leadEdit.busy;
+  }
   $('lead-unlock').hidden = !d || !d.unlockable;
   $('lead-unlock-save').disabled = locked;
   if (!d) {
