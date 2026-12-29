@@ -77,7 +77,7 @@ Die Tabellen A bis G erzeugt `agent/tests/airtable_calls.py` aus dem Quelltext. 
 
 | Workflow | Auslöser | Läufe je Arbeitstag / Wochenendtag | Airtable-Nodes (lesen / schreiben) | direkte HTTP-Aufrufe | ruft auf | üblicher Weg | längster Weg |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Agent-Tools | Webhook | nach Bedarf | 29 (16 / 13) | 0 | Dispatcher, Mail senden, Zahlung | 5 (log_call_outcome (der Sofort-Lauf des Dispatchers danach zählt eigens)) | 15 (send_payment_link, Versand durch Stripe scheitert) |
+| Agent-Tools | Webhook | nach Bedarf | 30 (16 / 14) | 0 | Dispatcher, Mail senden, Zahlung | 5 (log_call_outcome (der Sofort-Lauf des Dispatchers danach zählt eigens)) | 15 (send_payment_link, Versand durch Stripe scheitert) |
 | Alert | Zeitplan `*/10 * * * *` | 144 / 144 | 6 (4 / 2) | 0 | – | 4 (nichts zu melden) | 6 (ein neuer Eintrag, eine Meldung) |
 | Dispatcher | Zeitplan `*/2 8-17 * * 1-5`, Sub-Workflow | 300 / 0, sonst nach Bedarf | 23 (19 / 4) | 0 | – | 14 (Anrufzeit, alle Leitungen belegt) | 22 (wählt, LiveKit lehnt ab (danach Fehler-Stopp)) |
 | Ergebnisabgleich | Zeitplan `*/10 8-19 * * 1-5` | 72 / 0 | 11 (6 / 5) | 0 | – | 5 (nichts zu tun) | 11 (je ein hängender Anruf, verpasster Zweittermin, überfälliger Rückruf) |
@@ -118,6 +118,7 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Agent-Tools | schedule_second_call mit Bestätigungsmail (`schedule_second_call`) | 14 | Load config (1) + Get lead (1) + Find call (1) + Appointment: find existing (1) + Appointment: create record (1) + Appointment: update lead (1) + Mail senden (8) |
 | Agent-Tools | send_payment_link, Rechnung entsteht (`send_payment_link`) | 14 | Load config (1) + Get lead (1) + Find call (1) + Zahlung (11) |
 | Agent-Tools | send_payment_link, Versand durch Stripe scheitert (`send_payment_link_failed`) | 15 | Load config (1) + Get lead (1) + Find call (1) + Zahlung (12) |
+| Agent-Tools | send_payment_link, „Zahlung“ bricht vor der Rechnung ab (`send_payment_link_error`) | 10 | Load config (1) + Get lead (1) + Find call (1) + Zahlung (6) + Payment link: write error log (1) |
 | Agent-Tools | save_billing_address (`save_billing_address`) | 4 | Load config (1) + Get lead (1) + Find call (1) + Billing address: update lead (1) |
 | Agent-Tools | log_call_outcome (der Sofort-Lauf des Dispatchers danach zählt eigens) (`log_call_outcome`) | 5 | Load config (1) + Get lead (1) + Find call (1) + Outcome: store call (1) + Outcome: update lead (1) |
 | Agent-Tools | log_call_outcome, eingehender Anruf eines Leads mit Kampagne (#639) (`log_call_outcome_inbound`) | 6 | Load config (1) + Get lead (1) + Find call (1) + Outcome: find campaign (1) + Outcome: store call (1) + Outcome: update lead (1) |
@@ -177,6 +178,7 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Vorschlag umsetzen | ein Vorschlag angenommen, eine Regel geändert (`apply`) | 9 | Find open proposals (1) + Load config (1) + Find applied proposals (1) + Find rules (1) + Re-read rules (1) + Mark proposals before write (1, je n) + Update rule terms (1, je n) + Update proposals (1, je n) + Log run (1) |
 | Zahlung | Rechnung anlegen (`invoice`) | 11 | Invoice: load config (1) + Invoice: find offer (1) + Invoice: find payment (1) + Invoice: find follow-up (1) + Invoice: get lead (1) + Invoice: find lead offers (1) + Invoice: recheck payment (1) + Invoice: store payment (1) + Invoice: update offer (1) + Invoice: update lead (1) + Invoice: store follow-up (1) |
 | Zahlung | Rechnung anlegen, Versand durch Stripe scheitert (`invoice_send_failed`) | 12 | Invoice: load config (1) + Invoice: find offer (1) + Invoice: find payment (1) + Invoice: find follow-up (1) + Invoice: get lead (1) + Invoice: find lead offers (1) + Invoice: recheck payment (1) + Invoice: store payment (1) + Invoice: update offer (1) + Invoice: update lead (1) + Invoice: store follow-up (1) + Invoice: write send log (1) |
+| Zahlung | Rechnung anlegen, Stripe lehnt ab (`invoice_aborted`) | 6 | Invoice: load config (1) + Invoice: find offer (1) + Invoice: find payment (1) + Invoice: find follow-up (1) + Invoice: get lead (1) + Invoice: find lead offers (1) |
 | Zahlung | Rechnung gesperrt (`invoice_blocked`) | 7 | Invoice: load config (1) + Invoice: find offer (1) + Invoice: find payment (1) + Invoice: find follow-up (1) + Invoice: get lead (1) + Invoice: find lead offers (1) + Invoice: write block log (1) |
 | Zahlung | Stripe meldet bezahlt (`webhook_paid`) | 4 | Webhook: find payment (1) + Webhook: update offer (1) + Webhook: update lead (1) + Webhook: update payment (1) |
 | Zahlung | Stripe meldet anderen Betrag (`webhook_mismatch`) | 3 | Webhook: find payment (1) + Webhook: write log (1) + Webhook: mark mismatch (1) |

@@ -19,6 +19,14 @@ const LOG_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns:
 const FU_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['FU-ID'], schema: [{ id: 'FU-ID', displayName: 'FU-ID', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] };
 const AUTO = { mappingMode: 'autoMapInputData', value: {} };
 const REF_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['Zahlungs-Ref'], schema: [{ id: 'Zahlungs-Ref', displayName: 'Zahlungs-Ref', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] };
+// Stripe-Listen: höchstens 100 Rechnungen je Seite (docs.stripe.com/api/invoices/list). Weiterblättern bis has_more = false,
+// höchstens 20 Seiten; steht has_more danach noch auf true, muss der nächste Node das melden. Ausgabe: ein Eintrag je Seite.
+const STRIPE_PAGES = { pagination: {
+  paginationMode: 'updateAParameterInEachRequest',
+  parameters: { parameters: [{ type: 'qs', name: 'starting_after', value: expr('{{ $response.body?.data?.at(-1)?.id }}') }] },
+  paginationCompleteWhen: 'other', completeExpression: expr('{{ !$response.body.has_more }}'),
+  limitPagesFetched: true, maxRequests: 20
+} };
 const COND = { caseSensitive: true, leftValue: '', typeValidation: 'strict' };
 
 // =====================================================================
@@ -171,28 +179,107 @@ const ref = 'SS-' + offer.id + '-' + offer['Angebot-ID'].replace(/[^A-Za-z0-9]/g
 const leistung = DateTime.now().setZone(cfg.timezone || 'Europe/Berlin').toFormat('dd.MM.yyyy');
 const brand = cfg.rechnung_fusszeile || 'StepSales, eine Marke der Step2Job GmbH';
 const enc = (pairs) => pairs.map((p) => encodeURIComponent(p[0]) + '=' + encodeURIComponent(String(p[1]))).join('&');
+// #889: Beim Aktualisieren eines Entwurfs nimmt Stripe die Währung und pending_invoice_items_behavior nicht an.
+const createOnly = [['currency', 'eur'], ['pending_invoice_items_behavior', 'exclude']];
+const invoicePairs = [['collection_method', 'send_invoice'], ['days_until_due', days], ['auto_advance', 'false'], ['default_tax_rates[]', taxRate], ['footer', brand], ['description', 'StepSales, eine Marke der Step2Job GmbH · Angebot ' + offer['Angebot-ID']], ['custom_fields[0][name]', 'Leistungsdatum'], ['custom_fields[0][value]', leistung], ['rendering[pdf][page_size]', 'a4']];
+// Eine Rechnung ist nie älter als ihr Angebot; eine Stunde Luft für Uhrabweichung.
+const offerMade = Date.parse($('Invoice: find offer').first().json.createdTime);
 const meta = [['metadata[stepsales]', '1'], ['metadata[angebot_id]', offer['Angebot-ID']], ['metadata[lead_id]', lead.id], ['metadata[zahlungs_ref]', ref]];
 return [{ json: {
   _action: 'create',
   ref: ref,
   idem: ref,
+  lookup_url: 'https://api.stripe.com/v1/invoices?limit=100' + (offerMade ? '&created[gte]=' + (Math.floor(offerMade / 1000) - 3600) : ''),
+  billing: { email: email, name: recipient, line1: street, postal_code: plz, city: city },
+  offer_no: offer['Angebot-ID'],
   test: isTest,
   email: email,
   offer_id: offer.id,
   lead_id: lead.id,
   customer_form: enc([['email', email], ['name', recipient], ['address[line1]', street], ['address[postal_code]', plz], ['address[city]', city], ['address[country]', 'DE'], ['preferred_locales[]', 'de']].concat(meta)),
-  invoice_form: enc([['collection_method', 'send_invoice'], ['days_until_due', days], ['currency', 'eur'], ['auto_advance', 'false'], ['pending_invoice_items_behavior', 'exclude'], ['default_tax_rates[]', taxRate], ['footer', brand], ['description', 'StepSales, eine Marke der Step2Job GmbH · Angebot ' + offer['Angebot-ID']], ['custom_fields[0][name]', 'Leistungsdatum'], ['custom_fields[0][value]', leistung], ['rendering[pdf][page_size]', 'a4']].concat(meta)),
-  // erste Position behält den Schlüssel „-item“ (Wiederholungen alter Läufe bleiben idempotent)
-  items: lines.map((l, i) => ({ key: ref + '-item' + (i ? '-' + i : ''), form: enc([['amount', l.amount], ['currency', 'eur'], ['description', l.description]]) })),
+  invoice_form: enc(createOnly.concat(invoicePairs, meta)),
+  invoice_update_form: enc(invoicePairs.concat(meta)),
+  // Schlüssel-Endung je Position; „Invoice: items“ setzt den Schlüssel des Angebots davor
+  items: lines.map((l, i) => ({ key: '-item' + (i ? '-' + i : ''), amount: l.amount, description: l.description, form: enc([['amount', l.amount], ['currency', 'eur'], ['description', l.description]]) })),
 } }];`
     }
   },
-  output: [{ json: { _action: 'create', ref: 'SS-callTEST0001createoffer2', idem: 'SS-callTEST0001createoffer2', test: true, email: 'kunde@example.com', offer_id: 'recOFFER000000001', lead_id: 'recTESTLEAD000001', customer_form: 'email=x', invoice_form: 'currency=eur', items: [{ key: 'SS-callTEST0001createoffer2-item', form: 'amount=149000' }] } }]
+  output: [{ json: { _action: 'create', ref: 'SS-callTEST0001createoffer2', idem: 'SS-callTEST0001createoffer2', test: true, email: 'kunde@example.com', offer_id: 'recOFFER000000001', lead_id: 'recTESTLEAD000001', customer_form: 'email=x', invoice_form: 'currency=eur', items: [{ key: '-item', form: 'amount=149000' }] } }]
 });
 
 const invCanCreate = ifElse({
   version: 2.2,
   config: { name: 'Invoice: create?', parameters: { conditions: { options: COND, conditions: [{ leftValue: expr('{{ $json._action }}'), operator: { type: 'string', operation: 'equals' }, rightValue: 'create' }], combinator: 'and' } } }
+});
+
+// #889: Gibt es zu diesem Angebot schon eine Rechnung in Stripe (früherer Lauf abgebrochen, bevor die Zahlung in Airtable
+// stand)? Über die Liste, nicht über /search: Die Suche hinkt laut Stripe hinterher (docs.stripe.com/search, gelesen 2026-12-29).
+const invFind = node({
+  type: 'n8n-nodes-base.httpRequest',
+  version: 4.2,
+  config: {
+    name: 'Stripe: find invoices',
+    parameters: { method: 'GET', url: expr("{{ $('Invoice: prepare').first().json.lookup_url }}"), authentication: 'predefinedCredentialType', nodeCredentialType: 'stripeApi', options: { pagination: STRIPE_PAGES } },
+    credentials: STRIPE
+  },
+  output: [{ json: { data: [], has_more: false } }]
+});
+
+const invLookup = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Invoice: lookup',
+    notes: 'Entscheidet: neue Rechnung, Entwurf weiterführen, offene Rechnung übernehmen oder ablehnen. Nie eine zweite gültige Rechnung zum selben Angebot (#889).',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const p = $('Invoice: prepare').first().json;
+const pages = $('Stripe: find invoices').all().map((i) => i.json);
+const review = (code, message, detail) => [{ json: { _action: 'reply', response: { ok: false, error: { code: code, message: message } }, _log: { 'Kurztext': 'Rechnung prüfen (' + code + ') · ' + p.offer_no, 'Zeit': DateTime.now().toUTC().toISO(), 'Stufe': 'error', 'Quelle': 'stripe', 'Workflow': 'StepSales – Zahlung', 'Meldung': detail + ' Es wurde nichts angelegt und nichts verschickt.', 'Lead-ID': p.lead_id, 'Testdaten': p.test } } }];
+const manual = 'Zu diesem Angebot konnte gerade keine Rechnung verschickt werden. Nicht als verschickt melden.';
+if (pages.some((r) => !Array.isArray(r.data)) || !pages.length || pages[pages.length - 1].has_more) return review('invoice_needs_review', manual, 'Rechnungsliste von Stripe unvollständig: Ob es zum Angebot schon eine Rechnung gibt, ist nicht sicher.');
+const same = [].concat(...pages.map((r) => r.data)).filter((i) => i.metadata && i.metadata.zahlungs_ref === p.ref);
+const live = same.filter((i) => i.status !== 'void');
+const ids = live.map((i) => i.id + ' (' + i.status + ')').join(', ');
+if (live.length > 1) return review('invoice_needs_review', manual, 'Mehrere Rechnungen zum Angebot in Stripe: ' + ids + '.');
+const inv = live[0];
+if (inv && inv.status === 'paid') return review('already_paid', 'Angebot ist bereits bezahlt', 'Stripe-Rechnung ' + ids + ' ist bezahlt, in Airtable fehlt die Zahlung.');
+if (inv && inv.status === 'open') {
+  // Empfänger und Anschrift sind nach dem Finalisieren fest (docs.stripe.com/api/invoices/object, customer_email).
+  const a = inv.customer_address || {};
+  const now = [p.billing.email.toLowerCase(), p.billing.name, p.billing.line1, p.billing.postal_code, p.billing.city];
+  const then = [String(inv.customer_email || '').toLowerCase(), inv.customer_name, a.line1, a.postal_code, a.city];
+  if (now.some((v, i) => v !== (then[i] || ''))) return review('invoice_recipient_differs', 'Zu diesem Angebot gibt es schon eine Rechnung mit anderer E-Mail oder Anschrift. Sie lässt sich nicht mehr ändern und wurde nicht verschickt.', 'Offene Stripe-Rechnung ' + ids + ' trägt andere Empfängerdaten als der Lead. In Stripe stornieren (void), dann erneut senden.');
+  return [{ json: { _action: 'open', invoice: inv, idem: p.idem } }];
+}
+if (inv && inv.status !== 'draft') return review('invoice_needs_review', manual, 'Stripe-Rechnung zum Angebot ist weder offen noch Entwurf: ' + ids + '.');
+// Schlüssel aus dem Inhalt (FNV-1a, wie in „Inbound“): Derselbe Schlüssel mit anderem Inhalt ist bei Stripe ein Fehler.
+let h = 0x811c9dc5;
+for (let i = 0; i < p.customer_form.length; i += 1) h = Math.imul(h ^ p.customer_form.charCodeAt(i), 0x01000193);
+const content = (h >>> 0).toString(16).padStart(8, '0');
+// Nach einer Stornierung ein neuer Schlüssel, sonst käme bis zu 24 Stunden lang die stornierte Rechnung zurück.
+const idem = p.idem + same.map((i) => '-' + i.id).slice(0, inv ? 0 : 1).join('');
+const api = 'https://api.stripe.com/v1/';
+// Der Schlüssel der neuen Rechnung hängt nur am Angebot: Gleichzeitige Läufe bekommen dieselbe Rechnung oder einen Fehler.
+if (!inv) return [{ json: { _action: 'create', is_new: true, idem: idem, customer_url: api + 'customers', customer_key: idem + '-cus-' + content, invoice_url: api + 'invoices', invoice_key: idem + '-inv', invoice_form: p.invoice_form, finalize_key: idem + '-fin-' + content } }];
+// Ein Entwurf übernimmt E-Mail und Anschrift bis zum Finalisieren vom Kunden. Schlüssel je Lauf, damit keine alte Antwort zurückkommt.
+const upd = idem + '-upd-' + DateTime.now().toMillis();
+return [{ json: { _action: 'create', is_new: false, idem: idem, customer_url: api + 'customers/' + inv.customer, customer_key: upd + '-cus', invoice_url: api + 'invoices/' + inv.id, invoice_key: upd + '-inv', invoice_form: p.invoice_update_form, finalize_key: idem + '-fin-' + content } }];`
+    }
+  },
+  output: [{ json: { _action: 'create', is_new: true, idem: 'SS-callTEST0001createoffer2', customer_url: 'https://api.stripe.com/v1/customers', customer_key: 'x-cus', invoice_url: 'https://api.stripe.com/v1/invoices', invoice_key: 'x-inv', invoice_form: 'currency=eur', finalize_key: 'x-fin' } }]
+});
+
+const invRoute = switchCase({
+  version: 3.2,
+  config: {
+    name: 'Invoice: route',
+    parameters: { rules: { values: [
+      { outputKey: 'create', renameOutput: true, conditions: { options: COND, conditions: [{ leftValue: expr('{{ $json._action }}'), operator: { type: 'string', operation: 'equals' }, rightValue: 'create' }], combinator: 'and' } },
+      { outputKey: 'open', renameOutput: true, conditions: { options: COND, conditions: [{ leftValue: expr('{{ $json._action }}'), operator: { type: 'string', operation: 'equals' }, rightValue: 'open' }], combinator: 'and' } },
+      { outputKey: 'reply', renameOutput: true, conditions: { options: COND, conditions: [{ leftValue: expr('{{ $json._action }}'), operator: { type: 'string', operation: 'equals' }, rightValue: 'reply' }], combinator: 'and' } }
+    ] } }
+  }
 });
 
 const invCustomer = node({
@@ -201,8 +288,8 @@ const invCustomer = node({
   config: {
     name: 'Stripe: create customer',
     parameters: {
-      method: 'POST', url: 'https://api.stripe.com/v1/customers', authentication: 'predefinedCredentialType', nodeCredentialType: 'stripeApi',
-      sendHeaders: true, headerParameters: { parameters: [{ name: 'Idempotency-Key', value: expr("{{ $('Invoice: prepare').first().json.idem }}-cus") }] },
+      method: 'POST', url: expr("{{ $('Invoice: lookup').first().json.customer_url }}"), authentication: 'predefinedCredentialType', nodeCredentialType: 'stripeApi',
+      sendHeaders: true, headerParameters: { parameters: [{ name: 'Idempotency-Key', value: expr("{{ $('Invoice: lookup').first().json.customer_key }}") }] },
       sendBody: true, contentType: 'raw', rawContentType: 'application/x-www-form-urlencoded', body: expr("{{ $('Invoice: prepare').first().json.customer_form }}"),
       options: {}
     },
@@ -234,9 +321,9 @@ const invInvoice = node({
   config: {
     name: 'Stripe: create invoice',
     parameters: {
-      method: 'POST', url: 'https://api.stripe.com/v1/invoices', authentication: 'predefinedCredentialType', nodeCredentialType: 'stripeApi',
-      sendHeaders: true, headerParameters: { parameters: [{ name: 'Idempotency-Key', value: expr("{{ $('Invoice: prepare').first().json.idem }}-inv") }] },
-      sendBody: true, contentType: 'raw', rawContentType: 'application/x-www-form-urlencoded', body: expr("customer={{ $json.id }}&{{ $('Invoice: prepare').first().json.invoice_form }}"),
+      method: 'POST', url: expr("{{ $('Invoice: lookup').first().json.invoice_url }}"), authentication: 'predefinedCredentialType', nodeCredentialType: 'stripeApi',
+      sendHeaders: true, headerParameters: { parameters: [{ name: 'Idempotency-Key', value: expr("{{ $('Invoice: lookup').first().json.invoice_key }}") }] },
+      sendBody: true, contentType: 'raw', rawContentType: 'application/x-www-form-urlencoded', body: expr("{{ $('Invoice: lookup').first().json.is_new ? 'customer=' + $json.id + '&' : '' }}{{ $('Invoice: lookup').first().json.invoice_form }}"),
       options: {}
     },
     credentials: STRIPE
@@ -250,9 +337,26 @@ const invItems = node({
   config: {
     name: 'Invoice: items',
     parameters: { mode: 'runOnceForAllItems', jsCode: `const inv = $('Stripe: create invoice').first().json;
-return $('Invoice: prepare').first().json.items.map((it) => ({ json: { key: it.key, body: 'customer=' + encodeURIComponent(inv.customer) + '&invoice=' + encodeURIComponent(inv.id) + '&' + it.form } }));` }
+const idem = $('Invoice: lookup').first().json.idem;
+// #889: Ein weitergeführter Entwurf kann Positionen schon haben. Nur fehlende anlegen, sonst stünden sie doppelt darauf.
+const there = inv.lines || {};
+if (there.has_more) throw new Error('Entwurf ' + inv.id + ' hat mehr Positionen, als Stripe mitliefert – von Hand prüfen');
+const left = (there.data || []).slice();
+const missing = $('Invoice: prepare').first().json.items.filter((it) => {
+  const i = left.findIndex((l) => l.amount === it.amount && l.description === it.description);
+  if (i >= 0) left.splice(i, 1);
+  return i < 0;
+});
+if (left.length) throw new Error('Entwurf ' + inv.id + ' hat fremde Positionen – von Hand prüfen');
+if (!missing.length) return [{ json: { key: '' } }];
+return missing.map((it) => ({ json: { key: idem + it.key, body: 'customer=' + encodeURIComponent(inv.customer) + '&invoice=' + encodeURIComponent(inv.id) + '&' + it.form } }));` }
   },
   output: [{ json: { key: 'SS-callTEST0001createoffer2-item', body: 'customer=cus_TEST000000001&invoice=in_TEST000000001&amount=149000' } }]
+});
+
+const invHasItem = ifElse({
+  version: 2.2,
+  config: { name: 'Invoice: add item?', parameters: { conditions: { options: COND, conditions: [{ leftValue: expr('{{ $json.key }}'), operator: { type: 'string', operation: 'notEmpty', singleValue: true } }], combinator: 'and' } } }
 });
 
 const invItem = node({
@@ -278,11 +382,20 @@ const invFinalize = node({
     name: 'Stripe: finalize invoice', executeOnce: true,
     parameters: {
       method: 'POST', url: expr("https://api.stripe.com/v1/invoices/{{ $('Stripe: create invoice').first().json.id }}/finalize"), authentication: 'predefinedCredentialType', nodeCredentialType: 'stripeApi',
-      sendHeaders: true, headerParameters: { parameters: [{ name: 'Idempotency-Key', value: expr("{{ $('Invoice: prepare').first().json.idem }}-fin") }] },
+      sendHeaders: true, headerParameters: { parameters: [{ name: 'Idempotency-Key', value: expr("{{ $('Invoice: lookup').first().json.finalize_key }}") }] },
       options: {}
     },
     credentials: STRIPE
   },
+  output: [{ json: { id: 'in_TEST000000001', status: 'open', total: 177310, currency: 'eur', livemode: false, due_date: 1765000000, hosted_invoice_url: 'https://invoice.stripe.com/i/test', number: 'TEST-0001' } }]
+});
+
+// Ab hier gleich, ob die Rechnung gerade finalisiert wurde oder aus einem abgebrochenen Lauf schon offen ist.
+const invFinalized = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: { name: 'Invoice: finalized', parameters: { mode: 'runOnceForAllItems', jsCode: `const l = $('Invoice: lookup').first().json;
+return [{ json: l._action === 'open' ? l.invoice : $('Stripe: finalize invoice').first().json }];` } },
   output: [{ json: { id: 'in_TEST000000001', status: 'open', total: 177310, currency: 'eur', livemode: false, due_date: 1765000000, hosted_invoice_url: 'https://invoice.stripe.com/i/test', number: 'TEST-0001' } }]
 });
 
@@ -293,7 +406,7 @@ const invRecheck = node({
   version: 2.2,
   config: {
     name: 'Invoice: recheck payment', executeOnce: true, alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ZAHLUNGEN, returnAll: false, limit: 5, filterByFormula: expr("{Zahlungs-Ref}='{{ String($('Stripe: finalize invoice').first().json.id || '').replace(/[^A-Za-z0-9_]/g, '') }}'"), options: { fields: ['Zahlungs-Ref', 'Status'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ZAHLUNGEN, returnAll: false, limit: 5, filterByFormula: expr("{Zahlungs-Ref}='{{ String($('Invoice: finalized').first().json.id || '').replace(/[^A-Za-z0-9_]/g, '') }}'"), options: { fields: ['Zahlungs-Ref', 'Status'] } },
     credentials: AT
   },
   output: [{ json: {} }]
@@ -307,7 +420,7 @@ const invRecord = node({
     parameters: {
       mode: 'runOnceForAllItems',
       jsCode: `const p = $('Invoice: prepare').first().json;
-const inv = $('Stripe: finalize invoice').first().json;
+const inv = $('Invoice: finalized').first().json;
 if (inv.status !== 'open' || !inv.hosted_invoice_url || !(inv.total > 0)) throw new Error('Stripe-Rechnung nicht offen oder ohne Link: ' + inv.id);
 if (inv.livemode === p.test) throw new Error('Stripe-Modus passt nicht zu Testdaten (livemode=' + inv.livemode + ', Testdaten=' + p.test + ')');
 const amount = inv.total / 100;
@@ -341,8 +454,8 @@ const invPaymentPayload = node({
 const invStorePayment = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  // #522 (M15): Upsert über Zahlungs-Ref (= Stripe-Rechnungs-ID). Zwei Läufe für dasselbe Angebot bekommen von Stripe dieselbe
-  // Rechnung (Idempotency-Key) und schreiben dieselbe Zeile, statt zwei Zeilen mit gleicher Ref anzulegen.
+  // #522 (M15): Upsert über Zahlungs-Ref (= Stripe-Rechnungs-ID). Zwei gleiche Läufe für dasselbe Angebot bekommen von Stripe
+  // dieselbe Rechnung (Idempotency-Key) und schreiben dieselbe Zeile, statt zwei Zeilen mit gleicher Ref anzulegen.
   config: { name: 'Invoice: store payment', parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_ZAHLUNGEN, columns: REF_MATCH, options: { typecast: true } }, credentials: AT }
 });
 
@@ -389,7 +502,7 @@ const invResult = node({
 const invReply = node({
   type: 'n8n-nodes-base.code',
   version: 2,
-  config: { name: 'Invoice: reply', parameters: { mode: 'runOnceForAllItems', jsCode: `return [{ json: $('Invoice: prepare').first().json.response }];` } }
+  config: { name: 'Invoice: reply', parameters: { mode: 'runOnceForAllItems', jsCode: `return [{ json: ($('Invoice: lookup').isExecuted ? $('Invoice: lookup') : $('Invoice: prepare')).first().json.response }];` } }
 });
 
 // Versand durch Stripe (ADR-0024). Steht hinter dem Speichern in Airtable: Der Webhook findet die Zahlung auch dann, wenn der Versand scheitert.
@@ -400,8 +513,8 @@ const invSend = node({
     name: 'Stripe: send invoice',
     notes: 'Stripe verschickt die Rechnung mit PDF und Bezahllink an die E-Mail des Stripe-Kunden. Fehler brechen nicht ab: „Invoice: after send“ wertet die Antwort aus.',
     parameters: {
-      method: 'POST', url: expr("https://api.stripe.com/v1/invoices/{{ $('Stripe: finalize invoice').first().json.id }}/send"), authentication: 'predefinedCredentialType', nodeCredentialType: 'stripeApi',
-      sendHeaders: true, headerParameters: { parameters: [{ name: 'Idempotency-Key', value: expr("{{ $('Invoice: prepare').first().json.idem }}-send") }] },
+      method: 'POST', url: expr("https://api.stripe.com/v1/invoices/{{ $('Invoice: finalized').first().json.id }}/send"), authentication: 'predefinedCredentialType', nodeCredentialType: 'stripeApi',
+      sendHeaders: true, headerParameters: { parameters: [{ name: 'Idempotency-Key', value: expr("{{ $('Invoice: lookup').first().json.idem }}-send") }] },
       options: { response: { response: { fullResponse: true, neverError: true } } }
     },
     credentials: STRIPE
@@ -472,13 +585,13 @@ const invSendLog = node({
 
 const invBlocked = ifElse({
   version: 2.2,
-  config: { name: 'Invoice: blocked?', parameters: { conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Invoice: prepare').first().json._log ? 'log' : '' }}"), operator: { type: 'string', operation: 'equals' }, rightValue: 'log' }], combinator: 'and' } } }
+  config: { name: 'Invoice: blocked?', parameters: { conditions: { options: COND, conditions: [{ leftValue: expr("{{ $json._log ? 'log' : '' }}"), operator: { type: 'string', operation: 'equals' }, rightValue: 'log' }], combinator: 'and' } } }
 });
 
 const invBlockLogPayload = node({
   type: 'n8n-nodes-base.code',
   version: 2,
-  config: { name: 'Invoice: block log payload', parameters: { mode: 'runOnceForAllItems', jsCode: `return [{ json: $('Invoice: prepare').first().json._log }];` } }
+  config: { name: 'Invoice: block log payload', parameters: { mode: 'runOnceForAllItems', jsCode: `return [{ json: $input.first().json._log }];` } }
 });
 
 const invBlockLog = node({
@@ -921,19 +1034,26 @@ const dailyLog = node({
   config: { name: 'Daily: write log', parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: LOG_MATCH, options: { typecast: true } }, credentials: AT }
 });
 
-const note = sticky('## StepSales – Zahlung (#20)\nA) Sub-Workflow „Create invoice“: Angebot → Stripe-Rechnung (send_invoice, Zahlungsziel Config.zahlungsziel_tage, Online-Bezahlseite) → Zahlungen pending, Angebot/Lead payment_pending → Stripe verschickt die Rechnung (/send) → Follow-ups payment_link sent/failed. Nur mit Config.payment_enabled = true. Sperren vor jedem Stripe-Aufruf: DNC, Testbetrieb (nur Testdaten), Rechnungsanschrift am Lead vollständig (ADR-0024, ADR-0025).\nB) Webhook /webhook/stepsales-stripe: erst Signatur (Stripe-Signature über den Rohtext, höchstens 5 Minuten alt, Credential „StepSales Stripe Webhook Test“), dann Abfrage des Events bei Stripe, nur invoice.paid, Betrag = erwartet, Idempotenz über Stripe Event-ID → paid (erst Angebot und Lead, die Zahlung zuletzt). Einziger Weg zu paid (ADR-0006).\nC) Täglich: überfällige Rechnungen und bezahlte ohne Webhook → Fehler-Log. Bucht nie.', [createInvoice, stripeWebhook, daily], { color: 4 });
+const note = sticky('## StepSales – Zahlung (#20)\nA) Sub-Workflow „Create invoice“: Angebot → Stripe-Rechnung (send_invoice, Zahlungsziel Config.zahlungsziel_tage, Online-Bezahlseite) → Zahlungen pending, Angebot/Lead payment_pending → Stripe verschickt die Rechnung (/send) → Follow-ups payment_link sent/failed. Nur mit Config.payment_enabled = true. Sperren vor jedem Stripe-Aufruf: DNC, Testbetrieb (nur Testdaten), Rechnungsanschrift am Lead vollständig (ADR-0024, ADR-0025). Vor dem Anlegen sucht der Lauf eine vorhandene Rechnung zum Angebot und führt sie weiter (#889).\nB) Webhook /webhook/stepsales-stripe: erst Signatur (Stripe-Signature über den Rohtext, höchstens 5 Minuten alt, Credential „StepSales Stripe Webhook Test“), dann Abfrage des Events bei Stripe, nur invoice.paid, Betrag = erwartet, Idempotenz über Stripe Event-ID → paid (erst Angebot und Lead, die Zahlung zuletzt). Einziger Weg zu paid (ADR-0006).\nC) Täglich: überfällige Rechnungen und bezahlte ohne Webhook → Fehler-Log. Bucht nie.', [createInvoice, stripeWebhook, daily], { color: 4 });
 
 export default workflow('stepsales-zahlung', 'StepSales – Zahlung')
   .add(createInvoice)
   .to(invLoadConfig.to(invFindOffer.to(invFindPayment.to(invFindFollowup.to(invFindLead.to(invFindLeadOffers.to(invPrepare.to(invCanCreate
-    .onTrue(invCustomer.to(invCheckMode.to(invInvoice.to(invItems.to(invItem.to(invFinalize.to(invRecheck.to(invRecord.to(invPaymentPayload.to(invStorePayment.to(invOfferNeeded
-      .onTrue(invOfferPayload.to(invUpdateOffer.to(invLeadNeeded
-        .onTrue(invLeadPayload.to(invUpdateLead.to(invSend)))
-        .onFalse(invSend))))
-      .onFalse(invSend))))))))))))
+    .onTrue(invFind.to(invLookup.to(invRoute
+      .onCase(0, invCustomer.to(invCheckMode.to(invInvoice.to(invItems.to(invHasItem
+        .onTrue(invItem.to(invFinalize.to(invFinalized)))
+        .onFalse(invFinalize))))))
+      .onCase(1, invFinalized)
+      .onCase(2, invBlocked))))
     .onFalse(invBlocked
       .onTrue(invBlockLogPayload.to(invBlockLog.to(invReply)))
       .onFalse(invReply))))))))))
+  .add(invFinalized)
+  .to(invRecheck.to(invRecord.to(invPaymentPayload.to(invStorePayment.to(invOfferNeeded
+    .onTrue(invOfferPayload.to(invUpdateOffer.to(invLeadNeeded
+      .onTrue(invLeadPayload.to(invUpdateLead.to(invSend)))
+      .onFalse(invSend))))
+    .onFalse(invSend))))))
   .add(invSend)
   .to(invAfterSend.to(invFuPayload.to(invStoreFu.to(invSendOk
     .onTrue(invResult)

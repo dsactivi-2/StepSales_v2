@@ -71,5 +71,5 @@ Erst nach erfolgreichem Test und „bestätige“ von Denis oder Adel: Live-Schl
 ### Rückweg
 
 - **Zahlungen stoppen:** nur `Config.payment_enabled` = `false`. Offene Rechnungen werden weiter gebucht.
-- **Ganz zurück auf den Testmodus:** erst, wenn keine Live-Rechnung mehr offen ist. Dann in Stripe den Live-Endpunkt „StepSales Zahlung Live“ ausschalten, in n8n die acht Stripe-Nodes zurück auf „StepSales Stripe Test“ und „Sign payload“ zurück auf „StepSales Stripe Webhook Test“ stellen und `Config.stripe_tax_rate_id` wieder auf den Testwert `txr_1UiaEtA6AybeMN1RkHw8sAs0` setzen. Der alte Live-Endpunkt „StepSales Zahlung Test“ bleibt aus.
+- **Ganz zurück auf den Testmodus:** erst, wenn keine Live-Rechnung mehr offen ist. Dann in Stripe den Live-Endpunkt „StepSales Zahlung Live“ ausschalten, in n8n alle Stripe-Nodes zurück auf „StepSales Stripe Test“ und „Sign payload“ zurück auf „StepSales Stripe Webhook Test“ stellen und `Config.stripe_tax_rate_id` wieder auf den Testwert `txr_1UiaEtA6AybeMN1RkHw8sAs0` setzen. Der alte Live-Endpunkt „StepSales Zahlung Test“ bleibt aus.
 - **Erstattung:** kommt in Airtable nicht an; Zahlung, Angebot und Lead von Hand nachtragen.

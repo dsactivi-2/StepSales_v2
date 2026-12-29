@@ -1216,6 +1216,8 @@ const paymentInvoice = node({
   version: 1.4,
   config: {
     name: 'Payment link: create invoice',
+    notes: '#889: Bricht „Zahlung“ ab (z. B. Stripe lehnt ab), bekommt die Agentin ok:false und das Fehler-Log einen Eintrag. Ein einzelner Rechnungsfehler soll nicht über den Fehler-Stopp das Wählen stoppen.',
+    onError: 'continueRegularOutput',
     parameters: { source: 'database', workflowId: ZAHLUNG_WF, mode: 'once', options: { waitForSubWorkflow: true } }
   },
   output: [{ json: { ok: true, data: { payment_ref: 'in_TEST000000001', invoice_number: 'SA-0001', amount: 1773.1, due_date: '2026-12-10', existing: false, sent: true } } }]
@@ -1231,7 +1233,7 @@ const paymentResult = node({
       jsCode: `const c = $('Payment link: check').first().json;
 if (c._action !== 'invoice') return [{ json: c._response }];
 const r = $('Payment link: create invoice').first().json;
-if (!r || typeof r.ok !== 'boolean') return [{ json: { ok: false, error: { code: 'payment_failed', message: 'Zahlungs-Baustein ohne Antwort' } } }];
+if (!r || typeof r.ok !== 'boolean') return [{ json: { ok: false, error: { code: 'payment_failed', message: 'Die Rechnung konnte gerade nicht erstellt werden. Dem Kunden sagen, dass es technisch nicht geklappt hat, und sie nicht als verschickt melden.' } } }];
 if (!r.ok) return [{ json: r }];
 const d = r.data || {};
 // Versand nicht belegt (sent fehlt oder ist nicht true): nie als verschickt melden. Gilt für die offene Rechnung aus einem
@@ -1243,6 +1245,35 @@ return [{ json: { ok: true, data: { payment_ref: d.payment_ref, status: d.existi
     }
   },
   output: [{ json: { ok: true, data: { payment_ref: 'in_TEST000000001', status: 'sent' } } }]
+});
+
+const paymentErrorEntry = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: { name: 'Payment link: error entry', parameters: { mode: 'runOnceForAllItems', jsCode: `const r = $('Payment link: create invoice').first().json || {};
+if (typeof r.ok === 'boolean') return [];
+const c = $('Payment link: check').first().json;
+const lead = $('Get lead').first().json;
+const why = String((r.error && r.error.message) || r.error || 'keine Antwort').slice(0, 300);
+return [{ json: { 'Kurztext': 'Rechnung fehlgeschlagen · ' + c.angebot_id, 'Zeit': DateTime.now().toUTC().toISO(), 'Stufe': 'error', 'Quelle': 'n8n', 'Workflow': 'StepSales – Agent-Tools', 'Meldung': '„Zahlung“ ist abgebrochen: ' + why + '. Lauf in n8n und Rechnung in Stripe prüfen.', 'Lead-ID': c.lead_id, 'Testdaten': (lead.fields || lead)['Testdaten'] === true } }];` } },
+  output: [{ json: { Kurztext: 'Rechnung fehlgeschlagen · call-TEST-0001:create_offer:2', Stufe: 'error' } }]
+});
+
+const paymentErrorLog = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Payment link: write error log',
+    onError: 'continueRegularOutput',
+    retryOnFail: true,
+    parameters: {
+      resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG,
+      columns: { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['Kurztext'], schema: [{ id: 'Kurztext', displayName: 'Kurztext', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] },
+      options: { typecast: true }
+    },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recLOG00000000001' } }]
 });
 
 // save_billing_address (#143, ADR-0025): im Gespräch bestätigte Rechnungsanschrift am Lead speichern.
@@ -2191,6 +2222,8 @@ export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
   .to(outcomeRefill)
   .add(outcomeUpdateLead)
   .to(outcomeHuman.to(outcomeHumanLog))
+  .add(paymentInvoice)
+  .to(paymentErrorEntry.to(paymentErrorLog))
   .add(outcomeResult)
   .to(outcomeQuestions.to(outcomeStoreQuestions))
   .add(terminBuild)
@@ -2206,7 +2239,7 @@ export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
   .group('create_offer', [offerFindExisting, offerFindChannels, offerFindActions, offerDecide, offerRoute, offerCreate, offerLeadPayload, offerUpdateLead, offerResult], { description: 'Nur Kanal-Positionen (kanal_ids), Rabatt ≤ Max, Begründung Pflicht, Endpreis serverseitig, Angebot-ID = Idempotency-Key.' })
   .group('send_followup', [fuFindOffer, fuChannels, fuPrepare, fuCanSend, fuSendMail, fuOfferSent, fuOfferPayload, fuUpdateOffer, fuResult], { description: 'Angebot/Recap/Material über Mail senden, nur mit email_confirmed (#523); Angebot danach auf sent.' })
   .group('schedule_second_call', [terminFindExisting, terminPrepare, terminCanCreate, terminNeedsCalendar, terminCalendar, terminBuild, terminCreate, terminLeadPayload, terminUpdateLead, terminHasEmail, terminMailInput, terminSendMail, terminResult], { description: 'Slot in Anrufzeiten prüfen, Kalender, Termin, Lead, optional Bestätigungsmail.' })
-  .group('send_payment_link', [paymentCheck, paymentCanInvoice, paymentInvoice, paymentResult], { description: 'Freischaltung, Kaufzusage, bestätigte E-Mail, DNC und bestätigte Rechnungsanschrift prüfen; Rechnung über „StepSales – Zahlung“ (Stripe).' })
+  .group('send_payment_link', [paymentCheck, paymentCanInvoice, paymentInvoice, paymentResult, paymentErrorEntry, paymentErrorLog], { description: 'Freischaltung, Kaufzusage, bestätigte E-Mail, DNC und bestätigte Rechnungsanschrift prüfen; Rechnung über „StepSales – Zahlung“ (Stripe).' })
   .group('save_billing_address', [billingCompute, billingCanSave, billingUpdate, billingResult], { description: 'Bestätigte Rechnungsanschrift am Lead speichern; unvollständig oder unbestätigt wird abgelehnt.' })
   .group('report_call_quality', [qualityPrepare, qualityValid, qualityFindCall, qualityCheckCallLead, qualityLeadOk, qualityPayload, qualityFound, qualityUpdate, respondQuality, respondQualityMissing, respondQualityMismatch, respondQualityBad], { description: '#313: Kennzahlen zur Gesprächsqualität aus dem Agent-Code an den Anruf schreiben (nur Zahlen und Session-ID).' })
   // „Outcome: refill lines“ steht außerhalb der Gruppe: n8n verlangt je Gruppe genau einen Eingang und einen Ausgang. Mit dem Node wäre „Outcome: update lead“ ein innerer Knoten mit Kante nach außen (zu „Outcome result“); n8n lehnt das ab (2026-12-02).

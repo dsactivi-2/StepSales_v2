@@ -448,7 +448,7 @@ def _record(src: str, livemode: bool, prior: list[dict[str, Any]] | None = None)
                 {"test": True, "lead_id": LEAD["id"], "offer_id": OFFER["id"], "idem": "x"}
             ],
             "Invoice: get lead": [dict(LEAD, Status="proposal_pending")],
-            "Stripe: finalize invoice": [
+            "Invoice: finalized": [
                 {
                     "id": "in_TEST000000001",
                     "status": "open",
@@ -473,7 +473,9 @@ def test_invoice_records_expected_gross_amount(src: str) -> None:
     assert out["response"]["data"]["due_date"] == "2026-12-10"
 
 
-def test_late_retry_does_not_reset_booked_payment(src: str) -> None:
+def test_late_retry_does_not_reset_booked_payment(
+    src: str, edges: dict[tuple[str, int], str]
+) -> None:
     """Graphify, PR #539: Webhook hat schon gebucht, ein verspäteter Lauf schreibt danach."""
     paid = {"id": "recPAY0000000001", "Zahlungs-Ref": "in_TEST000000001", "Status": "paid"}
     out = first_json(_record(src, livemode=False, prior=[paid]))
@@ -482,12 +484,14 @@ def test_late_retry_does_not_reset_booked_payment(src: str) -> None:
     assert out["lead_update"] is False
     other = {"id": "recPAY0000000009", "Zahlungs-Ref": "in_OTHER", "Status": "paid"}
     assert first_json(_record(src, livemode=False, prior=[other]))["payment"]["Status"] == "pending"
-    chain = src[src.index("export default workflow") :]
-    assert "invFinalize.to(invRecheck.to(invRecord" in chain
+    assert edges["Invoice: finalized", 0] == "Invoice: recheck payment"
+    assert edges["Invoice: recheck payment", 0] == "Invoice: build records"
 
 
 @pytest.mark.parametrize("status", ["pending", "amount_mismatch", "paid"])
-def test_existing_payment_row_keeps_all_statuses(src: str, status: str) -> None:
+def test_existing_payment_row_keeps_all_statuses(
+    src: str, edges: dict[tuple[str, int], str], status: str
+) -> None:
     """#543: Gibt es die Zeile schon, schreibt nur noch der Webhook Status.
 
     Bucht der Webhook zwischen „Invoice: recheck payment“ und „Invoice: store payment“, sieht der
@@ -499,9 +503,9 @@ def test_existing_payment_row_keeps_all_statuses(src: str, status: str) -> None:
     assert "Status" not in out["payment"]
     assert out["offer_update"] is False
     assert out["lead_update"] is False
-    chain = src[src.index("export default workflow") :]
-    assert "invStorePayment.to(invOfferNeeded" in chain
-    assert "invOfferNeeded\n      .onTrue(invOfferPayload" in chain
+    assert edges["Invoice: store payment", 0] == "Invoice: update offer?"
+    assert edges["Invoice: update offer?", 0] == "Invoice: offer payload"
+    assert edges["Invoice: update offer?", 1] == "Stripe: send invoice"
 
 
 def test_invoice_refuses_live_invoice_for_test_lead(src: str) -> None:
@@ -884,6 +888,185 @@ def test_idempotency_key_differs_per_offer(src: str) -> None:
     assert a["idem"] != b["idem"]
     assert a["idem"].startswith("SS-recOFFER000000001-")
     assert len(a["idem"]) <= 255
+
+
+# ---------- #889: vorhandene Rechnung zum selben Angebot ----------
+
+
+def _lookup(
+    src: str, prepared: dict[str, Any], invoices: list[dict[str, Any]], has_more: bool = False
+) -> dict[str, Any]:
+    pages = [{"data": [], "has_more": True}, {"data": invoices, "has_more": has_more}]
+    return first_json(
+        run_node(
+            extract_js(src, "Invoice: lookup"),
+            nodes={"Invoice: prepare": [prepared], "Stripe: find invoices": pages},
+        )
+    )
+
+
+def _found(prepared: dict[str, Any], status: str, **over: Any) -> dict[str, Any]:
+    """Rechnung in Stripe, die ein früherer Lauf mit den Daten aus ``prepared`` angelegt hat."""
+    b = prepared["billing"]
+    address = {"line1": b["line1"], "postal_code": b["postal_code"], "city": b["city"]}
+    return {
+        "id": "in_TEST000000001",
+        "status": status,
+        "customer": "cus_TEST000000001",
+        "customer_email": b["email"],
+        "customer_name": b["name"],
+        "customer_address": address,
+        "metadata": {"zahlungs_ref": prepared["ref"]},
+        **over,
+    }
+
+
+def _with_email(src: str, email: str) -> dict[str, Any]:
+    call = {"angebot_id": OFFER["Angebot-ID"], "email": email}
+    return _prepare(src, Create_invoice=[call])
+
+
+def test_changed_email_or_address_gets_its_own_customer_key(src: str) -> None:
+    """Abbruch nach „Stripe: create customer“: Gleicher Schlüssel mit anderem Inhalt lehnt Stripe
+    ab (docs.stripe.com/api/idempotent_requests)."""
+    first = _lookup(src, _prepare(src), [])
+    same = _lookup(src, _prepare(src), [])
+    mail = _lookup(src, _with_email(src, "neu@example.com"), [])
+    moved = _prepare(src, Invoice_get_lead=[dict(LEAD, **{"Rechnung Straße": "Teststraße 2"})])
+    address = _lookup(src, moved, [])
+    assert first == same
+    assert len({first["customer_key"], mail["customer_key"], address["customer_key"]}) == 3
+    assert "example" not in mail["customer_key"]  # keine Personendaten im Schlüssel
+    # Rechnung und Positionen bleiben je Angebot eindeutig: Zwei gleichzeitige Läufe mit
+    # verschiedener Adresse bekommen von Stripe einen Fehler statt einer zweiten Rechnung.
+    assert first["invoice_key"] == mail["invoice_key"] == address["invoice_key"]
+    assert first["customer_url"].endswith("/v1/customers")
+    assert first["invoice_url"].endswith("/v1/invoices") and first["is_new"] is True
+
+
+def test_draft_of_same_offer_is_updated_not_duplicated(src: str) -> None:
+    """Abbruch nach dem Anlegen der Rechnung, danach neue E-Mail (auch über Mitternacht)."""
+    old = _prepare(src)
+    changed = _with_email(src, "neu@example.com")
+    out = _lookup(src, changed, [_found(old, "draft")])
+    assert out["_action"] == "create" and out["is_new"] is False
+    assert out["customer_url"].endswith("/v1/customers/cus_TEST000000001")
+    assert out["invoice_url"].endswith("/v1/invoices/in_TEST000000001")
+    body = parse_qs(out["invoice_form"])
+    assert body["custom_fields[0][value]"] == ["26.11.2026"]
+    # nur beim Anlegen erlaubt (docs.stripe.com/api/invoices/update)
+    assert not {"currency", "pending_invoice_items_behavior", "customer"} & set(body)
+    new = _lookup(src, changed, [])
+    assert parse_qs(new["invoice_form"])["currency"] == ["eur"]
+    # Eine Änderung darf nie als alte Antwort wiederkommen (A → B → A)
+    assert out["customer_key"] != new["customer_key"]
+    assert out["invoice_key"] != new["invoice_key"]
+
+
+def test_open_invoice_of_same_offer_is_taken_over(src: str) -> None:
+    p = _prepare(src)
+    inv = _found(p, "open")
+    out = _lookup(src, p, [inv])
+    assert out["_action"] == "open"
+    done = run_node(
+        extract_js(src, "Invoice: finalized"),
+        nodes={"Invoice: lookup": [out], "Stripe: finalize invoice": []},
+        executed={"Stripe: finalize invoice": False},
+    )
+    assert first_json(done)["id"] == inv["id"]
+
+
+@pytest.mark.parametrize(
+    ("invoices", "code"),
+    [
+        ([("open", {"customer_email": "alt@example.com"})], "invoice_recipient_differs"),
+        ([("open", {"customer_address": None})], "invoice_recipient_differs"),
+        ([("paid", {})], "already_paid"),
+        ([("uncollectible", {})], "invoice_needs_review"),
+        ([("draft", {}), ("open", {"id": "in_TEST000000002"})], "invoice_needs_review"),
+    ],
+)
+def test_existing_invoice_never_leads_to_a_second_one(
+    src: str, invoices: list[tuple[str, dict[str, Any]]], code: str
+) -> None:
+    p = _prepare(src)
+    out = _lookup(src, p, [_found(p, status, **over) for status, over in invoices])
+    assert out["_action"] == "reply"
+    assert out["response"]["ok"] is False and out["response"]["error"]["code"] == code
+    assert out["_log"]["Stufe"] == "error" and out["_log"]["Lead-ID"] == LEAD["id"]
+
+
+def test_incomplete_invoice_list_stops_before_creating(src: str) -> None:
+    out = _lookup(src, _prepare(src), [], has_more=True)
+    assert out["_action"] == "reply"
+    assert out["response"]["error"]["code"] == "invoice_needs_review"
+
+
+def test_foreign_and_void_invoices_do_not_block(src: str) -> None:
+    p = _prepare(src)
+    foreign = _found(p, "open", metadata={"zahlungs_ref": "SS-other"})
+    assert _lookup(src, p, [foreign, {"id": "in_X", "status": "open"}])["is_new"] is True
+    # Von Hand storniert: Eine neue ist erlaubt, der alte Schlüssel gäbe die stornierte zurück.
+    void = _lookup(src, p, [_found(p, "void")])
+    assert void["is_new"] is True
+    assert void["invoice_key"] != _lookup(src, p, [])["invoice_key"]
+
+
+def _items(src: str, invoice: dict[str, Any]) -> list[dict[str, Any]]:
+    offer = dict(OFFER, Positionen=json.dumps(POS), Rabatt=0.05, Endpreis=997.5)
+    p = _prepare(src, Invoice_find_offer=[offer])
+    out = run_node(
+        extract_js(src, "Invoice: items"),
+        nodes={
+            "Invoice: prepare": [p],
+            "Invoice: lookup": [_lookup(src, p, [])],
+            "Stripe: create invoice": [{"customer": "cus_1", "id": "in_1", **invoice}],
+        },
+    )
+    return [i["json"] for i in out]
+
+
+def test_draft_gets_only_missing_lines(src: str, edges: dict[tuple[str, int], str]) -> None:
+    all_items = _items(src, {})
+    assert len({i["key"] for i in all_items}) == 3
+    forms = [parse_qs(i["body"]) for i in all_items]
+    assert all(f["invoice"] == ["in_1"] and f["customer"] == ["cus_1"] for f in forms)
+    lines = [{"amount": int(f["amount"][0]), "description": f["description"][0]} for f in forms]
+    rest = _items(src, {"lines": {"data": lines[:1], "has_more": False}})
+    assert rest == all_items[1:]
+    # Alle da: Der Lauf geht ohne neue Position weiter zum Finalisieren
+    assert _items(src, {"lines": {"data": lines, "has_more": False}}) == [{"key": ""}]
+    assert edges["Invoice: add item?", 0] == "Stripe: add item"
+    assert edges["Invoice: add item?", 1] == "Stripe: finalize invoice"
+    for bad in (
+        {"data": [{"amount": 1, "description": "fremd"}], "has_more": False},
+        {"data": lines, "has_more": True},
+    ):
+        with pytest.raises(RuntimeError, match="Positionen"):
+            _items(src, {"lines": bad})
+
+
+def test_lookup_runs_before_any_stripe_write(src: str, edges: dict[tuple[str, int], str]) -> None:
+    assert edges["Invoice: create?", 0] == "Stripe: find invoices"
+    assert edges["Stripe: find invoices", 0] == "Invoice: lookup"
+    assert edges["Invoice: lookup", 0] == "Invoice: route"
+    assert edges["Invoice: route", 0] == "Stripe: create customer"
+    assert edges["Invoice: route", 1] == "Invoice: finalized"
+    assert edges["Invoice: route", 2] == "Invoice: blocked?"
+    assert edges["Stripe: finalize invoice", 0] == "Invoice: finalized"
+    find = src[src.index("name: 'Stripe: find invoices'") :].split("\n});")[0]
+    assert "pagination: STRIPE_PAGES" in find  # nie nur die ersten 100 Rechnungen
+    offer = dict(OFFER, createdTime="2026-11-20T10:00:00.000Z")
+    url = _prepare(src, Invoice_find_offer=[offer])["lookup_url"]
+    # Rechnung nie älter als das Angebot; eine Stunde Luft für Uhrabweichung. Entwürfe zählen mit.
+    assert url.endswith("/v1/invoices?limit=100&created[gte]=1795165200")
+    assert "created" not in _prepare(src)["lookup_url"]
+    reply = extract_js(src, "Invoice: reply")
+    prepared = [{"response": {"ok": True}}]
+    looked = [{"response": {"ok": False}}]
+    late = run_node(reply, nodes={"Invoice: prepare": prepared, "Invoice: lookup": looked})
+    assert first_json(late) == {"ok": False}
+    assert first_json(run_node(reply, nodes={"Invoice: prepare": prepared})) == {"ok": True}
 
 
 # ---------- #522 (M15, M16) ----------
