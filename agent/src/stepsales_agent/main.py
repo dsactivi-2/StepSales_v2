@@ -95,7 +95,8 @@ SILENT_AGENT_AFTER_S = 8.0
 # „Alert“ in n8n sucht diesen Anfang in Anrufe.Zusammenfassung (alert.ts, test_n8n_alert.py)
 SILENT_AGENT_SUMMARY = "Agentin blieb stumm"
 # #908: So lange darf das Modell noch antworten, wenn es die Eröffnung abgelehnt, die Person aber
-# inzwischen gesprochen hat. Wie die Frist des SDK für ``generate_reply``.
+# inzwischen gesprochen hat. Zählt nicht, solange sie spricht. Wie die Frist des SDK für
+# ``generate_reply``.
 ANSWER_WAIT_S = 10.0
 SILENT_AFTER_ANSWER = "Die Person hat abgenommen, sagt aber nichts."
 CONNECTED_IN_BROWSER = "Die Person ist verbunden."
@@ -492,7 +493,8 @@ def _open_conversation(
     outcome: str = "failed",
 ) -> None:
     """Die Agentin spricht zuerst. Lehnt das Modell ab: einmal neu bitten, dann beenden (#908)."""
-    technical.pop("user_spoke", None)
+    if session.user_state != "speaking":  # wer gerade spricht, wird nicht noch einmal begrüßt
+        technical.pop("user_spoke", None)
 
     def _end() -> None:
         if technical.get("agent_spoke"):
@@ -503,12 +505,28 @@ def _open_conversation(
         )
         ctx.shutdown("opening declined")
 
+    def _end_unless_answered() -> None:
+        """Frist ab dem Ende der letzten Äußerung: niemandem mitten im Satz auflegen."""
+        loop = asyncio.get_running_loop()
+        timer = loop.call_later(ANSWER_WAIT_S, _end)
+        if session.user_state == "speaking":
+            timer.cancel()
+
+        @session.on("user_state_changed")
+        def _restart(ev: Any) -> None:
+            nonlocal timer
+            if ev.new_state == "away":  # nur längeres Schweigen, keine neue Äußerung
+                return
+            timer.cancel()
+            if ev.new_state == "listening":
+                timer = loop.call_later(ANSWER_WAIT_S, _end)
+
     def _declined(*, retry: bool) -> None:
         if technical.get("agent_spoke"):
             return
         if technical.get("user_spoke"):
             # keine zweite Begrüßung: das Modell antwortet jetzt von selbst, oder der Anruf endet
-            asyncio.get_running_loop().call_later(ANSWER_WAIT_S, _end)
+            _end_unless_answered()
         elif retry:
             _ask_to_speak(session, instructions, lambda: _declined(retry=False))
         else:

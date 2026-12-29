@@ -40,6 +40,8 @@ class FakeCtx:
 
 
 class FakeSession:
+    user_state = "listening"
+
     def __init__(self) -> None:
         self.nudges: list[str] = []
 

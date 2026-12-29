@@ -41,10 +41,16 @@ class FakeSession:
         self.replies: list[str] = []
         self.pending: list[SpeechHandle] = []
         self.handlers: dict[str, Any] = {}
+        self.user_state = "listening"
         FakeSession.instances.append(self)
 
     def on(self, event: str) -> Any:
-        return lambda fn: self.handlers.setdefault(event, fn)
+        def add(fn: Any) -> Any:
+            first = self.handlers.get(event)
+            self.handlers[event] = (lambda ev: (first(ev), fn(ev))) if first else fn
+            return fn
+
+        return add
 
     def hang_up(self) -> None:
         self.handlers["close"](SimpleNamespace(reason=CloseReason.PARTICIPANT_DISCONNECTED))
@@ -55,8 +61,12 @@ class FakeSession:
     async def start(self, **_kwargs: Any) -> None:
         return None
 
-    def user_speaks(self) -> None:
-        self.handlers["user_state_changed"](SimpleNamespace(new_state="speaking"))
+    def user_speaks(self, state: str = "speaking") -> None:
+        self.user_state = state
+        self.handlers["user_state_changed"](SimpleNamespace(new_state=state))
+
+    def user_stops(self) -> None:
+        self.user_speaks("listening")
 
     def generate_reply(self, instructions: str = "") -> SpeechHandle:
         self.replies.append(instructions)
@@ -848,12 +858,47 @@ async def test_no_second_greeting_once_the_person_has_spoken(
     monkeypatch.setattr(main, "ANSWER_WAIT_S", 0.02, raising=False)
     ctx, session = await _opening(monkeypatch, "inbound")
     session.user_speaks()
+    session.user_stops()
     await session.decline()
     if answers:
         session.agent_speaks()
     await asyncio.sleep(0.05)
     assert len(session.replies) == 1
     assert ctx.shutdown_reasons == ([] if answers else ["opening declined"])
+
+
+@pytest.mark.parametrize("role", ["outbound", "inbound"])
+async def test_nobody_is_cut_off_while_speaking(monkeypatch: pytest.MonkeyPatch, role: str) -> None:
+    """Die Frist läuft erst ab dem Ende der letzten Äußerung."""
+    monkeypatch.setattr(main, "ANSWER_WAIT_S", 0.05)
+    ctx, session = await _opening(monkeypatch, role)
+    session.user_speaks()
+    await session.decline()
+    await asyncio.sleep(0.1)  # spricht über die Frist hinaus
+    assert ctx.shutdown_reasons == []
+    session.user_stops()
+    session.user_speaks()  # spricht vor Ablauf der Frist weiter
+    await asyncio.sleep(0.1)
+    assert ctx.shutdown_reasons == []
+    session.user_stops()
+    session.user_speaks("away")  # Schweigen verlängert die Frist nicht
+    await asyncio.sleep(0.1)
+    assert ctx.shutdown_reasons == ["opening declined"]
+    assert len(session.replies) == 1
+
+
+async def test_person_already_speaking_at_the_opening_is_not_greeted_twice(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def start(self: FakeSession, **_kwargs: Any) -> None:
+        self.user_speaks()
+
+    monkeypatch.setattr(FakeSession, "start", start)
+    monkeypatch.setattr(main, "ANSWER_WAIT_S", 0.02)
+    ctx, session = await _opening(monkeypatch, "inbound")
+    await session.decline()
+    await asyncio.sleep(0.05)
+    assert len(session.replies) == 1 and ctx.shutdown_reasons == []
 
 
 async def test_closing_session_is_not_asked_again(monkeypatch: pytest.MonkeyPatch) -> None:
