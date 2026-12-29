@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-29
+
+- **docs:** docs: veraltete Stände und interne Angaben berichtigen (#884, #885, #898, #899, #904) (#930) – @dsactivi-2
+
 Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung: [SemVer](https://semver.org/lang/de/).
 
 ## [Unreleased]
