@@ -16,8 +16,44 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changed:
+    name: Geänderte Dateien prüfen
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      nur_changelog: ${{ steps.files.outputs.nur_changelog }}
+    steps:
+      - name: Geänderte Dateien des PRs lesen
+        id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          PR_NR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          nur=false
+          if [ "$EVENT" = "pull_request" ] && [ -n "$PR_NR" ]; then
+            if seiten=$(gh api --paginate --slurp "repos/$GH_REPO/pulls/$PR_NR/files?per_page=100"); then
+              if ! nur=$(jq -r '[.[][]] as $f | (($f | length) == 1)
+                and $f[0].filename == "CHANGELOG.md"
+                and (($f[0].previous_filename // "") == "" or $f[0].previous_filename == "CHANGELOG.md")' <<< "$seiten"); then
+                nur=false
+              fi
+            else
+              echo "::warning::Geänderte Dateien des PRs konnten nicht gelesen werden; Prüfungen laufen."
+            fi
+          fi
+          [ "$nur" = "true" ] || nur=false
+          echo "nur_changelog=$nur" >> "$GITHUB_OUTPUT"
+
   coverage:
+    needs: changed
     if: >-
+      !cancelled() &&
+      needs.changed.outputs.nur_changelog != 'true' &&
       github.event.pull_request.draft != true &&
       !github.event.pull_request.head.repo.fork
     runs-on: ubuntu-latest
