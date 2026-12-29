@@ -1,6 +1,6 @@
 # Abnahme vor dem Live-Gang (#238)
 
-Stand: 2026-12-25 (Übersicht, T7, T8, P6, K5 und R5 nachgezogen; übrige Punkte vom 2026-12-24). Vorbereitet von Claude, **noch nicht abgezeichnet**.
+Stand: 2026-12-29 (T11 und T12 nachgezogen; am 2026-12-25 Übersicht, T7, T8, P6, K5 und R5; übrige Punkte vom 2026-12-24). Vorbereitet von Claude, **noch nicht abgezeichnet**.
 
 **So wird sie benutzt**
 
@@ -13,7 +13,7 @@ Stand: 2026-12-25 (Übersicht, T7, T8, P6, K5 und R5 nachgezogen; übrige Punkte
 
 | Bereich | Erledigt | Nach dem Pilot (entschieden) | Entfällt vor dem Pilot (entschieden) | Offen |
 | --- | --- | --- | --- | --- |
-| Technik | 7 | 1 | 1 | 1 |
+| Technik | 7 | 1 | 1 | 3 |
 | Tests | 4 | 0 | 3 | 1 |
 | Telefonie | 2 | 0 | 1 | 3 |
 | Zahlung | 3 | 0 | 0 | 5 |
@@ -36,6 +36,8 @@ Stand: 2026-12-25 (Übersicht, T7, T8, P6, K5 und R5 nachgezogen; übrige Punkte
 | T8 | Webhook in LiveKit eintragen, „LiveKit-Ereignisse“ veröffentlichen | erledigt; mit Testräumen geprüft, der echte Anruf mit Sperrwunsch folgt in #180, Abschnitt 1 | Claude (Live-Schritte mit „bestätige“ Adel), 2026-12-25 | #532, Ausführungen `226369`, `226373`; `n8n/workflows/CHRONIK.md` |
 | T9 | Telegram-Meldung bei „mit einem Menschen sprechen“ im echten Ablauf | entfällt als eigener Test, nie im echten Ablauf geprüft | Denis, 2026-12-24 | #637 |
 | T10 | Preise und Budgets für die Kostenwarnung | nach dem Pilot | Denis, 2026-12-22, 13:29 Uhr | #233 |
+| T11 | „Ergebnisabgleich“ veröffentlichen, **vor** `dial_enabled` = `true` (fängt Anrufe ohne Ergebnis, verpasste Zweittermine und überfällige Rückrufe ab) | offen | – | #180, Kommentar vom 2026-12-24; `n8n/workflows/README.md` |
+| T12 | „Follow-up-Sequenz“ veröffentlichen oder für den Pilot bewusst aus lassen | offen | – | #180, Kommentar vom 2026-12-24; `n8n/workflows/README.md` |
 
 ## Tests
 
