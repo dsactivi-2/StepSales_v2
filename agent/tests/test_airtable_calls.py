@@ -113,6 +113,7 @@ def test_return_all_defaults_to_true_when_missing() -> None:
 def test_direct_http_calls_to_airtable() -> None:
     found = {f: [h.name for h in ac.parse(f).http_airtable] for f in FILES}
     assert {f: names for f, names in found.items() if names} == {
+        "angaben-formular.ts": ["Datei hochladen"],
         "kampagnen-import.ts": ["Aufnahme-Datei anhängen"],
         "lead-quellen-theirstack.ts": ["Datensatz hochladen"],
         "nach-zahlung.ts": ["Upload file"],
@@ -540,7 +541,10 @@ def test_capacity_within_the_monthly_limit() -> None:
     # Stand main, Leitungen im Takt belegt: schon ohne Anruf über der Grenze.
     assert ac.max_attempts_per_day(ac.MONTHLY_LIMIT, a) == -1
     free = ac.max_attempts_per_day(ac.MONTHLY_LIMIT, a, busy_share=0.0)
-    assert 0 <= free < 30
+    # Bis #153 genau 0 Anrufe; seit den drei Abfragen je Nacht für Anzeigen und Firmennummern liegt
+    # auch die freie Grundlast knapp darüber.
+    assert free == -1
+    assert ac.project_attempts(0, a, busy_share=0.0).total - ac.MONTHLY_LIMIT == 14
     after = ac.max_attempts_per_day(ac.MONTHLY_LIMIT, a, ac.COMBINED)
     assert free < after < ac.attempts_per_line(300) + 10
     assert ac.project_attempts(after, a, ac.COMBINED).total <= ac.MONTHLY_LIMIT

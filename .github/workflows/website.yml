@@ -7,12 +7,14 @@ on:
     paths:
       - "website/**"
       - "docs/compliance/art14-seite-stepsales-net.md"
+      - "n8n/workflows/src/angaben-formular.ts"
       - ".github/workflows/website.yml"
   push:
     branches: [main]
     paths:
       - "website/**"
       - "docs/compliance/art14-seite-stepsales-net.md"
+      - "n8n/workflows/src/angaben-formular.ts"
       - ".github/workflows/website.yml"
   workflow_dispatch:
 
@@ -34,4 +36,4 @@ jobs:
         with:
           node-version: "22"
       - name: Seiten prüfen
-        run: node --test website/test/site.test.mjs
+        run: node --test website/test/site.test.mjs website/test/angaben.test.mjs
