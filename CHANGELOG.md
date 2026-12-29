@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-29
+
+- **docs:** docs: Changelog-Einträge für #896 und #914 nachtragen (#941) (#944) – @dsactivi-2
+
 Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung: [SemVer](https://semver.org/lang/de/).
 
 ## [Unreleased]
