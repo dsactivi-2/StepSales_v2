@@ -1,0 +1,130 @@
+name: OpenCode – Issue-Decomposer
+
+# Zerlegt ein großes Issue in Teilaufgaben. Trigger: Kommentar "/zerlegen"
+# vom Owner auf einem Issue. OpenCode liest das Issue und die Codebasis,
+# schlägt Sub-Issues mit Abhängigkeiten und Backlog-Stufen vor.
+# Der Owner bestätigt, dann werden die Sub-Issues erstellt.
+
+'on':
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  zerlegen:
+    if: >-
+      !github.event.issue.pull_request &&
+      github.event.comment.user.login == 'dsactivi-2' &&
+      contains(github.event.comment.body, '/zerlegen')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      - name: OpenCode installieren
+        run: npm install --global opencode-ai@1.19.6
+
+      - name: Auftrag zusammenstellen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE_NR: ${{ github.event.issue.number }}
+        run: |
+          set -euo pipefail
+          {
+            cat <<'REGELN'
+          Du bist ein Issue-Decomposer fuer StepSales v2. Zerlege das folgende Issue
+          in kleine, unabhaengige Teilaufgaben, die jeweils ein eigenes Issue werden.
+
+          Regeln:
+          1. Jede Teilaufgabe ist in einem PR umsetzbar (max. ~200 Zeilen Diff).
+          2. Nenne fuer jede Teilaufgabe: Titel, Beschreibung (2-3 Saetze), betroffene
+             Dateien/Ordner, geschaetzte Labels (area, type, owner).
+          3. Markiere Abhaengigkeiten: "Wartet auf: Teilaufgabe N".
+          4. Schlage eine Reihenfolge vor (Ebenen): Ebene 1 hat keine Abhaengigkeit,
+             Ebene 2 wartet auf Ebene 1, usw.
+          5. Teilaufgaben, die nur Doku sind, getrennt von Code-Aufgaben.
+          6. Prompt-Aenderungen und Code-Aenderungen immer getrennt.
+
+          Format:
+
+          ### Teilaufgabe 1 (Ebene 1)
+          **Titel:** ...
+          **Beschreibung:** ...
+          **Dateien:** ...
+          **Labels:** type:..., area:..., owner:...
+          **Wartet auf:** –
+
+          ### Teilaufgabe 2 (Ebene 1)
+          ...
+
+          ### Teilaufgabe 3 (Ebene 2)
+          **Wartet auf:** Teilaufgabe 1
+
+          Am Ende eine Zusammenfassung: N Teilaufgaben in M Ebenen.
+          Schreibe "Soll ich die Sub-Issues erstellen? Antworte mit /erstellen."
+          REGELN
+
+            echo ""
+            echo "# Issue #$ISSUE_NR"
+            gh api "repos/$GH_REPO/issues/$ISSUE_NR" --jq '"\(.title)\n\n\(.body // "")"'
+            echo ""
+            echo "# Kommentare"
+            gh api "repos/$GH_REPO/issues/$ISSUE_NR/comments" --jq '.[] | "---\n\(.user.login): \(.body)"' | head -c 20000
+          } > "$RUNNER_TEMP/auftrag.md"
+
+      - name: Read-only-Konfiguration bereitstellen
+        run: |
+          cat <<'EOF' > "$RUNNER_TEMP/opencode.json"
+          {"$schema":"https://opencode.ai/config.json","autoupdate":false,
+           "enabled_providers":["openrouter"],
+           "small_model":"openrouter/deepseek/deepseek-v4.1-flash-1214",
+           "provider":{"openrouter":{"models":{"deepseek/deepseek-v4.1-flash-1214":{"name":"DeepSeek V4.1 Flash 1214","tool_call":true,"limit":{"context":200000,"output":32000}}}}},
+           "agent":{"build":{"steps":30}},
+           "permission":{"*":"deny","read":{"*":"allow",".git/**":"deny"},"glob":"allow","grep":"allow","edit":"deny","write":"deny","bash":"deny","todowrite":"deny"}}
+          EOF
+
+      - name: OpenCode Zerlegung
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPEN_ROUTER_API_KEY }}
+          OPENCODE_CONFIG: ${{ runner.temp }}/opencode.json
+        run: |
+          set -uo pipefail
+          opencode run --format json \
+            --model "openrouter/deepseek/deepseek-v4.1-flash-1214" \
+            --variant high \
+            < "$RUNNER_TEMP/auftrag.md" > "$RUNNER_TEMP/lauf.jsonl"
+          jq -rs '(map(select(.type == "error") | "**Fehler:** " + (.error.data.message // .error.name)) | unique | .[]),
+            (map(select(.type == "text")) | last | .part.text // empty)' \
+            "$RUNNER_TEMP/lauf.jsonl" > "$RUNNER_TEMP/zerlegung.md"
+          [ -s "$RUNNER_TEMP/zerlegung.md" ] || echo "**Fehler:** Kein Ergebnis." > "$RUNNER_TEMP/zerlegung.md"
+          if [ -n "$OPENROUTER_API_KEY" ] && grep -qF -- "$OPENROUTER_API_KEY" "$RUNNER_TEMP/zerlegung.md"; then
+            echo "**Fehler:** API-Schlüssel in der Ausgabe." > "$RUNNER_TEMP/zerlegung.md"
+          fi
+
+      - name: Vorschlag posten
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NR: ${{ github.event.issue.number }}
+          LAUF: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## Issue-Zerlegung"
+            echo ""
+            jq -Rrs '.[0:60000]' "$RUNNER_TEMP/zerlegung.md"
+            echo ""
+            echo "---"
+            echo "[Lauf ansehen]($LAUF)"
+          } > "$RUNNER_TEMP/kommentar.md"
+          gh issue comment "$ISSUE_NR" --body-file "$RUNNER_TEMP/kommentar.md"

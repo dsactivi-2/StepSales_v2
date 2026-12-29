@@ -1,0 +1,79 @@
+name: Branch-Cleanup
+
+# Wöchentlich Sonntag 03:00 UTC: Löscht Remote-Branches, die >7 Tage
+# gemergt sind. Schützt main und Branches mit offenen PRs.
+# Kein OpenCode nötig, reine Shell-Logik.
+
+'on':
+  schedule:
+    - cron: '0 3 * * 0'
+  workflow_dispatch: {}
+
+permissions: {}
+
+jobs:
+  aufraeumen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Gemergerte Branches finden und löschen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          grenze=$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null \
+            || date -u -v-7d +%Y-%m-%dT%H:%M:%SZ)
+
+          echo "Grenze: $grenze"
+          echo "Geschützte Branches: main"
+
+          # Branches mit offenen PRs sammeln
+          offene_pr_branches=$(gh pr list --state open --json headRefName --jq '.[].headRefName' | sort -u)
+          echo "Branches mit offenen PRs: $(echo "$offene_pr_branches" | wc -l | tr -d ' ')"
+
+          # Alle Remote-Branches (außer main)
+          geloescht=0
+          uebersprungen=0
+
+          git branch -r --merged origin/main | grep -v 'origin/main' | grep -v 'HEAD' | sed 's|origin/||' | while read -r branch; do
+            # Geschützt?
+            if [ "$branch" = "main" ]; then
+              continue
+            fi
+
+            # Offener PR?
+            if echo "$offene_pr_branches" | grep -qx "$branch"; then
+              echo "SKIP (offener PR): $branch"
+              uebersprungen=$((uebersprungen + 1))
+              continue
+            fi
+
+            # Letztes Commit-Datum
+            letztes_commit=$(git log -1 --format=%aI "origin/$branch" 2>/dev/null || echo "")
+            if [ -z "$letztes_commit" ]; then
+              continue
+            fi
+
+            # Älter als 7 Tage?
+            if [ "$letztes_commit" \< "$grenze" ]; then
+              echo "LÖSCHEN: $branch (letzter Commit: $letztes_commit)"
+              git push origin --delete "$branch" 2>/dev/null || echo "  Fehler beim Löschen von $branch"
+              geloescht=$((geloescht + 1))
+            else
+              echo "BEHALTEN (zu neu): $branch ($letztes_commit)"
+              uebersprungen=$((uebersprungen + 1))
+            fi
+          done
+
+          echo ""
+          echo "=== Ergebnis ==="
+          echo "Gelöscht: $geloescht"
+          echo "Übersprungen: $uebersprungen"
