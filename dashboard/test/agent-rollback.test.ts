@@ -233,6 +233,9 @@ test('Ziel ist nur die unmittelbar vorige erfolgreiche Produktionsversion; Zweif
     ['no_previous', { versions: [cur, version('v2', 2, { deployed_at: NEVER })] }],
     ['previous_unclear', { versions: [cur, version('v2', 2, { status: 'Building' })] }],
     ['previous_unclear', { versions: [cur, version('v2', 2), version('v1', 1, { deployed_at: '2026-12-02T20:00:00Z' })] }],
+    // Zwei Versionen mit demselben Zeitpunkt: Die Reihenfolge der Antwort darf nicht entscheiden.
+    ['previous_unclear', { versions: [cur, version('v2', 2), version('v1', 2)] }],
+    ['previous_unclear', { versions: [cur, version('v2', 2), version('v1', 1, { deployed_at: '2026-12-02T08:05:00Z' })] }],
     ['previous_unclear', { deployments: [production, { deployment: 'versuch', version: 'v2', status: 'Running' }] }],
     // Alle drei Bau-Zustände aus livekit-cli; die neue Version kann dabei noch in der Liste fehlen.
     ...['Setting Up', 'Building', 'Scheduling'].flatMap((status): [string, Options][] => ['v3', '---'].map((v) => ['rollout_running', { deployments: [{ ...production, status, version: v }] }])),

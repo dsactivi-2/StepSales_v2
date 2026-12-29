@@ -11,6 +11,7 @@
 import { writer, type ControlEnv } from './control.ts';
 import { lastSuccessAt, loadLive, type LiveEnv } from './live.ts';
 import { runEngineerWebhooks, type WebhookEnv, type WebhookFault } from './webhooks.ts';
+import { alertOverdue, engineerTracker, type EngineerEnv } from './engineer.ts';
 import type { WatchDailyReport, WatchData, WatchIncident, WatchStore } from './types.ts';
 
 export interface WatchEnv extends LiveEnv, ControlEnv {
@@ -355,6 +356,7 @@ export async function runWatch(env: WatchEnv, doFetch: typeof fetch, now: Date):
           key: `crash:${w.id}`,
           level: 'error',
           system: `Workflow: ${w.name}`,
+          workflow: w.name,
           time: failedAt,
           link: w.lastFailed && n8nBase
             ? `${n8nBase}/workflow/${w.id}/executions/${w.lastFailed.id}`
@@ -526,10 +528,17 @@ export async function runWatch(env: WatchEnv, doFetch: typeof fetch, now: Date):
     }
     const hooks = await runEngineerWebhooks(
       env as unknown as WebhookEnv, doFetch, now, [...serviceFaults, ...crashFaults], (text) => sendTelegram(env, text, doFetch), preservePrefixes,
+      engineerTracker(env as unknown as EngineerEnv, now),
     );
     if (hooks) console.log(JSON.stringify({ message: 'watch_webhooks', ...hooks }));
   } catch (error) {
     console.error(JSON.stringify({ message: 'watch_webhooks', ok: false, error: error instanceof Error ? error.message : String(error) }));
+  }
+  // #844: OpenCode antwortet nicht in der festen Zeit: einmal melden, auch wenn die Webhooks in diesem Lauf scheitern.
+  try {
+    await alertOverdue(env as unknown as EngineerEnv, now, (text) => sendTelegram(env, text, doFetch));
+  } catch (error) {
+    console.error(JSON.stringify({ message: 'watch_overdue', ok: false, error: error instanceof Error ? error.message : String(error) }));
   }
 }
 
