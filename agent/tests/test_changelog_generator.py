@@ -29,6 +29,7 @@ def test_entries_of_several_merges_end_up_in_one_pull_request(tmp_path: Path) ->
     (bin_dir / "gh").write_text(FAKE_GH, encoding="utf-8")
     (bin_dir / "gh").chmod(0o755)
     log = tmp_path / "log"
+    stderr = tmp_path / "stderr"
     log.touch()
     _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
     _git(tmp_path, "clone", "-q", str(origin), str(work))
@@ -53,7 +54,14 @@ def test_entries_of_several_merges_end_up_in_one_pull_request(tmp_path: Path) ->
             "FILES": files,
             "LOG": str(log),
         }
-        return subprocess.run(["bash", "-c", script], cwd=work, env=env, check=False).returncode  # noqa: S603, S607
+        with stderr.open("w", encoding="utf-8") as err:
+            return subprocess.run(  # noqa: S603
+                ["bash", "-c", script],  # noqa: S607
+                cwd=work,
+                env=env,
+                check=False,
+                stderr=err,
+            ).returncode
 
     def collected() -> str:
         return _git(origin, "show", "chore/changelog-sammlung:CHANGELOG.md")
@@ -98,6 +106,7 @@ def test_entries_of_several_merges_end_up_in_one_pull_request(tmp_path: Path) ->
     )
     (bin_dir / "git").chmod(0o755)
     assert merged("6", "fix: gleichzeitig") != 0
+    assert "stale info" in stderr.read_text(encoding="utf-8")  # am Hochladen gescheitert
     assert collected() == _git(origin, "show", "main:CHANGELOG.md")
     (bin_dir / "git").unlink()
 

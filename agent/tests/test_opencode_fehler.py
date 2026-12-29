@@ -51,7 +51,8 @@ def test_all_nine_workflows_are_covered() -> None:
 
 @pytest.mark.parametrize("name", FILES)
 def test_failure_stays_red_and_names_the_reason(tmp_path: Path, name: str) -> None:
-    result = _run(tmp_path, name, ERROR, 3)
+    # Eine abgebrochene Zeile (Absturz beim Schreiben) darf den Grund davor nicht verschlucken.
+    result = _run(tmp_path, name, ERROR + '\n{"type":"te', 3)
     assert result.returncode == 3
     answer = tmp_path / "aus" / "antwort.md"
     text = answer.read_text(encoding="utf-8") if answer.exists() else result.stdout
