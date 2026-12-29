@@ -188,6 +188,6 @@ test('Änderung in n8n während eines Abrufs: der alte Stand wird nicht gemerkt 
   assert.ok(seen.length > before);
 });
 
-test('LiveKit-Adresse: wss, ws und https werden zu https ohne Schrägstrich am Ende', () => {
-  for (const url of ['wss://lk.test', 'ws://lk.test/', 'https://lk.test//']) assert.equal(livekitHost({ LIVEKIT_URL: url }), 'https://lk.test');
+test('LiveKit-Adresse: wss, ws, http und https werden zu https ohne Schrägstrich am Ende', () => {
+  for (const url of ['wss://lk.test', 'ws://lk.test/', 'http://lk.test', 'WSS://lk.test', 'https://lk.test//']) assert.equal(livekitHost({ LIVEKIT_URL: url }), 'https://lk.test');
 });
