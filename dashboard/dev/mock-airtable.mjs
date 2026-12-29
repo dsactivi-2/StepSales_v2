@@ -232,6 +232,8 @@ createServer((request, response) => {
   request.on('end', () => {
     const body = raw ? JSON.parse(raw) : {};
     let all = data[match[1]] || [];
+    // Einzelne Datensätze per ID: Herkunft und Bearbeitungsstand eines Leads (#832).
+    if (/^(OR\()?RECORD_ID\(\)=/.test(String(body.filterByFormula))) all = all.filter((record) => String(body.filterByFormula).includes(`'${record.id}'`));
     if (match[1] === T.errors) {
       // Nur die zwei Formeln des Dashboards sind bekannt. Jede andere scheitert laut, statt still die offenen
       // Einträge zu liefern: der Ersatz rechnet keine Formeln.

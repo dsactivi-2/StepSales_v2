@@ -460,6 +460,29 @@ Kontrolle nach dem Deploy:
 
 **Zurück zum alten Wert:** Er steht im Fehler-Log unter `Meldung` → `alt`; auf der Seite oder direkt in Airtable eintragen.
 
+### Leads suchen, anlegen, bearbeiten (#832)
+
+Stand 2026-12-29: im Code, **noch nicht deployt**, nur mit lokalen Ersatzdiensten geprüft. Kein neues Secret, keine Migration; genutzt wird die vorhandene Bindung `PRICE_LOCK` mit eigener Instanz `leads`. Regeln und Ablauf: [`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Leads suchen, anlegen, bearbeiten“.
+
+Kontrolle nach dem Deploy, nur mit eigenen Testangaben:
+
+| Prüfung | Erwartet |
+| --- | --- |
+| Nach einer ganzen Nummer suchen | der passende Lead; in der Adresse und im Worker-Log steht die Nummer nicht |
+| Lead öffnen | „Herkunft“ zeigt Quelle, Titel, Ort und Daten der Anzeige; Kontaktdaten nur als „vorhanden“ |
+| Lead mit neuer Firma und eigener Testnummer anlegen, zweimal schnell klicken | ein Lead, eine Firma; `Wählbar` aus, `Eligibility Status` = `blocked` (`no_posting`); zwei Einträge im Fehler-Log ohne Firma und Nummer |
+| Dieselbe Nummer noch einmal anlegen | „Es gibt schon einen Lead“ mit Knopf zum vorhandenen, nichts geschrieben |
+| Lead mit DNC öffnen | Felder und Speichern gesperrt |
+| Nummer eines freigegebenen Testleads ändern | `Wählbar` aus, Freigabe leer, Lead steht in „Leads in Prüfung“ |
+
+| Anzeige | Vorgehen |
+| --- | --- |
+| „Unklar, ob die Änderung angekommen ist“ | Lead neu suchen und öffnen; erst dann erneut speichern. Der zweite Eintrag im Fehler-Log sagt „Ausführung unklar“ |
+| Firma angelegt, Lead nicht | `firma_angelegt` im zweiten Eintrag nennt die Record-ID; ein neuer Versuch verknüpft diese Firma |
+| „Diese Sperre kommt aus den Regeln“ | nicht umgehen; welche Sperren ein Mensch aufheben darf, ist offen (Denis) |
+
+**Zurück:** Status und Gründe stehen im Fehler-Log unter `Meldung`. Die alte Nummer, E-Mail oder Firma steht dort absichtlich nicht, nur im Versionsverlauf des Datensatzes in Airtable.
+
 ### Seite „Verbindungen“ (#845)
 
 Stand 2026-12-29: nur im Quelltext, **noch nicht deployt**. Unter **Technik → Verbindungen** (`#setup`, `/api/setup`) steht je System „Verbunden“ oder der nächste Schritt. Kein neues Secret, keine neue Bindung. Die Prüfung liest nur; an Telegram geht `getChat`, keine Nachricht.

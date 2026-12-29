@@ -16,6 +16,7 @@ import type { Lang, Raw, Scope, WatchStore } from './types.ts';
 import { handleOpenProposals, handlePage, invalidatePricingCache, invalidateScheduleCache, invalidateSettingsCache, invalidateTextsCache, resetPagesForTests, type PageSource } from './page-routes.ts';
 import { parseScheduleAction, runScheduleAction } from './schedule.ts';
 import { parsePricingAction, runPricingUpdate, type PricingEnv } from './pricing.ts';
+import { parseLeadAction, runLeadAction } from './lead-edit.ts';
 import { parseTextAction, runTextAction, type TextEnv } from './texts.ts';
 import { parseSettingsAction, runSettingsAction, settingsInOrder } from './settings.ts';
 import { INFLIGHT_WAIT_MS, shareInflight } from './inflight.ts';
@@ -308,6 +309,19 @@ async function control(request: Request, env: Env, deps: Deps, viewer: string): 
     }
     return json(result, result.ok ? 200 : result.status);
   }
+  // #832: Lead anlegen, bearbeiten, entsperren. Ins Log kommen nur Aktion, Record-ID und Feldnamen, nie Werte.
+  if (actionName === 'lead_create' || actionName === 'lead_update' || actionName === 'lead_unlock') {
+    const action = parseLeadAction(body);
+    if (typeof action === 'string') return json({ ok: false, code: action }, 400);
+    const result = await runLeadAction(action, env as unknown as PricingEnv, viewer, now);
+    log(result.ok ? 'log' : 'error', {
+      message: 'lead_edit', viewer, action: action.action, ...('id' in action ? { id: action.id } : {}), ...('values' in action ? { fields: Object.keys(action.values) } : {}),
+      ...(result.ok ? { changed: result.changed, id: result.id } : { code: result.code }),
+    });
+    // Auch nach einem Fehler: Bei conflict oder unklarem Ausgang ist der gemerkte Stand alt.
+    markStale();
+    return json(result, result.ok ? 200 : result.status);
+  }
   // #839: Texte (Leitfäden, Mail-Vorlagen, Marketing-Aussagen); gleicher Schutz und Schreib-Token wie die Schalter.
   if (actionName === 'text_save' || actionName === 'text_restore') {
     const action = parseTextAction(body);
@@ -413,6 +427,15 @@ export async function handle(request: Request, env: Env, deps: Deps = {}): Promi
     });
   }
   if (path === '/api/control') return control(request, env, deps, auth.email);
+  // #832: Suche der Seite „Leads“. Der Suchbegriff kann eine Nummer oder E-Mail sein und steht deshalb nie in der Adresse.
+  if (path === '/api/leads' && request.method === 'POST') {
+    const body = await ownJson(request, 1_000);
+    if (body instanceof Response) return body;
+    const q = (body as { q?: unknown } | null)?.q;
+    if (typeof q !== 'string') return json({ ok: false, code: 'bad_request' }, 400);
+    const found = await handlePage(path, request, env, deps, auth.email, pageSource(env, deps), q);
+    return found ? json(found.body, found.status) : json({ error: 'not_found' }, 404);
+  }
   if (path === '/api/campaign-import') return campaignImport(request, env, deps, auth.email);
   if (path === '/api/control/options' && request.method === 'GET') return controlOptions(env, deps);
   if (request.method !== 'GET' && request.method !== 'HEAD') {

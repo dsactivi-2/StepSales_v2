@@ -14,6 +14,7 @@ on:
       - "n8n/workflows/src/agent-tools.ts"
       - "n8n/workflows/src/dispatcher.ts"
       - "n8n/workflows/src/lib/kampagnen-import-core.js"
+      - "n8n/workflows/src/lib/lead-core.js"
   push:
     branches: [main]
     paths:
@@ -24,6 +25,7 @@ on:
       - "n8n/workflows/src/agent-tools.ts"
       - "n8n/workflows/src/dispatcher.ts"
       - "n8n/workflows/src/lib/kampagnen-import-core.js"
+      - "n8n/workflows/src/lib/lead-core.js"
   workflow_dispatch:
 
 permissions:
