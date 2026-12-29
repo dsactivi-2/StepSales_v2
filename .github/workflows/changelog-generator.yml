@@ -1,0 +1,76 @@
+name: CHANGELOG-Generator
+
+# Nach jedem Merge auf main: Erzeugt aus PR-Titel, Commits und Body einen
+# CHANGELOG.md-Eintrag und öffnet einen Follow-up-PR.
+# Kein OpenCode nötig – reine Shell-Logik.
+
+'on':
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  changelog:
+    if: >-
+      github.event.pull_request.merged &&
+      !startsWith(github.event.pull_request.title, 'chore(changelog)')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Eintrag erzeugen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NR: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_USER: ${{ github.event.pull_request.user.login }}
+        run: |
+          set -euo pipefail
+          datum=$(date -u +%Y-%m-%d)
+
+          # Typ aus Conventional-Commit-Prefix extrahieren
+          typ=$(echo "$PR_TITLE" | grep -oE '^(feat|fix|docs|chore|refactor|test)' || echo "chore")
+
+          # Eintrag formatieren
+          eintrag="- **${typ}:** ${PR_TITLE} (#${PR_NR}) – @${PR_USER}"
+
+          # In CHANGELOG.md einfügen (nach der ersten Überschrift)
+          if [ ! -f CHANGELOG.md ]; then
+            printf '# Changelog\n\n## %s\n\n%s\n' "$datum" "$eintrag" > CHANGELOG.md
+          elif grep -q "^## $datum" CHANGELOG.md; then
+            # Heutiges Datum existiert schon: Eintrag anhängen
+            sed -i "/^## $datum/a\\$eintrag" CHANGELOG.md
+          else
+            # Neues Datum einfügen nach der ersten Zeile mit "# Changelog"
+            sed -i "/^# Changelog/a\\\n## $datum\n\n$eintrag" CHANGELOG.md
+          fi
+
+          echo "EINTRAG=$eintrag" >> "$GITHUB_ENV"
+
+      - name: PR erstellen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          branch="chore/changelog-pr-${PR_NR}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add CHANGELOG.md
+          git diff --cached --quiet && { echo "Keine Änderung."; exit 0; }
+          git commit -m "chore(changelog): Eintrag für PR #${PR_NR}"
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" \
+            --title "chore(changelog): Eintrag für PR #${PR_NR}" \
+            --body "Automatisch erzeugter CHANGELOG-Eintrag für PR #${PR_NR}.\n\n\`\`\`\n${EINTRAG}\n\`\`\`\n\nBitte prüfen und mergen."
