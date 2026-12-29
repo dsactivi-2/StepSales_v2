@@ -1,6 +1,6 @@
 # ADR-0012: n8n-Workflows – Aufteilung, Idempotenz und fail-closed
 
-- **Status:** Vorgeschlagen
+- **Status:** Akzeptiert (Denis, Chat 2026-12-29, #904)
 - **Datum:** 2026-11-26
 
 ## Kontext

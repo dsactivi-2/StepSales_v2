@@ -1,6 +1,6 @@
 # ADR-0006: Zahlungsstatus nur per Stripe-Webhook
 
-- **Status:** Vorgeschlagen
+- **Status:** Akzeptiert (Denis, Chat 2026-12-29, #904)
 - **Datum:** 2026-11-25
 
 ## Kontext
