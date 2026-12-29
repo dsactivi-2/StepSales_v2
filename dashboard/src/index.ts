@@ -2,7 +2,7 @@
 // Der Worker läuft vor jeder Datei (run_worker_first): ohne gültiges
 // Access-Token gibt es weder Daten noch die Oberfläche.
 
-import { authenticate } from './access.ts';
+import { allowedEmails, authenticate, type AccessEnv, type AuthResult } from './access.ts';
 import { AirtableError, createClient, INTERFACE_PAGES, loadRaw, TABLES } from './airtable.ts';
 import { loadAgentVersions, resetAgentVersionsForTests } from './agent-versions.ts';
 import { invalidateLive, loadLive, resetLiveForTests, type LiveEnv } from './live.ts';
@@ -21,6 +21,7 @@ import { parseLeadAction, runLeadAction } from './lead-edit.ts';
 import { parseTextAction, runTextAction, type TextEnv } from './texts.ts';
 import { parseSettingsAction, runSettingsAction, settingsInOrder } from './settings.ts';
 import { INFLIGHT_WAIT_MS, shareInflight } from './inflight.ts';
+import { handleLogin, loginConfig, type LoginDeps } from './login.ts';
 import { handleMcp, resetMcpCache, type McpEnv } from './mcp.ts';
 import { handleEngineer, type EngineerEnv } from './engineer.ts';
 import { loadSetup, resetSetupForTests, type SetupEnv } from './setup.ts';
@@ -38,6 +39,8 @@ export interface Deps {
   fetchImpl?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
   keyResolver?: KeyResolver;
+  /** Nur für Tests: Schlüssel der eigenen Anmeldung (#830). */
+  loginKeys?: LoginDeps['keys'];
   /** Nur für Tests: wie lange eine Anfrage höchstens auf den laufenden Abruf einer anderen wartet. */
   inflightWaitMs?: number;
   /** Nur für Tests: andere Liste freigegebener n8n-Workflows (#842). */
@@ -126,6 +129,12 @@ function respond(body: BodyInit | null, init: ResponseInit & { headers?: Record<
 
 const json = (data: unknown, status = 200): Response =>
   respond(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
+
+/** #830: Cookies der eigenen Anmeldung; ohne LOGIN_PROVIDER ist die Liste immer leer. */
+function withCookies(response: Response, cookies: readonly string[] = []): Response {
+  for (const cookie of cookies) response.headers.append('Set-Cookie', cookie);
+  return response;
+}
 
 const log = (level: 'log' | 'error', data: Record<string, unknown>): void => console[level](JSON.stringify(data));
 
@@ -436,16 +445,37 @@ export function defaultLang(env: { ALLOWED_EMAILS?: string }, email: string): La
 
 export async function handle(request: Request, env: Env, deps: Deps = {}): Promise<Response> {
   const { pathname: path } = new URL(request.url);
+  const loginEnv: AccessEnv = env;
+  const login: LoginDeps = { keys: deps.loginKeys, fetchImpl: deps.fetchImpl };
+  // #830: Anmelden, Rückkehr von WorkOS und Abmelden; ohne LOGIN_PROVIDER gibt es diese Adressen nicht.
+  if (loginEnv.LOGIN_PROVIDER && path.startsWith('/auth/')) {
+    if (path === '/auth/logout') {
+      const body = await ownJson(request, 100);
+      if (body instanceof Response) return body;
+    }
+    const answer = await handleLogin(request, loginConfig(loginEnv, allowedEmails(loginEnv.ALLOWED_EMAILS)), login);
+    if (answer.reason) log('error', { message: 'access_denied', reason: answer.reason, path });
+    return withCookies(respond(answer.body, { status: answer.status, headers: answer.headers }), answer.cookies);
+  }
   // #794: Das Service-Token ohne E-Mail gilt nur für die Status-Adresse; überall sonst bleibt email_missing.
   // #835, #844: Auf /mcp und /api/engineer gelten nur die Service-Tokens der Agenten, und diese nur dort.
-  const auth = await authenticate(request, env, deps.keyResolver, { allowService: path === '/api/status', allowAgent: path === '/mcp' || path === '/api/engineer' });
+  const auth = await authenticate(request, env, deps.keyResolver, { allowService: path === '/api/status', allowAgent: path === '/mcp' || path === '/api/engineer', login });
   if (!auth.ok) {
+    // #830: Wer eine Seite öffnet, kommt zur Anmeldung; Abrufe der Oberfläche bekommen 403 („Anmeldung abgelaufen“).
+    if (loginEnv.LOGIN_PROVIDER && auth.status === 403 && request.headers.get('sec-fetch-mode') === 'navigate' && !path.startsWith('/api/') && path !== '/mcp') {
+      return withCookies(respond(null, { status: 302, headers: { Location: '/auth/login' } }), auth.cookies);
+    }
     log('error', { message: 'access_denied', reason: auth.reason, path });
     const text = auth.status === 503
-      ? 'Zugangsprüfung ist nicht eingerichtet. Das Dashboard bleibt gesperrt.'
-      : 'Kein Zugriff. Bitte über Cloudflare Access anmelden.';
-    return respond(text, { status: auth.status, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+      ? auth.reason === 'login_unavailable' ? 'Die Anmeldung ist gerade nicht erreichbar. Bitte gleich noch einmal versuchen.' : 'Zugangsprüfung ist nicht eingerichtet. Das Dashboard bleibt gesperrt.'
+      : loginEnv.LOGIN_PROVIDER ? 'Kein Zugriff. Bitte neu anmelden.' : 'Kein Zugriff. Bitte über Cloudflare Access anmelden.';
+    return withCookies(respond(text, { status: auth.status, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }), auth.cookies);
   }
+  return withCookies(await route(request, env, deps, path, auth), auth.cookies);
+}
+
+/** Alles nach der Zugangsprüfung. */
+async function route(request: Request, env: Env, deps: Deps, path: string, auth: Extract<AuthResult, { ok: true }>): Promise<Response> {
   if (path === '/mcp') {
     const answer = await handleMcp(request, env as unknown as McpEnv, deps, auth.agent ?? '', pageSource(env, deps));
     return respond(answer.body && JSON.stringify(answer.body), { status: answer.status, headers: { ...(answer.body && { 'Content-Type': 'application/json' }), ...answer.headers } });
@@ -493,7 +523,7 @@ export async function handle(request: Request, env: Env, deps: Deps = {}): Promi
   }
   // #845: Seite „Verbindungen“; antwortet auch, wenn Airtable fehlt oder ausfällt.
   if (pathname === '/api/setup') return json({ ...(await loadSetup(env as unknown as SetupEnv, deps, pageSource(env, deps))), viewer: auth.email });
-  if (pathname === '/api/me') return json({ email: auth.email, lang: defaultLang(env, auth.email) });
+  if (pathname === '/api/me') return json({ email: auth.email, lang: defaultLang(env, auth.email), ...((env as AccessEnv).LOGIN_PROVIDER ? { logout: true } : {}) });
   // Zahl der offenen Vorschläge zu den Suchbegriffen für die Übersicht (#284): eigene Adresse, höchstens alle 3 Stunden gelesen.
   if (pathname === '/api/jobgroups/open') {
     const open = await handleOpenProposals(env, deps, pageSource(env, deps));
