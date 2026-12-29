@@ -1,0 +1,57 @@
+# /oc run – startet alle CI-Workflows manuell für den Branch eines PR.
+# Alias: /oc run, /ocb run, /oce run.
+# Berechtigt: dsactivi-2, adelddev.
+# Kein Modell, keine Inference-Kosten – nur workflow_dispatch an bestehende Workflows.
+name: "/oc run"
+
+'on':
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  starten:
+    if: >-
+      github.repository == 'dsactivi-2/StepSales_v2' &&
+      github.event.issue.pull_request &&
+      contains(fromJSON('["dsactivi-2","adelddev"]'), github.actor) &&
+      github.event.comment.user.login == github.actor &&
+      github.event.comment.user.type == 'User' &&
+      contains(fromJSON('["OWNER","COLLABORATOR"]'), github.event.comment.author_association) &&
+      (github.event.comment.body == '/oc run' ||
+       github.event.comment.body == '/ocb run' ||
+       github.event.comment.body == '/oce run')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+      pull-requests: read
+    steps:
+      - name: PR-Branch ermitteln und Workflows starten
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          set -euo pipefail
+
+          # Nur Branches aus diesem Repo: Bei einem Fork gäbe es den Namen hier nicht oder er zeigte auf fremden Stand.
+          BRANCH=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
+            --jq 'select(.head.repo.full_name == .base.repo.full_name) | .head.ref')
+          [ -n "$BRANCH" ] || { echo "::error::PR #$PR_NUMBER kommt aus einem Fork"; exit 1; }
+          echo "PR #$PR_NUMBER → Branch: $BRANCH"
+
+          fehler=0
+          for wf in ci.yml dashboard.yml security.yml website.yml; do
+            echo "Starte $wf auf $BRANCH …"
+            if gh api -X POST \
+              "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/dispatches" \
+              -f ref="$BRANCH"; then
+              echo "  ✓ $wf gestartet"
+            else
+              echo "::error::$wf konnte nicht gestartet werden"
+              fehler=1
+            fi
+          done
+
+          exit "$fehler"

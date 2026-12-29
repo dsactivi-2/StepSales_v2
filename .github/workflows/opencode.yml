@@ -52,18 +52,23 @@ jobs:
       github.triggering_actor == github.actor &&
       (
         (github.event_name == 'workflow_dispatch' &&
-         contains(fromJSON('["github-actions[bot]","dsactivi-2"]'), github.actor)) ||
+         contains(fromJSON('["github-actions[bot]","dsactivi-2","adelddev"]'), github.actor)) ||
         (github.event_name == 'issues' &&
-         github.actor == 'dsactivi-2' &&
          (github.event.action == 'opened' || startsWith(github.event.label.name, 'Backlog ')) &&
          github.event.issue.user.login == github.actor &&
-         github.event.issue.user.type == 'User' &&
-         github.event.issue.author_association == 'OWNER') ||
+         (
+           (contains(fromJSON('["dsactivi-2","adelddev"]'), github.actor) &&
+            github.event.issue.user.type == 'User' &&
+            contains(fromJSON('["OWNER","COLLABORATOR"]'), github.event.issue.author_association)) ||
+           (github.actor == 'github-actions[bot]' &&
+            github.event.issue.user.type == 'Bot')
+         )) ||
         (github.event_name == 'issue_comment' &&
-         github.actor == 'dsactivi-2' &&
+         contains(fromJSON('["dsactivi-2","adelddev"]'), github.actor) &&
          github.event.comment.user.login == github.actor &&
          github.event.comment.user.type == 'User' &&
-         github.event.comment.author_association == 'OWNER' &&
+         contains(fromJSON('["OWNER","COLLABORATOR"]'), github.event.comment.author_association) &&
+         !contains(fromJSON('["/oc run","/ocb run","/oce run"]'), github.event.comment.body) &&
          (startsWith(github.event.comment.body, '/oc ') || github.event.comment.body == '/oc' ||
           startsWith(github.event.comment.body, '/ocb ') || github.event.comment.body == '/ocb' ||
           startsWith(github.event.comment.body, '/oce ') || github.event.comment.body == '/oce' ||
@@ -74,7 +79,7 @@ jobs:
          (!github.event.issue.pull_request ||
           (github.event.issue.user.login == github.actor &&
            github.event.issue.user.type == 'User' &&
-           github.event.issue.author_association == 'OWNER') ||
+           contains(fromJSON('["OWNER","COLLABORATOR"]'), github.event.issue.author_association)) ||
           (github.event.issue.user.login == 'github-actions[bot]' &&
            github.event.issue.user.type == 'Bot')))
       )
@@ -111,15 +116,15 @@ jobs:
           if [ "$EREIGNIS" = "workflow_dispatch" ] && [ -n "${PR_INPUT:-}" ]; then
             [[ "$PR_INPUT" =~ ^[0-9]+$ ]] || { echo "::error::Ungültige PR-Nummer"; exit 1; }
             pr=$(gh api "repos/$GH_REPO/pulls/$PR_INPUT") || { echo "::error::PR nicht lesbar"; exit 1; }
-            jq -e '.state == "open" and .merged != true and .draft != true and ((.user.login == "dsactivi-2" and .user.type == "User") or (.user.login == "github-actions[bot]" and .user.type == "Bot" and (.head.ref | startswith("opencode/")))) and .base.repo.full_name == "dsactivi-2/StepSales_v2" and .head.repo.full_name == "dsactivi-2/StepSales_v2" and .head.ref != "main" and .head.ref != "master"' <<< "$pr" > /dev/null ||
+            jq -e '.state == "open" and .merged != true and .draft != true and ((.user.login == "dsactivi-2" and .user.type == "User") or (.user.login == "adelddev" and .user.type == "User") or (.user.login == "github-actions[bot]" and .user.type == "Bot" and (.head.ref | startswith("opencode/")))) and .base.repo.full_name == "dsactivi-2/StepSales_v2" and .head.repo.full_name == "dsactivi-2/StepSales_v2" and .head.ref != "main" and .head.ref != "master"' <<< "$pr" > /dev/null ||
               nein "kein offener eigener PR im Repo"
             ja
           fi
           [[ "$NR" =~ ^[0-9]+$ ]] || { echo "::error::Ungültige Issue-Nummer"; exit 1; }
           # Live lesen: Beim Wechsel der Stufe ist das neue Label im Ereignis noch nicht enthalten.
           issue=$(gh api "repos/$GH_REPO/issues/$NR")
-          jq -e '.state == "open" and .pull_request == null and .user.login == "dsactivi-2"' <<< "$issue" > /dev/null ||
-            nein "kein offenes Issue des Owners"
+          jq -e '.state == "open" and .pull_request == null and (.user.login == "dsactivi-2" or .user.login == "adelddev" or .user.login == "github-actions[bot]")' <<< "$issue" > /dev/null ||
+            nein "kein offenes Issue eines berechtigten Autors"
           jq -e 'any(.labels[]; .name | startswith("Backlog ")) | not' <<< "$issue" > /dev/null || nein "wartet im Backlog"
           ja
 
