@@ -27,7 +27,7 @@ Aus einer öffentlich zugänglichen Stellenanzeige Ihres Unternehmens auf einem 
 Vom Datenanbieter bekommen wir auch Angaben zum Unternehmen, etwa Website und Mitarbeiterzahl. Er kann außerdem Personen nennen, die für die Stelle zuständig sind, mit Name, Funktion und LinkedIn-Adresse. Solche Angaben zu Personen speichern wir, nutzen sie aber nicht für Anrufe oder E-Mails.
 
 **Welche Daten wir verarbeiten**
-Name, Funktion, Telefonnummer und E-Mail-Adresse, soweit sie in der Anzeige stehen. Dazu Firmenname, Anschrift, Website und Mitarbeiterzahl, Angaben zur Stelle sowie Inhalte und Ergebnisse unserer Gespräche mit Ihnen.
+Name, Funktion, Telefonnummer und E-Mail-Adresse, soweit sie in der Anzeige stehen, sowie Name, Funktion und LinkedIn-Adresse der Personen, die uns der Datenanbieter nennt. Dazu Firmenname, Anschrift, Website und Mitarbeiterzahl, Angaben zur Stelle sowie Inhalte und Ergebnisse unserer Gespräche mit Ihnen.
 
 **Wofür**
 Wir bieten Unternehmen an, ihre Stellenanzeigen auf weiteren Kanälen zu veröffentlichen. Dazu rufen wir an oder schreiben E-Mails.
