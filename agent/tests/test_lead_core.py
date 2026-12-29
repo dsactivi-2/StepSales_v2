@@ -452,7 +452,7 @@ def test_large_legal_form_without_size_needs_review() -> None:  # F2
 @pytest.mark.parametrize(
     ("raw", "clean"),
     [
-        ("Herr Tollkötter Siegenbeckstr", "Herr Tollkötter"),  # F4
+        ("Herr Beispielmann Musterstr", "Herr Beispielmann"),  # F4
         ("Frau Anna Test Hauptstraße 5", "Frau Anna Test"),
         ("Herr Max Test", "Herr Max Test"),
         ("Herr", ""),

@@ -120,8 +120,15 @@ def _iso(minutes_ago: int) -> str:
     return (datetime.now(UTC) - timedelta(minutes=minutes_ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def test_workflow_prueft_alle_zehn_minuten_ohne_modell_oder_secret() -> None:
+def test_workflow_startet_nach_ereignissen_ohne_modell_secret_oder_pr_code() -> None:
     text = WORKFLOW.read_text(encoding="utf-8")
+    assert "workflow_run:\n    workflows: [CI, Dashboard, Security]\n    types: [completed]" in text
+    for datei, name in (("ci", "CI"), ("dashboard", "Dashboard"), ("security", "Security")):
+        ziel = (GITHUB / "workflows" / f"{datei}.yml").read_text(encoding="utf-8")
+        assert f"\nname: {name}\n" in f"\n{ziel}"  # workflow_run hängt am Namen
+    assert "push:\n    branches: [main]" in text
+    assert "github.event.workflow_run.conclusion != 'success'" in text
+    assert "uses:" not in text  # kein Checkout: workflow_run hat Rechte von main
     assert "schedule:\n    - cron: '*/10 * * * *'" in text
     assert "workflow_dispatch:" in text
     assert "opencode run" not in text
@@ -210,6 +217,16 @@ def test_conflict_and_relevant_check_failures_start_opencode(tmp_path: Path) -> 
         "workflow run opencode.yml --repo dsactivi-2/StepSales_v2 --ref main "
         "-f pr=733 -f autofix=checks -f sha=sha-ruff-s",
     ]
+
+
+def test_unknown_conflict_state_after_a_merge_is_read_again(tmp_path: Path) -> None:
+    pr = _pr(730, sha="sha-1", mergeable="CONFLICTING", state="DIRTY")
+    (tmp_path / "danach.json").write_text(json.dumps([pr]), encoding="utf-8")
+    sleep = tmp_path / "sleep"
+    sleep.write_text('#!/bin/sh\nmv "$FAKE/danach.json" "$FAKE/prs.json"\n', encoding="utf-8")
+    sleep.chmod(0o755)
+    lines = _run(tmp_path, [{**pr, "mergeable": "UNKNOWN", "mergeStateStatus": "UNKNOWN"}])
+    assert len(lines) == 1 and "autofix=conflict" in lines[0]
 
 
 def test_opencode_prs_of_the_bot_are_repaired_but_no_foreign_ones(tmp_path: Path) -> None:
