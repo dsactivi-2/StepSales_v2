@@ -83,7 +83,7 @@ jobs:
             echo "# Diff"
             fence=$(printf '%100001s' '' | tr ' ' $'\x60')
             printf '%sdiff\n' "$fence"
-            head -c 100000 "$RUNNER_TEMP/diff.patch" | iconv -f UTF-8 -t UTF-8 -c
+            head -c 100000 "$RUNNER_TEMP/diff.patch" | { iconv -f UTF-8 -t UTF-8 -c || true; }
             if [ "$(wc -c < "$RUNNER_TEMP/diff.patch")" -gt 100000 ]; then
               printf '\n[Diff gekuerzt: weitere Aenderungen ausgelassen]\n'
             fi

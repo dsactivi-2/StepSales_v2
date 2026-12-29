@@ -93,12 +93,22 @@ jobs:
 
             echo ""
             echo "# Pull Request #$PR_NR"
-            gh api "repos/$GH_REPO/pulls/$PR_NR" --jq '"\(.title)\n\n\(.body // "")"'
+            pr_title=$(gh api "repos/$GH_REPO/pulls/$PR_NR" --jq '.title // ""')
+            gh api "repos/$GH_REPO/pulls/$PR_NR" --jq '.body // ""' | head -c 10000 > "$RUNNER_TEMP/pr-body.txt"
+            echo "Titel: $pr_title"
+            echo ""
+            pr_fence=$(printf '%10001s' '' | tr ' ' $'\x60')
+            printf '%smarkdown\n' "$pr_fence"
+            cat "$RUNNER_TEMP/pr-body.txt"
+            if [ "$(wc -c < "$RUNNER_TEMP/pr-body.txt")" -ge 10000 ]; then
+              printf '\n[PR-Body gekuerzt: laenger als 10000 Bytes]\n'
+            fi
+            printf '\n%s\n' "$pr_fence"
             echo ""
             echo "# Prompt-Diff"
             fence=$(printf '%100001s' '' | tr ' ' $'\x60')
             printf '%sdiff\n' "$fence"
-            head -c 100000 "$RUNNER_TEMP/prompt-diff.patch" | iconv -f UTF-8 -t UTF-8 -c
+            head -c 100000 "$RUNNER_TEMP/prompt-diff.patch" | { iconv -f UTF-8 -t UTF-8 -c || true; }
             if [ "$(wc -c < "$RUNNER_TEMP/prompt-diff.patch")" -gt 100000 ]; then
               printf '\n[Diff gekuerzt: weitere Aenderungen ausgelassen]\n'
             fi
