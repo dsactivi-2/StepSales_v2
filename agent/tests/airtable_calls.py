@@ -824,6 +824,7 @@ PATHS: dict[str, dict[str, Route]] = {
             Step("Clear follow-up recipient", items="n"),
         ),
     },
+    "fehler-meldung.ts": {"report": _p("Fehler melden", "Write error log")},
     "fehler-stopp.ts": {"stop": _p("Wählen abschalten", "Load config", "Turn off dialing")},
     "livekit-ereignisse.ts": {
         "result_known": _p("room_finished, Ergebnis liegt vor", "Find reserved lead", "Find call"),
@@ -1020,6 +1021,7 @@ USUAL: dict[str, str] = {
     "loeschfrist.ts": "dry_run",
     "vorschlag-umsetzen.ts": "idle",
     "fehler-stopp.ts": "stop",
+    "fehler-meldung.ts": "report",
     "livekit-ereignisse.ts": "result_known",
     "lead-quellen.ts": "import",
     # Seit #217 ist der stündliche Takt ohne fälligen Lauf der häufigste Weg.

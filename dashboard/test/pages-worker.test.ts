@@ -1054,7 +1054,8 @@ test('Auswertung-Anrufliste und Anrufdetails: Klick-Zahlen, Zusammenfassung, Tra
       ? { size: 100, text: async () => JSON.stringify({ version: 1, call_id: 'call-REAL-1', items: [{ role: 'agent', text: 'TEST Transkript', at: '2026-11-15T10:00:02.000Z' }] }) }
       : null),
   };
-  const t = setup({ TRANSCRIPTS: transcriptStore }, (data) => {
+  const env: Record<string, unknown> = { TRANSCRIPTS: transcriptStore, TRANSKRIPT_PERSONEN: 'denis@example.com' };
+  const adjust: Parameters<typeof mockAirtable>[1] = (data) => {
     data[TABLES.calls] = [[{
       id: realCall,
       fields: {
@@ -1068,7 +1069,8 @@ test('Auswertung-Anrufliste und Anrufdetails: Klick-Zahlen, Zusammenfassung, Tra
     data[TABLES.offers] = [[{ id: realOffer, fields: { Status: 'paid', Endpreis: 1000, Testdaten: false, Anruf: [realCall] } }]];
     data[TABLES.payments] = [[{ id: realPayment, fields: { Status: 'paid', 'Betrag erhalten': 1000, 'Betrag erwartet': 1000, 'Bezahlt am': '2026-11-20T10:00:00.000Z', Testdaten: false, Angebot: [realOffer] } }]];
     data[TABLES.appointments] = [[{ id: 'recREALAPPT000001', fields: { Start: '2026-11-16T10:00:00.000Z', Status: 'scheduled', Durchführung: 'agent', Testdaten: false, Erstgespräch: [realCall] } }]];
-  });
+  };
+  const t = setup(env, adjust);
 
   // Ungültige Eingaben: 400 vor jeder Airtable-Anfrage.
   for (const path of ['/api/evaluation/drill?month=2026-11&metric=zahlen', '/api/evaluation/drill?month=2026-11&metric=calls&direction=quer', '/api/evaluation/call?id=', '/api/evaluation/call?id=rec123']) {
@@ -1098,6 +1100,11 @@ test('Auswertung-Anrufliste und Anrufdetails: Klick-Zahlen, Zusammenfassung, Tra
   assert.deepEqual(detail.call.offers.map((o: any) => [o.id, o.status, o.finalPrice]), [[realOffer, 'paid', 1000]]);
   assert.deepEqual(detail.call.appointments.map((a: any) => [a.status, a.execution]), [['scheduled', 'agent']]);
   assert.ok(!JSON.stringify(detail).includes('+4930123456789'));
+
+  // #180: Ohne Leserecht bleibt die Detailkarte, das Transkript nicht.
+  const other = await setup({ ...env, TRANSKRIPT_PERSONEN: 'adel@example.com' }, adjust).body(`/api/evaluation/call?id=${realCall}`);
+  assert.deepEqual(other.call.transcript, { state: 'forbidden', items: [], itemCount: 0 });
+  assert.ok(!JSON.stringify(other).includes('TEST Transkript'));
 
   // Unbekannter Anruf: 404, ohne Anrufdetail- oder Terminabfrage (Bestand aus dem Zwischenspeicher).
   const before = t.tables().length;

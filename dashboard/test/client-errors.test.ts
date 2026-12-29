@@ -1618,3 +1618,39 @@ test('Fehler und Alerts zeigt die Diagnose an der Zeile, als Text und mit Link a
   assert.doesNotMatch(textOf(off.byId('alerts-open')), /OpenCode/);
   assert.deepEqual([...ui.errors, ...off.errors], []);
 });
+
+// ---- Hinweis auf offene wichtige Fehler, auf jeder Seite (#895) ----
+
+test('Hinweis auf offene Fehler: steht außerhalb der Seiten, bleibt bei Seitenwechsel und Ausfall, geht erst bei null', async () => {
+  const html = read('index.html');
+  assert.ok(html.indexOf('id="open-alarms" href="#alerts"') < html.indexOf('<main id="content"'));
+  const ui = boot();
+  await ui.settled();
+  const link = ui.byId('open-alarms');
+  assert.equal(link.hidden, false);
+  assert.match(link.textContent, /^Wichtige Fehler nicht erledigt: \d+/);
+  const before = link.textContent;
+  ui.respondWith((path) => (path.startsWith('/api/leads') ? jsonResponse(502, { source: { ok: false, stale: false, code: 'unreachable', status: 0 } }) : undefined));
+  ui.goto('#leads');
+  await ui.settled();
+  assert.deepEqual([link.hidden, link.textContent], [false, before]);
+  ui.run('takeAlarms({ alarms: { critical: 1, error: 0, watch: 2, partial: true } })');
+  assert.match(link.textContent, /mindestens 3|3\+|≥/);
+  ui.run('takeAlarms({ alarms: { critical: 0, error: 0, watch: null, partial: false } })');
+  assert.equal(link.hidden, false); // Speicher nicht lesbar: letzte Zahl des Wächters gilt weiter
+  ui.run("setLang('en', false)");
+  assert.match(link.textContent, /^Important errors not resolved: 2/);
+  ui.run('takeAlarms({ alarms: { critical: 0, error: 0, watch: 0, partial: false } })');
+  assert.deepEqual([link.hidden, link.textContent], [true, '']);
+  assert.deepEqual(ui.errors, []);
+});
+
+test('Hinweis auf offene Fehler: „Anrufzeiten“ direkt geöffnet fragt einmal nach, nicht in jedem Takt', async () => {
+  const ui = boot({ hash: '#settings' });
+  await ui.settled();
+  await ui.run('fetchChain');
+  assert.equal(ui.byId('open-alarms').hidden, false);
+  ui.run('load()');
+  await ui.run('fetchChain');
+  assert.equal(ui.fetched.filter((path) => path.startsWith('/api/summary')).length, 1);
+});

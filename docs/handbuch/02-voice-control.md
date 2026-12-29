@@ -160,7 +160,7 @@ Seit #832 (noch nicht deployt) lassen sich Leads hier auch nach Nummer oder E-Ma
 
 Die Seite listet die neuesten Anrufe (höchstens 200, neueste zuerst) mit Zeit, Firma, Art, Ergebnis, Dauer, Agent und Kampagne. Der Filter Alle / Echtdaten / Testdaten gilt auch hier.
 
-Je Anruf mit Call-ID gibt es „Lesen“. Dort erscheint das gespeicherte Transkript. Solange die Transkript-Ablage nicht aktiv ist (#483), wird nichts abgelegt und es steht „kein Transkript in der Ablage“ (Stand: Workflow in n8n inaktiv, [`transkripte.md`](../runbooks/transkripte.md)). Jedes Öffnen steht im Log des Workers (`transcript_read`), ohne Gesprächsinhalt. Frist, Leserkreis und Hinweis im Gespräch sind noch offen (#4); derzeit sind nur Denis und Adel zugelassen.
+Je Anruf mit Call-ID gibt es „Lesen“. Dort erscheint das gespeicherte Transkript. Solange die Transkript-Ablage nicht aktiv ist (#483), wird nichts abgelegt und es steht „kein Transkript in der Ablage“ (Stand: Workflow in n8n inaktiv, [`transkripte.md`](../runbooks/transkripte.md)). Jedes Öffnen steht im Log des Workers (`transcript_read`), ohne Gesprächsinhalt. Lesen dürfen nur Denis und Adel, alle anderen sehen „Kein Zugriff“; Transkripte werden 90 Tage aufbewahrt (#180; beides noch nicht deployt bzw. eingerichtet). Der Hinweis im Gespräch ist noch offen (#4).
 
 ## Seite „Lead-Suche“
 
@@ -193,6 +193,8 @@ Darunter: offen nach Quelle und nach Workflow, die Liste der offenen und der erl
 
 **Alarmzentrale (#829):** Die Meldungen des Wächters (n8n, LiveKit, Stripe, Apify, Alarm-Workflow) stehen oben mit Beginn, Dauer, Ende und Zustand. Ein Klick auf „Erledigt“, „Zuweisen“ oder „Notiz“ speichert die Änderung im Dashboard; das Protokoll nennt die angemeldete Person. Ein Telegram-Link `#alerts?entry=…` springt direkt zum Eintrag. Darunter stehen die Tagesberichte des Wächters, ältere Tage bleiben nachlesbar.
 
+**Roter Balken auf jeder Seite (#895, noch nicht deployt):** Er zeigt, wie viele wichtige Fehler nicht erledigt sind (kritisch und Fehler aus dem Fehler-Log, dazu die Meldungen des Wächters), und führt mit einem Klick zur Alarmzentrale. Er verschwindet erst, wenn alles erledigt ist. Tagsüber erinnert zusätzlich alle 4 Stunden eine Telegram-Nachricht.
+
 ## Seite „Termine“ (#833)
 
 Unter **Verkauf → Termine** stehen Termine und Follow-ups an einer Stelle. Termine lassen sich mit Lead, Beginn, Dauer und Durchführung anlegen sowie verschieben, als erledigt markieren oder absagen; Follow-ups lassen sich verschieben, als gesendet markieren oder absagen. Jede Änderung fragt nach und steht im Fehler-Log mit Person und alt/neu. Termine außerhalb der Anrufzeiten und neue Termine für gesperrte Leads (DNC) werden mit verständlicher Meldung abgelehnt. Die Oberfläche zeigt keine Empfänger-E-Mail und keinen Agenten-Kontext.
@@ -207,7 +209,7 @@ Unter **Auswertung** (`#evaluation`) steht ein Monat zur Wahl (Vorgabe: laufende
 - **Verlauf:** die letzten sechs Anrufmonate mit Anrufen, Abschlüssen und Quote je Richtung; neuere Monate sind als „noch offen“ markiert.
 - **Monatsspeicher (#838):** Voice Control merkt sich je Monat nur Summen (Anrufe, Abschlüsse, bezahlt/erstattet/falscher Betrag) je Agent, Richtung und Kampagne – keine Namen, Nummern, E-Mails oder Gesprächsinhalte. So bleiben Vergleich und Verlauf auch dann möglich, wenn Kontaktdaten nach der Löschfrist geleert sind. Späte Zahlungen und Erstattungen berichtigen den gespeicherten Monat beim nächsten Öffnen der Auswertung.
 - **Anrufe hinter einer Zahl (#837):** Jede Zahl in Kacheln, Agententabelle und Verlauf lässt sich anklicken. Darunter erscheint die genaue Liste der gezählten Anrufe mit Dauer, Einwand, Antwortzeit, Tool-Fehlern, Prompt-Version und Angeboten; fehlende Messwerte stehen als „fehlt", nie als 0. Bei Zahlungszahlen steht daneben, wie viele Zahlungen ohne Anruf sind.
-- **Anrufdetails (#837):** „Anruf öffnen" zeigt Zusammenfassung, Transkript, Link zur Auswertung in Langfuse, Angebote und Termine des Anrufs sowie alle Messwerte. Diese Inhalte werden erst beim Öffnen geladen; Summary und Transkript können Gesprächsinhalte und Personendaten enthalten (jedes Öffnen wird protokolliert).
+- **Anrufdetails (#837):** „Anruf öffnen" zeigt Zusammenfassung, Transkript, Link zur Auswertung in Langfuse, Angebote und Termine des Anrufs sowie alle Messwerte. Diese Inhalte werden erst beim Öffnen geladen; Summary und Transkript können Gesprächsinhalte und Personendaten enthalten (jedes Öffnen wird protokolliert). Das Transkript sehen auch hier nur Denis und Adel (#180, noch nicht deployt).
 
 ## Seite „Preise und Ablauf“ (#840)
 

@@ -1,6 +1,7 @@
 // Transkript-Ablage (#483): lesen und prüfen, was zu einem Anruf in R2 liegt. Der Worker schreibt nichts.
 // Format und Schlüssel: docs/contracts/transkript-ablage.md. Reine Funktionen, bis auf readTranscript (ein Lesezugriff).
 
+import { allowedEmails } from './access.ts';
 import type { TranscriptItem, TranscriptRole, TranscriptState } from './types.ts';
 
 /** Was der Worker von der Ablage braucht; in Cloudflare ist das die R2-Bindung TRANSCRIPTS. */
@@ -51,6 +52,13 @@ export function parseTranscript(text: string, callId: string): { items: Transcri
   }
   return { items: items.slice(0, TRANSCRIPT_ITEMS_LIMIT), itemCount: items.length };
 }
+
+/**
+ * Wer Transkripte lesen darf (Denis, #180): nur Adressen aus dem Secret TRANSKRIPT_PERSONEN, zusätzlich zur Anmeldung.
+ * Fehlt es, liest niemand. Agenten und Service-Tokens haben keine Adresse und stehen deshalb nie darin.
+ */
+export const mayReadTranscripts = (env: { TRANSKRIPT_PERSONEN?: string }, viewer: string): boolean =>
+  allowedEmails(env.TRANSKRIPT_PERSONEN).includes(viewer.toLowerCase());
 
 /** Liest das Transkript zu einer Call-ID. Wirft nie: ein Fehler der Ablage wird zum Zustand „error“. */
 export async function readTranscript(
