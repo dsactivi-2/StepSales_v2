@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-29
+
+- **fix:** fix(ci): Dashboard-Lauf und wartende OpenCode-Aufträge (#915, #917) (#929) – @dsactivi-2
+
 Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung: [SemVer](https://semver.org/lang/de/).
 
 ## [Unreleased]
