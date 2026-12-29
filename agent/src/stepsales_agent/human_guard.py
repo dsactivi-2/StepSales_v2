@@ -18,7 +18,7 @@ _PROMISE = re.compile(
 # greifen Modell und Satz der Agentin. Erweitern, wenn Transkripte verlorene Wünsche zeigen.
 _STAFF = r"(mitarbeiter\w*|kolleg\w*|berater\w*)"
 _PERSON = (
-    rf"(einen?m?\s+(\w+\s+)?(menschen|(echten|richtigen|realen)\s+{_STAFF})"
+    rf"(eine[nmr]?\s+(\w+\s+)?(menschen|(echten|richtigen|realen)\s+{_STAFF})"
     rf"|eine[nmr]\s+ihrer\s+(\w+\s+)?{_STAFF}"
     rf"|eine[nmr]\s+{_STAFF}\s+von\s+ihnen)\b"
 )

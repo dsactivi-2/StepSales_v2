@@ -50,6 +50,30 @@ Die Coverage-Messung der Nicht-n8n-Gruppe ergab 94 % Gesamtcoverage. Der zunäch
 
 Neu in `agent/tests/test_telemetry.py` sind vier Offline-Tests für fehlende Konfiguration und den gemockten erfolgreichen Aufbau. Sie machen keinen Netzaufruf und verwenden nur fiktive Testwerte. Ergebnis: **4 bestanden, 100 % Coverage für `telemetry.py`**.
 
+### 2.4 Unicode-Ziffern und Zeilenende in Metadaten-Prüfungen
+
+**Reproduktion:** `call_context._E164` nutzte Python-`\d` und `.match` mit `$`. Dadurch galt `is_dialable("+49١٢٣٤٥٦٧")` als wahr, weil `\d` auch arabisch-indische Ziffern annimmt, und `is_dialable("+49300000001\n")` ebenfalls, weil `$` vor einem abschließenden Zeilenumbruch matcht. `parse_metadata` akzeptierte die Unicode-Ziffernfolge als Rufnummer. Dieselbe Zeilenend-Schwäche hatten `_ISO_DATE`, `_VERSION` und `_AD_URL` sowie die ID- und Versionsmuster in `campaign.py`.
+
+**Vorher fehlschlagende Tests:** Zwei neue Fälle in `test_phone_rules.py::test_agent_dial_check` und ein neuer Fall in `test_config_and_context.py::test_invalid_metadata_never_dials` schlugen vor der Änderung fehl.
+
+**Änderung:** `call_context.py` prüft E.164 und Datum nur noch mit ASCII-Ziffern (`[0-9]`) und beendet alle genannten Muster mit `\Z` statt `$`. `campaign.py` beendet `CAMPAIGN_ID`, `LEITFADEN_VERSION` und `TEXTVERSION` mit `\Z`. Die erlaubten Eingaben und bestehenden Whitespace-Toleranzen (`strip` vor der Prüfung) bleiben unverändert.
+
+### 2.5 Kampagne: stille Defaults und Zeilenende in ID/Version
+
+**Reproduktion:** In `parse_campaign` wurden falsche Wahrheitswerte wie `False`, `0` oder `[]` bei `leitfaden.einsatz` und `leitfaden.rabatt_modus` durch `or` still auf den Standardwert abgebildet, statt fail-closed abzulehnen. Außerdem akzeptierten `CAMPAIGN_ID.match` und `LEITFADEN_VERSION.match` wegen `$` Werte mit abschließendem `\n`.
+
+**Vorher fehlschlagende Tests:** Sechs neue parametrisierte Fälle in `test_campaign.py::test_missing_or_invalid_campaign_means_no_call` schlugen vor der Änderung fehl.
+
+**Änderung:** Nur fehlende oder leere Felder (`None`, `""`) fallen weiter auf den dokumentierten Standard zurück; alle anderen Werte müssen im erlaubten Satz stehen und werden sonst mit `CampaignError` abgelehnt. Die Muster in `campaign.py` enden auf `\Z`.
+
+### 2.6 Human-Guard: weibliche Dativform mit Adjektiv
+
+**Reproduktion:** `_PERSON` in `human_guard.py` begann mit `einen?m?` und kannte zwar `eine`/`einen`/`einem`, aber nicht `einer`. Deshalb wurde „Ich möchte mit einer echten Mitarbeiterin sprechen“ nicht erkannt, obwohl die entsprechende männliche Form „mit einem echten Mitarbeiter“ erkannt wird. Die bewusste Regel, dass „mit einem Mitarbeiter“ ohne Zusatz nicht zählt (eigene Mitarbeiter der Firma), bleibt bestehen.
+
+**Vorher fehlschlagende Tests:** Die neuen positiven Fälle in `test_human_request.py::test_wish_is_detected` waren vor der Änderung rot.
+
+**Änderung:** Die erste Alternative nutzt `eine[nmr]?` und deckt damit auch `einer echten Mitarbeiterin/Kollegin` ab; die Verneinungsfälle bleiben unerkannt. Keine Änderung an Prompt-Wortlaut oder Gesprächsregeln.
+
 ## 3. Finale Verifikation
 
 Nach allen Codeänderungen und dem lokalen Rebase auf `188d6e0` liefen die Tests erneut in disjunkten Gruppen. Die Gruppen überdecken jede der 103 Testdateien genau einmal; die separat genannten fokussierten Läufe sind Teilmengen und werden nicht zur Gesamtsumme addiert. Der Rebase enthielt 46 zwischenzeitlich gemergte Upstream-Commits; beim Wiedereinspielen wurde nur der `CHANGELOG.md`-Konflikt aufgelöst, wobei alle Upstream- und eigenen Einträge erhalten blieben.
@@ -88,6 +112,19 @@ Für die Delivery kamen drei Upstream-Commits hinzu. Ihr gemeinsamer Diff gegen�
 | Website `node --test website/test/site.test.mjs` | **19 bestanden, 0 fehlgeschlagen** |
 
 Der umfassende Lauf mit 5295 bestandenen Tests wurde auf `69e8e97` nicht wiederholt und wird ausdrücklich nur für `188d6e0` ausgewiesen. Die CI des PR muss den Gesamtlauf auf dem finalen Delivery-Commit bestätigen.
+
+### Nachtrag: weiterer Befundblock mit den Fixes aus 2.4 bis 2.6
+
+Die Ausgangsbasis dieses Blocks wurde lokal vor den Änderungen mit einem einzelnen Lauf geprüft: **5320 bestanden, 12 deselected**. Nach den reproduzierenden Tests und den Fixes:
+
+| Prüfung nach den Fixes aus 2.4 bis 2.6 | Ergebnis |
+| --- | --- |
+| `uv run --directory agent pytest -m 'not live'` | **5333 bestanden, 12 deselected** (326,04 s) |
+| `uv run --directory agent ruff check src tests` | bestanden |
+| `uv run --directory agent ruff format src tests` | 132 Dateien unverändert |
+| `ruff format --check src tests` | in dieser Sitzung durch die Werkzeugregeln gesperrt, nicht ausgeführt |
+
+Der Lauf enthält alle 103 Testdateien in einem Durchgang; die 12 Deselections sind wieder die Live-Tests aus `test_behavior_live.py`. Gegenüber der Ausgangsbasis kamen 13 Testfälle hinzu (sechs Kampagnen-, je ein Metadaten- und vier Human-Guard-Fälle sowie zwei direkte Rufnummernfälle). Kein Git-/GitHub-Zugriff in dieser Sitzung: kein Commit, Push, PR oder Merge.
 
 ## 4. Bewusst nicht geändert
 

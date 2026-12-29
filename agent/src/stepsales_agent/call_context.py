@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 from .campaign import Campaign, CampaignError, parse_campaign
 
 CallType = Literal["erstgespraech", "zweittermin", "rueckruf", "inbound"]
-_E164 = re.compile(r"^\+[1-9]\d{6,14}$")
+_E164 = re.compile(r"^\+[1-9][0-9]{6,14}\Z")
 # #515: only German numbers and no special services (premium rate, shared cost, hotlines,
 # directory enquiries, emergency and test ranges). Same list as lead-core.js and dispatcher.ts;
 # tests/test_phone_rules.py keeps the three in step.
@@ -84,11 +84,11 @@ MAX_FACTS = 5
 # und ergebnisabgleich.ts (tests/test_gespraechsdauer.py).
 MIN_CALL_SECONDS = 60
 MAX_CALL_SECONDS = 1800
-_VERSION = re.compile(r"^[A-Za-z0-9._-]{1,40}$")
+_VERSION = re.compile(r"^[A-Za-z0-9._-]{1,40}\Z")
 # Link zur Stellenanzeige (#152): nur http(s), ohne Leer- und Steuerzeichen, begrenzte Länge.
-_AD_URL = re.compile(r"^https?://[^\s\x00-\x1f\x7f]{1,2000}$")
+_AD_URL = re.compile(r"^https?://[^\s\x00-\x1f\x7f]{1,2000}\Z")
 # #499: Datum der Anzeige und Stand-Datum des TheirStack-Abrufs: reines Kalenderdatum (JJJJ-MM-TT).
-_ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_ISO_DATE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
 
 
 class MetadataError(ValueError):

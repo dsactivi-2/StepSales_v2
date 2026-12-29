@@ -36,6 +36,9 @@ from stepsales_agent.sales_agent import CallState
         "Ich würde gern, wenn es geht, mit einem Menschen sprechen",
         "Ich möchte mit einem Ihrer Mitarbeiter sprechen",
         "Kann ich mit einer Ihrer Kolleginnen reden?",
+        "Ich möchte mit einer echten Mitarbeiterin sprechen",
+        "Kann ich mit einer echten Kollegin reden?",
+        "Kann ich mit einer Kollegin von Ihnen reden?",
         "Ich will mit einem Mitarbeiter von Ihnen sprechen",
         "Kann ich bitte nicht mit einem Menschen sprechen?",
         "Können Sie mich nicht mit einem Menschen verbinden?",
@@ -60,6 +63,7 @@ def test_wish_is_detected(text: str) -> None:
         "Wir möchten mit Bewerbern sprechen",
         "Leider kann ich gerade nicht mit einem Ihrer Kollegen sprechen",
         "Ich möchte nicht mit einem echten Mitarbeiter sprechen.",
+        "Ich möchte nicht mit einer echten Mitarbeiterin sprechen.",
         "Ich möchte nicht unbedingt mit einem Ihrer Kollegen sprechen",
         "Ich will keinen Menschen sprechen",
         # eigene Mitarbeiter der Firma

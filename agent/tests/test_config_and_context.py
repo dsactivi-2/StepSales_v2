@@ -180,6 +180,7 @@ def test_valid_metadata_parses() -> None:
         make_metadata(phone_number="+123456"),
         make_metadata(phone_number="+1234567890123456"),
         make_metadata(phone_number="4930123456789"),
+        make_metadata(phone_number="+49١٢٣٤٥٦٧"),
     ],
 )
 def test_invalid_metadata_never_dials(raw) -> None:
