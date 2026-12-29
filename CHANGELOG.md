@@ -212,6 +212,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 - #498, #494, #204 (2026-12-17, n8n; Freigabe Denis im Chat 20:00 Uhr): „Lead-Quellen (TheirStack)“, „Leads aus Firmen“ und „Lead-Quellen (Apify)“ in n8n auf `main` `14c5b25` gebracht (Branchenfilter, `lead-core` `2026-12-17.7`, 46 Suchbegriffe). Alle drei inaktiv, nichts ausgeführt; Vergleich und Versionen in `n8n/workflows/README.md`, Abschnitt „Lead-Workflows auf `main` `14c5b25`“.
 
 ### Fixed
+- #976 (2026-12-29, GitHub-Workflows): Die Doku-Prüfung nach dem Merge legt ohne verwertbare Antwort des Modells kein Ticket mehr an. Der Lauf wird stattdessen rot.
 - fix(ci): Changelog-Sammler versucht es bei neuem Branch-Stand erneut (#962)
 - fix(ci): /oc run wiederholt die Läufe des geprüften Commits (#916) (#960)
 - #878, Nachtrag (2026-12-29, GitHub-Workflows): Lange PR-Beschreibungen brechen die OpenCode-Reviews nicht mehr ab; der Text ist in beiden Reviews begrenzt und als Zitat abgegrenzt.
