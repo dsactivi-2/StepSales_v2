@@ -67,3 +67,37 @@ def test_success_stays_green(tmp_path: Path, name: str) -> None:
     result = _run(tmp_path, name, '{"type":"text","part":{"text":"alles gut"}}', 0)
     assert result.returncode == 0, result.stderr
     assert any("alles gut" in p.read_text(encoding="utf-8") for p in tmp_path.rglob("*.md"))
+
+
+@pytest.mark.parametrize(
+    ("answer", "code", "issue"),
+    [
+        ("VOLLSTAENDIG", 0, False),
+        ("| §6-Regel | Fehlende Datei | Was fehlt |", 0, True),
+        ("FEHLER", 1, False),  # Modell ohne Antwort: kein Fehlalarm als Ticket (#976)
+        ("**Fehler:** Kein Ergebnis.", 1, False),
+    ],
+)
+def test_post_merge_check_opens_an_issue_only_for_a_table(
+    tmp_path: Path, answer: str, code: int, issue: bool
+) -> None:
+    text = (WORKFLOWS / "opencode-post-merge-doku.yml").read_text(encoding="utf-8")
+    script = text.split("- name: Bei Lücken Issue erstellen")[1].split("run: |\n")[1]
+    fake = tmp_path / "gh"
+    fake.write_text(f"#!/bin/sh\ntouch '{tmp_path}/angelegt'\n", encoding="utf-8")
+    fake.chmod(0o755)
+    (tmp_path / "ergebnis.md").write_text(answer + "\n", encoding="utf-8")
+    result = subprocess.run(  # noqa: S603
+        ["bash", "-e", "-c", textwrap.dedent(script)],  # noqa: S607
+        env={
+            "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+            "RUNNER_TEMP": str(tmp_path),
+            "SHA": "0123456789",
+            "LAUF": "x",
+        },
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == code, result.stderr
+    assert (tmp_path / "angelegt").exists() is issue
