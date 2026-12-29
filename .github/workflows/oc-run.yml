@@ -35,22 +35,23 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Branch des PR lesen
-          BRANCH=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.head.ref')
+          # Nur Branches aus diesem Repo: Bei einem Fork gäbe es den Namen hier nicht oder er zeigte auf fremden Stand.
+          BRANCH=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
+            --jq 'select(.head.repo.full_name == .base.repo.full_name) | .head.ref')
+          [ -n "$BRANCH" ] || { echo "::error::PR #$PR_NUMBER kommt aus einem Fork"; exit 1; }
           echo "PR #$PR_NUMBER → Branch: $BRANCH"
 
-          gestartet=0
+          fehler=0
           for wf in ci.yml dashboard.yml security.yml website.yml; do
             echo "Starte $wf auf $BRANCH …"
             if gh api -X POST \
               "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/dispatches" \
-              -f ref="$BRANCH" 2>/dev/null; then
+              -f ref="$BRANCH"; then
               echo "  ✓ $wf gestartet"
-              gestartet=$((gestartet + 1))
             else
-              echo "  ✗ $wf konnte nicht gestartet werden"
+              echo "::error::$wf konnte nicht gestartet werden"
+              fehler=1
             fi
           done
 
-          echo ""
-          echo "$gestartet Workflows auf Branch '$BRANCH' gestartet."
+          exit "$fehler"

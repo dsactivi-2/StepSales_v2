@@ -77,6 +77,8 @@ def test_owner_and_adel_issues_and_oc_comments_start_a_run() -> None:
     ):
         assert part in CONDITION
     assert "!github.event.issue.pull_request &&" not in CONDITION
+    # „/oc run“ startet nur Prüfungen (oc-run.yml), kein Modell
+    assert """!contains(fromJSON('["/oc run","/ocb run","/oce run"]'), github.event""" in CONDITION
     assert CONDITION.count("||") == 14
     assert CONDITION.count('contains(fromJSON(\'["dsactivi-2","adelddev"]\'), github.actor)') == 2
     assert CONDITION.count('contains(fromJSON(\'["OWNER","COLLABORATOR"]\'),') == 4
