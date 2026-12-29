@@ -248,6 +248,24 @@ Inhalt (fest): Zeitstempel, n8n-Workflows aktiv/inaktiv mit Version und sieben f
 
 GitHub Actions `live-status.yml` (Knopf, `gh workflow run live-status.yml`, alle 8 Stunden: 00:00, 08:00 und 16:00 UTC) ruft die Adresse mit dem Service-Token auf und schreibt den Text in das feste Issue „Live-Status“ (`dashboard/scripts/live-status.sh`). Beim ersten Lauf legt der Workflow es mit dem `GITHUB_TOKEN` an; dadurch startet kein OpenCode-Lauf, es hat kein `Backlog`-Label und hält keine Backlog-Stufe auf. Danach wird nur der Text desselben Issues überschrieben, nie ein Kommentar geschrieben. Einrichten und Rücknahme: [`docs/runbooks/dashboard.md`](../docs/runbooks/dashboard.md), „Live-Status“.
 
+## MCP-Zugang für Agenten (#835)
+
+Nur Quelltext, nicht deployt. Adresse `/mcp` (`src/mcp.ts`), nur lesend, nach MCP 2026-07-28 ohne SDK ([ADR-0043](../docs/adr/0043-mcp-zugang-fuer-agenten.md)). Einrichten, sperren, Störungen: Runbook, „MCP-Zugang für Agenten“.
+
+| Werkzeug | Inhalt |
+| --- | --- |
+| `status` | Wählbetrieb laut `Config` (Zustand, Grund, Testbetrieb, Anrufzeiten) und Leitungen |
+| `open_errors` | Offene Einträge im `Fehler-Log`: Zahl je Stufe, die neuesten 50 mit Record-ID, Zeit, Stufe, Quelle |
+| `metrics` | Anrufe (heute, 7 Tage), Warteschlange, Leads, Angebote, Zahlungen und Onboarding als Zahlen, ohne Geldbeträge |
+| `campaigns` | Record-ID, Status, Laufzeit, Grenzen und Anrufzahlen, höchstens 100 |
+
+- **Zugang:** ein Service-Token je Agent, Name und Client-ID in `AGENT_CLIENT_IDS`. Fehlt die Liste oder ist sie fehlerhaft, ist `/mcp` zu (503). Agent-Tokens gelten nur auf `/mcp`, Personen und das Token des Live-Status dort nicht.
+- **Keine Personendaten:** Jede Antwort entsteht aus einer festen Feldliste. Firmen, Personen, Nummern, Mails, Transkripte, Kampagnennamen, Kampagnen-IDs (frei vergeben, könnten einen Namen enthalten) und Workflow-Namen sowie Texte aus dem Fehler-Log fehlen; unbekannte Auswahlwerte zählen als `other`.
+- **Zahlen wie in der Oberfläche:** dieselben Funktionen, immer Echt- und Testdaten zusammen (`scope: all`).
+- **Airtable:** Der Stand gilt für Agenten 15 Minuten je Worker-Instanz (`MCP_TTL_MS`), der Grundstand für alle vier Werkzeuge gemeinsam. Nach einer Änderung in Voice Control wird er in derselben Instanz verworfen, auch wenn gerade gelesen wird. `dataAt` nennt die Zeit der Daten; Zustände wie „läuft“, „hängen geblieben“ oder „Leitung belegt“ gelten für diese Zeit, nicht für den Moment der Anfrage; `stale: true` heißt, dass das letzte Lesen gescheitert ist, `truncated: true`, dass eine Abfragegrenze erreicht ist.
+- **Grenzen:** 16 KB je Anfrage, 60 Anfragen je Agent und Minute (`MCP_LIMIT`), ungefähr und je Cloudflare-Standort.
+- **Protokoll:** Workers-Logs, `mcp_access` mit Agent, Methode und Werkzeug, bei Ablehnung mit Code; höchstens 7 Tage. Nie Client-ID oder Inhalt.
+
 ## Wächter (#696)
 
 `src/watch.ts`, Zeitplan alle 5 Minuten (`triggers` in `wrangler.jsonc`), unabhängig davon, ob das Dashboard offen ist.
@@ -399,6 +417,7 @@ src/review.ts     Leads in Prüfung freigeben und ablehnen: Prüfung an frischen
 src/campaign-import.ts  Kampagnen-Import: reicht die Aufnahme-Datei an den n8n-Webhook weiter (#245)
 src/pages.ts      Auswertung der Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222), Auswertung (#834) und übrigen Seiten als reine Funktionen
 src/page-routes.ts  Antworten der Seiten: /api/campaigns, /api/leads, /api/lead, /api/scraping, /api/alerts, /api/evaluation und weitere; Zwischenspeicher der Zusatztabellen
+src/mcp.ts        MCP-Zugang für Agenten unter /mcp: vier lesende Werkzeuge, feste Feldliste, Protokoll (#835)
 src/inflight.ts   Laufende Abrufe teilen: gleichzeitige Anfragen lesen dieselben Tabellen nur einmal
 public/           Oberfläche ohne Framework und ohne Build-Schritt (i18n.js: Texte, boot.js: Design und Sprache vor dem ersten Zeichnen,
                   app.js: Übersicht, pages.js: Navigation und die übrigen Seiten)
@@ -438,6 +457,7 @@ Schalter und Knöpfe lokal ausprobieren: `npm run dev -- --var AIRTABLE_WRITE_TO
 | `TEAM_DOMAIN` | Secret | `https://<team>.cloudflareaccess.com` |
 | `POLICY_AUD` | Secret | AUD-Tag der Access-Anwendung |
 | `STATUS_CLIENT_ID` | Secret, optional | Client-ID des Service-Tokens für `/api/status` (#794); fehlt sie, gilt dort kein Service-Token |
+| `AGENT_CLIENT_IDS` | Secret, optional | Agenten für `/mcp` (#835): `name=client-id`, kommagetrennt. Name: Kleinbuchstaben, Ziffern, Bindestrich, keine Personennamen. Fehlt es oder ist ein Eintrag falsch oder doppelt: `/mcp` ist zu |
 | `ALLOWED_EMAILS` | Secret | Kommagetrennte Adressen, die zugreifen dürfen; je Adresse optional die voreingestellte Sprache (`adresse=bs`, `=en`, `=de`) |
 | `AIRTABLE_WRITE_TOKEN` | Secret, optional | Eigener Token mit `data.records:read` und `data.records:write`, nur Base „StepSales“; nur für die Schalter (Stufe 3) und die Knöpfe der Karte „Leads in Prüfung“. Fehlt er: nur Anzeige |
 | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `N8N_API_KEY`, `APIFY_TOKEN`, `STRIPE_API_KEY` | Secret, optional | Karte „Systeme live“ (Stufe 2). Fehlt einer: diese Quelle „Nicht eingerichtet“ |

@@ -34,15 +34,15 @@ const ANSWERED = new Set([
   'no_fit', 'no_interest', 'dnc_requested', 'wrong_person',
 ]);
 const NOT_REACHED = new Set(['voicemail', 'no_answer']);
-const OUTCOME_ORDER = [...ANSWERED, ...NOT_REACHED, 'failed'];
+export const OUTCOME_ORDER = [...ANSWERED, ...NOT_REACHED, 'failed'];
 
 export const LEAD_STATUS_ORDER = [
   'new', 'reached', 'qualified', 'proposal_pending', 'second_call_scheduled', 'negotiating', 'verbally_closed',
   'payment_pending', 'paid', 'onboarding_pending', 'fulfilled', 'closed_lost', 'no_fit', 'dnc', 'inactive',
 ];
-const OFFER_STATUS_ORDER = ['draft', 'sent', 'accepted', 'payment_pending', 'paid', 'rejected', 'expired'];
+export const OFFER_STATUS_ORDER = ['draft', 'sent', 'accepted', 'payment_pending', 'paid', 'rejected', 'expired'];
 export const OFFER_OPEN = new Set(['sent', 'accepted', 'payment_pending']);
-const PAYMENT_STATUS_ORDER = ['pending', 'paid', 'failed', 'expired', 'refunded', 'amount_mismatch'];
+export const PAYMENT_STATUS_ORDER = ['pending', 'paid', 'failed', 'expired', 'refunded', 'amount_mismatch'];
 
 /** Annahme: Ein fälliger Rückruf gilt nach 60 Minuten als überfällig. */
 export const CALLBACK_OVERDUE_MINUTES = 60;
