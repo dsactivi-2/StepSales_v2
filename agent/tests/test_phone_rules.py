@@ -170,6 +170,9 @@ def test_eligibility_rejects_a_special_number_already_on_the_lead() -> None:
         # #533: trunk 0 after the country code ("+49 (0)180 …" without normalising).
         ("+4901805000001", False),
         ("+490300000001", False),
+        # Python \d accepts non-ASCII digits, and $ accepts a trailing newline.
+        ("+49١٢٣٤٥٦٧", False),
+        ("+49300000001\n", False),
     ],
 )
 def test_agent_dial_check(phone: str, ok: bool) -> None:

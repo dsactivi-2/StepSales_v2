@@ -19,10 +19,10 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 # Kampagnen-ID wie in airtable/schema.md: Großbuchstaben, Ziffern, Unterstrich, 3 bis 40 Zeichen.
-CAMPAIGN_ID = re.compile(r"^[A-Z0-9_]{3,40}$")
-LEITFADEN_VERSION = re.compile(r"^[A-Za-z0-9._-]{1,40}$")
+CAMPAIGN_ID = re.compile(r"^[A-Z0-9_]{3,40}\Z")
+LEITFADEN_VERSION = re.compile(r"^[A-Za-z0-9._-]{1,40}\Z")
 # Textversion der Kampagne (#224), von n8n aus dem Wortlaut gerechnet, z. B. „k1a2b3c4d.a5e6f7a8b“.
-TEXTVERSION = re.compile(r"^[a-z0-9.]{1,40}$")
+TEXTVERSION = re.compile(r"^[a-z0-9.]{1,40}\Z")
 # Werte aus Leitfäden.Einsatz und Leitfäden.Rabatt-Modus (airtable/schema.md).
 EINSATZ = frozenset(
     {"standard", "indeed", "stepstone", "jobboerse", "regional", "karriereseite", "mehrere_quellen"}
@@ -163,11 +163,15 @@ def parse_campaign(raw: object) -> Campaign:
     version = lf.get("version")
     if not isinstance(version, str) or not LEITFADEN_VERSION.match(version):
         raise CampaignError(f"{w}.version fehlt oder ist ungültig")
-    einsatz = lf.get("einsatz") or "standard"
+    einsatz = lf.get("einsatz")
+    if einsatz is None or einsatz == "":
+        einsatz = "standard"
     # erst Typ prüfen: Liste oder Objekt wäre nicht hashbar (TypeError statt CampaignError)
     if not isinstance(einsatz, str) or einsatz not in EINSATZ:
         raise CampaignError(f"{w}.einsatz unbekannt")
-    rabatt = lf.get("rabatt_modus") or "nie_als_einstieg"
+    rabatt = lf.get("rabatt_modus")
+    if rabatt is None or rabatt == "":
+        rabatt = "nie_als_einstieg"
     if not isinstance(rabatt, str) or rabatt not in RABATT_MODI:
         raise CampaignError(f"{w}.rabatt_modus unbekannt")
     leitfaden = Leitfaden(
