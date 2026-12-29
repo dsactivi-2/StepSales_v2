@@ -96,7 +96,7 @@ Stand: 2026-12-29 (T11 und T12 nachgezogen; am 2026-12-25 Übersicht, T7, T8, P6
 | R4 | „Nicht mehr anrufen“ sperrt den Lead dauerhaft | erledigt im Quelltext | Tests im Repo | #640 Punkt 7, #532 |
 | R5 | Fachliche Prüfung (§ 7 UWG, Art. 14 DSGVO) | nach dem Pilot; für Kampagne 2 vor dem ersten Anruf. Das Risiko liegt bis dahin bei der Step2Job GmbH | Denis, 2026-12-22, 13:31 Uhr; Kampagne 2: 2026-12-24, 18:15 Uhr | #155, #638 |
 | R6 | Löschfristen je Situation für Anzeigentexte | nach dem Pilot | Denis, 2026-12-06, 01:23 Uhr | #153 |
-| R7 | Datenschutz-Hinweis als Seite auf stepsales.net veröffentlichen | offen, Entwurf liegt vor | – | #155, [Entwurf](../compliance/art14-seite-stepsales-net.md) |
+| R7 | Datenschutz-Hinweis als Seite auf stepsales.net veröffentlichen | online seit 2026-12-25; berichtigte Fassung (Löschfrist, Datenanbieter) noch nicht veröffentlicht, Freigabe durch Denis offen | Claude (Seite gelesen), 2026-12-29 | #155, #903, [Entwurf](../compliance/art14-seite-stepsales-net.md) |
 | R8 | Transkripte in R2: Frist, Leserechte | offen | – | #180, Kommentar zu #483 |
 | R9 | TheirStack-Bedingungen: B2B-Vertrieb ist erlaubt (§ 4.3), Telefonakquise nicht ausdrücklich genannt. § 4.5 verlangt eine Quellenangabe, wenn man Kunden die Daten zeigt | offen: Quellenangabe klären | Claude (gelesen), 2026-12-24 | #155 |
 

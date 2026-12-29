@@ -19,11 +19,10 @@ test("alle vier Seiten und die Fehlerseite sind da", () => {
 for (const f of pages) {
   const html = read(f);
 
-  test(`${f}: keine offenen Platzhalter, Lieferant nur als Quelle auf der Art.-14-Seite`, () => {
+  test(`${f}: keine offenen Platzhalter, kein Name eines Lieferanten`, () => {
     assert.doesNotMatch(html, /<…|&lt;|TODO|Lorem|BITTE ERGÄNZEN/);
-    assert.doesNotMatch(html, /apify/i);
-    // TheirStack steht nur im Abschnitt „Woher wir Ihre Daten haben“ (Vorgabe Adel, 2026-12-25; weicht von ADR-0030 ab)
-    assert.equal((html.match(/theirstack/gi) ?? []).length, f === "datenschutz-kontakte.html" ? 1 : 0);
+    // Entscheidung Denis, 2026-12-29 (#903), wie ADR-0030
+    assert.doesNotMatch(html, /apify|theirstack/i);
   });
 
   test(`${f}: Außenauftritt nach ADR-0017, Impressum und Datenschutz verlinkt`, () => {
@@ -49,6 +48,15 @@ for (const f of pages) {
     }
   });
 }
+
+test("Art.-14-Seite: Datenanbieter als Quelle und Neubeginn der Frist stehen auf der Seite und im Entwurf (#903)", () => {
+  const entwurf = readFileSync(join(pub, "..", "..", "docs", "compliance", "art14-seite-stepsales-net.md"), "utf8");
+  for (const text of [read("datenschutz-kontakte.html"), entwurf]) {
+    assert.match(text, /beziehen wir über einen Datenanbieter/);
+    assert.match(text, /wegen einer neuen Stellenanzeige Ihres Unternehmens erneut in die Anrufliste auf, beginnt die Frist neu/);
+    assert.match(text, /speichern wir länger\. Dafür haben wir noch keine feste Frist/);
+  }
+});
 
 test("Löschfrist auf der Art.-14-Seite stimmt mit dem Entwurf überein (Config.loeschfrist_nicht_kunde_monate = 6)", () => {
   assert.match(read("datenschutz-kontakte.html"), /\b6 Monate nach dem letzten Kontakt/);
