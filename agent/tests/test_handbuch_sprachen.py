@@ -14,7 +14,7 @@ import pytest
 
 HANDBUCH = Path(__file__).resolve().parents[2] / "docs/handbuch"
 PAGES = sorted(path.name for path in HANDBUCH.glob("*.md"))
-FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,}).*?^ {0,3}\1", re.M | re.S)
+FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,}).*?^ {0,3}\1[`~]*[ \t]*$", re.M | re.S)
 HEADING_RE = re.compile(r"^(#{1,6}) ", re.M)
 IMAGE_RE = re.compile(r"!\[[^\]]*\]\(\s*([^)\s]+)[^)]*\)")
 
@@ -68,3 +68,9 @@ def test_markdown_forms(
     (tmp_path / "seite.md").write_text(f"# Seite\n\n{german}\n", encoding="utf-8")
     (tmp_path / "en/seite.md").write_text(f"# Page\n\n{english}\n", encoding="utf-8")
     test_same_headings_and_images("en", "seite.md")
+
+
+def test_code_block_ends_only_at_a_bare_fence(tmp_path: Path) -> None:
+    page = tmp_path / "seite.md"
+    page.write_text("# A\n```sh\n```bash\n# x\n````  \n## B\n", encoding="utf-8")
+    assert _structure(page) == ([1, 2], [])
