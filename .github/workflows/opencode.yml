@@ -36,6 +36,9 @@ permissions: {}
 
 concurrency:
   group: opencode-${{ github.event.issue.number || inputs.pr || inputs.issue }}
+  # Jeder Kommentar kommt in diese Schlange, auch von Bots; ohne „max“ ersetzt er den wartenden Auftrag (#917).
+  # shortcut: höchstens 100 wartende Läufe je Ticket (Grenze von GitHub), bei Kommentarflut Gruppe nach Auslöser trennen.
+  queue: max
   cancel-in-progress: false
 
 jobs:
