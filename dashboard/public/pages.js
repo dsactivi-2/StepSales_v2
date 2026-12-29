@@ -359,6 +359,7 @@ function renderLeads(d) {
   setText('leads-sub', d.matches > d.items.length
     ? t('leads.subLimited', { shown: int.format(d.items.length), n: int.format(d.matches), total: int.format(d.total) })
     : t('leads.sub', { n: int.format(d.matches), total: int.format(d.total) }));
+  if (d.incomplete) $('leads-sub').textContent += ` ${t('leads.searchIncomplete')}`; // #832
   // Während jemand tippt, bleibt das Feld, wie es ist. Auch sonst nur ersetzen, wenn der Inhalt abweicht:
   // Leerzeichen am Rand der Eingabe (gesucht wird ohne sie) bleiben stehen (#222).
   if (document.activeElement !== $('leads-q') && $('leads-q').value.trim() !== view.query.q) $('leads-q').value = view.query.q;

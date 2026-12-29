@@ -479,9 +479,10 @@ Kontrolle nach dem Deploy, nur mit eigenen Testangaben:
 | --- | --- |
 | „Unklar, ob die Änderung angekommen ist“ | Lead neu suchen und öffnen; erst dann erneut speichern. Der zweite Eintrag im Fehler-Log sagt „Ausführung unklar“ |
 | Firma angelegt, Lead nicht | `firma_angelegt` im zweiten Eintrag nennt die Record-ID; ein neuer Versuch verknüpft diese Firma |
+| „Der Lead wird gerade angerufen“ | Ende des Gesprächs abwarten, spätestens 30 Minuten nach `Letzter Versuch`; steht `Reserviert bis` länger, siehe Reservierung in Airtable |
 | „Diese Sperre kommt aus den Regeln“ | nicht umgehen; welche Sperren ein Mensch aufheben darf, ist offen (Denis) |
 
-**Zurück:** Status und Gründe stehen im Fehler-Log unter `Meldung`. Die alte Nummer, E-Mail oder Firma steht dort absichtlich nicht, nur im Versionsverlauf des Datensatzes in Airtable.
+**Zurück:** Status und Gründe stehen im Fehler-Log unter `Meldung`. Die alte Nummer, E-Mail oder Firma und der alte Anzeigentitel stehen dort absichtlich nicht, nur im Versionsverlauf des Datensatzes in Airtable.
 
 ### Seite „Verbindungen“ (#845)
 

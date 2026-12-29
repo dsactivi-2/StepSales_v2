@@ -7,10 +7,10 @@ import vm from 'node:vm';
 import { TABLES } from '../src/airtable.ts';
 import { handle, resetStateForTests } from '../src/index.ts';
 import {
-  companyKey, contactFormula, dialablePhone, LEAD_FIELDS, leadVersion, normPhone, parseLeadAction, POSTINGS_TABLE, runLeadAction, runLeadActionDirect, type LeadAction,
+  companyKey, contactFormula, detectExclusions, dialablePhone, EXCLUSION_PATTERNS, LEAD_FIELDS, leadVersion, normPhone, parseLeadAction, POSTINGS_TABLE, runLeadAction, runLeadActionDirect, type LeadAction,
 } from '../src/lead-edit.ts';
 import { PriceLock } from '../src/price-lock.ts';
-import { COMPANIES_TABLE } from '../src/review.ts';
+import { COMPANIES_TABLE, runReview } from '../src/review.ts';
 import { makeEnv, makeKeys, mockAirtable, type Keys } from './helpers.ts';
 
 await import('../public/i18n.js');
@@ -55,11 +55,12 @@ function world(change: (rows: Rows) => void = () => {}, options: { onLog?: (rows
   change(rows);
   const calls: { kind: 'get' | 'list' | 'create' | 'patch'; table: string; fields: Fields; formula: string; url: string }[] = [];
   let next = 0;
-  const holds = (formula: string, id: string, f: Fields): boolean => new Function('F', 'FIND', 'LOWER', 'TRIM', 'REGEX_REPLACE', 'RECORD_ID', 'OR',
+  const holds = (formula: string, id: string, f: Fields): boolean => new Function('F', 'FIND', 'LOWER', 'TRIM', 'REGEX_REPLACE', 'RECORD_ID', 'OR', 'AND', 'SUBSTITUTE', 'REGEX_MATCH',
     `return ${formula.replace(/\{([^}]+)\}/g, "F('$1')").replace(/&''/g, '').replace(/=/g, '===')}`)(
     (name: string) => (name === 'Telefon normalisiert' ? String(f.Telefon ?? '').replace(/[^0-9+]/g, '') : name === 'E-Mail normalisiert' ? String(f['E-Mail'] ?? '').trim().toLowerCase() : f[name] ?? ''),
     (needle: string, text: string) => String(text).includes(needle), (s: string) => s.toLowerCase(), (s: string) => s.trim(),
-    (s: string, re: string, to: string) => s.replace(new RegExp(re, 'g'), to), () => id, (...all: boolean[]) => all.some(Boolean));
+    (s: string, re: string, to: string) => s.replace(new RegExp(re, 'g'), to), () => id, (...all: boolean[]) => all.some(Boolean), (...all: boolean[]) => all.every(Boolean),
+    (s: string, from: string, to: string) => s.replaceAll(from, to), (s: string, re: string) => new RegExp(re).test(s));
   const fetchImpl = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = String(input);
     const [table, id] = new URL(url).pathname.split('/').slice(3);
@@ -96,7 +97,12 @@ const NEW = { Firma: 'TEST Neubau GmbH', Telefon: '+49300000055' };
 const reject = (lead: Fields): void => { Object.assign(lead, { 'Prüfung Entscheidung': 'abgelehnt', 'Eligibility Status': 'blocked', 'Eligibility Gründe': 'review_rejected\nad_age_unknown', Wählbar: false }); };
 
 test('Firmen-Schlüssel und Nummern werden genau wie in lead-core.js normalisiert', () => {
-  const core = vm.runInNewContext(`${read('../../n8n/workflows/src/lib/lead-core.js')}\n;({ companyKey, normPhone, dialablePhone })`) as Record<string, (v: unknown) => string>;
+  const core = vm.runInNewContext(`${read('../../n8n/workflows/src/lib/lead-core.js')}\n;({ companyKey, normPhone, dialablePhone, detectExclusions, EXCLUSION_PATTERNS })`) as any;
+  const blocklist = JSON.parse(read('../../n8n/workflows/config/sperrliste.json'));
+  assert.deepEqual(EXCLUSION_PATTERNS.map(String), [...core.EXCLUSION_PATTERNS].map(String));
+  for (const name of ['Muster Rechtsanwälte', 'Stadt Teststadt', 'TEST Zeitarbeit GmbH', 'I.K. Hofmann GmbH', 'Mercedes-Benz AG', 'TEST Muster GmbH', 'Notarzt Muster', '']) {
+    assert.deepEqual(detectExclusions(name), [...core.detectExclusions(name, [], blocklist)], name);
+  }
   for (const name of ['TEST Müller & Söhne GmbH & Co. KG', 'Muster UG (haftungsbeschränkt)', 'Straßenbau e. K.', 'Bau (Nord) AG', 'Muster Gruppe Deutschland', 'AB', '', 'Kanzlei PartG mbB', 'Muster\u200bBau e.V.']) {
     assert.equal(companyKey(name), core.companyKey(name), name);
   }
@@ -130,6 +136,7 @@ test('Eingabe: nur die feste Feldliste, Rückfrage Pflicht, jeder Wert geprüft'
 
 // ---- DNC: je Weg ein Test ----
 
+const inboundDnc = (r: Rows): void => { r[TABLES.leads][DNC_LEAD] = { Firma: 'TEST Inbound GmbH', Telefon: DNC_PHONE, Status: 'dnc', DNC: true }; };
 const dncPaths: [string, (w: ReturnType<typeof world>) => Promise<any>, ((rows: Rows) => void)?][] = [
   ['Entsperren: DNC am Lead', (w) => w.unlock(), (r) => { reject(r[TABLES.leads][LEAD]); r[TABLES.leads][LEAD].DNC = true; }],
   ['Entsperren: Status dnc', (w) => w.unlock(), (r) => { reject(r[TABLES.leads][LEAD]); r[TABLES.leads][LEAD].Status = 'dnc'; }],
@@ -154,6 +161,10 @@ const dncPaths: [string, (w: ReturnType<typeof world>) => Promise<any>, ((rows: 
   ['Neu anlegen mit dem Namen einer DNC-Firma', (w) => w.create({ ...NEW, Firma: 'Test Firmensperre' })],
   ['Neu anlegen mit dem Namen einer DNC-Firma ohne Schlüssel', (w) => w.create({ ...NEW, Firma: 'TEST Firmensperre AG' }), (r) => { delete r[COMPANIES_TABLE][DNC_FIRM]['Firmen-Schlüssel']; }],
   ['Neu anlegen mit der E-Mail eines DNC-Leads', (w) => w.create({ ...NEW, 'E-Mail': 'gesperrt@example.com' }), (r) => { r[TABLES.leads][DNC_LEAD]['E-Mail'] = ' Gesperrt@example.com'; }],
+  // Inbound legt Leads ohne Schlüssel und ohne Firma an; der Name weicht in Rechtsform, Umlaut und Füllwort ab.
+  ...['TEST Inbound AG', 'Test-Inbound Gruppe'].map((firma): (typeof dncPaths)[number] => [`Neu anlegen zu einem Inbound-DNC-Lead ohne Schlüssel (${firma})`, (w) => w.create({ ...NEW, Firma: firma }), inboundDnc]),
+  ['Firma wechseln zu einem Inbound-DNC-Lead ohne Schlüssel', (w) => w.update({ Firma: 'TEST Inbound AG' }), inboundDnc],
+  ['Neu anlegen zu einer DNC-Firma ohne Schlüssel, andere Schreibweise', (w) => w.create({ ...NEW, Firma: 'Test Straßenbau Müller KG' }), (r) => { r[COMPANIES_TABLE][DNC_FIRM] = { Name: 'TEST Strassenbau & Mueller (Nord) GmbH', DNC: true }; }],
 ];
 for (const [name, act, change] of dncPaths) {
   test(`DNC bleibt: ${name}`, async () => {
@@ -189,12 +200,12 @@ test('neue Nummer: Freigabe verfällt, Wählbar aus, zurück in die Prüfung mit
 
 test('neue Firma: unbekannte wird angelegt, bekannte verknüpft, Freigabe verfällt', async () => {
   const w = world();
-  assert.equal((await w.update({ Firma: 'TEST Neubau GmbH' }) as any).eligibility, 'needs_review');
+  assert.equal((await w.update({ Firma: 'TEST Neubau GmbH' }) as any).eligibility, 'blocked'); // zur neuen Firma ist keine Anzeige bekannt
   const link = w.lead['Firma (Datensatz)'][0];
   assert.deepEqual([w.rows[COMPANIES_TABLE][link].Name, w.rows[COMPANIES_TABLE][link].Telefone, w.lead['Firmen-Schlüssel'], w.lead.Wählbar], ['TEST Neubau GmbH', PHONE, 'testneubau', false]);
 
-  const known = world((r) => { r[COMPANIES_TABLE].recFIRMN000000001 = { Name: 'TEST Neubau GmbH', 'Firmen-Schlüssel': 'testneubau' }; });
-  await known.update({ Firma: 'TEST Neubau AG' });
+  const known = world((r) => { r[COMPANIES_TABLE].recFIRMN000000001 = { Name: 'TEST Neubau GmbH', 'Firmen-Schlüssel': 'testneubau', Stellenanzeigen: [AD] }; });
+  assert.equal((await known.update({ Firma: 'TEST Neubau AG' }) as any).eligibility, 'needs_review');
   assert.deepEqual(known.lead['Firma (Datensatz)'], ['recFIRMN000000001']);
   assert.equal(known.changes().length, 1);
 });
@@ -240,7 +251,66 @@ test('Änderung zwischen Protokoll und Schreiben: 409, nichts geschrieben', asyn
   assert.equal(w.changes().length, 0);
 });
 
+test('neue Firma: ausgeschlossene bleibt gesperrt, die Anzeige der alten Firma zählt nicht und wird gelöst', async () => {
+  const target = (fields: Fields) => (r: Rows): void => {
+    Object.assign(r[TABLES.leads][LEAD], { 'Anzeigen-Titel': 'TEST Anzeige', 'Anzeigen-Datum': '2026-12-01' });
+    r[COMPANIES_TABLE].recFIRMN000000001 = { 'Firmen-Schlüssel': 'testneubau', Name: 'TEST Neubau GmbH', Stellenanzeigen: [AD], ...fields };
+  };
+  const cases: [Fields, string, string][] = [
+    [{ Ausschlüsse: ['zu_gross'] }, 'TEST Neubau', 'excluded_zu_gross'],
+    [{ Name: 'TEST Rechtsanwälte', 'Firmen-Schlüssel': 'testrechtsanwaelte' }, 'TEST Rechtsanwälte', 'excluded_rechtsnah'],
+    [{ Stellenanzeigen: [] }, 'TEST Neubau', 'no_posting'],
+  ];
+  for (const [fields, firma, reason] of cases) {
+    const w = world(target(fields));
+    assert.equal((await w.update({ Firma: firma }) as any).eligibility, 'blocked');
+    assert.equal(w.lead['Eligibility Gründe'], `ad_age_unknown\n${reason}\nchanged_by_hand`);
+    assert.deepEqual([w.lead.Anzeige, w.lead['Anzeigen-Titel'], w.lead['Anzeigen-Datum']], [[], '', null]);
+    const review = await runReview({ id: LEAD, value: 'freigegeben', seen: { reasons: w.lead['Eligibility Gründe'].split('\n'), checkedAt: w.lead['Geprüft am'] } } as any, ENV, 'denis@example.com', NOW, w.fetchImpl, async () => {});
+    assert.equal((review as any).code, 'review_blocked');
+    assert.equal(w.lead.Wählbar, false);
+  }
+  const create = world((r) => { target({ Ausschlüsse: ['oeffentlich'] })(r); });
+  assert.equal((await create.create(NEW) as any).eligibility, 'blocked');
+  const timeout = world(target({}), { timeout: 'arrived' });
+  assert.equal((await timeout.update({ Firma: 'TEST Neubau' })).ok, true);
+});
+
+test('laufender oder eben beendeter Anruf: Nummer, E-Mail und Firma bleiben, anderes geht', async () => {
+  const ago = (minutes: number): string => new Date(NOW.getTime() - minutes * 60_000).toISOString();
+  for (const fields of [{ 'Reserviert bis': ago(-5) }, { 'Reserviert bis': null, 'Letzter Versuch': ago(10) }]) {
+    for (const values of [{ Telefon: '+49300000077' }, { 'E-Mail': 'neu@example.com' }, { Firma: 'TEST Neubau GmbH' }]) {
+      const w = world((r) => Object.assign(r[TABLES.leads][LEAD], fields));
+      assert.deepEqual([(await w.update(values) as any).code, w.writes().length], ['lead_in_call', 0]);
+    }
+    assert.equal((await world((r) => Object.assign(r[TABLES.leads][LEAD], fields)).update({ Rolle: 'TEST Leitung' })).ok, true);
+  }
+  assert.equal((await world((r) => Object.assign(r[TABLES.leads][LEAD], { 'Reserviert bis': ago(1), 'Letzter Versuch': ago(31) })).update({ Telefon: '+49300000077' })).ok, true);
+  // Der Dispatcher reserviert zwischen Protokoll und Schreiben.
+  const late = world(undefined, { onLog: (r) => { r[TABLES.leads][LEAD]['Reserviert bis'] = ago(-5); } });
+  assert.equal((await late.update({ Telefon: '+49300000077' }) as any).code, 'lead_in_call');
+  assert.equal(late.changes().length, 0);
+});
+
 // ---- Entsperren ----
+
+test('Entsperren hebt no_posting und einen Ausschluss nicht auf, auch nicht nach einem Firmenwechsel', async () => {
+  const w = world((r) => reject(r[TABLES.leads][LEAD]));
+  assert.equal((await w.update({ Firma: 'TEST Neubau GmbH' }) as any).eligibility, 'blocked');
+  // Ohne review_rejected: Darauf verlässt sich auch die Automation „Freigabe nach Ablehnung“.
+  assert.equal(w.lead['Eligibility Gründe'], 'ad_age_unknown\nno_posting\nchanged_by_hand');
+  assert.equal((await w.unlock() as any).code, 'lead_lock_fixed');
+  for (const change of [
+    (r: Rows) => { r[COMPANIES_TABLE][FIRM].Ausschlüsse = ['konzern_verbund']; },
+    (r: Rows) => { delete r[TABLES.leads][LEAD].Anzeige; delete r[COMPANIES_TABLE][FIRM].Stellenanzeigen; },
+  ]) {
+    const fixed = world((r) => { reject(r[TABLES.leads][LEAD]); change(r); });
+    assert.equal((await fixed.unlock() as any).code, 'lead_lock_fixed');
+    assert.equal(fixed.writes().length, 0);
+    const shown = await (await call(`/api/lead/edit?id=${LEAD}`, undefined, makeEnv().env, fixed.fetchImpl)).json() as any;
+    assert.equal(shown.unlockable, false);
+  }
+});
 
 test('Entsperren: nur eine Ablehnung, zurück in die Prüfung, nie wählbar', async () => {
   const w = world((r) => reject(r[TABLES.leads][LEAD]));
@@ -440,6 +510,9 @@ test('Suche nach Nummer, E-Mail und Firma: Begriff weder in Adresse noch im Log,
   }
   assert.equal(formulas.length, 2); // der Firmenname kommt aus dem Grundstand
   assert.ok(![...urls, ...lines].some((s) => /0000001|0000055|example\.org|Neubau/.test(s)), lines.join('\n'));
+  // Mehr als eine Seite: Die Antwort sagt, dass sie unvollständig ist.
+  const more = (async () => Response.json({ records: [{ id: ids[0], fields: {} }], offset: 'itrWEITER' })) as typeof fetch;
+  assert.equal((await (await call('/api/leads', { q: '@example.org' }, makeEnv().env, more)).json() as any).incomplete, true);
   assert.equal((await call('/api/leads', { q: 5 }, makeEnv().env, fetchImpl)).status, 400);
 });
 
@@ -451,7 +524,7 @@ test('Oberfläche: Texte, Elemente und Fehlercodes vollständig; kein HTML, kein
   for (const [, key] of js.matchAll(/'((?:leadedit|banner|elig)\.[a-zA-Z._]+)'/g)) for (const lang of ['de', 'en', 'bs']) assert.ok(key in I18N[lang], `${lang}:${key}`);
   for (const [, id] of js.matchAll(/'(lead-(?:new|edit|unlock|origin)-?[a-z-]*)'/g)) assert.ok(html.includes(`id="${id}`), id);
   for (const prefix of ['lead-new', 'lead-edit']) for (const name of ['company', 'phone', 'mail', 'contact', 'role']) assert.ok(html.includes(`id="${prefix}-${name}"`));
-  for (const code of ['created_by_hand', 'changed_by_hand', 'unlocked_by_hand', 'no_posting']) assert.ok(`inreview.reason.${code}` in I18N.de);
-  for (const code of ['lead_dnc', 'lead_duplicate', 'lead_company_unclear', 'lead_lock_fixed', 'conflict', 'bad_company', 'bad_phone', 'bad_email', 'not_configured', 'log_failed_not_changed', 'change_unclear', 'other']) assert.ok(`leadedit.fail.${code}` in I18N.de, code);
+  for (const code of ['created_by_hand', 'changed_by_hand', 'unlocked_by_hand', 'no_posting', ...schema.tables.find((t) => t.id === COMPANIES_TABLE)!.fields.find((f) => f.name === 'Ausschlüsse')!.choices!.map((c) => `excluded_${c}`)]) assert.ok(`inreview.reason.${code}` in I18N.de);
+  for (const code of ['lead_dnc', 'lead_duplicate', 'lead_company_unclear', 'lead_lock_fixed', 'lead_in_call', 'conflict', 'bad_company', 'bad_phone', 'bad_email', 'not_configured', 'log_failed_not_changed', 'change_unclear', 'other']) assert.ok(`leadedit.fail.${code}` in I18N.de, code);
   assert.match(read('../public/pages.js'), /if \(value && key !== 'q'\) params\.set\(key, value\);/);
 });

@@ -544,6 +544,8 @@ export interface LeadsPage extends PageBase {
   /** Leads im gewählten Filter (Alle / Echtdaten / Testdaten), vor Suche und Status. */
   total: number;
   matches: number;
+  /** Suche nach Nummer oder E-Mail (#832): Airtable hatte mehr Treffer, als gelesen wurden. */
+  incomplete?: boolean;
   limit: number;
   items: LeadItem[];
   statuses: { status: string; count: number }[];

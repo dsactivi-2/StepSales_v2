@@ -295,7 +295,7 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
     const formula = search === undefined ? null : contactFormula(query.q);
     if (!formula) return done(buildLeads(raw, now, scope, query), NO_ERROR);
     const read = await readLeads(env, deps, source, (client) => findByContact(client, formula));
-    return read.error ? failed(read.error) : done(buildLeads(raw, now, scope, query, read.data), NO_ERROR);
+    return read.error ? failed(read.error) : done({ ...buildLeads(raw, now, scope, query, read.data.ids), incomplete: read.data.incomplete }, NO_ERROR);
   }
   // Erst prüfen, dann lesen: für einen Lead, der nicht im Grundstand steht oder nicht zum gewählten Filter
   // (Echtdaten, Testdaten) gehört, wird Airtable nicht gefragt.

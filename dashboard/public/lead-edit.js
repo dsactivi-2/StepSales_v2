@@ -25,11 +25,17 @@ function clearLeadInputs(prefix) {
   for (const name of Object.values(LEAD_INPUTS)) $(`${prefix}-${name}`).value = '';
 }
 
+/** Was in den beiden aria-live-Bereichen steht: Neu geschrieben wird nur bei einer Änderung, sonst verliert der Knopf den Fokus. */
+const shownMessages = {};
+
 /** Meldung; bei einem doppelten Lead mit Knopf zum vorhandenen. */
 function showLeadMessage(id, message) {
   const box = $(id);
+  const text = !message ? '' : I18N.de[message.key] ? t(message.key, message.params) : t('leadedit.fail.other', message.params);
+  const shown = JSON.stringify([text, (message && message.lead) || '']);
+  if (shownMessages[id] === shown) return;
+  shownMessages[id] = shown;
   if (!message) { box.replaceChildren(); return; }
-  const text = I18N.de[message.key] ? t(message.key, message.params) : t('leadedit.fail.other', message.params);
   const nodes = [document.createTextNode(text)];
   if (message.lead) {
     const open = el('button', { type: 'button', class: 'linklike', text: t('leadedit.openExisting') });

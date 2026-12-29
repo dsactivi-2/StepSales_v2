@@ -1485,6 +1485,10 @@ test('Leads: Suche ohne Begriff in der Adresse; Herkunft, Bearbeiten und Anlegen
   await ui.run('Promise.all([createLead(), createLead()])');
   assert.equal(ui.sent.filter((body) => body.action === 'lead_create').length, 1);
   assert.match(textOf(ui.byId('lead-new-status')), /Es gibt schon einen Lead.*Vorhandenen Lead öffnen/);
+  // Automatisches Neuzeichnen: derselbe Knopf bleibt stehen (Fokus) und die Meldung wird nicht neu vorgelesen.
+  const openExisting = ui.byId('lead-new-status').children[2];
+  ui.run('drawLeadEdit()');
+  assert.ok(openExisting && ui.byId('lead-new-status').children[2] === openExisting);
   assert.equal(ui.byId('lead-new-company').value, 'TEST Beispiel AG'); // Eingabe bleibt zum Korrigieren stehen
   assert.deepEqual(ui.errors, []);
 });

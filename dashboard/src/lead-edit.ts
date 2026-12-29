@@ -11,6 +11,7 @@ import { AirtableError, BLOCKED_PHONE_PREFIXES, isRecordId, TABLES, takeTurn, te
 import { errorCode, WriteError, writer, type Rec } from './control.ts';
 import type { PricingEnv } from './pricing.ts';
 import { COMPANIES_TABLE } from './review.ts';
+import blocklist from '../../n8n/workflows/config/sperrliste.json' with { type: 'json' };
 
 export const POSTINGS_TABLE = 'tblEVbozkKuuTfN13';
 /** Einzige Felder, deren Wert aus dem Browser kommt. */
@@ -22,6 +23,8 @@ const TEXT_MAX = 120;
 /** So viele Leads einer Firma prüft eine Abfrage; mehr gilt als unklar. */
 const COMPANY_LEADS_MAX = 50;
 const ORIGIN_MAX = 20;
+/** Obergrenze von Config.max_call_seconds (dispatcher.ts, call_context.py): So lange kann ein Anruf nach `Letzter Versuch` laufen. */
+const CALL_MAX_MS = 1_800_000;
 /** Marker der Prüfung per Hand; bewusst ohne `review_`, damit eine spätere Freigabe sie abdeckt (lead-core). */
 const MARK = { create: 'created_by_hand', update: 'changed_by_hand', unlock: 'unlocked_by_hand' } as const;
 
@@ -53,11 +56,43 @@ export function cleanText(value: unknown): string {
   return s.replace(/\s+/g, ' ').trim();
 }
 
+const foldUmlauts = (value: unknown): string => cleanText(value).toLowerCase().replace(/[äöüß]/g, (c) => UMLAUT[c]);
+
 export function companyKey(name: unknown): string {
-  let s = cleanText(name).toLowerCase().replace(/[äöüß]/g, (c) => UMLAUT[c]).replace(/\(.*?\)/g, ' ');
+  let s = foldUmlauts(name).replace(/\(.*?\)/g, ' ');
   for (const re of LEGAL_FORM_PATTERNS) s = s.replace(re, ' ');
   s = s.replace(/&/g, ' ').replace(/[^a-z0-9]+/g, ' ').replace(LEGAL_WORDS, ' ').replace(/[^a-z0-9]+/g, '');
   return s.length >= 3 ? s : '';
+}
+
+/** Firmen, die nie angerufen werden; ein Mensch kann das nicht freigeben. Muster und Reihenfolge wie in lead-core.js. */
+export const EXCLUSION_PATTERNS: [string, RegExp][] = [
+  ['rechtsnah', /(rechtsanw|anw(?:a|ae)lt|(?<![a-z])kanzlei(?![a-z])|(?:steuer|anwalts|rechts|notar|patent|wirtschafts)kanzlei|(?<![a-z])notar(?:e|in|innen|iat|iate|iats)?(?![a-z])|steuerberat|wirtschaftspruef|sozietaet|\bpartg(?:mbb)?\b|\bpartnerschaftsgesellschaft\b)/],
+  ['konzern_verbund', /(sparkasse|volksbank|raiffeisen|\bbank\b|\bbank ag\b|versicherungs?(?:gesellschaft|ag\b)|\bversicherung ag\b|\bkgaa\b)/],
+  ['oeffentlich', /(^|\s)(landkreis|gemeinde|bezirksamt|landesamt|bundesamt|ministerium|universitaet|uniklinik|koerperschaft|anstalt des oeffentlichen)|(^|[\s-])(samtgemeinde|zweckverband)/],
+  ['oeffentlich', /^stadt\s|^(?:kreisfreie|freie)\sstadt\s|(?:^|\s)(?:magistrat|verwaltung|rat|buergermeister(?:in)?|oberbuergermeister(?:in)?|eigenbetriebe?|klinikum|kliniken|krankenhaus|kindertagesstaetten|kitas?|schulen|feuerwehr|bauhof|jobcenter)\s(?:der\s)?stadt\s|(?<![a-z])(?:landeshaupt|hanse|kreis|universitaets|bundes)stadt(?![a-z])|(?:^|\s)stadt(?:verwaltung|werke|reinigung|entwaesserung|kasse|bibliothek|archiv|betriebe?)(?![a-z])/],
+  ['oeffentlich', /^kreis\s|[a-z]-kreis(?![a-z])(?!.*(?<![a-z])(?:gmbh|mbh|ug|ag|kg|ohg|gbr|eg|e\.\s?k\.|e\.\s?v\.)(?![a-z]))|(?:^|\s)kreis(?:verwaltung|ausschuss|klinik|kliniken|klinikum|krankenhaus|volkshochschule)(?![a-z])/],
+  ['oeffentlich', /(?<![a-z])(?:landratsamt|finanzamt|jobcenter)(?![a-z])|hochschule(?![a-z])|(?<![a-z])agentur fuer arbeit/],
+  ['oeffentlich', /(?<![a-z])(?:ihk|hwk)(?![a-z])|handelskammer|handwerkskammer|(?:aerzte|apotheker|psychotherapeuten|rechtsanwalts|notar|steuerberater|wirtschaftspruefer|architekten|ingenieur|landwirtschafts|pflege|arbeitnehmer)kammer/],
+  ['oeffentlich', /krankenkasse|ersatzkasse|(?<![a-z])(?:aok|bkk|ikk)(?![a-z])|(?<![a-z])dak-gesundheit/],
+  ['oeffentlich', /kirchengemeinde|kirchgemeinde|pfarrgemeinde|(?<![a-z])pfarr(?:ei|amt)/],
+  ['personaldienstleister', /(personaldienst|personalvermittlung|personalservice|zeitarbeit|arbeitnehmerueberlassung|personal ?leasing|\bstaffing\b|recruiting gmbh)/],
+];
+
+function blocklistHit(folded: string, terms: string[]): boolean {
+  const words = (s: string): string => s.replace(/[^a-z0-9]+/g, ' ');
+  return terms.some((term) => {
+    const t = words(foldUmlauts(term)).trim();
+    return t.length >= 3 && ` ${words(folded)} `.includes(` ${t} `);
+  });
+}
+
+export function detectExclusions(name: unknown): string[] {
+  const folded = foldUmlauts(name);
+  return [...new Set([
+    ...EXCLUSION_PATTERNS.filter(([, re]) => re.test(folded)).map(([id]) => id),
+    ...(['personaldienstleister', 'konzern_verbund'] as const).filter((id) => blocklistHit(folded, blocklist[id])),
+  ])];
 }
 
 export function normPhone(value: unknown): string {
@@ -124,7 +159,7 @@ const mailOf = (f: Fields): string => str(f, 'E-Mail').toLowerCase();
 const keyOf = (f: Fields, name: 'Firma' | 'Name'): string => str(f, 'Firmen-Schlüssel') || companyKey(f[name]);
 const isDnc = (f: Fields): boolean => f['DNC'] === true || str(f, 'Status') === 'dnc';
 
-const COMPANY_FIELDS = ['Name', 'Firmen-Schlüssel', 'Telefone', 'DNC', 'Testdaten', 'Leads', 'Stellenanzeigen'];
+const COMPANY_FIELDS = ['Name', 'Firmen-Schlüssel', 'Telefone', 'DNC', 'Testdaten', 'Leads', 'Stellenanzeigen', 'Ausschlüsse'];
 const VERSION_FIELDS = [
   ...LEAD_FIELDS, 'Status', 'DNC', 'Wählbar', 'Firmen-Schlüssel', 'Firma (Datensatz)', 'Anzeige', 'Eligibility Status', 'Eligibility Gründe', 'Geprüft am', 'Prüfung Entscheidung',
 ];
@@ -140,6 +175,12 @@ function unlockStop(f: Fields): string | null {
   return str(f, 'Eligibility Status') === 'blocked' && !linesOf(f, 'Eligibility Gründe').includes('review_rejected') ? 'lead_lock_fixed' : null;
 }
 
+/** Sperren aus den Regeln, die eine Freigabe nie aufheben darf: ausgeschlossene Firma, keine bekannte Anzeige (lead-core). */
+function hardReasons(name: string, companies: { fields: Fields }[], hasAd: boolean, test: boolean): string[] {
+  const excluded = companies.flatMap(({ fields: c }) => [...(Array.isArray(c['Ausschlüsse']) ? c['Ausschlüsse'].map(String) : []), ...detectExclusions(c['Name'])]);
+  return [...new Set([...detectExclusions(name), ...excluded])].map((id) => `excluded_${id}`).concat(hasAd || test ? [] : ['no_posting']);
+}
+
 const quoted = (s: string): string => `'${s.replace(/[\\']/g, '\\$&')}'`;
 const anyId = (ids: string[]): string[] => ids.map((id) => `RECORD_ID()='${id}'`);
 /** Ziffern ohne Landesvorwahl: So findet die Formel jede Schreibweise; genau verglichen wird danach mit normPhone. */
@@ -153,9 +194,9 @@ export function contactFormula(q: string): string | null {
   return digits.length >= 5 ? `FIND('${digits}', {Telefon normalisiert})` : null;
 }
 
-export async function findByContact(client: Client, formula: string): Promise<Set<string>> {
-  const { records } = await client.list(TABLES.leads, 'Leads', { fields: ['Firma'], filterByFormula: formula, maxPages: 1 });
-  return new Set(records.map((r) => r.id));
+export async function findByContact(client: Client, formula: string): Promise<{ ids: Set<string>; incomplete: boolean }> {
+  const { records, truncated } = await client.list(TABLES.leads, 'Leads', { fields: ['Firma'], filterByFormula: formula, maxPages: 1 });
+  return { ids: new Set(records.map((r) => r.id)), incomplete: truncated };
 }
 
 /** Bearbeitungsstand und Herkunft eines Leads. Kontaktdaten verlassen den Worker nicht, nur „vorhanden“ (ADR-0019). */
@@ -165,7 +206,7 @@ export async function loadLeadEdit(client: Client, id: string): Promise<Record<s
   const f = lead.fields;
   const companyIds = linksOf(f, 'Firma (Datensatz)');
   const companies = companyIds.length
-    ? (await client.list(COMPANIES_TABLE, 'Firmen', { fields: ['DNC', 'Stellenanzeigen'], filterByFormula: `OR(${anyId(companyIds).join(',')})`, maxPages: 1 })).records
+    ? (await client.list(COMPANIES_TABLE, 'Firmen', { fields: ['Name', 'DNC', 'Ausschlüsse', 'Stellenanzeigen'], filterByFormula: `OR(${anyId(companyIds).join(',')})`, maxPages: 1 })).records
     : [];
   const own = linksOf(f, 'Anzeige');
   const ids = own.length ? own : [...new Set(companies.flatMap((c) => linksOf(c.fields, 'Stellenanzeigen')))];
@@ -181,7 +222,7 @@ export async function loadLeadEdit(client: Client, id: string): Promise<Record<s
     page: 'leadedit', id, version: leadVersion(f), firma: str(f, 'Firma'), role: str(f, 'Rolle'), dnc,
     has: { phone: !!str(f, 'Telefon'), mail: !!str(f, 'E-Mail'), contact: !!str(f, 'Ansprechpartner') },
     eligibility: str(f, 'Eligibility Status'), reasons: linesOf(f, 'Eligibility Gründe'), decision: str(f, 'Prüfung Entscheidung'),
-    unlockable: !dnc && unlockStop(f) === null,
+    unlockable: !dnc && unlockStop(f) === null && !hardReasons(str(f, 'Firma'), companies, ids.length > 0, f['Testdaten'] === true).length,
     originOf: own.length ? 'lead' : 'company', originTotal: ids.length,
     origin: postings.map(({ id: posting, fields: p }) => ({
       id: posting, source: str(p, 'Quelle'), title: str(p, 'Titel'), url: /^https?:\/\//i.test(str(p, 'URL')) ? str(p, 'URL') : '',
@@ -198,7 +239,7 @@ export const readErrorCode = (error: unknown): { code: string; status: number } 
 // ---- Schreiben ----
 
 /** Wonach auf Sperren und doppelte Einträge gesucht wird. */
-interface Identity { phone: string; mail: string; key: string; name: string }
+interface Identity { phone: string; mail: string; key: string }
 class Stop extends Error {
   readonly status: number;
   readonly code: string;
@@ -214,19 +255,27 @@ const samePhone = (stored: unknown, phone: string): boolean => {
   return norm ? norm === phone : String(stored ?? '').replace(/\D/g, '').includes(national(phone));
 };
 
+/**
+ * Datensätze ohne gespeicherten Schlüssel (so legt inbound.ts Leads an): Der Schlüssel entsteht aus dem Namen nur durch
+ * Weglassen, seine Zeichen stehen dort also in dieser Reihenfolge. Das ist eine Vorauswahl; genau prüft danach keyOf().
+ */
+const withoutKey = (field: 'Firma' | 'Name', key: string): string => {
+  const folded = Object.entries(UMLAUT).reduce((inner, [from, to]) => `SUBSTITUTE(${inner}, '${from}', '${to}')`, `LOWER({${field}}&'')`);
+  return `AND(TRIM({Firmen-Schlüssel}&'')='', REGEX_MATCH(REGEX_REPLACE(${folded}, '[^a-z0-9]', ''), '${[...key.replace(/[^a-z0-9]/g, '')].join('.*')}'))`;
+};
+
 async function matches(w: ReturnType<typeof writer>, who: Identity[], companyIds: string[]): Promise<{ companies: Rec[]; leads: Rec[] }> {
   const has = (list: string[]): string[] => [...new Set(list.filter(Boolean))];
-  const [phones, mails, keys, names] = [has(who.map((i) => i.phone)), has(who.map((i) => i.mail)), has(who.map((i) => i.key)), has(who.map((i) => i.name.toLowerCase()))];
-  const key = keys.map((k) => `{Firmen-Schlüssel}=${quoted(k)}`);
-  const byName = (field: string): string[] => names.map((n) => `LOWER(TRIM({${field}}))=${quoted(n)}`);
+  const [phones, mails, keys] = [has(who.map((i) => i.phone)), has(who.map((i) => i.mail)), has(who.map((i) => i.key))];
+  const byKey = (field: 'Firma' | 'Name'): string[] => keys.flatMap((k) => [`{Firmen-Schlüssel}=${quoted(k)}`, withoutKey(field, k)]);
   const companies = (await w.list(COMPANIES_TABLE, `OR(${[
-    ...key, ...byName('Name'), ...phones.map((p) => `FIND('${national(p)}', REGEX_REPLACE({Telefone}&'', '[^0-9]', ''))`), ...anyId(companyIds),
+    ...byKey('Name'), ...phones.map((p) => `FIND('${national(p)}', REGEX_REPLACE({Telefone}&'', '[^0-9]', ''))`), ...anyId(companyIds),
   ].join(',')})`, COMPANY_FIELDS)).filter(({ id, fields: f }) => companyIds.includes(id) || keys.includes(keyOf(f, 'Name'))
     || str(f, 'Telefone').split(/[\n,;]+/).some((line) => phones.some((p) => samePhone(line, p))));
   const linked = [...new Set(companies.flatMap((c) => linksOf(c.fields, 'Leads')))];
   if (linked.length > COMPANY_LEADS_MAX) throw new Stop('lead_company_unclear');
   const leads = (await w.list(TABLES.leads, `OR(${[
-    ...key, ...byName('Firma'), ...phones.map((p) => `FIND('${national(p)}', {Telefon normalisiert})`),
+    ...byKey('Firma'), ...phones.map((p) => `FIND('${national(p)}', {Telefon normalisiert})`),
     ...mails.map((m) => `{E-Mail normalisiert}=${quoted(m)}`), ...anyId(linked),
   ].join(',')})`, MATCH_FIELDS)).filter(({ id, fields: f }) => linked.includes(id) || keys.includes(keyOf(f, 'Firma'))
     || mails.includes(mailOf(f)) || phones.some((p) => samePhone(f['Telefon'], p)));
@@ -240,21 +289,23 @@ function companyFor(companies: Rec[], key: string, test: boolean): Rec | null {
   return found[0] ?? null;
 }
 
-/** Zurück in die Prüfung, nie weiter: Eine Sperre bleibt eine Sperre, und ohne Anzeige gilt `no_posting` wie in lead-core. */
-function backToReview(f: Fields, hasAd: boolean, test: boolean, mark: string, stamp: string): Fields {
+/**
+ * Zurück in die Prüfung, nie weiter: Eine Sperre bleibt eine Sperre, und `hard` sperrt wie in lead-core. `review_rejected`
+ * steht nur, wenn allein die Ablehnung sperrt; darauf verlassen sich unlockStop() und die Automation (schema.md).
+ */
+function backToReview(f: Fields, hard: string[], mark: string, stamp: string): Fields {
   const wasBlocked = str(f, 'Eligibility Status') === 'blocked';
   const reasons = linesOf(f, 'Eligibility Gründe').flatMap((line) => (line.startsWith('review_approved:') ? line.slice('review_approved:'.length).split(',').map((r) => r.trim()) : [line]))
-    .filter((r) => wasBlocked || (!r.startsWith('review_') && r !== 'inbound_requested'));
-  if (!hasAd && !test) reasons.push('no_posting');
+    .filter((r) => r && (wasBlocked || (!r.startsWith('review_') && r !== 'inbound_requested')) && !(hard.length && r === 'review_rejected'));
   return {
-    'Eligibility Status': wasBlocked || (!hasAd && !test) ? 'blocked' : 'needs_review',
-    'Eligibility Gründe': [...new Set([...reasons.filter(Boolean), mark])].join('\n'),
+    'Eligibility Status': wasBlocked || hard.length ? 'blocked' : 'needs_review',
+    'Eligibility Gründe': [...new Set([...reasons, ...hard, mark])].join('\n'),
     'Geprüft am': stamp, Rechtsgrundlage: null, Wählbar: false,
   };
 }
 
 async function planCreate(w: ReturnType<typeof writer>, values: Values, stamp: string): Promise<Plan> {
-  const me: Identity = { phone: values.Telefon!, mail: values['E-Mail'] ?? '', key: companyKey(values.Firma), name: values.Firma! };
+  const me: Identity = { phone: values.Telefon!, mail: values['E-Mail'] ?? '', key: companyKey(values.Firma) };
   const found = await matches(w, [me], []);
   if (found.companies.some((c) => isDnc(c.fields)) || found.leads.some((l) => isDnc(l.fields))) throw new Stop('lead_dnc');
   if (found.leads.length) throw new Stop('lead_duplicate', found.leads.map((l) => l.id));
@@ -265,28 +316,32 @@ async function planCreate(w: ReturnType<typeof writer>, values: Values, stamp: s
     company: company?.id ?? 'new', test: false, before: {},
     fields: {
       ...values, Status: 'new', 'Firmen-Schlüssel': me.key,
-      ...backToReview({}, !!company && linksOf(company.fields, 'Stellenanzeigen').length > 0, false, MARK.create, stamp),
+      ...backToReview({}, hardReasons(values.Firma!, company ? [company] : [], !!company && linksOf(company.fields, 'Stellenanzeigen').length > 0, false), MARK.create, stamp),
     },
   };
 }
 
-async function planChange(w: ReturnType<typeof writer>, req: Exclude<LeadAction, { action: 'lead_create' }>, viewer: string, stamp: string): Promise<Plan | null> {
+async function planChange(w: ReturnType<typeof writer>, req: Exclude<LeadAction, { action: 'lead_create' }>, viewer: string, now: Date): Promise<Plan | null> {
+  const stamp = now.toISOString();
   const { fields: f } = await w.get(TABLES.leads, req.id);
   if (leadVersion(f) !== req.seen) throw new Stop('conflict');
   if (isDnc(f)) throw new Stop('lead_dnc');
   const test = f['Testdaten'] === true;
-  const old: Identity = { phone: normPhone(f['Telefon']), mail: mailOf(f), key: keyOf(f, 'Firma'), name: str(f, 'Firma') };
+  const old: Identity = { phone: normPhone(f['Telefon']), mail: mailOf(f), key: keyOf(f, 'Firma') };
   const linked = linksOf(f, 'Firma (Datensatz)');
+  const adAt = (companies: Rec[]): boolean => companies.some((c) => linksOf(c.fields, 'Stellenanzeigen').length > 0);
 
   if (req.action === 'lead_unlock') {
     const stop = unlockStop(f);
     if (stop) throw new Stop(stop);
     const found = await matches(w, [old], linked);
     if (found.companies.some((c) => isDnc(c.fields)) || found.leads.some((l) => isDnc(l.fields))) throw new Stop('lead_dnc');
+    const mine = found.companies.filter((c) => linked.includes(c.id));
+    if (hardReasons(str(f, 'Firma'), mine, linksOf(f, 'Anzeige').length > 0 || adAt(mine), test).length) throw new Stop('lead_lock_fixed');
     return {
       company: null, test, before: f,
       fields: {
-        ...backToReview({ ...f, 'Eligibility Status': 'needs_review' }, true, test, MARK.unlock, stamp),
+        ...backToReview({ ...f, 'Eligibility Status': 'needs_review' }, [], MARK.unlock, stamp),
         'Prüfung Entscheidung': null, 'Prüfung Gründe': '', 'Prüfung Voice Control': `${stamp}: entsperrt, ${req.reason} (${viewer})`,
       },
     };
@@ -296,10 +351,14 @@ async function planChange(w: ReturnType<typeof writer>, req: Exclude<LeadAction,
     (name === 'Telefon' ? old.phone : name === 'E-Mail' ? old.mail : str(f, name)) !== value)) as Values;
   if (!Object.keys(changed).length) return null;
   const next: Identity = {
-    phone: changed.Telefon ?? old.phone, mail: changed['E-Mail'] ?? old.mail, name: changed.Firma ?? old.name,
+    phone: changed.Telefon ?? old.phone, mail: changed['E-Mail'] ?? old.mail,
     key: changed.Firma ? companyKey(changed.Firma) : old.key,
   };
   const newKey = next.key !== old.key;
+  // Ein Sperrwunsch im laufenden Anruf setzt DNC an diesem Lead und gilt für die Angaben, mit denen gewählt wurde. Die
+  // Reservierung endet schon mit dem ersten gemeldeten Ergebnis, das Gespräch kann weitergehen: deshalb auch `Letzter Versuch`.
+  if ((changed.Telefon || changed['E-Mail'] || newKey)
+    && (Date.parse(str(f, 'Reserviert bis')) > now.getTime() || Date.parse(str(f, 'Letzter Versuch')) > now.getTime() - CALL_MAX_MS)) throw new Stop('lead_in_call');
   const found = await matches(w, [old, next], linked);
   if (found.companies.some((c) => isDnc(c.fields)) || found.leads.some((l) => isDnc(l.fields))) throw new Stop('lead_dnc');
   const target = newKey ? companyFor(found.companies, next.key, test) : null;
@@ -313,11 +372,14 @@ async function planChange(w: ReturnType<typeof writer>, req: Exclude<LeadAction,
   }
   if (!changed.Telefon && !newKey) return { company: null, test, before: f, fields: changed };
 
-  const hasAd = linksOf(f, 'Anzeige').length > 0 || found.companies.some((c) => mine.includes(c.id) && linksOf(c.fields, 'Stellenanzeigen').length > 0);
+  const companies = found.companies.filter((c) => mine.includes(c.id));
+  const hard = hardReasons(changed.Firma ?? str(f, 'Firma'), companies, (!newKey && linksOf(f, 'Anzeige').length > 0) || adAt(companies), test);
   return {
     company: newKey ? target?.id ?? 'new' : null, test, before: f,
     fields: {
-      ...changed, ...(newKey ? { 'Firmen-Schlüssel': next.key } : {}), ...backToReview(f, hasAd, test, MARK.update, stamp),
+      // Die verknüpfte Anzeige gehört zur vorigen Firma; der Dispatcher gäbe sie sonst der Agentin für die neue mit.
+      ...changed, ...(newKey ? { 'Firmen-Schlüssel': next.key, Anzeige: [], 'Anzeigen-Titel': '', 'Anzeigen-Datum': null } : {}),
+      ...backToReview(f, hard, MARK.update, stamp),
       // Eine frühere Freigabe galt der alten Nummer oder Firma. Eine Ablehnung bleibt stehen.
       ...(str(f, 'Prüfung Entscheidung') === 'freigegeben' ? { 'Prüfung Entscheidung': null } : {}), 'Prüfung Gründe': '',
     },
@@ -332,7 +394,7 @@ export async function runLeadActionDirect(
   const w = writer(env, doFetch, () => takeTurn(SPACING_MS, sleep));
   const stamp = now.toISOString();
   const id = req.action === 'lead_create' ? '' : req.id;
-  const plan = (): Promise<Plan | null> => (req.action === 'lead_create' ? planCreate(w, req.values, stamp) : planChange(w, req, viewer, stamp));
+  const plan = (): Promise<Plan | null> => (req.action === 'lead_create' ? planCreate(w, req.values, stamp) : planChange(w, req, viewer, now));
   const failure = (error: unknown): LeadResult & { ok: false } => {
     if (error instanceof Stop) return { ok: false, status: error.status, code: error.code, ...(error.leads.length ? { leads: error.leads.slice(0, 5) } : {}) };
     return errorCode(error instanceof WriteError ? error.status : -1) as LeadResult & { ok: false };
@@ -348,7 +410,7 @@ export async function runLeadActionDirect(
   }
 
   // Kontakt- und Firmendaten stehen nie im Fehler-Log (schema.md, Regel 17): dort nur, dass sich das Feld geändert hat.
-  const open = Object.keys(first.fields).filter((name) => ![...LEAD_FIELDS, 'Firmen-Schlüssel', 'Prüfung Voice Control'].includes(name));
+  const open = Object.keys(first.fields).filter((name) => ![...LEAD_FIELDS, 'Firmen-Schlüssel', 'Anzeigen-Titel', 'Prüfung Voice Control'].includes(name));
   const pick = (f: Fields): Fields => Object.fromEntries(open.map((name) => [name, f[name] ?? null]));
   const what = { lead_create: 'Lead angelegt', lead_update: 'Lead geändert', lead_unlock: 'Lead entsperrt' }[req.action];
   const log = (kurz: string, leadId: string, extra: Fields = {}): Promise<void> => w.log({
@@ -433,7 +495,8 @@ export async function runLeadActionDirect(
     if (!(error instanceof WriteError) || error.status !== 0) return notDone(failure(error));
     // Zeitüberschreitung: nachlesen. Airtable lässt leere Felder und Häkchen ohne Haken in der Antwort weg.
     const after = await w.get(TABLES.leads, id).catch(() => null);
-    const arrived = !!after && Object.entries(fields).every(([name, want]) => name === 'Geprüft am' || JSON.stringify(after.fields[name] || null) === JSON.stringify(want || null));
+    const filled = (value: unknown): string => JSON.stringify(Array.isArray(value) && !value.length ? null : value || null);
+    const arrived = !!after && Object.entries(fields).every(([name, want]) => name === 'Geprüft am' || filled(after.fields[name]) === filled(want));
     if (!arrived) return notDone(unclear, true);
   }
   return { ok: true, changed: true, id, eligibility };
