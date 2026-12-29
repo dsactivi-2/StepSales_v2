@@ -48,7 +48,7 @@ interface Options {
 /** LiveKit und Airtable als Ersatz, dazu das echte Durable Object mit einem Speicher, der einen Neustart übersteht. */
 function world(options: Options = {}) {
   const versions: any[] = options.versions ?? [version('v1', 1), version('v3', 3, { current: true }), version('v2', 2)];
-  const calls: { kind: 'read' | 'log' | 'rollback'; url: string; issuer: unknown; body: any }[] = [];
+  const calls: { kind: 'read' | 'log' | 'rollback'; url: string; issuer: unknown; body: any; redirect?: string }[] = [];
   const current = () => versions.find((v) => v.current)?.version;
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
     await new Promise((resolve) => { setTimeout(resolve, 2); });
@@ -62,7 +62,7 @@ function world(options: Options = {}) {
     }
     const issuer = decodeJwt(new Headers(init?.headers).get('Authorization')!.replace('Bearer ', '')).iss;
     const method = url.split('/').pop();
-    calls.push({ kind: method === 'RollbackAgent' ? 'rollback' : 'read', url, issuer, body });
+    calls.push({ kind: method === 'RollbackAgent' ? 'rollback' : 'read', url, issuer, body, redirect: init?.redirect });
     if (method === 'ListRooms') return typeof options.rooms === 'number' ? new Response('{}', { status: options.rooms }) : Response.json(options.rooms ?? {});
     assert.ok(url.startsWith('https://agents.livekit.cloud/twirp/livekit.CloudAgent/'), url);
     if (method === 'RollbackAgent') {
@@ -193,12 +193,21 @@ test('Zurücksetzen: erst lesen, dann Eintrag, dann genau eine Änderung, dann n
   assert.deepEqual([...new Set(w.calls.map((c) => c.url.split('/').pop()))].sort(), [TABLES.errors, 'ListAgentVersions', 'ListAgents', 'ListRooms', 'RollbackAgent'].sort());
   const [call] = w.rollbacks();
   assert.deepEqual([call!.issuer, call!.body], ['APISCHREIBEN', { agent_id: ID, version: 'v2' }]);
+  assert.equal(call!.redirect, 'manual', 'der schreibende Aufruf folgt keiner Umleitung');
   assert.ok(w.calls.filter((c) => c.kind === 'read').every((c) => c.issuer === 'APILESEN'));
   const [entry] = w.logs();
   assert.equal(entry!.Kurztext, `Voice Control: LiveKit-Agent „${NAME}“ Version v3 → v2`);
   assert.deepEqual([entry!.Stufe, entry!.Erledigt], ['info', true]);
   assert.deepEqual(JSON.parse(entry!.Meldung), { wer: 'denis@example.com', wann: NOW.toISOString(), was: `livekit-agent:${ID}`, alt: 'v3', neu: 'v2', laufende_gespraeche: 0 });
   assert.ok(!JSON.stringify(w.logs()).includes(fake('schreiben')));
+});
+
+test('nach dem Zurücksetzen zeigt die Karte sofort die neue Version, nicht den gemerkten Stand', async () => {
+  const w = world();
+  const shown = async () => (await w.request('/api/live')).body.agents.data[0].version;
+  assert.equal(await shown(), 'v3');
+  assert.equal((await w.post(back())).status, 200);
+  assert.equal(await shown(), 'v2');
 });
 
 test('laufende oder nicht lesbare Gespräche: ohne die passende zweite Bestätigung 409, nichts geschrieben', async () => {
@@ -225,7 +234,8 @@ test('Ziel ist nur die unmittelbar vorige erfolgreiche Produktionsversion; Zweif
     ['previous_unclear', { versions: [cur, version('v2', 2, { status: 'Building' })] }],
     ['previous_unclear', { versions: [cur, version('v2', 2), version('v1', 1, { deployed_at: '2026-12-02T20:00:00Z' })] }],
     ['previous_unclear', { deployments: [production, { deployment: 'versuch', version: 'v2', status: 'Running' }] }],
-    ['rollout_running', { deployments: [{ ...production, status: 'Building' }] }],
+    // Alle drei Bau-Zustände aus livekit-cli; die neue Version kann dabei noch in der Liste fehlen.
+    ...['Setting Up', 'Building', 'Scheduling'].flatMap((status): [string, Options][] => ['v3', '---'].map((v) => ['rollout_running', { deployments: [{ ...production, status, version: v }] }])),
     ['rollout_running', { deployments: [{ ...production, version: 'v2' }] }],
     ['rollout_running', { versions: [cur, version('v2', 2), version('v4', 4, { deployed_at: NEVER })] }],
     ['already_rolled_back', { versions: [version('v3', 3), version('v2', 2, { current: true }), version('v1', 1)] }],
@@ -287,7 +297,7 @@ test('LiveKit lehnt sicher ab: zweiter Eintrag „nicht ausgeführt“, ein neue
 
 test('unklarer Ausgang: nachlesen entscheidet, nie automatisch wiederholt, 15 Minuten gesperrt', async () => {
   assert.equal((await world({ rollback: 'arrived' }).post(back())).status, 200);
-  for (const [rollback, code, text] of [['lost', 'change_unclear', /Ausführung unklar/], [503, 'change_unclear', /Ausführung unklar/], [409, 'change_unclear', /Ausführung unklar/], ['slow', 'rollback_pending', /noch nicht bestätigt/]] as const) {
+  for (const [rollback, code, text] of [['lost', 'change_unclear', /Ausführung unklar/], [503, 'change_unclear', /Ausführung unklar/], [409, 'change_unclear', /Ausführung unklar/], [302, 'change_unclear', /Ausführung unklar/], ['slow', 'rollback_pending', /noch nicht bestätigt/]] as const) {
     const w = world({ rollback });
     assert.deepEqual(await result(w.post(back())), [502, code]);
     assert.match(w.logs()[1]!.Kurztext, text);
@@ -347,8 +357,8 @@ test('Oberfläche: Knopf nur mit Freigabe; Rückfrage nennt Version und Zeitpunk
   ui.context.agree = [true, false];
   await ui.buttons()[0].click();
   assert.deepEqual([ui.sent.length, ui.asked.length], [0, 3]);
-  assert.match(ui.asked[0]!, /von Version v3 auf die vorige Version v2.*2026-12-02T08:00:00.000Z.*2abcdef0[\s\S]*Gerade laufen 2 Gespräche.*höchstens eine Stunde/);
-  assert.match(ui.asked[2]!, /2 Gespräche[\s\S]*Trotzdem/);
+  assert.match(ui.asked[0]!, /von Version v3 auf die vorige Version v2.*2026-12-02T08:00:00.000Z.*2abcdef0[\s\S]*Ob sie unmittelbar vorher in Produktion lief, meldet LiveKit nicht[\s\S]*laufende Gespräche: 2 .*höchstens eine Stunde/);
+  assert.match(ui.asked[2]!, /Gespräche: 2 [\s\S]*Trotzdem/);
   const button = ui.buttons()[0];
   await Promise.all([button.click(), button.click()]);
   assert.equal(ui.sent.length, 1);
@@ -389,6 +399,10 @@ test('Oberfläche: verlorene Antwort heißt „Ausgang unklar“, auch wenn dana
 test('jeder eigene Fehlertext existiert in allen Sprachen, und jeder Text nennt dieselben Platzhalter', () => {
   const js = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
   const codes = /const ROLLBACK_FAILS = \[([^\]]+)\]/.exec(js)![1]!.match(/[a-z0-9_]+/g)!;
+  // Maßgeblich ist, was der Worker liefert, nicht die Liste der Oberfläche.
+  const worker = readFileSync(new URL('../src/agent-rollback.ts', import.meta.url), 'utf8').split('\n')
+    .filter((line) => /fail\(|notDone\(|rejected: /.test(line)).flatMap((line) => line.match(/(?<=')(?:[a-z]+_[a-z_]+|conflict)(?=')/g) ?? []);
+  assert.deepEqual([...codes].sort(), [...new Set(worker)].sort());
   for (const lang of ['de', 'en', 'bs']) {
     for (const code of codes) assert.ok(`livekit.fail.${code}` in I18N[lang]!, `${lang}:${code}`);
     assert.deepEqual(I18N[lang]!['livekit.confirmRollback']!.match(/\{\w+\}/g)!.sort(), ['{commit}', '{current}', '{name}', '{previous}', '{time}']);

@@ -661,7 +661,7 @@ async function sendWorkflowAction(body, question) {
 // --- LiveKit-Agent zurücksetzen (#843) --------------------------------------
 
 /** Fehlercodes des Workers mit eigenem Text (livekit.fail.*); alle anderen zeigen den Code. */
-const ROLLBACK_FAILS = ['conflict', 'already_requested', 'already_rolled_back', 'rollout_running', 'previous_unclear', 'no_previous', 'calls_running', 'calls_unreadable', 'change_unclear', 'rollback_pending', 'not_configured', 'agent_not_allowed', 'agent_read_failed', 'livekit_auth', 'livekit_rejected'];
+const ROLLBACK_FAILS = ['conflict', 'already_requested', 'already_rolled_back', 'rollout_running', 'previous_unclear', 'no_previous', 'calls_running', 'calls_unreadable', 'change_unclear', 'rollback_pending', 'not_configured', 'agent_not_allowed', 'agent_read_failed', 'livekit_auth', 'livekit_rejected', 'log_failed_not_changed', 'not_changed_log_stale', 'lock_failed'];
 
 function rollbackButton(agent) {
   const text = t('livekit.rollback');

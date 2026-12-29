@@ -5,11 +5,12 @@
 // - ListAgentVersions, RollbackAgent und ihre Felder: github.com/livekit/protocol, protobufs/livekit_cloud_agent.proto
 // - Recht agent.admin für beide: github.com/livekit/server-sdk-go, agent_client.go
 // - „current“ ist die Produktionsversion, Status „Available“/„Failed“, nie ausgerollt = Jahr 1: github.com/livekit/livekit-cli,
-//   cmd/lk/agent.go (listAgentVersions) und agent_user_auth.go
+//   cmd/lk/agent.go (listAgentVersions) und agent_user_auth.go; dort auch die Bau-Zustände (buildingStatuses, awaitBuild)
 // - Nur Produktion, laufende Gespräche bis zu 1 Stunde: https://docs.livekit.io/deploy/agents/deployments/
 // - Fehlercodes: https://twitchtv.github.io/twirp/docs/spec_v7.html
 // Nicht belegt: für welches Deployment eine Version gebaut wurde und ob deployed_at nach einem Zurücksetzen neu gesetzt wird.
-// Deshalb gilt im Zweifel 409 previous_unclear.
+// Erkennbare Zweifel ergeben 409 previous_unclear. Nicht erkennbar ist ein Zurücksetzen außerhalb von Voice Control, wenn
+// deployed_at dabei gleich bleibt: Danach kann die weggesetzte Version als „vorige“ erscheinen (Restrisiko, ADR-0047).
 
 import { CLIENT_VERSION, CLOUD_AGENT, joined, known, LIST_AGENTS } from './agent-versions.ts';
 import { fail, writer, WriteError, type ControlResult } from './control.ts';
@@ -51,6 +52,8 @@ export interface RollbackPreview {
 
 /** So lange nimmt der Server nach einem Aufruf keinen zweiten von derselben Version aus an. LiveKit prüft neue Instanzen 5 Minuten. */
 const REPEAT_BLOCK_MS = 15 * 60_000;
+/** Solange einer davon gilt, entsteht eine Version; in ListAgentVersions kann sie noch fehlen. */
+const BUILDING = ['Setting Up', 'Building', 'Scheduling'];
 const ROLLBACK_TIMEOUT_MS = 25_000;
 /** Mit diesen Antworten hat LiveKit sicher nichts geändert (Twirp). 408, 409 und 5xx können nach der Änderung kommen. */
 const REJECTED = new Set([400, 401, 403, 404, 412, 429, 501]);
@@ -146,7 +149,7 @@ export async function previewRollback(id: string, env: AgentRollbackEnv, doFetch
   const usable = all.filter((v) => v.status !== 'failed');
   const newer = usable.filter((v) => v.created > current.created);
   const shown = joined(production.map((d) => d.version));
-  if (production.some((d) => d.status === 'Building') || (shown && shown !== current.version) || newer.some((v) => !(v.deployed > 0))) {
+  if (production.some((d) => BUILDING.includes(d.status)) || (shown && shown !== current.version) || newer.some((v) => !(v.deployed > 0))) {
     return fail(409, 'rollout_running');
   }
   // Produktion steht schon auf einer älteren Version: nie eine zweite zurück, bis wieder ein Deploy gelaufen ist.
