@@ -47,49 +47,54 @@ jobs:
           fi
 
           branch=chore/changelog-sammlung
-          alt=""
-          stand="" # leer = Branch darf beim Push noch nicht existieren
-          status=0
-          git ls-remote --exit-code --heads origin "refs/heads/$branch" > /dev/null || status=$?
-          # 2 = Branch fehlt. Jeder andere Fehler bricht ab, sonst gingen gesammelte Einträge verloren.
-          [ "$status" -eq 0 ] || [ "$status" -eq 2 ] || exit "$status"
-          if [ "$status" -eq 0 ]; then
-            # Noch nicht übernommene Einträge mitnehmen; der Branch wird auf dem neuen main neu aufgebaut.
-            git fetch -q origin "$branch"
-            stand=$(git rev-parse FETCH_HEAD)
-            alt=$(git diff origin/main...FETCH_HEAD -- CHANGELOG.md | sed -n 's/^+\(- .*\)/\1/p')
-          fi
-          git checkout -q -B "$branch" origin/main
-
-          printf '%s\n' "$alt" "- $PR_TITLE (#$PR_NR)" | while IFS= read -r eintrag; do
-            [ -n "$eintrag" ] || continue
-            # Schon da: Lauf wiederholt oder Sammel-PR per Squash übernommen.
-            if grep -Fqx -- "$eintrag" CHANGELOG.md; then continue; fi
-            case "$eintrag" in
-              '- feat'*) abschnitt='### Added' ;;
-              '- fix'*) abschnitt='### Fixed' ;;
-              *) abschnitt='### Changed' ;;
-            esac
-            EINTRAG="$eintrag" ABSCHNITT="$abschnitt" awk '
-              function neu() { print ENVIRON["ABSCHNITT"]; print ENVIRON["EINTRAG"]; fertig = 1 }
-              /^## \[/ {
-                if (offen && !fertig) { neu(); print "" }
-                offen = /^## \[Unreleased\]/
-              }
-              { print }
-              offen && !fertig && $0 == ENVIRON["ABSCHNITT"] { print ENVIRON["EINTRAG"]; fertig = 1 }
-              END { if (offen && !fertig) { print ""; neu() } if (!fertig) exit 1 }' CHANGELOG.md > CHANGELOG.neu
-            mv CHANGELOG.neu CHANGELOG.md
-          done
-
-          if git diff --quiet -- CHANGELOG.md; then
-            echo "Keine neuen Einträge."
-            exit 0
-          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -q -m "chore(changelog): Einträge gesammelt" -- CHANGELOG.md
-          git push -q --force-with-lease="$branch:$stand" origin "$branch"
+          # Schiebt jemand während des Laufs etwas auf den Branch, lehnt der Push ab: neu lesen, sonst fehlte dieser Eintrag.
+          for versuch in 1 2 3; do
+            alt=""
+            stand="" # leer = Branch darf beim Push noch nicht existieren
+            status=0
+            git ls-remote --exit-code --heads origin "refs/heads/$branch" > /dev/null || status=$?
+            # 2 = Branch fehlt. Jeder andere Fehler bricht ab, sonst gingen gesammelte Einträge verloren.
+            [ "$status" -eq 0 ] || [ "$status" -eq 2 ] || exit "$status"
+            if [ "$status" -eq 0 ]; then
+              # Noch nicht übernommene Einträge mitnehmen; der Branch wird auf dem neuen main neu aufgebaut.
+              git fetch -q origin "$branch"
+              stand=$(git rev-parse FETCH_HEAD)
+              alt=$(git diff origin/main...FETCH_HEAD -- CHANGELOG.md | sed -n 's/^+\(- .*\)/\1/p')
+            fi
+            git checkout -q -B "$branch" origin/main
+
+            printf '%s\n' "$alt" "- $PR_TITLE (#$PR_NR)" | while IFS= read -r eintrag; do
+              [ -n "$eintrag" ] || continue
+              # Schon da: Lauf wiederholt oder Sammel-PR per Squash übernommen.
+              if grep -Fqx -- "$eintrag" CHANGELOG.md; then continue; fi
+              case "$eintrag" in
+                '- feat'*) abschnitt='### Added' ;;
+                '- fix'*) abschnitt='### Fixed' ;;
+                *) abschnitt='### Changed' ;;
+              esac
+              EINTRAG="$eintrag" ABSCHNITT="$abschnitt" awk '
+                function neu() { print ENVIRON["ABSCHNITT"]; print ENVIRON["EINTRAG"]; fertig = 1 }
+                /^## \[/ {
+                  if (offen && !fertig) { neu(); print "" }
+                  offen = /^## \[Unreleased\]/
+                }
+                { print }
+                offen && !fertig && $0 == ENVIRON["ABSCHNITT"] { print ENVIRON["EINTRAG"]; fertig = 1 }
+                END { if (offen && !fertig) { print ""; neu() } if (!fertig) exit 1 }' CHANGELOG.md > CHANGELOG.neu
+              mv CHANGELOG.neu CHANGELOG.md
+            done
+
+            if git diff --quiet -- CHANGELOG.md; then
+              echo "Keine neuen Einträge."
+              exit 0
+            fi
+            git commit -q -m "chore(changelog): Einträge gesammelt" -- CHANGELOG.md
+            if git push -q --force-with-lease="$branch:$stand" origin "$branch"; then break; fi
+            [ "$versuch" -lt 3 ] || { echo "::error::Eintrag für PR #$PR_NR nicht gespeichert; Lauf bitte wiederholen"; exit 1; }
+            echo "::notice::Branch hat sich geändert; Versuch $((versuch + 1)) mit dem neuen Stand"
+          done
           if [ -z "$(gh pr list --head "$branch" --state open --json number --jq '.[].number')" ]; then
             gh pr create --base main --head "$branch" --title "chore(changelog): Einträge gesammelt" \
               --body "Automatisch gesammelte Einträge für CHANGELOG.md. Weitere Merges kommen hier dazu. Der Branch wird dabei neu gebaut: Nur Zeilen mit „- “ bleiben, anderes bitte nach dem Merge auf main ändern."
