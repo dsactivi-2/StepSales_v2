@@ -161,7 +161,10 @@ NO_CONFIRMATION = "„Ich bekomme gerade keine Bestätigung vom System."
 CHECK_INBOX = "Bitte schauen Sie kurz in Ihr Postfach, ob die Mail angekommen ist.“"
 
 
-@pytest.mark.parametrize("answer", [ToolsUnavailable("timeout"), {"status": "sending"}])
+@pytest.mark.parametrize(
+    "answer",
+    [ToolsUnavailable("timeout"), {"status": "sending"}, ToolRejected("mail_unclear", "x")],
+)
 async def test_unclear_mail_is_neither_claimed_nor_sent_again(answer: Any) -> None:
     """#639: Nach einer Zeitüberschreitung kann die Mail raus sein. Zählt mit, kein zweites Mal."""
     client = FakeClient({"send_followup": answer})

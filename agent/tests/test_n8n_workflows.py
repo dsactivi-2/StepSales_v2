@@ -958,8 +958,41 @@ def test_payment_link_result_hides_link_and_reports_status(agent_tools_src: str)
     assert _payment_result(agent_tools_src, check, failed) == failed
     silent = _payment_result(agent_tools_src, check, {})
     assert silent["error"]["code"] == "payment_failed"
+    # #889: Abbruch in „Zahlung“ (z. B. Stripe lehnt ab) kommt als normale Antwort an
+    broken = _payment_result(agent_tools_src, check, {"error": "Bad request: secret detail"})
+    assert broken["ok"] is False and broken["error"]["code"] == "payment_failed"
+    assert "nicht als verschickt" in broken["error"]["message"]
+    assert "secret detail" not in broken["error"]["message"]
     rejected = {"_action": "reply", "_response": {"ok": False, "error": {"code": "lead_dnc"}}}
     assert _payment_result(agent_tools_src, rejected, None) == rejected["_response"]
+
+
+def test_failed_invoice_workflow_is_logged_and_does_not_stop_the_run(agent_tools_src: str) -> None:
+    """#889: Ein einzelner Rechnungsfehler löst keinen Fehler-Stopp aus, bleibt aber sichtbar."""
+    for name in ("Payment link: create invoice", "Payment link: write error log"):
+        block = agent_tools_src[agent_tools_src.index(f"name: '{name}'") :].split("\n});")[0]
+        assert "onError: 'continueRegularOutput'" in block, name
+    assert ".add(paymentInvoice)\n  .to(paymentErrorEntry.to(paymentErrorLog))" in agent_tools_src
+
+    def entries(sub: dict[str, Any], run: str = "4711") -> Any:
+        nodes = {
+            "Payment link: create invoice": [sub],
+            "Payment link: check": [{"angebot_id": "x:create_offer:2", "lead_id": LEAD["id"]}],
+            "Get lead": [LEAD],
+        }
+        code = extract_js(agent_tools_src, "Payment link: error entry")
+        return run_node(f"const $execution = {{ id: '{run}' }};\n{code}", nodes=nodes)
+
+    entry = first_json(entries({"error": "Bad request"}))
+    # Lauf-ID im Schlüssel: Ein zweiter Abbruch bekommt eine eigene Zeile und wird wieder gemeldet
+    assert entry["Kurztext"] == "Rechnung fehlgeschlagen · x:create_offer:2 · Lauf 4711"
+    assert first_json(entries({"error": "Bad request"}, "4712"))["Kurztext"] != entry["Kurztext"]
+    assert "x_timeout" in first_json(entries({"error": {"code": "x_timeout"}}))["Meldung"]
+    assert "keine Antwort" in first_json(entries({}))["Meldung"]
+    assert entry["Stufe"] == "error" and entry["Lead-ID"] == LEAD["id"]
+    assert "Bad request" in entry["Meldung"]
+    assert entries({"ok": True, "data": {}}) == []
+    assert entries({"ok": False, "error": {"code": "already_paid"}}) == []
 
 
 def _billing(agent_tools_src: str, args: dict[str, Any]) -> dict[str, Any]:

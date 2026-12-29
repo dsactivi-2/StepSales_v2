@@ -2,7 +2,7 @@
 
 Workflow „StepSales – Kampagnen-Import“, Quelle [`n8n/workflows/src/kampagnen-import.ts`](../../n8n/workflows/src/kampagnen-import.ts) (generiert aus `templates/kampagnen-import.template.ts`), Regeln in [`n8n/workflows/src/lib/kampagnen-import-core.js`](../../n8n/workflows/src/lib/kampagnen-import-core.js).
 
-- **Stand:** 2026-12-24, Issue #245 (sieben Regeln laut Entscheidung Denis vom 2026-12-22, 13:29 Uhr: Abschnitt „Entschiedene Regeln“). In n8n angelegt am 2026-12-24 (`K94ERJMdFPOHAITS`), **inaktiv, bisher nur mit Testdaten gelaufen**. Jeder Schreiblauf braucht ein eigenes „bestätige“ (`AGENTS.md` §4).
+- **Stand:** 2026-12-24, Issue #245 (sieben Regeln laut Entscheidung Denis vom 2026-12-22, 13:29 Uhr: Abschnitt „Entschiedene Regeln“). In n8n angelegt am 2026-12-24 (`K94ERJMdFPOHAITS`), **aktiv seit 2026-12-25, bisher nur mit Testdaten gelaufen**. Jeder Schreiblauf braucht ein eigenes „bestätige“ (`AGENTS.md` §4).
 - **Zweck:** Eine ausgefüllte Aufnahme-Datei ([`docs/kampagnen/`](../kampagnen/README.md)) wird geprüft und als Entwurf in Airtable angelegt: Kampagne, Leitfäden, eine Lead-Regel, Aktionen, Verknüpfungen. Die Datei selbst hängt danach an der Kampagne.
 - **Kein Agent ruft diesen Webhook auf.** Aufrufer sind Menschen über ein Werkzeug (Voice Control, Seite „Kampagnen“, `dashboard/src/campaign-import.ts`; deployt und eingerichtet am 2026-12-25).
 

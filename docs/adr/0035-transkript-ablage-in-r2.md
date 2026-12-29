@@ -1,6 +1,6 @@
 # ADR-0035: Transkripte dauerhaft in Cloudflare R2 ablegen und im Dashboard lesbar machen
 
-- **Status:** Vorschlag. Entschieden sind nur die Punkte unter „Entschieden“. Frist, Leserkreis und Hinweis im Gespräch sind offen (Denis, #4). Leseseite, Agent und n8n-Workflow stehen als Quelltext im Repo; nichts davon ist deployt oder in n8n angelegt, es wird noch nichts abgelegt.
+- **Status:** Vorschlag. Entschieden sind nur die Punkte unter „Entschieden“. Frist, Leserkreis und Hinweis im Gespräch sind offen (Denis, #4). Bau-Stand 2026-12-29: Leseseite im Dashboard deployt (2026-12-16); Workflow „Transkript ablegen“ in n8n angelegt (2026-12-16), inaktiv, es wird also nichts abgelegt.
 - **Datum:** 2026-12-16
 - **Issue:** #483 (Ablage und Dashboard), #4 (Löschfrist und Zugriff), ergänzt [ADR-0008](0008-langfuse-tracing-mit-transkripten.md)
 
