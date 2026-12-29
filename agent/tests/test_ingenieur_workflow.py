@@ -178,3 +178,22 @@ def test_pull_request_is_a_neutral_draft_without_github_files(tmp_path: Path) ->
     assert again.returncode == 0, again.stderr
     assert _git(remote, "show", "diagnose/4711-2:code.ts") == "anders\n"
     assert _git(remote, "rev-parse", "diagnose/4711") == before
+
+
+def test_failed_pull_request_leaves_no_branch(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    (repo / "code.ts").write_text("neu\n", encoding="utf-8")
+    (tmp_path / "aus").mkdir()
+    (tmp_path / "aus/aenderung.patch").write_text(_git(repo, "diff"), encoding="utf-8")
+    _git(repo, "checkout", "--quiet", "--", "code.ts")
+    _fake(tmp_path, "gh", f"echo \"$@\" >> '{tmp_path}/gh.log'; exit 1")
+    result = _bash(
+        _script(WRITE, "Branch und Pull Request"),
+        tmp_path,
+        GH_REPO="example/repo",
+        BRANCH="diagnose/4711-1",
+    )
+    assert result.returncode == 1, result.stderr
+    calls = (tmp_path / "gh.log").read_text(encoding="utf-8").splitlines()
+    assert [c.split()[:2] for c in calls] == [["pr", "create"]]
+    assert _git(tmp_path / "remote.git", "branch", "--format=%(refname:short)") == "main\n"
