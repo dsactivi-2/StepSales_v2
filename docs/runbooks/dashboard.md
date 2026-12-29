@@ -241,6 +241,47 @@ In der LiveKit-Karte steht je Agent die laufende Version, der Deploy-Zeitpunkt u
 - **Kontrolle nach dem Deploy:** Karte „Systeme live“ mit `lk agent status` (Version je Region) und `lk agent list` („Deployed At“) vergleichen.
 - **„Versionen der Agents gerade nicht lesbar“:** kein Ausfall und kein Alarm. Die Logs des Workers nennen unter `live_http` den Status für `ListAgents`. Bei `malformed` verlangt LiveKit einen neueren Stand: `CLIENT_VERSION` in `dashboard/src/agent-versions.ts` anheben.
 
+### n8n-Workflows schalten und Fehlerläufe wiederholen (#842, noch nicht deployt)
+
+Stand 2026-12-29: nur im Quelltext, mit Ersatzdiensten geprüft, nie gegen die echte n8n-Instanz. **Kein Workflow ist freigegeben.** Die Karte zeigt alle StepSales-Workflows nur an.
+
+**Offen, entscheidet der Owner:** welche Workflows schaltbar und welche wiederholbar sind. Einrichten danach:
+
+1. Eintrag in `RELEASED_WORKFLOWS` (`dashboard/src/workflows.ts`) per PR: `{ id, name, switchable: true, retryable: true }`. `name` genau wie in n8n; nach einer Umbenennung gilt die Freigabe nicht mehr (409 `workflow_renamed`). `retryable` nur, wenn ein zweiter Lauf ab dem gescheiterten Schritt nichts doppelt auslöst und davor keine Prüfung steht, die inzwischen anders ausgehen kann (siehe Restrisiken). Workflows, die Anrufe starten, scheiden damit aus. „Fehler-Stopp“, „Zahlung“ und „Löschfrist Leads“ bleiben immer gesperrt.
+2. In n8n unter Settings → n8n API einen **eigenen** Schlüssel anlegen, nur mit `workflow:activate`, `workflow:deactivate` und `execution:retry`. `N8N_API_KEY` bleibt nur lesend. Fehlt `workflow:deactivate` in der Auswahl, genügt laut Doku-Tabelle `workflow:activate`; die Schnittstellenbeschreibung nennt beide. Bietet n8n keine Scopes an, darf der Schlüssel alles: dann nicht einrichten, sondern erst n8n aktualisieren.
+3. Hinterlegen: `npx wrangler secret put N8N_WRITE_API_KEY` (im Ordner `dashboard/`). Dann deployen. Dieser Deploy legt das Durable Object `WORKFLOW_LOCK` an (Migration `v1-workflow-lock`, nicht rücknehmbar, siehe „Rollback“).
+
+Abschalten: `npx wrangler secret delete N8N_WRITE_API_KEY`; die Knöpfe verschwinden, `/api/control` antwortet dafür 503.
+
+| Aktion | Adresse in n8n | Recht |
+| --- | --- | --- |
+| Einschalten | `POST /api/v1/workflows/{id}/activate` mit der `versionId` des zuletzt gespeicherten Stands | `workflow:activate` |
+| Ausschalten | `POST /api/v1/workflows/{id}/deactivate` | `workflow:deactivate` |
+| Wiederholen | `POST /api/v1/executions/{id}/retry` | `execution:retry` |
+
+Quellen (gelesen am 2026-12-29): [n8n-Doku, Schnittstelle](https://docs.n8n.io/connect/n8n-api/api-reference), [Rechte](https://docs.n8n.io/connect/n8n-api/authentication), Quelltext [`n8n-io/n8n`](https://github.com/n8n-io/n8n) unter `packages/cli/src/public-api/v1`. `activate` und `deactivate` gelten dort seit 2026-07-23 als veraltet (Nachfolger `publish`, `unpublish`), sind aber noch vorhanden; fallen sie weg, meldet die Karte `n8n_rejected`. **Starten** ist nicht gebaut: Die Doku nennt keine Adresse dafür. Im Quelltext gibt es nur eine versteckte, veraltete und an die Lizenz gebundene.
+
+**Einschalten veröffentlicht den zuletzt gespeicherten Stand** (`versionId`), nicht unbedingt den zuletzt aktiven (`activeVersionId`). Liegt in n8n ein ungeprüfter Entwurf, geht er durch Aus- und wieder Einschalten live. Die Rückfrage sagt das; vor dem Einschalten im Editor nachsehen oder die gewünschte Fassung in n8n selbst veröffentlichen.
+
+**Wiederholbar ist nur** ein Lauf mit Status `error`, nach dem der Workflow nicht wieder gelaufen ist (sonst 409 `newer_run`). Abgestürzte Läufe (`crashed`) lehnt der Worker ab: n8n speichert ohne Ausführungsfortschritt nur den Start und begänne wieder beim Trigger (Quelltext `execution-recovery.service.ts`, `execution.service.ts`, gelesen am 2026-12-29).
+
+**Restrisiken beim Wiederholen:**
+
+- n8n führt den gescheiterten Schritt noch einmal aus. Hat er vor dem Fehler schon gewirkt (Mail verschickt, Antwort kam zu spät), geschieht das doppelt. Das kann das Dashboard nicht erkennen; deshalb ist `retryable` ohne Angabe nein.
+- n8n nimmt die Daten von damals. Prüfungen vor dem gescheiterten Schritt (DNC, `dial_enabled`, „schon erledigt“) laufen nicht noch einmal. DNC geht immer vor: Ein Workflow, der nach so einer Prüfung anruft oder schreibt, darf nicht `retryable` sein.
+- Spätere Läufe erkennt der Worker nur, wenn n8n sie speichert. Speichert ein Workflow erfolgreiche Läufe nicht (Workflow-Einstellungen), darf er nicht `retryable` sein.
+- Wiederholt jemand denselben Lauf im selben Augenblick direkt in n8n, greift die Sperre nicht. Frühere und laufende Wiederholungen aus n8n erkennt der Worker.
+- Bei `change_unclear` bleibt der Lauf im Dashboard gesperrt. In n8n unter Executions nachsehen; ist dort keine Wiederholung zu sehen, nur dort von Hand wiederholen.
+
+Kontrolle nach dem Deploy:
+
+| Prüfung | Erwartet |
+| --- | --- |
+| Karte „Systeme live“, n8n, mit leerer Liste | alle Workflows, kein Knopf, Hinweis „Nur Anzeige: Noch ist kein Workflow … freigegeben“ |
+| Nach einer Freigabe: ausschalten, wieder einschalten | je eine Rückfrage und ein Eintrag „Voice Control: n8n „…“ aktiv …“ im Fehler-Log; Zustand in n8n stimmt |
+| Zwei Tabs, im zweiten mit altem Stand klicken | 409 `conflict`, keine Änderung |
+| Fehlerlauf wiederholen, danach noch einmal versuchen | in n8n genau eine Wiederholung; danach kein Knopf mehr, sonst 409 `already_retried` |
+
 ## Stufe 3: Steuerung (Voice Control, Issue #221)
 
 Karte „Steuerung“ unten auf der Startseite; „Anrufe stoppen“ steht seit #826 in der Kopfzeile jeder Seite (derselbe Schalter `dial_enabled = false`). Fünf Schalter (der fünfte, Hormon-Modul, seit #360):
@@ -647,6 +688,8 @@ Dritter Deploy vom 2026-12-15 (16:20 Uhr, Freigabe Adel im Chat), Ablauf und Pr�
 ```
 npx wrangler rollback            # vorherige Version wieder aktiv
 ```
+
+**Nach dem Deploy von #842** gilt dasselbe für alle Versionen davor (Durable Object `WorkflowLock`).
 
 **Nicht auf Versionen vor dem 2026-12-29 (`83732e19`).** Dieser Deploy hat die Durable Objects `TextLock` und `PriceLock` angelegt. Cloudflare lehnt eine Rücknahme über eine solche Änderung hinweg ab ([Doku „Rollbacks“, Abschnitt „Limits“](https://developers.cloudflare.com/workers/configuration/versions-and-deployments/rollbacks/), gelesen 2026-12-29). Zwischen späteren Versionen ohne neue Migration geht `wrangler rollback` weiter.
 

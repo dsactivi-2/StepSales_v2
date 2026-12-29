@@ -568,9 +568,7 @@ function renderLive(live) {
         : el('p', { class: 'note', text: t('livekit.none') }),
     ]);
   livekit.append(...agentVersions(live.agents));
-  fill('live', [
-    livekit,
-    liveCard('n8n', live.n8n, (d) => [
+  const n8n = liveCard('n8n', live.n8n, (d) => [
       el('p', { class: 'note', text: t('n8n.summary', { a: int.format(d.active), i: int.format(d.inactive), e: atLeast(d.errorsPartial, int.format(d.errors24h)) }) }),
       // Alle Workflows des Projekts (Filter im Worker), inaktive mit eigenem Badge am Ende.
       el('ul', { class: 'live-list' }, d.workflows.slice(0, 40).map((w) => el('li', { class: w.active ? '' : 'inactive' }, [
@@ -578,8 +576,14 @@ function renderLive(live) {
         w.active ? badge('good', '●', t('n8n.active')) : badge('neutral', '○', t('n8n.inactive')),
         document.createTextNode(` ${w.name}`),
         el('span', { class: 'muted', text: w.lastRun ? ` · ${dateTime(w.lastRun)} ${w.lastStatus}` : ` · ${t('n8n.never')}` }),
+        ...workflowButtons(w, d.control),
       ]))),
-    ]),
+    ]);
+  // Außerhalb von liveCard: „Ausgang unklar“ muss auch dastehen, wenn n8n gerade nicht lesbar ist (#842).
+  n8n.append(...workflowNotes(live.n8n && live.n8n.data ? live.n8n.data.control : null));
+  fill('live', [
+    livekit,
+    n8n,
     liveCard('apify', live.apify, (d) => {
       const used = money(d.usedUsd, 'USD');
       const nodes = [el('p', { class: 'value', text: d.limitUsd ? t('apify.used', { used, limit: money(d.limitUsd, 'USD') }) : t('apify.usedNoLimit', { used }) })];
@@ -599,6 +603,58 @@ function renderLive(live) {
       el('p', { class: 'note', text: t('stripe.paid', { n: atLeast(d.paidThisMonth.partial, int.format(d.paidThisMonth.count)), sum: atLeast(d.paidThisMonth.partial, money(d.paidThisMonth.amount, d.currency)) }) }),
     ].filter(Boolean)),
   ]);
+}
+
+// --- n8n-Workflows schalten und wiederholen (#842) --------------------------
+
+/** Fehlercodes des Workers mit eigenem Text (n8n.fail.*); alle anderen zeigen den Code. */
+const WORKFLOW_FAILS = ['conflict', 'already_retried', 'run_not_retryable', 'newer_run', 'change_unclear', 'not_configured', 'workflow_not_allowed', 'workflow_locked', 'workflow_renamed', 'n8n_auth', 'n8n_read_failed'];
+
+/** Knöpfe nur, wo der Worker die Aktion auch annimmt. */
+function workflowButtons(w, control) {
+  if (!control || !control.writable) return [];
+  const button = (text, body, question) => {
+    const node = el('button', { type: 'button', class: 'button button-small', text, 'aria-label': `${text}: ${w.name}` });
+    node.disabled = !!state.workflowBusy;
+    node.addEventListener('click', () => sendWorkflowAction(body, question));
+    return node;
+  };
+  const buttons = [];
+  if (w.switchable) {
+    buttons.push(button(t(w.active ? 'control.turnOff' : 'control.turnOn'), { action: 'workflow_toggle', id: w.id, value: !w.active, seen: { active: w.active, version: w.version } },
+      t(w.active ? 'n8n.confirmOff' : 'n8n.confirmOn', { name: w.name })));
+  }
+  if (w.retryable && w.retryRun) {
+    buttons.push(button(t('n8n.retry'), { action: 'workflow_retry', id: w.id, run: w.retryRun }, t('n8n.confirmRetry', { name: w.name, run: w.retryRun })));
+  }
+  return buttons;
+}
+
+function workflowNotes(control) {
+  const hint = !control ? '' : !control.released ? 'n8n.noneReleased' : control.writable ? 'control.sub' : 'n8n.readOnly';
+  const message = state.workflowMessage;
+  return [
+    ...(hint ? [el('p', { class: 'note', text: t(hint) })] : []),
+    el('p', { class: 'note', id: 'n8n-status', role: 'status', tabindex: '-1', text: message ? t(message.key, message.params || {}) : '' }),
+  ];
+}
+
+async function sendWorkflowAction(body, question) {
+  if (state.workflowBusy || !window.confirm(question)) return;
+  state.workflowBusy = true;
+  state.workflowMessage = { key: 'n8n.sending' };
+  renderLive(state.live);
+  const message = await postControl(body);
+  const code = message.key === 'control.failed' ? message.params.code : '';
+  if (WORKFLOW_FAILS.includes(code)) state.workflowMessage = { key: `n8n.fail.${code}` };
+  // Die Antwort ging verloren: Die Aktion kann trotzdem gelaufen sein.
+  else if (code === 'network' || code === 'bad_response' || /^5\d\d$/.test(code)) state.workflowMessage = { key: 'n8n.fail.change_unclear' };
+  else state.workflowMessage = message.key === 'control.done' && body.action === 'workflow_retry' ? { key: 'n8n.retried' } : message;
+  state.workflowBusy = false;
+  await loadLive();
+  // Der gedrückte Knopf ist neu gezeichnet: Der Fokus geht auf die Meldung.
+  const status = $('n8n-status');
+  if (status) status.focus();
 }
 
 async function loadLive() {

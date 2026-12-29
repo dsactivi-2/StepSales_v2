@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 
-import { loadLive, resetLiveForTests } from '../src/live.ts';
+import { invalidateLive, loadLive, resetLiveForTests } from '../src/live.ts';
 
 const NOW = new Date('2026-12-04T10:00:00.000Z');
 beforeEach(() => resetLiveForTests());
@@ -176,4 +176,14 @@ test('Stripe: der Monat beginnt um Mitternacht in Berlin, auch in der Sommerzeit
     const live = await loadLive(ENV, fetchImpl, new Date(now), 60_000);
     assert.equal(live.stripe.data!.paidThisMonth.count, 1, now);
   }
+});
+
+test('Änderung in n8n während eines Abrufs: der alte Stand wird nicht gemerkt (#842)', async () => {
+  const { fetchImpl, seen } = mock(ROUTES);
+  const running = loadLive(ENV, fetchImpl, NOW, 60_000);
+  invalidateLive();
+  await running;
+  const before = seen.length;
+  await loadLive(ENV, fetchImpl, NOW, 60_000);
+  assert.ok(seen.length > before);
 });
