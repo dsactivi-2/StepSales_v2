@@ -546,6 +546,7 @@ Stand 2026-12-29: nur Quelltext, **nicht deployt und nicht eingerichtet**. Ablau
 | Lauf rot, „Buchung nicht angenommen“ oder „Diagnose nicht angenommen“ | Workers-Logs des Dashboards, `engineer`: `code` nennt den Grund (zum Beispiel `forbidden`, `signature`, `number`) |
 | Lauf grün, aber „nicht eingerichtet“ | ein GitHub-Secret aus Schritt 5 fehlt |
 | Link am Eintrag findet keinen PR | Job „vorschlagen“ im Lauf ansehen: noch nicht fertig, `OPENCODE_PUSH_TOKEN` abgelaufen oder „Keine erlaubte Änderung“ |
+| Job „vorschlagen“ endet rot | Scheitert `gh pr create`, wartet der Job 15 s und prüft, ob GitHub doch einen PR zum Branch kennt. Nur bei 0 gefundenen PRs löscht er den Branch wieder (der Patch bleibt bis zu 3 Tage als Artefakt); kennt GitHub genau einen PR, läuft er weiter. Ohne genau einen PR endet der Lauf rot, der Link am Eintrag bleibt leer. |
 | Modelllauf gescheitert | Guthaben und Limit bei OpenRouter prüfen; der Grund steht absichtlich nicht im Protokoll |
 
 **Abschalten:** `npx wrangler secret delete ENGINEER_DIAGNOSIS_SECRET` (keine Buchung, also kein Modelllauf mehr) und die beiden Webhook-Secrets löschen. Für ganz aus auch GitHub-Token und Service-Token widerrufen. Die Bindung `ENGINEER_LEDGER` bleibt.
