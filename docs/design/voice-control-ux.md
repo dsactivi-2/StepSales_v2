@@ -10,7 +10,7 @@
 2. Diesen Satz schicken: **„Lies `docs/design/voice-control-ux.md` und führe Phase 1 aus. Halte danach an.“**
 3. Bericht und Entwürfe ansehen, eine Richtung wählen, dann Phase 3 freigeben.
 
-Hat der Agent keinen Zugriff auf das Repo, reichen diese Datei und Bilder der Seiten mit Testdaten für Phase 1 und 2. Nie Bilder mit echten Kundendaten weitergeben.
+Hat der Agent keinen Zugriff auf die Repos, reichen diese Datei, das Bild `bilder/farbrichtung.png` und Bilder der Seiten mit Testdaten für Phase 1 und 2. Nie Bilder mit echten Kundendaten weitergeben.
 
 ---
 
@@ -139,15 +139,58 @@ Grundsätze:
 - **Eine Hauptaktion je Ansicht.** Rot nur für Stopp und Gefahr. Farbe nie als einziges Zeichen.
 - **Zahlen mit Zeitraum, Einheit und Vergleich.** Balken beginnen bei null. Zahlen in Tabellen rechtsbündig.
 - **Sprache:** kurze Sätze, du-Form, ein Wort je Sache. „Anrufe laufen“ statt „Dispatcher aktiv“.
-- **Aussehen:** ruhig, sachlich, dicht genug zum Arbeiten. Keine Verläufe, kein Glas-Effekt, keine Deko-Karten. Die Farbrollen in `styles.css` weiterverwenden.
+- **Aussehen:** wie im Abschnitt „Aussehen“ beschrieben.
 - **Zustände für jede Ansicht:** lädt, leer (mit nächstem Schritt), Fehler (mit Ausweg), veraltet, keine Berechtigung, gespeichert, Konflikt.
 - **Barrierefrei nach WCAG 2.2 AA:** Kontrast, sichtbarer Fokus, alles per Tastatur, richtige Überschriften und Beschriftungen, weniger Bewegung auf Wunsch.
+
+## Aussehen
+
+Vorgabe des Owners (2026-12-29): Richtung [`dsactivi-2/CI-Desings`](https://github.com/dsactivi-2/CI-Desings), aber **etwas dunkler als dort, nicht ganz dunkel**.
+
+![Farbrichtung: abgedunkelte Vorlage aus CI-Desings, Beispieldaten](bilder/farbrichtung.png)
+
+Das Bild zeigt die Vorlage „Analytics“ mit den Farben unten. Es zeigt Farbe und Ruhe, nicht den Inhalt von Voice Control.
+
+**Zuerst lesen** (dort `main`, geprüft am Stand `c92eb27`):
+
+- `AGENTS.md` und `brands/activi/activi-ai/products-ux/UX-GUIDE.md`: Für Produktoberflächen gilt die Variante Helltürkis, nicht das dunkelblaue Markenpaket.
+- Vorbilder unter `products-ux/`: `agent-builder/dashboard.html` (Tabelle, Navigation), `agent-builder/analytics.html` (Zahlen, Diagramm), `activi-voice/call-history.html` und `transcript.html` (Gespräche).
+- Farben: `approved/tokens/design-tokens.css`. `concepts/` ist keine Freigabe.
+
+Übernehmen: Seitenleiste mit Linien-Icons und Text, aktive Zeile mit schmaler Kante, eine gemeinsame Zahlenleiste statt Einzelkacheln, dünne Trennlinien, eine Hauptaktion je Ansicht. Outfit 570 für Titel, Inter für Text, JetBrains Mono für Uhrzeiten und Kennungen. Schriften samt Lizenz als eigene Dateien einbinden, nicht von fremden Servern laden.
+
+### Farben für die Standardansicht
+
+Gemischt aus den vorhandenen Markenfarben, keine neue Grundfarbe:
+
+| Rolle | Wert | Ergibt |
+| --- | --- | --- |
+| Umgebung | `color-mix(in srgb, #167898 26%, white)` | `#C2DCE4` |
+| Karten und Seitenleiste | `color-mix(in srgb, #167898 7%, white)` | `#EFF6F8` |
+| Aktive Zeile, Marken | `color-mix(in srgb, #167898 17%, white)` | `#D7E8ED` |
+| Linien | `color-mix(in srgb, #167898 38%, white)` | `#A6CCD8` |
+| Text | Graphit | `#404041` |
+| Begleittext | `color-mix(in srgb, #404041 90%, white)` | `#535354` |
+| Links, Fokus, aktive Icons | Petrol dunkel | `#006E7A` |
+| Hauptaktion | Cyan mit dunkler Schrift | `#22DAE8` mit `#07182C` |
+
+Gerechneter Kontrast: Text 7,2:1 auf der Umgebung und 9,5:1 auf Karten, Begleittext 5,4:1 und 7,0:1, Hauptaktion 10,4:1.
+
+Dabei beachten:
+
+- **Cyan nie allein als Zeichen.** Auf Karten hat es nur 1,6:1. Diagramme, Balken und Fokusrahmen bekommen Petrol (`#167898` auf Karten 4,6:1, sonst `#006E7A`). Das weicht bewusst von der Vorlage ab.
+- **Farbige Schrift** (Links, Fehler) nur auf Karten; auf der Umgebung liegt sie teils unter 4,5:1.
+- **Dunkelansicht** bleibt wählbar: Graphit statt Dunkelblau, Karten etwas heller als der Grund. Ohne Wahl startet die Standardansicht. Heute folgt Voice Control dem Gerät; die Umstellung in Phase 2 zeigen.
+- **Rot** bleibt „Anrufe stoppen“ und Gefahr vorbehalten.
+- **Logo offen:** „Voice Control“ steht nicht in der Produktliste von CI-Desings. Den Namen als Text setzen und den Owner fragen, ob das Activi-Zeichen dazukommt. Kein eigenes Logo erfinden.
+
+In Phase 2 den Startentwurf in zwei Helligkeiten zeigen: mit diesen Werten und eine Stufe dunkler.
 
 ## Ablauf
 
 ### Phase 1: Prüfen, nichts ändern
 
-1. Lies `AGENTS.md`, `dashboard/README.md`, `docs/handbuch/02-voice-control.md` und ADR-0019, ADR-0029.
+1. Lies `AGENTS.md`, `dashboard/README.md`, `docs/handbuch/02-voice-control.md`, ADR-0019, ADR-0029 und die Vorgaben im Abschnitt „Aussehen“.
 2. Starte das Dashboard mit Testdaten (im Ordner `dashboard/`):
    ```bash
    npm ci && cp .dev.vars.example .dev.vars
@@ -188,6 +231,7 @@ Jeder Pull Request folgt `AGENTS.md`, enthält Bilder vorher/nachher (nur Testda
 - [ ] keine Seite seitlich scrollt oder Text abschneidet (375, 768, 1440 px)
 - [ ] kein sichtbarer Knopf nur zu einer Ablehnung führt
 - [ ] eine Person ohne Vorwissen die Aufgaben 1 bis 5 ohne Hilfe löst
+- [ ] Farben, Schriften und Aufbau zu CI-Desings passen, etwas dunkler wie oben festgelegt
 - [ ] Kontrast und Tastatur auf jeder Seite geprüft sind
 - [ ] alle Texte in drei Sprachen vorhanden sind
 - [ ] `npm run check` grün ist; Tests, die das alte Aussehen festhalten (`test/design.test.ts`), werden bewusst angepasst, Tests zu Sicherheit und Datenschutz nicht
