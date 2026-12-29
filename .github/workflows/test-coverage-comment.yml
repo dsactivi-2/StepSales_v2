@@ -1,0 +1,106 @@
+name: Test-Coverage-Kommentar
+
+# Bei jedem PR: pytest mit Coverage ausführen und das Ergebnis als
+# PR-Kommentar posten. Nur Info, kein Gate.
+
+'on':
+  pull_request:
+    types: [opened, synchronize]
+    paths:
+      - 'agent/**'
+
+permissions: {}
+
+concurrency:
+  group: test-coverage-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  coverage:
+    if: >-
+      github.event.pull_request.draft != true &&
+      !github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Abhängigkeiten installieren
+        working-directory: agent
+        run: uv sync
+
+      - name: Tests mit Coverage
+        working-directory: agent
+        run: |
+          set -uo pipefail
+          uv run pytest -m 'not live' \
+            --cov=src --cov-report=term-missing --cov-report=json \
+            --tb=short --no-header -q \
+            > "$RUNNER_TEMP/test-output.txt" 2>&1
+          code=$?
+          echo "TEST_EXIT=$code" >> "$GITHUB_ENV"
+          echo "Tests: Exit-Code $code"
+
+      - name: Bericht zusammenstellen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NR: ${{ github.event.pull_request.number }}
+          LAUF: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## Test-Coverage"
+            echo ""
+
+            if [ "$TEST_EXIT" = "0" ]; then
+              echo "✅ **Alle Tests bestanden.**"
+            else
+              echo "❌ **Tests fehlgeschlagen** (Exit-Code: $TEST_EXIT)."
+            fi
+            echo ""
+
+            # Coverage-Zusammenfassung aus JSON
+            if [ -f agent/coverage.json ]; then
+              total=$(python3 -I -c "
+          import json, sys
+          with open('agent/coverage.json') as f:
+              data = json.load(f)
+          total = data.get('totals', {})
+          pct = total.get('percent_covered_display', '?')
+          stmts = total.get('num_statements', '?')
+          miss = total.get('missing_lines', '?')
+          print(f'| Gesamt | {stmts} | {miss} | **{pct}%** |')
+          ")
+              echo "| Bereich | Statements | Fehlend | Coverage |"
+              echo "|---|---|---|---|"
+              echo "$total"
+            else
+              echo "*Keine Coverage-Daten verfügbar.*"
+            fi
+
+            echo ""
+
+            # Letzte 30 Zeilen der Testausgabe (Zusammenfassung)
+            if [ -f "$RUNNER_TEMP/test-output.txt" ]; then
+              echo "<details><summary>Testausgabe (letzte 30 Zeilen)</summary>"
+              echo ""
+              echo '```'
+              tail -30 "$RUNNER_TEMP/test-output.txt"
+              echo '```'
+              echo "</details>"
+            fi
+
+            echo ""
+            echo "---"
+            echo "[Lauf ansehen]($LAUF)"
+          } > "$RUNNER_TEMP/kommentar.md"
+
+          gh pr comment "$PR_NR" --body-file "$RUNNER_TEMP/kommentar.md"

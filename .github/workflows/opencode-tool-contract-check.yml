@@ -1,0 +1,160 @@
+name: OpenCode – Tool-Vertrag-Prüfung
+
+# Prüft bei PRs, die Agent-Tools oder den Tools-Webhook-Vertrag ändern,
+# ob Code und Vertragsdokumentation zusammenpassen.
+# Triggert nur bei Änderungen an relevanten Dateien.
+
+'on':
+  pull_request:
+    types: [opened, synchronize]
+    paths:
+      - 'agent/src/**/tools/**'
+      - 'agent/src/**/tools.py'
+      - 'docs/contracts/tools-webhook.md'
+      - 'docs/contracts/dispatch-metadata.md'
+      - 'n8n/workflows/src/agent-tools*.ts'
+
+permissions: {}
+
+concurrency:
+  group: opencode-tool-contract-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  vertrag-pruefen:
+    if: >-
+      github.event.pull_request.draft != true &&
+      !github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Diff erstellen
+        run: |
+          set -euo pipefail
+          git diff "${{ github.event.pull_request.base.sha }}...HEAD" > "$RUNNER_TEMP/diff.patch"
+          git diff --name-only "${{ github.event.pull_request.base.sha }}...HEAD" > "$RUNNER_TEMP/changed.txt"
+          if [ ! -s "$RUNNER_TEMP/diff.patch" ]; then
+            echo "SKIP=true" >> "$GITHUB_ENV"
+          fi
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: env.SKIP != 'true'
+        with:
+          node-version: "22"
+
+      - name: OpenCode installieren
+        if: env.SKIP != 'true'
+        run: npm install --global opencode-ai@1.19.6
+
+      - name: Auftrag zusammenstellen
+        if: env.SKIP != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          {
+            cat <<'REGELN'
+          Du bist ein Vertragspruefer fuer die Agent-Tools von StepSales v2.
+          Pruefe, ob der Code und die Vertragsdokumentation zusammenpassen.
+
+          Lies diese Dateien:
+          - docs/contracts/tools-webhook.md (der Vertrag: welche Tools gibt es,
+            welche Parameter, welche Rueckgabe)
+          - agent/src/**/tools/ (der Code: wie die Tools implementiert sind)
+          - n8n/workflows/src/agent-tools*.ts (n8n-Seite: wie n8n die Tool-Aufrufe
+            verarbeitet)
+
+          Pruefe auf:
+          1. **Tool im Code, aber nicht im Vertrag:** Ein Tool existiert im Code,
+             ist aber in tools-webhook.md nicht dokumentiert.
+          2. **Tool im Vertrag, aber nicht im Code:** tools-webhook.md beschreibt
+             ein Tool, das im Code nicht (mehr) existiert.
+          3. **Parameter-Mismatch:** Code sendet andere Parameter als der Vertrag
+             beschreibt (Name, Typ, Pflicht/optional).
+          4. **Rueckgabe-Mismatch:** Code erwartet andere Felder als der Vertrag
+             beschreibt.
+          5. **n8n-Mismatch:** n8n verarbeitet andere Felder als Code und Vertrag.
+
+          Bewertung:
+          - ✅ **Vertrag und Code stimmen ueberein**
+          - ⚠️ **Kleinigkeiten** (z. B. Doku-Formulierung, kein funktionaler Unterschied)
+          - ❌ **Mismatch** – Code und Vertrag widersprechen sich
+
+          Nenne Datei, Zeile und das konkrete Problem.
+          REGELN
+
+            echo ""
+            echo "# Pull Request #$PR_NR"
+            gh api "repos/$GH_REPO/pulls/$PR_NR" --jq '"\(.title)\n\n\(.body // "")"'
+            echo ""
+            echo "# Geaenderte Dateien"
+            cat "$RUNNER_TEMP/changed.txt"
+            echo ""
+            echo "# Diff"
+            fence=$(printf '%100001s' '' | tr ' ' $'\x60')
+            printf '%sdiff\n' "$fence"
+            head -c 100000 "$RUNNER_TEMP/diff.patch" | { iconv -f UTF-8 -t UTF-8 -c || true; }
+            if [ "$(wc -c < "$RUNNER_TEMP/diff.patch")" -gt 100000 ]; then
+              printf '\n[Diff gekuerzt: weitere Aenderungen ausgelassen]\n'
+            fi
+            printf '\n%s\n' "$fence"
+          } > "$RUNNER_TEMP/auftrag.md"
+
+      - name: Read-only-Konfiguration bereitstellen
+        if: env.SKIP != 'true'
+        run: |
+          cat <<'EOF' > "$RUNNER_TEMP/opencode.json"
+          {"$schema":"https://opencode.ai/config.json","autoupdate":false,
+           "enabled_providers":["openrouter"],
+           "small_model":"openrouter/deepseek/deepseek-v4.1-flash-1214",
+           "provider":{"openrouter":{"models":{"deepseek/deepseek-v4.1-flash-1214":{"name":"DeepSeek V4.1 Flash 1214","tool_call":true,"limit":{"context":200000,"output":32000}}}}},
+           "agent":{"build":{"steps":30}},
+           "permission":{"*":"deny","read":{"*":"allow",".git/**":"deny"},"glob":"allow","grep":"allow","edit":"deny","write":"deny","bash":"deny","todowrite":"deny"}}
+          EOF
+
+      - name: OpenCode Vertragsabgleich
+        if: env.SKIP != 'true'
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPEN_ROUTER_API_KEY }}
+          OPENCODE_CONFIG: ${{ runner.temp }}/opencode.json
+        run: |
+          set -uo pipefail
+          opencode run --format json \
+            --model "openrouter/deepseek/deepseek-v4.1-flash-1214" \
+            --variant high \
+            < "$RUNNER_TEMP/auftrag.md" > "$RUNNER_TEMP/lauf.jsonl"
+          jq -rs '(map(select(.type == "error") | "**Fehler:** " + (.error.data.message // .error.name)) | unique | .[]),
+            (map(select(.type == "text")) | last | .part.text // empty)' \
+            "$RUNNER_TEMP/lauf.jsonl" > "$RUNNER_TEMP/vertrag.md"
+          [ -s "$RUNNER_TEMP/vertrag.md" ] || echo "**Fehler:** Kein Ergebnis." > "$RUNNER_TEMP/vertrag.md"
+          if [ -n "$OPENROUTER_API_KEY" ] && grep -qF -- "$OPENROUTER_API_KEY" "$RUNNER_TEMP/vertrag.md"; then
+            echo "**Fehler:** API-Schlüssel in der Ausgabe." > "$RUNNER_TEMP/vertrag.md"
+          fi
+
+      - name: Ergebnis posten
+        if: env.SKIP != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NR: ${{ github.event.pull_request.number }}
+          LAUF: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## Tool-Vertrag-Prüfung"
+            echo ""
+            jq -Rrs '.[0:60000]' "$RUNNER_TEMP/vertrag.md"
+            echo ""
+            echo "---"
+            echo "[Lauf ansehen]($LAUF)"
+          } > "$RUNNER_TEMP/kommentar.md"
+          gh pr comment "$PR_NR" --body-file "$RUNNER_TEMP/kommentar.md"

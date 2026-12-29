@@ -1,0 +1,83 @@
+name: Label-Auto-Apply
+
+# Wenn der Owner auf einen Issue-Triage-Kommentar mit "bestätige" antwortet,
+# werden die vorgeschlagenen Labels automatisch gesetzt.
+# Sucht im letzten Triage-Kommentar nach der Label-Tabelle und setzt die Labels.
+
+'on':
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  labels-setzen:
+    if: >-
+      !github.event.issue.pull_request &&
+      github.event.comment.user.login == 'dsactivi-2' &&
+      contains(github.event.comment.body, 'bestätige')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Triage-Labels aus Kommentar extrahieren und setzen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE_NR: ${{ github.event.issue.number }}
+        run: |
+          set -euo pipefail
+
+          # Letzten Triage-Kommentar finden (enthält "## Issue-Triage")
+          triage_body=$(gh api "repos/$GH_REPO/issues/$ISSUE_NR/comments" \
+            --jq '[.[] | select(.body | contains("## Issue-Triage"))] | last | .body // ""')
+
+          if [ -z "$triage_body" ]; then
+            echo "Kein Triage-Kommentar gefunden."
+            gh issue comment "$ISSUE_NR" --body "Kein Triage-Kommentar gefunden, aus dem Labels übernommen werden könnten."
+            exit 0
+          fi
+
+          # Labels aus der Tabelle extrahieren (Spalte 1: "| label |")
+          # Format: | type:feat | Begründung |
+          labels=$(echo "$triage_body" | \
+            grep -E '^\|[^|]*\|[^|]*\|' | \
+            grep -v '^\| *Label' | \
+            grep -v '^\|---' | \
+            sed 's/|//g' | \
+            awk '{print $1}' | \
+            grep -E '^(area:|type:|prio:|owner:|stage:|Backlog|blocked|security|ebene:)' | \
+            sort -u)
+
+          if [ -z "$labels" ]; then
+            echo "Keine Labels in der Tabelle gefunden."
+            gh issue comment "$ISSUE_NR" --body "Konnte keine Labels aus dem Triage-Kommentar extrahieren. Bitte manuell setzen."
+            exit 0
+          fi
+
+          echo "Gefundene Labels:"
+          echo "$labels"
+
+          # Vorhandene Labels lesen
+          bestehend=$(gh api "repos/$GH_REPO/issues/$ISSUE_NR" --jq '[.labels[].name] | join(",")')
+
+          # Alle vorgeschlagenen Labels ohne eval setzen
+          mapfile -t label_list <<< "$labels"
+          label_args=()
+          for label in "${label_list[@]}"; do
+            label_args+=(--add-label "$label")
+          done
+
+          gh issue edit "$ISSUE_NR" "${label_args[@]}"
+
+          # Bestätigung posten
+          anzahl=$(echo "$labels" | wc -l | tr -d ' ')
+          {
+            echo "✅ **$anzahl Labels gesetzt:**"
+            echo ""
+            echo "$labels" | while read -r l; do echo "- \`$l\`"; done
+            echo ""
+            echo "Vorher: ${bestehend:-*(keine)*}"
+          } > "$RUNNER_TEMP/bestaetigung.md"
+          gh issue comment "$ISSUE_NR" --body-file "$RUNNER_TEMP/bestaetigung.md"
