@@ -74,6 +74,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 - #696 (2026-12-22, nur Quelltext, nicht deployt; Auftrag Denis, Sprachchat, 20:36 Uhr): Wächter im Dashboard-Worker (`dashboard/src/watch.ts`), alle 5 Minuten. Meldet Ausfälle von n8n, LiveKit, Stripe, Apify und „Alert“ direkt an Telegram, abgestürzte Workflows ins Fehler-Log. Neu: Zeitplan, KV-Speicher `WATCH_STATE`, Secrets `TELEGRAM_BOT_TOKEN` und `TELEGRAM_CHAT_ID`. Nebenbei: `dispatcher-compare.test.ts` kennt die zwei Abfragen aus #687; seit `5b70810` schlugen auf `main` 34 Dashboard-Tests fehl.
 
 ### Changed
+- #909 (2026-12-29, Agent und n8n-Quelltext, nicht deployt, nicht in n8n; Entscheidung Denis): War beim Wählen nur die Leitung gestört (SIP 5xx, LiveKit nicht erreichbar), wird der Lead nicht mehr gesperrt, sondern nach der Wiederwahl-Regel erneut angerufen; der Versuch zählt mit. Falsche Nummern und unklare Fehler sperren weiter, der Stopp nach drei Fehlern bleibt.
 - #916 (2026-12-29, GitHub-Workflows): `/oc run` startet nur die Prüfungen eines PR; Adel darf die `/oc`-Befehle nutzen (PR #883, #960).
 - #886 (2026-12-29, nur Doku): `MOCK_PORT` und `MOCK_FAIL` des lokalen Dashboard-Ersatzes erklärt (PR #901).
 - Doku (#898, #899, #904, Reste): letzte echte Firmen- und Personennamen aus einem Testlauf und eine interne Adresse entfernt. Lebenszeichen des Dispatchers (#536) steht jetzt überall als „in n8n seit 2026-12-22“. `AGENTS.md`, `SECURITY.md` und Skill nennen fünf Pflichtprüfungen (Plugin `stepsales` 0.2.5).

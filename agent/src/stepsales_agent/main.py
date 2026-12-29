@@ -21,6 +21,7 @@ from dataclasses import replace
 from datetime import timedelta
 from typing import Any
 
+import aiohttp
 from dotenv import load_dotenv
 from livekit import api, rtc
 from livekit.agents import (
@@ -207,6 +208,16 @@ def _technical_from_sip(exc: api.SipCallError) -> tuple[str, str]:
     return outcome, f"SIP {exc.sip_status_code} {exc.sip_status} ({sip_outcome})"
 
 
+def _is_line_failure(exc: Exception) -> bool:
+    """#909: Leitung gestört (SIP 5xx, LiveKit nicht erreichbar), nicht die Nummer falsch. Nur dann
+    plant n8n einen neuen Versuch (ADR-0012, Nachtrag 2026-12-29). Unklares sperrt weiter."""
+    if isinstance(exc, api.SipCallError):
+        return 500 <= (exc.sip_status_code or 0) < 600
+    if isinstance(exc, api.ServerError):
+        return exc.code == api.ServerErrorCode.UNAVAILABLE
+    return isinstance(exc, aiohttp.ClientConnectionError)
+
+
 def on_conversation_item(item: Any, technical: dict[str, str]) -> None:
     """Sperrwunsch (DNC) und Wunsch nach einem Menschen (#637) merken, falls das Modell ihn
     nicht speichert."""
@@ -266,7 +277,12 @@ def fallback_outcome(technical: dict[str, str], state: CallState) -> tuple[str, 
 
 
 async def _report_technical_outcome(
-    client: ToolsClient | FakeToolsClient, state: CallState, outcome: str, reason: str
+    client: ToolsClient | FakeToolsClient,
+    state: CallState,
+    outcome: str,
+    reason: str,
+    *,
+    line_failure: bool = False,
 ) -> None:
     """Fallback, wenn das Modell kein Ergebnis gespeichert hat. Code-seitig garantiert.
 
@@ -295,6 +311,8 @@ async def _report_technical_outcome(
         args["callback_iso"] = state.confirmed_callback_iso
     if human:
         args["human_requested"] = True
+    if line_failure and outcome == "failed":
+        args["line_failure"] = True
     try:
         await client.call("log_call_outcome", args)
         state.human_reported = human
@@ -423,7 +441,12 @@ async def _report_and_hang_up(
     """Jede Exit-Route legt hier auf (auch Mailbox/Abbruch). Ein gestörtes n8n hält die Leitung
     nicht offen (#907): Das Merkmal braucht den offenen Raum (#532), die Meldung nicht."""
     report = asyncio.create_task(
-        _report_technical_outcome(client, state, *fallback_outcome(technical, state))
+        _report_technical_outcome(
+            client,
+            state,
+            *fallback_outcome(technical, state),
+            line_failure="line_failure" in technical,
+        )
     )
     # #532: Merkmal am Raum parallel zur Meldung, damit n8n ein gescheitertes Hochstufen sieht
     await asyncio.gather(marker.ensure(technical), asyncio.wait({report}, timeout=HANGUP_WAIT_S))
@@ -778,6 +801,8 @@ async def _dial_and_detect(
         except api.SipCallError as exc:
             outcome, reason = _technical_from_sip(exc)
             technical.update(outcome=outcome, reason=reason)
+            if _is_line_failure(exc):
+                technical["line_failure"] = "true"
             ctx.shutdown("call not answered")
             return False
         except TimeoutError:
@@ -787,6 +812,8 @@ async def _dial_and_detect(
         except Exception as exc:  # noqa: BLE001 - jeder Wählfehler beendet fail-closed
             logger.exception("dial failed")
             technical.update(outcome="failed", reason=f"Wählfehler: {type(exc).__name__}")
+            if _is_line_failure(exc):
+                technical["line_failure"] = "true"
             ctx.shutdown("dial error")
             return False
         if CALLEE_IDENTITY not in ctx.room.remote_participants:

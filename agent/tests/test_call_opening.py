@@ -13,6 +13,7 @@ import time
 from types import SimpleNamespace
 from typing import Any
 
+import aiohttp
 import pytest
 from conftest import ROOM, Spoken, make_metadata, make_settings
 from livekit import api, rtc
@@ -342,9 +343,36 @@ async def test_failed_dial_ends_the_call_without_a_verdict(
     go_on, session, technical = await dial(monkeypatch, ctx, HUMAN)
     assert go_on is False
     assert ctx.shutdown_reasons == [shutdown]
+    technical.pop("line_failure", None)  # siehe test_only_a_line_failure_is_marked
     assert technical == {"outcome": outcome, "reason": reason}
     assert ctx.steps == [f"amd on {CALLEE_IDENTITY}", "dial", "amd off"]
     assert session.nudges == []
+
+
+@pytest.mark.parametrize(
+    ("error", "marked"),
+    [
+        (sip_error(500), True),
+        (sip_error(503), True),
+        (sip_error(403), False),
+        (sip_error(404), False),
+        (sip_error(410), False),
+        (sip_error(484), False),
+        (sip_error(604), False),
+        (sip_error(486), False),
+        (api.SipCallError("unavailable", "ohne SIP-Code", status=503), False),
+        (aiohttp.ServerDisconnectedError(), True),
+        (api.ServerError("unavailable", "x", status=503), True),
+        (api.ServerError("not_found", "x", status=404), False),
+        (RuntimeError("trunk"), False),
+    ],
+)
+async def test_only_a_line_failure_is_marked(
+    monkeypatch: pytest.MonkeyPatch, error: Exception, marked: bool
+) -> None:
+    """#909: Nur eine gestörte Leitung bekommt einen neuen Versuch, eine falsche Nummer nicht."""
+    _, _, technical = await dial(monkeypatch, DialCtx(error=error, joined=False), HUMAN)
+    assert ("line_failure" in technical) is marked
 
 
 # ---------- Person meldet sich spät: mit der echten Erkennung aus dem SDK ----------

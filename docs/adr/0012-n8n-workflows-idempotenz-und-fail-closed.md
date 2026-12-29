@@ -15,7 +15,7 @@ Stufe 3 baut die Steuerung in n8n (`n8n.activi.io`): Tools-Webhook für die Agen
 - **Fail-closed:**
   - Dispatcher wählt nur bei `dial_enabled = true`, in Anrufzeiten, ohne Sperrtag. Fehlt `livekit_api_key`, bricht er mit Fehler ab.
   - Jeder Dispatch-Fehler sperrt den Lead und beendet den Lauf mit Fehler. Der Error-Workflow „Fehler-Stopp“ setzt dann `dial_enabled = false` und alarmiert.
-  - Technischer Abbruch (`failed`), falsche Person und Anrufe ohne Ergebnis sperren den Lead zur Prüfung, statt automatisch neu zu wählen.
+  - Technischer Abbruch (`failed`), falsche Person und Anrufe ohne Ergebnis sperren den Lead zur Prüfung, statt automatisch neu zu wählen. Nachtrag 2026-12-29 (#909, Entscheidung Denis): Ausnahme ist eine gestörte Leitung (SIP 5xx oder LiveKit nicht erreichbar, Merkmal `line_failure`). Das Ergebnis bleibt `failed` und zählt für den Fehler-Stopp, der Lead bekommt aber einen neuen Versuch nach [ADR-0016](0016-wiederwahl-bei-nichterreichen.md); der Versuch zählt bis `max_attempts` mit. Alle anderen Fehler sperren weiter.
   - Der Mail-Baustein blockiert bei fehlendem Platzhalter (auch `{{signatur}}`), DNC, Testbetrieb ohne Testdaten-Lead oder nicht angebundenem `mail_dienst`.
 - **Geheimnisse nie im Workflow:** Secrets nur in n8n-Credentials. Die LiveKit-Key-ID steht in `Config.livekit_api_key`, das Secret nur in der JWT-Credential.
 - **Felder per Name:** Der n8n-Airtable-Node arbeitet mit Feldnamen. Umbenennen eines Feldes in Airtable erfordert eine Workflow-Änderung.

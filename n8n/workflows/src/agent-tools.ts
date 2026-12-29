@@ -1697,6 +1697,8 @@ const releaseInbound = (status) => {
   Object.assign(u, { 'Eligibility Status': 'eligible', 'Eligibility Gründe': 'inbound_requested', 'Geprüft am': now.toUTC().toISO() });
 };
 const inbound = !!call && call['Typ'] === 'inbound';
+// #909 (Entscheidung Denis, 2026-12-29): Die Leitung war gestört, nicht die Nummer. Neuer Versuch wie bei no_answer, er zählt mit.
+const lineFailure = outcome === 'failed' && technical && a.line_failure === true;
 if (outcome !== 'no_answer' && outcome !== 'voicemail') u['Slot'] = null;
 if (outcome === 'dnc_requested') { u['DNC'] = true; u['Wählbar'] = false; }
 else if (outcome === 'no_fit' || outcome === 'no_interest') { u['Wählbar'] = false; }
@@ -1715,7 +1717,7 @@ else if (['no_answer', 'voicemail'].includes(outcome) && ['verbally_closed', 'pa
 else if (inbound && outcome === 'no_answer') { } // #639: Anrufer hat aufgelegt, ein schon geplanter Anruf bleibt
 // #640: In diesem Anruf gebucht (Buchung setzt Versuche auf 0, der Dispatcher zählt vor jedem Anruf hoch): Termin bleibt
 else if (['no_answer', 'voicemail'].includes(outcome) && lead['Nächster Schritt'] === 'second_appointment_booked' && Number(lead['Versuche']) === 0) { }
-else if (outcome === 'no_answer' || outcome === 'voicemail') {
+else if (outcome === 'no_answer' || outcome === 'voicemail' || lineFailure) {
   const plan = planRetry();
   if (!plan) { u['Wählbar'] = false; u['Slot'] = null; if (['', 'new', 'reached'].includes(lead['Status'] || '')) u['Status'] = 'inactive'; note('Nach ' + maxAttempts + ' Versuchen nicht erreicht – inaktiv'); }
   else { u['Nächster Versuch'] = plan.when.toUTC().toISO(); u['Slot'] = plan.slot; }
