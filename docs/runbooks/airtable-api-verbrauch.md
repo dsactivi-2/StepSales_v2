@@ -82,6 +82,7 @@ Die Tabellen A bis G erzeugt `agent/tests/airtable_calls.py` aus dem Quelltext. 
 | Alert | Zeitplan `*/10 * * * *` | 144 / 144 | 6 (4 / 2) | 0 | – | 4 (nichts zu melden) | 6 (ein neuer Eintrag, eine Meldung) |
 | Dispatcher | Zeitplan `*/2 8-17 * * 1-5`, Sub-Workflow | 300 / 0, sonst nach Bedarf | 23 (19 / 4) | 0 | – | 14 (Anrufzeit, alle Leitungen belegt) | 22 (wählt, LiveKit lehnt ab (danach Fehler-Stopp)) |
 | Ergebnisabgleich | Zeitplan `*/10 8-19 * * 1-5` | 72 / 0 | 12 (7 / 5) | 0 | – | 5 (nichts zu tun) | 12 (je ein hängender Anruf, verpasster Zweittermin, überfälliger Rückruf) |
+| Fehler-Meldung | Fehler | nach Bedarf | 1 (0 / 1) | 0 | – | 1 (Fehler melden) | 1 (Fehler melden) |
 | Fehler-Stopp | Fehler | nach Bedarf | 2 (1 / 1) | 0 | – | 2 (Wählen abschalten) | 2 (Wählen abschalten) |
 | Follow-up-Sequenz | Zeitplan `0 10 * * 1-5` | 1 / 0 | 6 (6 / 0) | 0 | Mail senden | 6 (Angebote da, kein Follow-up fällig) | 15 (ein Follow-up fällig) |
 | Inbound | Webhook | nach Bedarf | 18 (12 / 6) | 0 | – | 11 (lookup_caller, Anrufer bekannt) | 11 (lookup_caller, Anrufer bekannt) |
@@ -135,6 +136,7 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Dispatcher | wählt, LiveKit lehnt ab (danach Fehler-Stopp) (`dial_failed`) | 22 | Load config (1) + Write heartbeat (1) + Find offerable channels (1) + Find active calls (1, je pa) + Find campaigns (1) + Find eligible leads (1) + Find calls today (1, je pc) + Find priority leads (1) + Find due appointments (1) + Find guides (1) + Find actions (1) + Find channels (1) + Find blocked leads (1) + Find blocked companies (1) + Re-read lead (1, je k) + Reserve lead (1, je k) + Re-check kill switch (1) + Read reservations (1) + Find first calls (1) + Find postings (1) + Create call record (1, je k) + Dispatch failed: mark lead (1, je k) |
 | Ergebnisabgleich | nichts zu tun (`quiet`) | 5 | Load config (1) + Find calls without result (1) + Find missed appointments (1) + Load callback config (1) + Find overdue callbacks (1) |
 | Ergebnisabgleich | je ein hängender Anruf, verpasster Zweittermin, überfälliger Rückruf (`all`) | 12 | Load config (1) + Find calls without result (1) + Find missed appointments (1) + Load callback config (1) + Find overdue callbacks (1) + Re-check calls (1) + Mark calls failed (1, je k) + Lock leads for review (1, je k) + Find second calls (1) + Mark appointments rescheduled (1, je m) + Lock leads with missed appointment (1, je m) + Log overdue callbacks (1, je c) |
+| Fehler-Meldung | Fehler melden (`report`) | 1 | Write error log (1) |
 | Fehler-Stopp | Wählen abschalten (`stop`) | 2 | Load config (1) + Turn off dialing (1) |
 | Follow-up-Sequenz | kein versendetes Angebot (`no_offers`) | 2 | Load config (1) + Find sent offers (1) |
 | Follow-up-Sequenz | Angebote da, kein Follow-up fällig (`nothing_due`) | 6 | Load config (1) + Find sent offers (1) + Find follow-ups (1) + Find open leads (1) + Find campaigns (1) + Find actions (1) |
@@ -278,7 +280,7 @@ Mehrere Fenster zur selben Zeit kosten kaum mehr, solange sie dieselbe Worker-In
 
 Seit #284 (deployt mit dem Stand vom 2026-12-15) liest die Übersicht zusätzlich die Zahl der offenen Vorschläge zu den Suchbegriffen: eine Anfrage an `Suchbegriff-Vorschläge`, höchstens alle 3 Stunden je Worker-Instanz (`OPEN_PROPOSALS_TTL_MS` in `dashboard/src/page-routes.ts`; Entscheidung von Denis am 2026-12-14), getrennt vom Abruf der Übersicht. Bei 1 Stunde je Arbeitstag: 22 × 1 = 22 im Monat, bei 8 Stunden 22 × 3 = 66 (Rechnung aus der Annahme). In den Tabellen A bis G und in der Zeile „Dashboard“ ist dieser Posten nicht enthalten.
 
-Der Wächter (#696, nicht deployt) fragt Airtable im Normalfall nicht. Eine Anfrage fällt an je abgestürztem Workflow und Tag sowie alle 5 Minuten, solange „Alert“ keinen Erfolg hat.
+Der Wächter (#696, nicht deployt) fragt Airtable im Normalfall nicht. Eine Anfrage fällt an je abgestürztem Workflow und Tag sowie alle 5 Minuten, solange „Alert“ keinen Erfolg hat. Seit #895 (nur Quelltext) liest er zusätzlich höchstens dreimal am Tag die offenen Fehler für die Erinnerung (je 1 bis 2 Anfragen, rund 90 bis 180 im Monat); solange Telegram nicht zustellt oder das Fehler-Log nicht lesbar ist, alle 5 Minuten zwischen 8 und 20 Uhr. Der Balken auf jeder Seite nutzt den schon geladenen Grundstand; nur eine Seite ohne Grundstand („Anrufzeiten“ direkt geöffnet) ruft höchstens alle 10 Minuten die Übersicht ab.
 
 Der Worker schreibt bei jedem Abruf `airtable_refresh` mit der Zahl der Anfragen in sein Log. Der Verbrauch des Dashboards lässt sich also in den Cloudflare-Logs nachzählen.
 

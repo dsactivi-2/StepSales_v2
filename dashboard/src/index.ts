@@ -11,9 +11,9 @@ import { hardLimitOf, LEAD_RULES_TABLE, parseControl, runControl } from './contr
 import { isStaleReview, runReview } from './review.ts';
 import { IMPORT_MAX_BYTES, parseImport, runImport, type ImportEnv } from './campaign-import.ts';
 import { buildSummary } from './summary.ts';
-import { parseWatchAction, runWatch, runWatchAction, type WatchEnv } from './watch.ts';
+import { openIncidentIds, parseWatchAction, runWatch, runWatchAction, type WatchEnv } from './watch.ts';
 import { buildStatus, type StatusEnv } from './status.ts';
-import type { Lang, Raw, Scope, WatchStore } from './types.ts';
+import type { Lang, OpenAlarms, Raw, Scope, WatchData, WatchStore } from './types.ts';
 import { handleOpenProposals, handlePage, invalidatePricingCache, invalidateScheduleCache, invalidateSettingsCache, invalidateTextsCache, resetPagesForTests, type PageSource } from './page-routes.ts';
 import { parseScheduleAction, runScheduleAction } from './schedule.ts';
 import { parseCampaignAction, runCampaignAction } from './campaign-edit.ts';
@@ -66,6 +66,8 @@ const SPACING_MS = 350;
 /** Nach einem 429 sperrt Airtable die Base 30 Sekunden; so lange fragt das Dashboard nicht erneut. */
 const BACKOFF_429_MS = 35_000;
 const BACKOFF_ERROR_MS = 15_000;
+/** Älter darf der Grundstand für den Hinweis auf offene Fehler (#895) nicht sein; sonst fehlt `alarms` in der Antwort. */
+const ALARMS_MAX_AGE_MS = 10 * 60_000;
 
 // Zwischenspeicher je Worker-Instanz. Enthält nur die bereits reduzierten Daten und ist für
 // alle angemeldeten Personen gleich; ohne Anmeldung kommt niemand an diese Stelle.
@@ -200,6 +202,24 @@ async function currentRaw(env: Env, deps: Deps, now: Date): Promise<{ raw: Raw |
   return shareInflight(`raw:${seen}`, deps.inflightWaitMs ?? INFLIGHT_WAIT_MS, job, settled);
 }
 
+/**
+ * Offene wichtige Fehler für den Hinweis auf jeder Seite (#895), unabhängig vom Filter Echtdaten/Testdaten. Liest nie
+ * Airtable: Es zählt der schon geladene Grundstand dieser Instanz. Ohne ihn fehlt die Angabe, die Oberfläche behält ihren Stand.
+ */
+async function openAlarms(env: Env, deps: Deps, watch?: WatchData): Promise<{ alarms?: OpenAlarms }> {
+  if (!cache || clock(deps) - cache.at >= ALARMS_MAX_AGE_MS) return {};
+  const { errors, truncated } = cache.raw;
+  const count = (level: string): number => errors.filter((e) => e.level === level).length;
+  let watcher: number | null = null;
+  try {
+    // Die Alarmzentrale hat die Einträge gerade genau gelesen; sonst genügt die kurze Liste des Wächters.
+    watcher = watch ? watch.incidents.filter((i) => !i.resolvedAt).length : (await openIncidentIds((env as unknown as { WATCH_STATE?: WatchStore }).WATCH_STATE)).length;
+  } catch (error) {
+    log('error', { message: 'open_alarms', ok: false, error: error instanceof Error ? error.message : String(error) });
+  }
+  return { alarms: { critical: count('critical'), error: count('error'), watch: watcher, partial: truncated.includes('Fehler-Log') } };
+}
+
 async function summary(request: Request, env: Env, deps: Deps, viewer: string): Promise<Response> {
   if (!env.AIRTABLE_TOKEN || !env.AIRTABLE_BASE_ID) {
     return json({ source: { ok: false, stale: false, code: 'not_configured', status: 0 }, viewer }, 503);
@@ -212,6 +232,7 @@ async function summary(request: Request, env: Env, deps: Deps, viewer: string): 
   if (!raw) return json({ source, viewer }, 502);
   return json({
     ...buildSummary(raw, now, scope),
+    ...(await openAlarms(env, deps)),
     viewer,
     source,
     airtable: {
@@ -549,7 +570,7 @@ async function route(request: Request, env: Env, deps: Deps, path: string, auth:
     return json(preview, preview.ok ? 200 : preview.status);
   }
   // #845: Seite „Verbindungen“; antwortet auch, wenn Airtable fehlt oder ausfällt.
-  if (pathname === '/api/setup') return json({ ...(await loadSetup(env as unknown as SetupEnv, deps, pageSource(env, deps))), viewer: auth.email });
+  if (pathname === '/api/setup') return json({ ...(await loadSetup(env as unknown as SetupEnv, deps, pageSource(env, deps))), viewer: auth.email, ...(await openAlarms(env, deps)) });
   if (pathname === '/api/me') return json({ email: auth.email, lang: defaultLang(env, auth.email), ...((env as AccessEnv).LOGIN_PROVIDER ? { logout: true } : {}) });
   // Zahl der offenen Vorschläge zu den Suchbegriffen für die Übersicht (#284): eigene Adresse, höchstens alle 3 Stunden gelesen.
   if (pathname === '/api/jobgroups/open') {
@@ -558,6 +579,7 @@ async function route(request: Request, env: Env, deps: Deps, path: string, auth:
   }
   // Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222): eigene Datei, derselbe Grundstand wie die Übersicht.
   const page = await handlePage(pathname, request, env, deps, auth.email, pageSource(env, deps));
+  if (page?.status === 200) return json({ ...(page.body as object), ...(await openAlarms(env, deps, (page.body as { watch?: WatchData }).watch)) });
   if (page) return json(page.body, page.status);
   if (pathname.startsWith('/api/')) return json({ error: 'not_found' }, 404);
 

@@ -48,7 +48,7 @@ function setup(storeMode: 'ok' | 'missing' | 'throwing' = 'ok') {
     clock = new Date(clock.getTime() + 60_000);
     return response;
   };
-  return { stored, kv, get, post };
+  return { stored, kv, airtable, get, post };
 }
 
 test('Seite Fehler und Alerts liefert Wächter-Einträge und Tagesberichte mit', async () => {
@@ -121,4 +121,27 @@ test('Aktion braucht Bestätigung, gültige ID und den KV-Speicher', async () =>
   assert.equal((await t.post({ action: 'watch_incident', id: 'w-gibtsnicht-1', op: 'resolve', confirm: true })).status, 404);
   const noStore = setup('missing');
   assert.equal((await noStore.post({ action: 'watch_incident', id: INCIDENT.id, op: 'resolve', confirm: true })).status, 503);
+});
+
+test('jede Seite nennt die offenen wichtigen Fehler, ohne Airtable zusätzlich zu fragen (#895)', async () => {
+  const t = setup();
+  t.stored.open_incidents = JSON.stringify([INCIDENT.id]);
+  const read = async (path: string) => ((await (await t.get(path)).json()) as any);
+  const first = await read('/api/summary?scope=all');
+  const open = first.errors.open;
+  assert.ok(open.critical + open.error > 0);
+  assert.deepEqual(first.alarms, { critical: open.critical, error: open.error, watch: 1, partial: false });
+  // Der Filter Echtdaten/Testdaten blendet keine offenen Fehler aus.
+  const calls = t.airtable.calls.length;
+  assert.deepEqual((await read('/api/summary?scope=real')).alarms, first.alarms);
+  assert.equal(t.airtable.calls.length, calls);
+  for (const page of ['leads', 'settings', 'setup', 'calls', 'alerts']) assert.deepEqual((await read(`/api/${page}`)).alarms, first.alarms, page);
+  await t.post({ action: 'watch_incident', id: INCIDENT.id, op: 'resolve', confirm: true });
+  assert.equal((await read('/api/leads')).alarms.watch, 0);
+  assert.equal((await read('/api/alerts')).alarms.watch, 0);
+});
+
+test('nicht lesbarer Speicher: die Zahl des Wächters ist unbekannt und nicht 0 (#895)', async () => {
+  const body = (await (await setup('throwing').get('/api/summary')).json()) as any;
+  assert.equal(body.alarms.watch, null);
 });

@@ -191,6 +191,8 @@ Darunter: offen nach Quelle und nach Workflow, die Liste der offenen und der erl
 
 **Alarmzentrale (#829):** Die Meldungen des Wächters (n8n, LiveKit, Stripe, Apify, Alarm-Workflow) stehen oben mit Beginn, Dauer, Ende und Zustand. Ein Klick auf „Erledigt“, „Zuweisen“ oder „Notiz“ speichert die Änderung im Dashboard; das Protokoll nennt die angemeldete Person. Ein Telegram-Link `#alerts?entry=…` springt direkt zum Eintrag. Darunter stehen die Tagesberichte des Wächters, ältere Tage bleiben nachlesbar.
 
+**Roter Balken auf jeder Seite (#895, noch nicht deployt):** Er zeigt, wie viele wichtige Fehler nicht erledigt sind (kritisch und Fehler aus dem Fehler-Log, dazu die Meldungen des Wächters), und führt mit einem Klick zur Alarmzentrale. Er verschwindet erst, wenn alles erledigt ist. Tagsüber erinnert zusätzlich alle 4 Stunden eine Telegram-Nachricht.
+
 ## Seite „Termine“ (#833)
 
 Unter **Verkauf → Termine** stehen Termine und Follow-ups an einer Stelle. Termine lassen sich mit Lead, Beginn, Dauer und Durchführung anlegen sowie verschieben, als erledigt markieren oder absagen; Follow-ups lassen sich verschieben, als gesendet markieren oder absagen. Jede Änderung fragt nach und steht im Fehler-Log mit Person und alt/neu. Termine außerhalb der Anrufzeiten und neue Termine für gesperrte Leads (DNC) werden mit verständlicher Meldung abgelehnt. Die Oberfläche zeigt keine Empfänger-E-Mail und keinen Agenten-Kontext.

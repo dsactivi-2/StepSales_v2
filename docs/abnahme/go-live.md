@@ -109,7 +109,7 @@ Stand: 2026-12-29 (T11 und T12 nachgezogen; am 2026-12-25 Übersicht, T7, T8, P6
 | S3 | Schlüssel nach dem Aufbau tauschen | offen, Runbook da | – | #180, M3 |
 | S4 | Rechte der Claude-Verbindungen | offen | – | #180, M5 |
 | S5 | Apify-Token, LiveKit-Secret, n8n-Credentials trennen | offen | – | #180, M4, M6, N4 |
-| S6 | Error-Workflow und Timeout für „Zahlung“, „Nach Zahlung“, „Agent-Tools“ | teilweise offen: „Agent-Tools“ (30 s) und „Zahlung“ (300 s) haben beides, live gelesen; „Nach Zahlung“ (inaktiv) hat keins von beiden. Vor `payment_enabled` = `true` entscheiden, ob ein einzelner Rechnungsfehler das Wählen stoppen soll ([Vertrag](../contracts/zahlung.md)) | Claude (n8n gelesen), 2026-12-29 | #180, #895, N7 |
+| S6 | Error-Workflow und Timeout für „Zahlung“, „Nach Zahlung“, „Agent-Tools“ | teilweise offen: „Agent-Tools“ (30 s) und „Zahlung“ (300 s) haben beides, live gelesen; „Nach Zahlung“ (inaktiv) hat keins von beiden. Entschieden (Denis, 2026-12-29): Ein Rechnungsfehler stoppt das Wählen nicht. Vor `payment_enabled` = `true` „Fehler-Meldung“ in n8n anlegen und bei „Zahlung“ statt „Fehler-Stopp“ eintragen ([Vertrag](../contracts/zahlung.md)) | Claude (n8n gelesen), 2026-12-29 | #180, #895, N7 |
 | S7 | Lücke in `pillow` (kein Fix verfügbar, bei uns nicht erreichbar) | offen, Ausnahme von Denis freigegeben | Claude (PyPI gelesen), 2026-12-24 | #601 |
 | S8 | Eigener Nur-Lese-Zugang für Airtable | nach dem Pilot | Denis, 2026-12-22, 13:30 Uhr | `SECURITY.md`, N7 |
 

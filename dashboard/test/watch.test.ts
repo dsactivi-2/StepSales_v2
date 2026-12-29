@@ -4,7 +4,7 @@ import { beforeEach, test } from 'node:test';
 
 import { TABLES } from '../src/airtable.ts';
 import { resetLiveForTests } from '../src/live.ts';
-import { loadWatchData, parseWatchAction, runWatch, runWatchAction, type WatchEnv } from '../src/watch.ts';
+import { loadWatchData, openIncidentIds, parseWatchAction, runWatch, runWatchAction, type WatchEnv } from '../src/watch.ts';
 
 const START = Date.parse('2026-12-04T10:00:00.000Z');
 const TOKEN = ['nur', 'fuer', 'tests'].join('-');
@@ -14,6 +14,7 @@ function setup() {
   const world = {
     n8n: 200, airtable: 200, telegram: 200, alertActive: true, alertAgeMin: 3,
     failed: [] as { id: string; workflowId: string; status: string; mode: string; startedAt: string }[],
+    open: [] as Record<string, unknown>[], openMore: false,
     messages: [] as string[], logged: [] as Record<string, unknown>[], airtableCalls: 0, puts: 0,
     telegramHook: null as (() => Promise<void>) | null,
     liveHook: null as (() => Promise<void>) | null,
@@ -41,6 +42,7 @@ function setup() {
     if (url.host === 'airtable.test') {
       world.airtableCalls += 1;
       if (world.airtable !== 200) return new Response('nein', { status: world.airtable });
+      if (url.pathname.endsWith(`${TABLES.errors}/listRecords`)) return Response.json({ records: world.open.map((fields, i) => ({ id: `rec${i}`, fields })), ...(world.openMore && { offset: 'mehr' }) });
       if (url.pathname.endsWith(TABLES.errors)) world.logged.push(JSON.parse(String(init.body)).records[0].fields);
       return Response.json({ records: [] });
     }
@@ -61,11 +63,11 @@ function setup() {
 
 beforeEach(() => resetLiveForTests());
 
-test('alles in Ordnung: keine Nachricht, keine Anfrage an Airtable, Speicher nur beim ersten Lauf', async () => {
+test('alles in Ordnung: keine Nachricht, Airtable und Speicher nur beim ersten Lauf', async () => {
   const { world, run, reports } = setup();
   for (let i = 0; i < 3; i += 1) await run();
-  // Erster Lauf: Zustand und heutiger Tagesbericht; danach ändert sich nichts mehr.
-  assert.deepEqual([world.messages, world.airtableCalls, world.puts], [[], 0, 2]);
+  // Erster Lauf: Zustand, heutiger Tagesbericht und die Prüfung für die Erinnerung (#895, alle 4 Stunden eine Anfrage).
+  assert.deepEqual([world.messages, world.airtableCalls, world.puts], [[], 1, 3]);
   assert.equal((await reports()).length, 1);
 });
 
@@ -477,4 +479,90 @@ test('Alarmzentrale: Aktion wird wie die Schalter geprüft', () => {
   assert.deepEqual(parseWatchAction({ action: 'watch_incident', id: 'w-a-1', op: 'assign', value: '  denis@example.com  ', confirm: true }), {
     action: 'watch_incident', id: 'w-a-1', op: 'assign', value: 'denis@example.com',
   });
+});
+
+// ---- Erinnerung an nicht erledigte Fehler (#895) ----
+
+const HOUR = 3_600_000;
+const openError = (over: Record<string, unknown> = {}) => ({ Stufe: 'critical', Zeit: '2026-12-04T07:00:00.000Z', Quelle: 'n8n', Workflow: 'StepSales – Zahlung', ...over });
+
+test('Erinnerung: eine gesammelte Meldung alle 4 Stunden, kritische zuerst, bis nichts mehr offen ist; liest Airtable nur dann', async () => {
+  const { world, run, advance } = setup();
+  world.open = [openError({ Stufe: 'error', Workflow: 'StepSales – Inbound', Kurztext: 'Max Muster', Meldung: 'kunde@example.com' }), openError()];
+  await run(); // 11:00
+  assert.equal(world.messages.length, 1);
+  assert.match(world.messages[0], /2 wichtige Fehler nicht erledigt/);
+  assert.ok(world.messages[0].indexOf('🔴 Fehler-Log (n8n): StepSales – Zahlung (seit 04.12., 08:00)') < world.messages[0].indexOf('🟠 Fehler-Log (n8n): StepSales – Inbound'));
+  assert.ok(world.messages[0].includes('https://vc.activi.io/#alerts'));
+  assert.ok(!/Muster|example\.com/.test(world.messages[0]));
+  await run();
+  await run();
+  assert.deepEqual([world.messages.length, world.airtableCalls], [1, 1]);
+  advance(4 * HOUR); // 15:15
+  await run();
+  assert.equal(world.messages.length, 2);
+  world.open = [];
+  advance(4 * HOUR); // 19:20
+  await run();
+  assert.deepEqual([world.messages.length, world.logged], [2, []]); // nichts mehr offen, nie geschrieben
+});
+
+test('Erinnerung: nur von 8 bis 20 Uhr Europe/Berlin', async () => {
+  const { world, run, advance } = setup();
+  world.open = [openError()];
+  advance(9 * HOUR); // 20:00
+  await run();
+  advance(11 * HOUR + 50 * 60_000); // 07:55
+  await run();
+  assert.deepEqual([world.messages.length, world.airtableCalls], [0, 0]);
+  await run(); // 08:00
+  assert.equal(world.messages.length, 1);
+});
+
+test('Erinnerung: Telegram-Ausfall verschluckt sie nicht', async () => {
+  const { world, run } = setup();
+  world.open = [openError()];
+  world.telegram = 500;
+  await run();
+  await run();
+  assert.equal(world.messages.length, 0);
+  world.telegram = 200;
+  await run();
+  await run();
+  assert.equal(world.messages.length, 1);
+});
+
+test('Erinnerung: Wächter-Eintrag zählt auch nach der Erholung, erledigt nicht mehr; Hinweis-Liste folgt sofort', async () => {
+  const { world, env, run, advance, watchData } = setup();
+  world.n8n = 502;
+  await run();
+  await run(); // gemeldet
+  world.n8n = 200;
+  await run(); // wieder in Ordnung
+  const [incident] = await watchData();
+  assert.deepEqual(await openIncidentIds(env.WATCH_STATE), [incident.id]);
+  world.messages.length = 0;
+  advance(4 * HOUR);
+  await run();
+  assert.match(world.messages[0], /1 wichtiger Fehler nicht erledigt[\s\S]*n8n: antwortet mit Fehler \(502\) \(wieder in Ordnung, nicht erledigt\)/);
+  await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'resolve' }, env.WATCH_STATE, 'denis@example.com', new Date(START + 5 * HOUR));
+  assert.deepEqual(await openIncidentIds(env.WATCH_STATE), []);
+  await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'reopen' }, env.WATCH_STATE, 'denis@example.com', new Date(START + 5 * HOUR + 1000));
+  assert.deepEqual(await openIncidentIds(env.WATCH_STATE), [incident.id]);
+  await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'resolve' }, env.WATCH_STATE, 'denis@example.com', new Date(START + 5 * HOUR + 2000));
+  advance(4 * HOUR - 10 * 60_000);
+  await run();
+  assert.equal(world.messages.length, 1);
+});
+
+test('Erinnerung: nicht lesbares oder abgeschnittenes Fehler-Log verschluckt sie nicht', async () => {
+  const { world, run } = setup();
+  world.open = [openError()];
+  world.openMore = true;
+  world.airtable = 403;
+  await run();
+  assert.equal(world.messages.length, 0);
+  world.airtable = 200;
+  await run(); // nächster Lauf fragt erneut
+  assert.match(world.messages[0], /mindestens \d+ wichtige Fehler/);
 });
