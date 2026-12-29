@@ -200,7 +200,7 @@ Karte „Systeme live“, Quelle `/api/live` (`src/live.ts`), zwischengespeicher
 
 Geblättert wird höchstens über 10 Seiten je Liste (2.500 Ausführungen, 1.000 bezahlte Rechnungen). Gibt es mehr, steht „mindestens“ vor der Zahl (#640).
 
-**Versionen der Agents (#843, nur Quelltext; noch nicht deployt).** `src/agent-versions.ts` ruft genau eine lesende Methode auf, `CloudAgent.ListAgents`, und liefert sie in `/api/live` als `agents`: ein Subrequest mehr (höchstens 36), keine Airtable-Anfrage. Es ist eine eigene Quelle neben denen des Wächters: Fehlt das Recht oder scheitert der Abruf, bleibt die LiveKit-Karte auf OK und zeigt nur „nicht lesbar“; Telegram, Alarmzentrale und Webhooks erfahren davon nichts. Zurückwechseln gibt es nicht (Entscheidung offen, #843). Nicht am Live-Projekt geprüft. Recht, Quellen und Kontrolle: Runbook, „Stufe 2“.
+**Versionen der Agents (#843, nur Quelltext; noch nicht deployt).** `src/agent-versions.ts` ruft genau eine lesende Methode auf, `CloudAgent.ListAgents`, und liefert sie in `/api/live` als `agents`: ein Subrequest mehr (höchstens 36), keine Airtable-Anfrage. Es ist eine eigene Quelle neben denen des Wächters: Fehlt das Recht oder scheitert der Abruf, bleibt die LiveKit-Karte auf OK und zeigt nur „nicht lesbar“; Telegram, Alarmzentrale und Webhooks erfahren davon nichts. Zurückwechseln gibt es nicht (Entscheidung offen, #843). Die Version stammt aus den Produktions-Deployments, sonst vom Agent; Platzhalter von LiveKit gelten als unbekannt. Nicht am Live-Projekt geprüft. Recht, Quellen und Kontrolle: Runbook, „Stufe 2“.
 
 Fehlt ein Schlüssel, steht die Quelle auf „Nicht eingerichtet“. Woher die Schlüssel kommen und mit welchen Rechten: Runbook, „Stufe 2: Systeme live“.
 

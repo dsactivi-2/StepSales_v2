@@ -3,6 +3,7 @@
 // Quellen, gelesen am 2026-12-29:
 // - Methode und Felder (CloudAgent.ListAgents, AgentInfo): github.com/livekit/protocol, protobufs/livekit_cloud_agent.proto
 // - Recht: github.com/livekit/server-sdk-go, agent_client.go, ListAgents verlangt withAgentGrant{Admin: true}
+// - Platzhalter und Vorrang der Deployment-Version: github.com/livekit/livekit-cli, cmd/lk/agent_user_auth.go, agent.go (getAgentStatus)
 // - Adresse, Token und Versions-Header: https://docs.livekit.io/reference/agents/private-links-api/ (derselbe Dienst CloudAgent)
 //
 // Achtung: LiveKit kennt für diesen Dienst kein reines Leserecht. „agent.admin“ erlaubt auch Deploy, Rollback und
@@ -25,6 +26,11 @@ const LIST_AGENTS = 'https://agents.livekit.cloud/twirp/livekit.CloudAgent/ListA
 // shortcut: fester Stand (server-sdk-go, version.go). LiveKit lehnt zu alte Stände als „malformed“ ab; dann hier anheben.
 const CLIENT_VERSION = '2.20.1';
 
+// So nennt LiveKit unbekannte Angaben, statt sie leer zu lassen.
+const PLACEHOLDERS = ['---', '<Pending>', '<Unavailable>'];
+const known = (value: unknown): string => (value && !PLACEHOLDERS.includes(String(value)) ? String(value) : '');
+const joined = (values: unknown[]): string => [...new Set(values.map(known).filter(Boolean))].join(', ');
+
 /** Nur die vier angezeigten Angaben; die Antwort kann auch Secret-Einträge der Agents enthalten. */
 async function listAgents(env: LiveEnv, fetchImpl: typeof fetch): Promise<AgentVersion[]> {
   const token = await livekitToken(env, { agent: { admin: true } });
@@ -35,9 +41,9 @@ async function listAgents(env: LiveEnv, fetchImpl: typeof fetch): Promise<AgentV
       const production = (a.agent_deployments ?? a.agentDeployments ?? []).filter((d: any) => !d.deployment || d.deployment === 'production');
       const deployed = Date.parse(a.deployed_at ?? a.deployedAt); // nie ausgerollt: fehlt oder Jahr 1
       return {
-        name: String(a.agent_name || a.agentName || a.agent_id || a.agentId || ''),
-        version: String(a.version ?? ''),
-        status: [...new Set(production.map((d: any) => d.status).filter(Boolean))].join(', '),
+        name: known(a.agent_name ?? a.agentName) || String(a.agent_id ?? a.agentId ?? ''),
+        version: joined(production.map((d: any) => d.version)) || known(a.version),
+        status: joined(production.map((d: any) => d.status)),
         deployedAt: deployed > 0 ? new Date(deployed).toISOString() : null,
       };
     })

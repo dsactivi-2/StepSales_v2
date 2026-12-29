@@ -58,6 +58,30 @@ test('liest Name, Version, Zustand und Zeitpunkt je Agent; Secrets und Unbekannt
   assert.ok(!/GEHEIMER_NAME|Z2VoZWlt/.test(JSON.stringify(result)));
 });
 
+test('Platzhalter von LiveKit gelten als unbekannt: agent_id statt Name, keine Version', async () => {
+  const placeholder = (id: string, name: string) => ({
+    agent_id: id, agent_name: name, version: '---', deployed_at: '0001-01-01T00:00:00Z', agent_deployments: [{ version: '---' }],
+  });
+  const { fetchImpl } = mock({ agents: [placeholder('CA_1', '<Unavailable>'), placeholder('CA_2', '<Pending>')] });
+  assert.deepEqual((await loadAgentVersions(ENV, fetchImpl, NOW, 60_000)).data,
+    ['CA_1', 'CA_2'].map((name) => ({ name, version: '', status: '', deployedAt: null })));
+});
+
+test('Version kommt wie der Zustand aus den Produktions-Deployments, sonst aus AgentInfo', async () => {
+  const cases: [string, unknown[], string][] = [
+    ['v2', [{ version: 'v1' }], 'v1'],
+    ['', [{ version: 'v1' }], 'v1'],
+    ['v2', [{ version: 'v1' }, { version: 'v1' }, { version: 'v2', deployment: 'production' }], 'v1, v2'],
+    ['v2', [{ version: '---' }, { version: '' }, {}], 'v2'],
+    ['v2', [{ version: 'v3', deployment: 'versuch' }], 'v2'],
+  ];
+  for (const [version, agent_deployments, expected] of cases) {
+    resetAgentVersionsForTests();
+    const { fetchImpl } = mock({ agents: [{ agent_id: 'CA_1', version, agent_deployments }] });
+    assert.equal((await loadAgentVersions(ENV, fetchImpl, NOW, 60_000)).data?.[0].version, expected);
+  }
+});
+
 test('genau ein lesender Aufruf an die feste LiveKit-Adresse, Token 60 Sekunden und nur mit dem Agent-Recht', async () => {
   const { fetchImpl, seen } = mock(AGENTS);
   await loadAgentVersions(ENV, fetchImpl, NOW, 60_000);
