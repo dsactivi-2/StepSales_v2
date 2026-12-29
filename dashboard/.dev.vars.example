@@ -13,3 +13,5 @@ TEAM_DOMAIN=
 POLICY_AUD=
 # Kommagetrennt, je Adresse optional die voreingestellte Sprache: a@example.com,b@example.com=bs
 ALLOWED_EMAILS=
+# Wer Transkripte lesen darf (#180), kommagetrennt. Lokal heißt die Person „lokal (ohne Login)“; leer = niemand.
+TRANSKRIPT_PERSONEN=
