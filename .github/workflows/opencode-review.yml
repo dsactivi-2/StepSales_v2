@@ -86,7 +86,18 @@ jobs:
 
             echo ""
             echo "# Pull Request #$PR_NR"
-            gh api "repos/$GH_REPO/pulls/$PR_NR" --jq '"\(.title)\n\n\(.body // "")"'
+            pr_title=$(gh api "repos/$GH_REPO/pulls/$PR_NR" --jq '.title // ""')
+            # Erst ganz speichern: „gh | head“ bricht bei langen Texten unter pipefail ab.
+            gh api "repos/$GH_REPO/pulls/$PR_NR" --jq '.body // ""' > "$RUNNER_TEMP/pr-body.txt"
+            echo "Titel: $pr_title"
+            echo ""
+            pr_fence=$(printf '%10001s' '' | tr ' ' $'\x60')
+            printf '%smarkdown\n' "$pr_fence"
+            head -c 10000 "$RUNNER_TEMP/pr-body.txt" | { iconv -f UTF-8 -t UTF-8 -c || true; }
+            if [ "$(wc -c < "$RUNNER_TEMP/pr-body.txt")" -gt 10000 ]; then
+              printf '\n[PR-Body gekuerzt: laenger als 10000 Bytes]\n'
+            fi
+            printf '\n%s\n' "$pr_fence"
             echo ""
             echo "# Diff"
             fence=$(printf '%100001s' '' | tr ' ' $'\x60')
@@ -120,12 +131,17 @@ jobs:
           opencode run --format json \
             --model "openrouter/deepseek/deepseek-v4.1-flash-1214" \
             --variant high \
-            < "$RUNNER_TEMP/review-auftrag.md" > "$RUNNER_TEMP/lauf.jsonl"
-          code=$?
+            < "$RUNNER_TEMP/review-auftrag.md" > "$RUNNER_TEMP/lauf.jsonl" || {
+              # GitHub startet mit „bash -e“: ohne diesen Zweig endete der Schritt ohne Grund im Protokoll.
+              code=$?
+              grund=$(jq -Rrn '[inputs | fromjson? | objects | select(.type == "error") | .error.data.message // .error.name] | unique | join("; ") | gsub("\\s+"; " ")' "$RUNNER_TEMP/lauf.jsonl" || true)
+              echo "::error::OpenCode endete mit Code $code: ${grund:-ohne Meldung, siehe Protokoll darüber}"
+              exit "$code"
+            }
           jq -rs '(map(select(.type == "error") | "**Fehler:** " + (.error.data.message // .error.name)) | unique | .[]),
             (map(select(.type == "text")) | last | .part.text // empty)' \
             "$RUNNER_TEMP/lauf.jsonl" > "$RUNNER_TEMP/review.md"
-          [ -s "$RUNNER_TEMP/review.md" ] || echo "**Fehler:** Kein Ergebnis (Code $code)." > "$RUNNER_TEMP/review.md"
+          [ -s "$RUNNER_TEMP/review.md" ] || echo "**Fehler:** Kein Ergebnis." > "$RUNNER_TEMP/review.md"
           if [ -n "$OPENROUTER_API_KEY" ] && grep -qF -- "$OPENROUTER_API_KEY" "$RUNNER_TEMP/review.md"; then
             echo "**Fehler:** API-Schlüssel in der Ausgabe erkannt, Review wird nicht gepostet." > "$RUNNER_TEMP/review.md"
           fi

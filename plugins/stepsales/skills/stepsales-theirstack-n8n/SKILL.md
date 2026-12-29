@@ -129,7 +129,7 @@ Kosten-Fallen: TheirStack berechnet beim Finden, nicht beim Zustellen. Ein kaput
 
 ## Prüfliste vor „bestätige Aktivierung“
 
-- [ ] Issue, ADR (neue Quelle), PR gemergt, vier Pflichtprüfungen grün
+- [ ] Issue, ADR (neue Quelle), PR gemergt, fünf Pflichtprüfungen grün
 - [ ] Auswahlwerte und Felder in Airtable angelegt und in `airtable/schema.md` samt `schema.json`
 - [ ] Workflow in n8n Zeichen für Zeichen gleich `main` (Versions-Diff), Credentials richtig, inaktiv
 - [ ] Signaturtest mit den Doku-Werten grün; falsch signiert → `403`

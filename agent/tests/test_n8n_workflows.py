@@ -1222,6 +1222,7 @@ def _no_answer(
     attempts: int,
     start: str = CALL["Start"],
     status: str = "new",
+    args: dict[str, Any] | None = None,
     **config: str,
 ) -> dict[str, Any]:
     code = extract_js(agent_tools_src, "Outcome: decide")
@@ -1230,7 +1231,7 @@ def _no_answer(
         tool="log_call_outcome",
         seq=5,
         key="call-TEST-0001:log_call_outcome:5",
-        args={"outcome": "no_answer", "summary": "keine Antwort", "technical": True},
+        args={"outcome": "no_answer", "summary": "keine Antwort", "technical": True} | (args or {}),
     )
     lead = dict(LEAD)
     lead.update(Versuche=attempts, Status=status)
@@ -1268,6 +1269,33 @@ def test_no_answer_second_try_same_day_in_other_window(agent_tools_src: str) -> 
         lead["Nächster Versuch"], "2026-11-26T12:00:00.000Z", "2026-11-26T13:12:00.000Z"
     )
     assert out["_response"]["data"]["next_attempt"] == lead["Nächster Versuch"]
+
+
+LINE_FAILURE = {"outcome": "failed", "summary": "SIP 503 X (failed)", "line_failure": True}
+
+
+def test_line_failure_plans_a_retry(agent_tools_src: str) -> None:
+    """#909: Gestörte Leitung: Es bleibt failed (Fehler-Stopp), der Lead bleibt wählbar."""
+    out = _no_answer(agent_tools_src, attempts=1, args=LINE_FAILURE)
+    assert out["Ergebnis"] == "failed"
+    lead = out["_lead"]
+    assert "Wählbar" not in lead and lead["Slot"] == 1 and lead["Reserviert bis"] is None
+    assert _between(
+        lead["Nächster Versuch"], "2026-11-26T12:00:00.000Z", "2026-11-26T13:12:00.000Z"
+    )
+
+
+def test_line_failure_counts_as_an_attempt(agent_tools_src: str) -> None:
+    lead = _no_answer(agent_tools_src, attempts=12, args=LINE_FAILURE)["_lead"]
+    assert lead["Wählbar"] is False and lead["Status"] == "inactive"
+    assert "Nächster Versuch" not in lead
+
+
+@pytest.mark.parametrize("change", [{"line_failure": False}, {"line_failure": "true"}])
+def test_other_failures_still_lock_the_lead(agent_tools_src: str, change: dict[str, Any]) -> None:
+    lead = _no_answer(agent_tools_src, attempts=1, args=LINE_FAILURE | change)["_lead"]
+    assert lead["Wählbar"] is False and "Technischer Abbruch" in lead["Fehlernotiz"]
+    assert "Nächster Versuch" not in lead
 
 
 def test_no_answer_second_call_day_is_two_workdays_later(agent_tools_src: str) -> None:

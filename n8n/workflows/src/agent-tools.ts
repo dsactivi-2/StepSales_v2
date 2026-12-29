@@ -295,7 +295,7 @@ const qualityFindCall = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Quality: find call',
+    name: 'Quality: find call', retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     onError: 'continueRegularOutput',
@@ -344,7 +344,7 @@ const qualityUpdate = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Quality: update call',
+    name: 'Quality: update call', retryOnFail: true,
     onError: 'continueRegularOutput',
     notes: '#313: schreibt die acht Qualitätsfelder an den Anruf (ID-Abgleich). Scheitert es, etwa weil ein Feld in Airtable fehlt, antwortet der Zweig stored: false und der Lauf bricht nicht ab.',
     parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, columns: ID_MATCH, options: { typecast: true, ignoreFields: '_match' } },
@@ -384,7 +384,7 @@ const loadConfig = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Load config',
+    name: 'Load config', retryOnFail: true,
     executeOnce: true,
     parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_CONFIG, returnAll: true, options: { fields: ['Schlüssel', 'Wert'] } },
     credentials: AT
@@ -396,7 +396,7 @@ const getLead = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Get lead',
+    name: 'Get lead', retryOnFail: true,
     executeOnce: true,
     parameters: { resource: 'record', operation: 'get', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, id: expr("{{ $('Validate request').first().json.lead_id }}") },
     credentials: AT
@@ -408,7 +408,7 @@ const findCall = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Find call',
+    name: 'Find call', retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: false, limit: 1, filterByFormula: expr("{Call-ID}='{{ $('Validate request').first().json.call_id }}'") },
@@ -575,7 +575,7 @@ const qualifyUpdate = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Qualify: update lead',
+    name: 'Qualify: update lead', retryOnFail: true,
     parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, columns: ID_MATCH, options: { typecast: true, ignoreFields: '_response' } },
     credentials: AT
   },
@@ -593,7 +593,7 @@ const offerFindExisting = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Offer: find existing',
+    name: 'Offer: find existing', retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANGEBOTE, returnAll: false, limit: 1, filterByFormula: expr("{Angebot-ID}='{{ $('Validate request').first().json.key }}'") },
@@ -609,7 +609,7 @@ const offerFindChannels = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Offer: find channels',
+    name: 'Offer: find channels', retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KANAELE, returnAll: true, filterByFormula: '{Aktiv}' },
@@ -623,7 +623,7 @@ const offerFindActions = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Offer: find actions',
+    name: 'Offer: find actions', retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_AKTIONEN, returnAll: true, filterByFormula: '{Aktiv}' },
@@ -750,7 +750,7 @@ const offerUpdateLead = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Offer: update lead',
+    name: 'Offer: update lead', retryOnFail: true,
     parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, columns: ID_MATCH, options: { typecast: true } },
     credentials: AT
   },
@@ -768,7 +768,7 @@ const fuFindOffer = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Follow-up: find offer',
+    name: 'Follow-up: find offer', retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANGEBOTE, returnAll: false, limit: 1, filterByFormula: expr("{Angebot-ID}='{{ String($('Validate request').first().json.args.offer_id || '-').replace(/[^A-Za-z0-9_:-]/g, '') }}'") },
@@ -782,7 +782,7 @@ const fuChannels = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Follow-up: list channels',
+    name: 'Follow-up: list channels', retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     onError: 'continueRegularOutput',
@@ -905,7 +905,7 @@ const fuUpdateOffer = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Follow-up: mark offer sent',
+    name: 'Follow-up: mark offer sent', retryOnFail: true,
     parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_ANGEBOTE, columns: ID_MATCH, options: { typecast: true } },
     credentials: AT
   },
@@ -932,7 +932,7 @@ const terminFindExisting = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Appointment: find existing',
+    name: 'Appointment: find existing', retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_TERMINE, returnAll: false, limit: 1, filterByFormula: expr("{Termin-ID}='{{ $('Validate request').first().json.key }}'") },
@@ -1072,7 +1072,7 @@ const terminCreate = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Appointment: create record',
+    name: 'Appointment: create record', retryOnFail: true,
     parameters: {
       resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_TERMINE,
       columns: { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['Termin-ID'], schema: [{ id: 'Termin-ID', displayName: 'Termin-ID', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true }] },
@@ -1316,7 +1316,7 @@ const billingUpdate = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Billing address: update lead',
+    name: 'Billing address: update lead', retryOnFail: true,
     parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, columns: ID_MATCH, options: { typecast: true, ignoreFields: '_response,_action' } },
     credentials: AT
   },
@@ -1345,7 +1345,7 @@ const outcomeCampaign = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Outcome: find campaign',
+    name: 'Outcome: find campaign', retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     onError: 'continueRegularOutput',
@@ -1697,6 +1697,8 @@ const releaseInbound = (status) => {
   Object.assign(u, { 'Eligibility Status': 'eligible', 'Eligibility Gründe': 'inbound_requested', 'Geprüft am': now.toUTC().toISO() });
 };
 const inbound = !!call && call['Typ'] === 'inbound';
+// #909 (Entscheidung Denis, 2026-12-29): Die Leitung war gestört, nicht die Nummer. Neuer Versuch wie bei no_answer, er zählt mit.
+const lineFailure = outcome === 'failed' && technical && a.line_failure === true;
 if (outcome !== 'no_answer' && outcome !== 'voicemail') u['Slot'] = null;
 if (outcome === 'dnc_requested') { u['DNC'] = true; u['Wählbar'] = false; }
 else if (outcome === 'no_fit' || outcome === 'no_interest') { u['Wählbar'] = false; }
@@ -1715,7 +1717,7 @@ else if (['no_answer', 'voicemail'].includes(outcome) && ['verbally_closed', 'pa
 else if (inbound && outcome === 'no_answer') { } // #639: Anrufer hat aufgelegt, ein schon geplanter Anruf bleibt
 // #640: In diesem Anruf gebucht (Buchung setzt Versuche auf 0, der Dispatcher zählt vor jedem Anruf hoch): Termin bleibt
 else if (['no_answer', 'voicemail'].includes(outcome) && lead['Nächster Schritt'] === 'second_appointment_booked' && Number(lead['Versuche']) === 0) { }
-else if (outcome === 'no_answer' || outcome === 'voicemail') {
+else if (outcome === 'no_answer' || outcome === 'voicemail' || lineFailure) {
   const plan = planRetry();
   if (!plan) { u['Wählbar'] = false; u['Slot'] = null; if (['', 'new', 'reached'].includes(lead['Status'] || '')) u['Status'] = 'inactive'; note('Nach ' + maxAttempts + ' Versuchen nicht erreicht – inaktiv'); }
   else { u['Nächster Versuch'] = plan.when.toUTC().toISO(); u['Slot'] = plan.slot; }
@@ -1765,7 +1767,7 @@ const outcomeUpsertCall = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Outcome: store call',
+    name: 'Outcome: store call', retryOnFail: true,
     parameters: {
       resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE,
       columns: { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['Call-ID'], schema: [{ id: 'Call-ID', displayName: 'Call-ID', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] },
@@ -1877,7 +1879,7 @@ const listChannels = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'List active channels',
+    name: 'List active channels', retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     notes: 'Absichtlich ohne Feldliste: Airtable lehnt eine Abfrage mit einem unbekannten Feldnamen ab. So laufen die Tools auch, solange Berufsfelder, Region und Gebiet (ADR-0038) nicht angelegt sind. Was an die Agentin geht, bestimmt allein „Channels result“.',
@@ -1892,7 +1894,7 @@ const searchCatalog = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Search: list catalog',
+    name: 'Search: list catalog', retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     notes: 'Ganzer Katalog, auch inaktive Kanäle (ADR-0038 2.3). Ohne Feldliste, damit fehlende Felder (Aliasse, Bestandteile, Alternative) kein Fehler sind.',
@@ -1906,7 +1908,7 @@ const channelsFindStatements = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Channels: find statements',
+    name: 'Channels: find statements', retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     onError: 'continueRegularOutput',
@@ -1921,7 +1923,7 @@ const channelsFindActions = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Channels: find actions',
+    name: 'Channels: find actions', retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     onError: 'continueRegularOutput',
@@ -1960,7 +1962,7 @@ const channelsFindRules = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Channels: find rules',
+    name: 'Channels: find rules', retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     onError: 'continueRegularOutput',

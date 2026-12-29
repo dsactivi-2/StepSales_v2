@@ -2,7 +2,7 @@
 
 Jeder Node, der nach außen geht (Airtable, HTTP, Gmail, Telegram), wird entweder von n8n wiederholt
 (``retryOnFail``: drei Versuche, je 1 s Abstand) oder steht hier mit dem Grund, warum nicht.
-Agent-Tools und Zahlung haben eigene Regeln und sind hier nicht erfasst.
+Bei Stripe werden nur Abfragen (GET) wiederholt.
 """
 
 from __future__ import annotations
@@ -17,7 +17,18 @@ EXTERNAL = re.compile(
 )
 TYPES = {"airtable", "httpRequest", "gmail", "telegram"}
 
+STRIPE = "Geld: nie von selbst; der nächste Aufruf führt die Rechnung weiter (#889)"
 NO_RETRY: dict[str, dict[str, str]] = {
+    "agent-tools.ts": {
+        "Offer: create record": "create: könnte ein zweites Angebot anlegen",
+    },
+    "zahlung.ts": {
+        "Stripe: create customer": STRIPE,
+        "Stripe: create invoice": STRIPE,
+        "Stripe: add item": STRIPE,
+        "Stripe: finalize invoice": STRIPE,
+        "Stripe: send invoice": STRIPE,
+    },
     "dispatcher.ts": {
         "Write heartbeat": "bricht den Lauf nicht ab; der nächste Lauf schreibt neu",
         "Create call record": "create: könnte einen zweiten Anruf-Datensatz anlegen",
@@ -58,5 +69,6 @@ def test_every_external_node_retries_or_has_a_reason(filename: str) -> None:
 @pytest.mark.parametrize("filename", sorted(NO_RETRY))
 def test_create_and_send_are_never_retried(filename: str) -> None:
     for name, block in external_nodes(filename).items():
-        if "operation: 'create'" in block or "n8n-nodes-base.airtable'" not in block:
+        reads = "n8n-nodes-base.airtable'" in block or "method: 'GET'" in block
+        if "operation: 'create'" in block or not reads:
             assert "retryOnFail" not in block, name
