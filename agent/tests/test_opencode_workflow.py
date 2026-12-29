@@ -86,6 +86,20 @@ def test_owner_and_adel_issues_and_oc_comments_start_a_run() -> None:
     assert """'["github-actions[bot]","dsactivi-2","adelddev"]'), github.actor)""" in CONDITION
 
 
+def test_waiting_runs_queue_up_instead_of_being_replaced() -> None:
+    # Ohne „queue: max“ verdrängt jeder Kommentar, auch von Bots, den wartenden Auftrag (#917).
+    block = re.search(r"^concurrency:\n((?:  .+\n)+)", TEXT, re.MULTILINE)
+    assert block
+    settings = [line.strip() for line in block[1].splitlines() if not line.strip().startswith("#")]
+    assert settings == [
+        "group: opencode-${{ github.event.issue.number || inputs.pr || inputs.issue }}",
+        "queue: max",
+        "cancel-in-progress: false",
+    ]
+    # Eine Sperre je Job gäbe das Ticket zwischen „arbeiten“ und „veroeffentlichen“ frei.
+    assert TEXT.count("concurrency:") == 1
+
+
 @pytest.mark.parametrize(
     ("change", "starts"),
     [

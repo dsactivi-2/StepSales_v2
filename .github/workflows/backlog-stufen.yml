@@ -18,7 +18,8 @@ jobs:
   nachruecken:
     if: >-
       github.repository == 'dsactivi-2/StepSales_v2' &&
-      (github.event_name == 'workflow_dispatch' ||
+      ((github.event_name == 'workflow_dispatch' &&
+        contains(fromJSON('["github-actions[bot]","dsactivi-2"]'), github.actor)) ||
        contains(github.event.issue.labels.*.name, 'Jetzt dran'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
