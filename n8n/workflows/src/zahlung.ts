@@ -938,7 +938,7 @@ const dailyOpen = node({
   version: 4.2,
   config: {
     name: 'Stripe: open invoices',
-    parameters: { method: 'GET', url: 'https://api.stripe.com/v1/invoices?status=open&limit=100', authentication: 'predefinedCredentialType', nodeCredentialType: 'stripeApi', options: {} },
+    parameters: { method: 'GET', url: 'https://api.stripe.com/v1/invoices?status=open&limit=100', authentication: 'predefinedCredentialType', nodeCredentialType: 'stripeApi', options: { pagination: STRIPE_PAGES } },
     credentials: STRIPE
   },
   output: [{ json: { data: [] } }]
@@ -997,7 +997,7 @@ const dailyBuild = node({
     parameters: {
       mode: 'runOnceForAllItems',
       jsCode: `const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
-const list = (name) => { const j = $(name).first().json; return Array.isArray(j.data) ? j.data : []; };
+const pages = $('Stripe: open invoices').all().map((i) => i.json);
 const mine = (inv) => inv && inv.metadata && inv.metadata.stepsales === '1';
 const now = DateTime.now();
 const pending = $('Daily: pending payments').all().map((i) => flat(i.json)).filter((r) => r.id);
@@ -1006,7 +1006,8 @@ pending.forEach((p) => { byRef[p['Zahlungs-Ref']] = p; });
 const invoices = {};
 ($('Stripe: pending invoices').isExecuted ? $('Stripe: pending invoices').all() : []).forEach((i) => { const r = i.json; if (r.statusCode === 200 && r.body && r.body.id) invoices[r.body.id] = r.body; });
 const out = [];
-list('Stripe: open invoices').filter(mine).forEach((inv) => {
+if (pages[pages.length - 1].has_more) out.push({ json: { 'Kurztext': 'Abgleich unvollständig · offene Rechnungen', 'Zeit': now.toUTC().toISO(), 'Stufe': 'warn', 'Quelle': 'stripe', 'Workflow': 'StepSales – Zahlung', 'Meldung': 'Stripe hat mehr offene Rechnungen, als der Abgleich liest (' + pages.length + ' Seiten). Ältere überfällige Rechnungen fehlen. In Stripe nachsehen und die Obergrenze in „Stripe: open invoices“ erhöhen.', 'Lead-ID': '', 'Testdaten': false } });
+[].concat(...pages.map((r) => r.data || [])).filter(mine).forEach((inv) => {
   if (!inv.due_date || DateTime.fromSeconds(inv.due_date) >= now) return;
   const p = byRef[inv.id];
   const due = DateTime.fromSeconds(inv.due_date).setZone('Europe/Berlin').toFormat('dd.MM.yyyy');

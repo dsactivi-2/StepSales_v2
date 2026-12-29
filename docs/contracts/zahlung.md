@@ -102,6 +102,7 @@ Nur dieser Weg setzt `paid` (ADR-0006). Antwort erst nach dem Schreiben, damit S
 Liest die offenen Stripe-Rechnungen mit `metadata[stepsales]=1` und fragt jede Zahlung, die in Airtable auf `pending` steht, einzeln bei Stripe ab (`GET /v1/invoices/{Zahlungs-Ref}`, #887). Wann die Rechnung erstellt oder bezahlt wurde, spielt keine Rolle; nach dem Bezahldatum kann die Liste von Stripe nicht filtern ([Stripe-Doku](https://docs.stripe.com/api/invoices/list), gelesen 2026-12-29).
 
 - offen und fällig → Fehler-Log `warn` „Rechnung überfällig“
+- mehr als 20 Seiten zu 100 offenen Rechnungen im Stripe-Konto (#888; Rechnungen anderer Marken zählen mit) → Fehler-Log `warn` „Abgleich unvollständig“; die gelesenen werden trotzdem ausgewertet
 - bei Stripe bezahlt, in Airtable noch `pending` → Fehler-Log `error` „Zahlung ohne Webhook“
 - `pending`, aber Stripe liefert die Rechnung nicht (unbekannt, Fehler, keine Rechnungs-ID) → Fehler-Log `warn` „Zahlung nicht abgeglichen“
 

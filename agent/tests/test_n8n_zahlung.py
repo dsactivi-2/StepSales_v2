@@ -861,6 +861,55 @@ def test_daily_without_pending_payment_still_checks_overdue(
     assert _daily(src, [{}], []) == {}
 
 
+def test_overdue_invoice_on_second_page_is_reported(src: str) -> None:
+    """#888: Eine Seite fasst höchstens 100 Rechnungen, fremde Marken zählen mit."""
+    late = {
+        "id": "in_LATE000000001",
+        "due_date": NOW_TS - 86400,
+        "amount_remaining": 177310,
+        "metadata": {"stepsales": "1"},
+    }
+    full = {"data": [{"id": f"in_{i}", "metadata": {}} for i in range(100)], "has_more": True}
+
+    def logs(*pages: dict[str, Any]) -> set[str]:
+        nodes = {"Stripe: open invoices": list(pages), "Daily: pending payments": [{}]}
+        return {
+            i["json"]["Kurztext"]
+            for i in run_node(extract_js(src, "Daily: build log"), nodes=nodes)
+        }
+
+    overdue = "Rechnung überfällig · in_LATE000000001"
+    assert logs(full, {"data": [late], "has_more": False}) == {overdue}
+    # Obergrenze erreicht: melden statt still abschneiden
+    assert logs(full, {"data": [late], "has_more": True}) == {
+        overdue,
+        "Abgleich unvollständig · offene Rechnungen",
+    }
+
+
+def test_stripe_lists_follow_has_more_up_to_a_limit(src: str) -> None:
+    lists = [b for b in src.split("\n});") if "/v1/invoices?" in b and "httpRequest" in b]
+    assert [re.search(r"name: '([^']+)'", b)[1] for b in lists] == ["Stripe: open invoices"]  # type: ignore[index]
+    for name in ("Stripe: open invoices", "Stripe: find invoices"):
+        block = src[src.index(f"name: '{name}'") :].split("\n});")[0]
+        assert "pagination: STRIPE_PAGES" in block, name
+    pages = src[src.index("const STRIPE_PAGES") :].split("\n} };")[0]
+    assert "name: 'starting_after'" in pages and "limitPagesFetched: true" in pages
+    assert "maxRequests: 20" in pages
+    done = re.search(r"completeExpression: expr\('\{\{ (.+?) \}\}'\)", pages)
+    cursor = re.search(r"value: expr\('\{\{ (.+?) \}\}'\)", pages)
+    assert done and cursor
+    code = f"const f = ($response) => [{cursor[1]}, {done[1]}];" + (
+        "return [{ json: { more: f({ body: { data: [{ id: 'a' }, { id: 'b' }], has_more: true } }),"
+        "last: f({ body: { data: [], has_more: false } }) } }];"
+    )
+    out = first_json(run_node(code))
+    assert out == {"more": ["b", False], "last": [None, True]}
+    # Vor der ersten Seite ist $response leer: kein starting_after, kein Fehler
+    first = run_node(f"const $response = {{}}; return [{{ json: {{ v: {cursor[1]} ?? null }} }}];")
+    assert first_json(first) == {"v": None}
+
+
 def test_payment_that_stripe_cannot_show_is_reported(src: str) -> None:
     """Eine Zahlung ohne lesbare Rechnung darf nicht still aus dem Abgleich fallen."""
     second = dict(PAY, id="recPAY0000000002", **{"Zahlungs-Ref": "in_GONE00000001"})
