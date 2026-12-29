@@ -20,12 +20,16 @@ import { workflow, node, trigger, ifElse, newCredential, expr, sticky } from '@n
 // #640, Punkt 9 (Entscheidung Denis, 2026-12-22, 18:41 Uhr): Mit derselben Frist werden in `Anrufe` Anrufer-Nummer und
 // Zusammenfassung und in `Follow-ups` der Empfänger geleert. Datum, Dauer und Ergebnis bleiben. n8n liest den Inhalt nicht.
 // Entscheidung Denis, 2026-12-26: Auch ein eingehender Anruf verlängert die Frist, ein künftiger Termin schützt den Lead.
+// #153 (Entscheidung Denis, 2026-12-29): Mit derselben Frist werden Anzeigentext und Kontakt in `Stellenanzeigen` (samt
+// TheirStack-Feldern, auch ohne Lead) und `Firmen.Telefone` geleert. Käufer und gesperrte Firmen behalten ihre Daten.
+// Eigener Schalter `loeschung_anzeigen_aktiv`, weil `loeschung_aktiv` schon an ist: erst zählen, dann einschalten.
 // In n8n: uacEgAhxJw4RBGwt (inaktiv, angelegt 2026-12-08).
 
 const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
 const T_CONFIG = { __rl: true, mode: 'id', value: 'tblF7wK3OESuyDoFJ', cachedResultName: 'Config' };
 const T_LEADS = { __rl: true, mode: 'id', value: 'tblaT64e3mBSfULhx', cachedResultName: 'Leads' };
 const T_ANZEIGEN = { __rl: true, mode: 'id', value: 'tblEVbozkKuuTfN13', cachedResultName: 'Stellenanzeigen' };
+const T_FIRMEN = { __rl: true, mode: 'id', value: 'tbl2TL3aK8ttn5hGe', cachedResultName: 'Firmen' };
 const T_ANRUFE = { __rl: true, mode: 'id', value: 'tblOX9jhoT5mr49jh', cachedResultName: 'Anrufe' };
 const T_TERMINE = { __rl: true, mode: 'id', value: 'tbl4lisj3qqeg8fwV', cachedResultName: 'Termine' };
 const T_FU = { __rl: true, mode: 'id', value: 'tblTnWina3R6xUidx', cachedResultName: 'Follow-ups' };
@@ -59,7 +63,7 @@ const findLeads = node({
     parameters: {
       resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true,
       filterByFormula: "COUNTA({Zahlungen})=0",
-      options: { fields: ['Status', 'DNC', 'Erstellt am', 'Letzter Versuch', 'Neuanlauf am', 'Reserviert bis', 'Ansprechpartner', 'Rolle', 'E-Mail', 'Telefon', 'Notizen Team', 'Rechnungsempfänger', 'Rechnung Straße', 'Rechnung PLZ', 'Rechnung Ort', 'Prüfung Notiz', 'Prüfung Voice Control', 'Testdaten'] }
+      options: { fields: ['Status', 'DNC', 'Erstellt am', 'Letzter Versuch', 'Neuanlauf am', 'Reserviert bis', 'Ansprechpartner', 'Rolle', 'E-Mail', 'Telefon', 'Notizen Team', 'Rechnungsempfänger', 'Rechnung Straße', 'Rechnung PLZ', 'Rechnung Ort', 'Prüfung Notiz', 'Prüfung Voice Control', 'Testdaten', 'Firma (Datensatz)'] }
     },
     credentials: AT
   },
@@ -137,6 +141,60 @@ const findAppointments = node({
   output: [{ json: { id: 'recTESTTERMIN0001', Lead: ['recTESTLEAD000002'] } }]
 });
 
+const findOldAds = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Find old ads',
+    executeOnce: true,
+    alwaysOutputData: true,
+    notes: 'Alte Anzeigen mit Text oder Kontakt (#153). Airtable prüft Datum und Inhalt, damit der Lauf wenige Anfragen braucht; der Inhalt kommt nicht nach n8n. Nicht auswertbar gilt als gefüllt.',
+    parameters: {
+      resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANZEIGEN, returnAll: true,
+      filterByFormula: expr("AND(IS_BEFORE(IF({Zuletzt gesehen}, {Zuletzt gesehen}, IF({Abgerufen am}, {Abgerufen am}, CREATED_TIME())), DATEADD(NOW(), -{{ ((n) => (Number.isInteger(n) && n >= 1 && n <= 120 ? n : 60))(Number(($('Load config').all().map((i) => i.json.fields || i.json).filter((r) => r['Schlüssel'] === 'loeschfrist_nicht_kunde_monate').pop() || {})['Wert'])) }}, 'months')), IF(ISERROR(LEN({Anzeigentext} & {Kontakt Name} & {Kontakt Rolle} & {Kontakt Telefon} & {Kontakt E-Mail} & {TheirStack Datensatz} & {Hiring-Team (TheirStack)}) > 0), TRUE(), LEN({Anzeigentext} & {Kontakt Name} & {Kontakt Rolle} & {Kontakt Telefon} & {Kontakt E-Mail} & {TheirStack Datensatz} & {Hiring-Team (TheirStack)}) > 0))"),
+      options: { fields: ['Leads', 'Firma', 'Abgerufen am', 'Zuletzt gesehen'] }
+    },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recTESTAD00000002', 'Zuletzt gesehen': '2020-01-01T00:00:00.000Z' } }]
+});
+
+const findOldCompanies = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Find old companies',
+    executeOnce: true,
+    alwaysOutputData: true,
+    notes: 'Lange nicht mehr gesehene Firmen mit Telefonnummern (#153). Die Nummern selbst kommen nicht nach n8n.',
+    parameters: {
+      resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FIRMEN, returnAll: true,
+      filterByFormula: expr("AND({Telefone} != '', IS_BEFORE(IF({Zuletzt gesehen}, {Zuletzt gesehen}, IF({Zuerst gesehen}, {Zuerst gesehen}, CREATED_TIME())), DATEADD(NOW(), -{{ ((n) => (Number.isInteger(n) && n >= 1 && n <= 120 ? n : 60))(Number(($('Load config').all().map((i) => i.json.fields || i.json).filter((r) => r['Schlüssel'] === 'loeschfrist_nicht_kunde_monate').pop() || {})['Wert'])) }}, 'months')))"),
+      options: { fields: ['Leads', 'DNC', 'Zuerst gesehen', 'Zuletzt gesehen'] }
+    },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recTESTFIRMA00001', 'Zuletzt gesehen': '2020-01-01T00:00:00.000Z' } }]
+});
+
+const findBuyers = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Find buyers',
+    executeOnce: true,
+    alwaysOutputData: true,
+    notes: 'Firmen mit einer Zahlung (#153): Ihre Anzeigen und Nummern bleiben, auch Anzeigen ohne eigenen Lead.',
+    parameters: {
+      resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true,
+      filterByFormula: "COUNTA({Zahlungen})>0",
+      options: { fields: ['Firma (Datensatz)'] }
+    },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recTESTLEAD000003', 'Firma (Datensatz)': ['recTESTFIRMA00002'] } }]
+});
+
 const plan = node({
   type: 'n8n-nodes-base.code',
   version: 2,
@@ -153,6 +211,7 @@ const rawMonths = Number(cfg['loeschfrist_nicht_kunde_monate']);
 const months = Number.isInteger(rawMonths) && rawMonths >= 1 && rawMonths <= 120 ? rawMonths : 60;
 const from = cfg['loeschfrist_nicht_kunde_ab'] === 'import' ? 'import' : 'letzter_kontakt';
 const active = cfg['loeschung_aktiv'] === 'true';
+const adsActive = active && cfg['loeschung_anzeigen_aktiv'] === 'true';
 // Kunden und laufende Abschlüsse nie anfassen (Aufbewahrung nach HGB/AO gilt dort, nicht diese Frist).
 const KEEP = ['verbally_closed', 'payment_pending', 'paid', 'onboarding_pending', 'fulfilled'];
 const now = DateTime.now();
@@ -171,6 +230,7 @@ const due = [];
 const clearedWithAd = [];
 // #640: Leads mit abgelaufener Frist, auch schon geleerte. Kunden und reservierte Leads stehen nie darin.
 const expired = new Set();
+const dncLeads = new Set();
 let skipped = 0;
 // Entscheidung Denis, 2026-12-26: Ein Anruf des Leads zählt als Kontakt, auch ein eingehender (der ändert „Letzter Versuch“
 // nicht). Ein Lead mit künftigem Termin wird übersprungen.
@@ -181,6 +241,7 @@ for (const c of $('Find calls').all().map((i) => flat(i.json))) {
 }
 const booked = new Set($('Find appointments').all().flatMap((i) => arr(flat(i.json)['Lead'])));
 for (const r of $('Find leads').all().map((i) => flat(i.json))) {
+  if (r['DNC'] === true || r['Status'] === 'dnc') dncLeads.add(r.id);
   if (!r.id || KEEP.includes(r['Status'])) { skipped++; continue; }
   const held = iso(r['Reserviert bis']);
   if ((held && held > now) || booked.has(r.id)) { skipped++; continue; }
@@ -238,6 +299,18 @@ const clearable = (name, dateField) => $(name).all().map((i) => Object.assign({ 
 });
 const callUpdates = clearable('Find calls', 'Start').map((r) => ({ id: r.id, 'Anrufer-Nummer': '', 'Zusammenfassung': '' }));
 const followupUpdates = clearable('Find follow-ups', 'Gesendet am').filter((r) => arr(r['Lead']).length > 0).map((r) => ({ id: r.id, 'Empfänger': '' }));
+// #153: Anzeigen und Firmen zählen ab dem Tag, an dem ein Abruf sie zuletzt gespeichert hat, und erst, wenn die Frist jedes
+// Leads daran und jedes Leads der Firma abgelaufen ist. Ein Lead mit Zahlung steht nicht in „Find leads“, ist also nie abgelaufen.
+const keepFirms = new Set($('Find leads').all().concat($('Find buyers').all()).map((i) => flat(i.json)).filter((l) => !expired.has(l.id)).flatMap((l) => arr(l['Firma (Datensatz)'])));
+const outdated = (name, dateFields, firmsOf) => $(name).all().map((i) => Object.assign({ createdTime: i.json.createdTime }, flat(i.json))).filter((r) => {
+  const at = dateFields.map((k) => iso(r[k])).filter(Boolean).reduce((a, b) => (a && a > b ? a : b), null) || iso(r.createdTime);
+  return r.id && at && at <= cutoff && arr(r['Leads']).every((l) => expired.has(l)) && !firmsOf(r).some((f) => keepFirms.has(f));
+});
+const oldAds = outdated('Find old ads', ['Abgerufen am', 'Zuletzt gesehen'], (a) => arr(a['Firma']))
+  .map((a) => ({ id: a.id, 'Anzeigentext': '', 'Kontakt Name': '', 'Kontakt Rolle': '', 'Kontakt Telefon': '', 'Kontakt E-Mail': '', 'TheirStack Datensatz': [], 'Hiring-Team (TheirStack)': '' }));
+// Gesperrte Firmen behalten ihre Nummern: Der Abgleich beim Import erkennt sie daran wieder (#518).
+const oldCompanies = outdated('Find old companies', ['Zuerst gesehen', 'Zuletzt gesehen'], (f) => [f.id])
+  .filter((f) => f['DNC'] !== true && !arr(f['Leads']).some((l) => dncLeads.has(l))).map((f) => ({ id: f.id, 'Telefone': '' }));
 const label = months + ' Monate ab ' + (from === 'import' ? 'Import' : 'letztem Kontakt');
 return [{ json: {
   active: active,
@@ -253,19 +326,21 @@ return [{ json: {
   ad_updates: adUpdates,
   call_updates: callUpdates,
   followup_updates: followupUpdates,
+  old_ad_updates: adsActive ? oldAds : [],
+  company_updates: adsActive ? oldCompanies : [],
   log: {
     'Kurztext': 'Löschfrist Leads · ' + now.setZone('Europe/Berlin').toISODate(),
     'Zeit': now.toUTC().toISO(),
     'Stufe': 'info',
     'Quelle': 'n8n',
     'Workflow': 'StepSales – Löschfrist Leads',
-    'Meldung': (active ? 'Personendaten geleert: ' : 'Probelauf (loeschung_aktiv nicht true), fällig wären: ') + due.length + ' Leads (' + due.filter((d) => d.test).length + ' Test). Frist ' + label + '. Übersprungen (Kunde/reserviert/Termin): ' + skipped + '. Anzeigen mit TheirStack-Daten: ' + adUpdates.length + (active ? ' zu leeren' : ' fällig') + ', zurückgehalten (weiterer Lead): ' + adsHeld + ', wartend (kein Lead daran fällig): ' + adsWaiting + ', ohne Lead: ' + adsNoLead + ' (nicht von dieser Regel erfasst, #153). Anrufe: ' + callUpdates.length + (active ? ' zu leeren' : ' fällig') + ', Follow-ups: ' + followupUpdates.length + (active ? ' zu leeren' : ' fällig') + '.',
+    'Meldung': (active ? 'Personendaten geleert: ' : 'Probelauf (loeschung_aktiv nicht true), fällig wären: ') + due.length + ' Leads (' + due.filter((d) => d.test).length + ' Test). Frist ' + label + '. Übersprungen (Kunde/reserviert/Termin): ' + skipped + '. Anzeigen mit TheirStack-Daten: ' + adUpdates.length + (active ? ' zu leeren' : ' fällig') + ', zurückgehalten (weiterer Lead): ' + adsHeld + ', wartend (kein Lead daran fällig): ' + adsWaiting + ', ohne Lead: ' + adsNoLead + ' (siehe Anzeigentexte). Anrufe: ' + callUpdates.length + (active ? ' zu leeren' : ' fällig') + ', Follow-ups: ' + followupUpdates.length + (active ? ' zu leeren' : ' fällig') + '. Anzeigentexte und Kontakte: ' + oldAds.length + ', Firmennummern: ' + oldCompanies.length + (adsActive ? ' zu leeren.' : ' fällig (nur gezählt, loeschung_anzeigen_aktiv nicht true).'),
     'Testdaten': false,
   },
 } }];`
     }
   },
-  output: [{ json: { active: false, months: 60, from: 'letzter_kontakt', count: 0, skipped: 0, updates: [], ad_count: 0, ads_held: 0, ads_waiting: 0, ads_without_lead: 0, ad_updates: [], call_updates: [], followup_updates: [], log: { Kurztext: 'Löschfrist Leads · 2026-12-08', Stufe: 'info' } } }]
+  output: [{ json: { active: false, months: 60, from: 'letzter_kontakt', count: 0, skipped: 0, updates: [], ad_count: 0, ads_held: 0, ads_waiting: 0, ads_without_lead: 0, ad_updates: [], call_updates: [], followup_updates: [], old_ad_updates: [], company_updates: [], log: { Kurztext: 'Löschfrist Leads · 2026-12-08', Stufe: 'info' } } }]
 });
 
 const logRun = node({
@@ -292,7 +367,7 @@ const logRun = node({
 
 const isActive = ifElse({
   version: 2.2,
-  config: { name: 'Deletion active?', parameters: { conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Plan deletion').first().json.active && ($('Plan deletion').first().json.count > 0 || $('Plan deletion').first().json.ad_count > 0 || $('Plan deletion').first().json.call_updates.length > 0 || $('Plan deletion').first().json.followup_updates.length > 0) }}"), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } } }
+  config: { name: 'Deletion active?', parameters: { conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Plan deletion').first().json.active && ($('Plan deletion').first().json.count > 0 || $('Plan deletion').first().json.ad_count > 0 || $('Plan deletion').first().json.call_updates.length > 0 || $('Plan deletion').first().json.followup_updates.length > 0 || $('Plan deletion').first().json.old_ad_updates.length > 0 || $('Plan deletion').first().json.company_updates.length > 0) }}"), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } } }
 });
 
 const splitAds = node({
@@ -386,7 +461,49 @@ const updateFollowups = node({
   output: [{ json: { id: 'recTESTFU00000001' } }]
 });
 
-const note = sticky('## Löschfrist Leads (#154)\nNachts: Leads ohne Zahlung und ohne Abschluss, deren Frist abgelaufen ist → Personendaten leeren (nach einem Neuanlauf zählt die Frist ab Neuanlauf am, #629; auch ein eingehender Anruf verlängert sie; ein künftiger Termin schützt den Lead) (Firma bleibt, DNC behält Telefon). Vorher an der verknüpften Anzeige TheirStack-Datensatz und Hiring-Team leeren (#257); Anzeigen ohne Lead bleiben (#153) und werden gezählt. Mit derselben Frist: Anrufer-Nummer und Zusammenfassung in Anrufe, Empfänger in Follow-ups (#640).\nConfig: loeschfrist_nicht_kunde_monate (Standard 60), loeschfrist_nicht_kunde_ab (letzter_kontakt | import), loeschung_aktiv (nur „true“ ändert Daten).\nJeder Lauf schreibt eine Zeile ins Fehler-Log (Stufe info).', [nightly, loadConfig, findLeads, findAds, findCalls, findFollowups, findAppointments, plan], { color: 4 });
+const splitOldAds = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Split old ads',
+    parameters: { mode: 'runOnceForAllItems', jsCode: `return $('Plan deletion').first().json.old_ad_updates.map((u) => ({ json: u }));` }
+  },
+  output: [{ json: { id: 'recTESTAD00000002', Anzeigentext: '' } }]
+});
+
+const updateOldAds = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Clear old ads',
+    parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_ANZEIGEN, columns: ID_MATCH, options: { typecast: true } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recTESTAD00000002' } }]
+});
+
+const splitCompanies = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Split companies',
+    parameters: { mode: 'runOnceForAllItems', jsCode: `return $('Plan deletion').first().json.company_updates.map((u) => ({ json: u }));` }
+  },
+  output: [{ json: { id: 'recTESTFIRMA00001', Telefone: '' } }]
+});
+
+const updateCompanies = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Clear company phones',
+    parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_FIRMEN, columns: ID_MATCH, options: { typecast: true } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recTESTFIRMA00001' } }]
+});
+
+const note = sticky('## Löschfrist Leads (#154)\nNachts: Leads ohne Zahlung und ohne Abschluss, deren Frist abgelaufen ist → Personendaten leeren (nach einem Neuanlauf zählt die Frist ab Neuanlauf am, #629; auch ein eingehender Anruf verlängert sie; ein künftiger Termin schützt den Lead) (Firma bleibt, DNC behält Telefon). Vorher an der verknüpften Anzeige TheirStack-Datensatz und Hiring-Team leeren (#257); Mit derselben Frist: Anrufer-Nummer und Zusammenfassung in Anrufe, Empfänger in Follow-ups (#640); Anzeigentext und Kontakt in Stellenanzeigen, Telefone in Firmen (#153, nur mit loeschung_anzeigen_aktiv = true).\nConfig: loeschfrist_nicht_kunde_monate (Standard 60), loeschfrist_nicht_kunde_ab (letzter_kontakt | import), loeschung_aktiv (nur „true“ ändert Daten), loeschung_anzeigen_aktiv (zusätzlich für Anzeigen und Firmennummern).\nJeder Lauf schreibt eine Zeile ins Fehler-Log (Stufe info).', [nightly, loadConfig, findLeads, findAds, findCalls, findFollowups, findAppointments, findOldAds, findOldCompanies, findBuyers, plan], { color: 4 });
 
 export default workflow('stepsales-loeschfrist', 'StepSales – Löschfrist Leads')
   .add(nightly)
@@ -396,6 +513,9 @@ export default workflow('stepsales-loeschfrist', 'StepSales – Löschfrist Lead
   .to(findCalls)
   .to(findFollowups)
   .to(findAppointments)
+  .to(findOldAds)
+  .to(findOldCompanies)
+  .to(findBuyers)
   .to(plan)
   .to(logRun)
   .to(isActive.onTrue(splitAds))
@@ -411,5 +531,11 @@ export default workflow('stepsales-loeschfrist', 'StepSales – Löschfrist Lead
   .add(splitAds)
   .to(splitFollowups)
   .to(updateFollowups)
+  .add(splitAds)
+  .to(splitOldAds)
+  .to(updateOldAds)
+  .add(splitAds)
+  .to(splitCompanies)
+  .to(updateCompanies)
   .add(note)
-  .group('Löschfrist', [loadConfig, findLeads, findAds, findCalls, findFollowups, findAppointments, plan, logRun, isActive, splitAds, hasAds, updateAds, split, updateLeads, splitCalls, updateCalls, splitFollowups, updateFollowups], { description: 'Fällige Leads, Anzeigen, Anrufe und Follow-ups planen, loggen; nur bei loeschung_aktiv=true leeren, erst Anzeige, dann Lead.' });
+  .group('Löschfrist', [loadConfig, findLeads, findAds, findCalls, findFollowups, findAppointments, findOldAds, findOldCompanies, findBuyers, plan, logRun, isActive, splitAds, hasAds, updateAds, split, updateLeads, splitCalls, updateCalls, splitFollowups, updateFollowups, splitOldAds, updateOldAds, splitCompanies, updateCompanies], { description: 'Fällige Leads, Anzeigen, Anrufe und Follow-ups planen, loggen; nur bei loeschung_aktiv=true leeren, erst Anzeige, dann Lead.' });

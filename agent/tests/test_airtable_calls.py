@@ -540,7 +540,10 @@ def test_capacity_within_the_monthly_limit() -> None:
     # Stand main, Leitungen im Takt belegt: schon ohne Anruf über der Grenze.
     assert ac.max_attempts_per_day(ac.MONTHLY_LIMIT, a) == -1
     free = ac.max_attempts_per_day(ac.MONTHLY_LIMIT, a, busy_share=0.0)
-    assert 0 <= free < 30
+    # Bis #153 genau 0 Anrufe; seit den drei Abfragen je Nacht für Anzeigen und Firmennummern liegt
+    # auch die freie Grundlast knapp darüber.
+    assert free == -1
+    assert ac.project_attempts(0, a, busy_share=0.0).total - ac.MONTHLY_LIMIT == 14
     after = ac.max_attempts_per_day(ac.MONTHLY_LIMIT, a, ac.COMBINED)
     assert free < after < ac.attempts_per_line(300) + 10
     assert ac.project_attempts(after, a, ac.COMBINED).total <= ac.MONTHLY_LIMIT

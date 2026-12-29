@@ -31,6 +31,9 @@ def _plan(
     calls: list[dict[str, Any]] | None = None,
     followups: list[dict[str, Any]] | None = None,
     appointments: list[dict[str, Any]] | None = None,
+    old_ads: list[dict[str, Any]] | None = None,
+    companies: list[dict[str, Any]] | None = None,
+    buyers: list[dict[str, Any]] | None = None,
     **cfg: str,
 ) -> dict[str, Any]:
     nodes = {
@@ -40,6 +43,9 @@ def _plan(
         "Find calls": calls or [],
         "Find follow-ups": followups or [],
         "Find appointments": appointments or [],
+        "Find old ads": old_ads or [],
+        "Find old companies": companies or [],
+        "Find buyers": buyers or [],
     }
     return first_json(run_node(extract_js(src, "Plan deletion"), nodes=nodes, now=NOW))
 
@@ -251,7 +257,9 @@ def test_the_only_way_to_the_leads_runs_through_the_ads(src: str) -> None:
         ".to(isActive.onTrue(splitAds)).add(splitAds).to(hasAds.onTrue(updateAds).onFalse(split))"
         ".add(updateAds).to(split).add(split).to(updateLeads)"
         ".add(splitAds).to(splitCalls).to(updateCalls)"
-        ".add(splitAds).to(splitFollowups).to(updateFollowups).add(note)"
+        ".add(splitAds).to(splitFollowups).to(updateFollowups)"
+        ".add(splitAds).to(splitOldAds).to(updateOldAds)"
+        ".add(splitAds).to(splitCompanies).to(updateCompanies).add(note)"
     )
     # Die Gruppe (#334) nennt die Nodes noch einmal, verbindet aber nichts: gezählt wird davor.
     wired = chain.split(".group(")[0]
@@ -275,9 +283,11 @@ def test_group_as_read_from_n8n(src: str) -> None:
     assert wired_nodes - {"nightly", "note"} == set(members)
     assert members == [
         "loadConfig", "findLeads", "findAds", "findCalls", "findFollowups",
-        "findAppointments", "plan", "logRun", "isActive",
+        "findAppointments", "findOldAds", "findOldCompanies", "findBuyers",
+        "plan", "logRun", "isActive",
         "splitAds", "hasAds", "updateAds", "split", "updateLeads",
         "splitCalls", "updateCalls", "splitFollowups", "updateFollowups",
+        "splitOldAds", "updateOldAds", "splitCompanies", "updateCompanies",
     ]  # fmt: skip
 
 
@@ -367,7 +377,7 @@ def test_no_node_reads_the_content_of_the_two_fields(src: str) -> None:
     # 1. Jeder Such-Node nennt seine Felder (ohne Liste liefert Airtable alle), keiner die zwei
     #    Inhaltsfelder und keiner die Nachschlagefelder am Lead, die denselben Inhalt zeigen.
     lists = re.findall(r"options: \{ fields: \[([^\]]*)\] \}", src)
-    assert len(lists) == src.count("operation: 'search'") == 6
+    assert len(lists) == src.count("operation: 'search'") == 9
     for names in lists:
         assert "TheirStack" not in names and "Hiring-Team" not in names
     assert "downloadFields" not in src
@@ -376,11 +386,12 @@ def test_no_node_reads_the_content_of_the_two_fields(src: str) -> None:
     code = "\n".join(
         extract_js(src, name) for name in ("Plan deletion", "Split ad updates", "Split updates")
     )
-    assert re.findall(r"'TheirStack Datensatz'(.{0,4})", code) == [": []"]
-    assert re.findall(r"'Hiring-Team \(TheirStack\)'(.{0,4})", code) == [": ''"]
+    assert re.findall(r"'TheirStack Datensatz'(.{0,4})", code) == [": []"] * 2
+    assert re.findall(r"'Hiring-Team \(TheirStack\)'(.{0,4})", code) == [": ''"] * 2
     assert "['TheirStack" not in code and "['Hiring-Team" not in code
     assert "TheirStack Datensatz (Anzeige)" not in src and "Hiring-Team (Anzeige)" not in src
-    for line in src.splitlines():
+    #    "Find old ads" (#153) fragt sie nur im Filter ab, den Airtable auswertet.
+    for line in src.replace(_node_block(src, "Find old ads"), "").splitlines():
         if "expr(" in line:
             assert "TheirStack" not in line and "Hiring-Team" not in line
     # 3. Beispielausgaben: "Find ads" zeigt nur id und Leads; wo die Feldnamen sonst in einer
@@ -537,7 +548,7 @@ def test_lead_with_only_an_invoice_address_is_still_cleared(src: str) -> None:
 # also bis jemand entschieden hat, ob es Personendaten enthält und welche Regel es leert.
 AD_FIELDS_CLEARED_HERE = {"TheirStack Datensatz", "Hiring-Team (TheirStack)"}
 # Personendaten oder Text mit Personendaten aus der Anzeige selbst. Kein Feld von TheirStack: Apify
-# füllt dieselben. Fristen je Anzeige sind offen (#153); diese Regel leert sie nicht.
+# füllt dieselben. Geleert mit derselben Frist, zusammen mit den zwei Feldern oben (#153).
 AD_FIELDS_ISSUE_153 = {
     "Anzeigentext",
     "Kontakt Name",
@@ -809,3 +820,124 @@ def test_a_future_appointment_protects_the_lead(src: str) -> None:
     block = src[src.index("name: 'Find appointments'") :].split("\n});")[0]
     assert "{Status}='scheduled'" in block and "IS_AFTER({Start}, NOW())" in block
     assert src.index(".to(findAppointments)") < src.index(".to(plan)")
+
+
+# ---- #153 (Entscheidung Denis, 2026-12-29): Anzeigentext, Kontakt und Firmennummern ----
+
+FIRM = {"Firma (Datensatz)": ["recFirma"]}
+ADS_ON = {**SIX, "loeschung_aktiv": "true", "loeschung_anzeigen_aktiv": "true"}
+
+
+def _cleared(src: str, **data: Any) -> tuple[list[str], list[str]]:
+    out = _plan(src, data.pop("leads", []), **data, **ADS_ON)
+    return [u["id"] for u in out["old_ad_updates"]], [u["id"] for u in out["company_updates"]]
+
+
+def test_old_ads_and_company_phones_are_cleared_completely(src: str) -> None:
+    out = _plan(
+        src,
+        [],
+        old_ads=[{"id": "recAd", "Zuletzt gesehen": OLD_DAY}],
+        companies=[{"id": "recFirma", "Zuletzt gesehen": OLD_DAY}],
+        **ADS_ON,
+    )
+    ad = out["old_ad_updates"][0]
+    assert set(ad) - {"id"} == AD_FIELDS_CLEARED_HERE | AD_FIELDS_ISSUE_153
+    assert not any(ad[f] for f in ad if f != "id")
+    assert out["company_updates"] == [{"id": "recFirma", "Telefone": ""}]
+    assert "Kontakte: 1, Firmennummern: 1 zu leeren." in out["log"]["Meldung"]
+
+
+@pytest.mark.parametrize("off", ["loeschung_aktiv", "loeschung_anzeigen_aktiv"])
+def test_both_switches_are_needed_for_ads_and_companies(src: str, off: str) -> None:
+    # `loeschung_aktiv` ist in Airtable schon an: Ohne eigenen Schalter wird nur gezählt.
+    out = _plan(
+        src,
+        [],
+        old_ads=[{"id": "recAd", "Zuletzt gesehen": OLD_DAY}],
+        companies=[{"id": "recFirma", "Zuletzt gesehen": OLD_DAY}],
+        **{k: v for k, v in ADS_ON.items() if k != off},
+    )
+    assert out["old_ad_updates"] == [] and out["company_updates"] == []
+    assert "Kontakte: 1, Firmennummern: 1 fällig (nur gezählt" in out["log"]["Meldung"]
+
+
+@pytest.mark.parametrize(
+    ("lead", "cleared"),
+    [
+        (_lead("recL", **OLD, **FIRM), True),
+        (None, False),  # hat bezahlt: steht nur in "Find buyers"
+        (_lead("recL", Status="fulfilled", **OLD, **FIRM), False),
+        (_lead("recL", **OLD, **{"Letzter Versuch": NEW_DAY}, **FIRM), False),
+        (_lead("recL", **OLD, **{"Neuanlauf am": NEW_DAY}, **FIRM), False),
+    ],
+    ids=["abgelaufen", "Zahlung", "Kunde", "neuer Kontakt", "Neuanlauf"],
+)
+def test_ads_and_phones_follow_every_lead_of_the_company(
+    src: str, lead: dict[str, Any] | None, cleared: bool
+) -> None:
+    old = {"Zuletzt gesehen": OLD_DAY}
+    ads, companies = _cleared(
+        src,
+        leads=[lead] if lead else [],
+        # Die zweite Anzeige hängt nur über die Firma am Lead.
+        old_ads=[
+            {"id": "recAd1", "Leads": ["recL"], **old},
+            {"id": "recAd2", "Firma": ["recFirma"], **old},
+        ],
+        companies=[{"id": "recFirma", **old}],
+        buyers=[] if lead else [{"id": "recL", **FIRM}],
+    )
+    assert ads == (["recAd1", "recAd2"] if cleared else [])
+    assert companies == (["recFirma"] if cleared else [])
+
+
+def test_a_blocked_company_keeps_its_phones(src: str) -> None:
+    old = {"Zuletzt gesehen": OLD_DAY}
+    _, companies = _cleared(
+        src,
+        leads=[_lead("recD", DNC=True, **OLD), _lead("recS", Status="dnc", **OLD)],
+        companies=[
+            {"id": "recF1", "DNC": True, **old},
+            {"id": "recF2", "Leads": ["recD"], **old},
+            {"id": "recF3", "Leads": ["recS"], **old},
+            {"id": "recF4", **old},
+        ],
+    )
+    assert companies == ["recF4"]
+
+
+def test_the_period_counts_from_the_last_fetch(src: str) -> None:
+    ads, _ = _cleared(
+        src,
+        old_ads=[
+            {"id": "recNeu", "Abgerufen am": OLD_DAY, "Zuletzt gesehen": NEW_DAY},
+            {"id": "recNeu2", "Abgerufen am": NEW_DAY, "Zuletzt gesehen": OLD_DAY},
+            {"id": "recAlt", "Abgerufen am": OLD_DAY},
+            {"id": "recNurAngelegt", "createdTime": OLD_DAY},
+            {"id": "recOhneDatum"},
+            {},
+        ],
+    )
+    assert ads == ["recAlt", "recNurAngelegt"]
+
+
+def test_ads_and_companies_are_not_read_with_content(src: str) -> None:
+    for name, fields, table in (
+        ("Find old ads", "'Leads', 'Firma', 'Abgerufen am', 'Zuletzt gesehen'", "T_ANZEIGEN"),
+        (
+            "Find old companies",
+            "'Leads', 'DNC', 'Zuerst gesehen', 'Zuletzt gesehen'",
+            "T_FIRMEN",
+        ),
+        ("Find buyers", "'Firma (Datensatz)'", "T_LEADS"),
+    ):
+        node = _node_block(src, name)
+        assert f"options: {{ fields: [{fields}] }}" in node and f"table: {table}," in node
+    formula = re.search(r'filterByFormula: expr\("([^"]*)"\)', _node_block(src, "Find old ads"))
+    assert formula is not None
+    for field in AD_FIELDS_CLEARED_HERE | AD_FIELDS_ISSUE_153:
+        assert "{" + field + "}" in formula.group(1), field
+    assert formula.group(1).count("(") - formula.group(1).count(")") == 0
+    assert "table: T_ANZEIGEN," in _node_block(src, "Clear old ads")
+    assert "table: T_FIRMEN," in _node_block(src, "Clear company phones")
