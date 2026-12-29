@@ -160,6 +160,7 @@ jobs:
             'Nicht geprüft und nicht getestet; bitte Änderung und Prüfungen ansehen. Gemergt wird nur von Hand.' > "$RUNNER_TEMP/pr-body.md"
           gh pr create --draft --base main --head "$BRANCH" --title "OpenCode: Vorschlag für einen Codefehler" --body-file "$RUNNER_TEMP/pr-body.md" || {
             # Der Fehler kann nach dem Anlegen kommen: Nur löschen, wenn GitHub sicher keinen Pull Request dazu kennt.
+            sleep 15 # ein gerade angelegter Pull Request steht vielleicht noch nicht in der Liste
             found=$(gh pr list --head "$BRANCH" --state all --json number --jq length) || found=unbekannt
             if [ "$found" = 0 ]; then
               # Kein verwaister öffentlicher Branch; der Patch liegt noch 3 Tage als Artefakt, ein Neustart legt einen neuen an.

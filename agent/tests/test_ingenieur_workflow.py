@@ -195,6 +195,7 @@ def test_failed_pull_request_deletes_only_an_unused_branch(
     (tmp_path / "aus").mkdir()
     (tmp_path / "aus/aenderung.patch").write_text(_git(repo, "diff"), encoding="utf-8")
     _git(repo, "checkout", "--quiet", "--", "code.ts")
+    _fake(tmp_path, "sleep", f"echo sleep $1 >> '{tmp_path}/gh.log'")
     log = f"echo \"$@\" >> '{tmp_path}/gh.log'"
     _fake(tmp_path, "gh", f'{log}; case "$2" in create) exit 1;; list) {found};; esac')
     result = _bash(
@@ -205,7 +206,8 @@ def test_failed_pull_request_deletes_only_an_unused_branch(
     )
     assert result.returncode == code, result.stderr
     calls = (tmp_path / "gh.log").read_text(encoding="utf-8").splitlines()
-    assert [c.split()[:2] for c in calls[:2]] == [["pr", "create"], ["pr", "list"]]
-    assert len(calls) == (5 if code == 0 else 2)  # mit Pull Request laufen auch die drei Prüfungen
+    # Erst warten, dann nachsehen: Ein neuer Pull Request kann in der Liste noch fehlen.
+    assert [c.split()[:2] for c in calls[:3]] == [["pr", "create"], ["sleep", "15"], ["pr", "list"]]
+    assert len(calls) == (6 if code == 0 else 3)  # mit Pull Request laufen auch die drei Prüfungen
     branches = _git(tmp_path / "remote.git", "branch", "--format=%(refname:short)").split()
     assert branches == (["diagnose/4711-1", "main"] if kept else ["main"])
