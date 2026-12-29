@@ -1,7 +1,7 @@
-# /oc run – startet alle CI-Workflows manuell für den Branch eines PR.
+# /oc run – wiederholt die Prüfungen eines PR (CI, Dashboard, Security, Website) auf dessen aktuellem Commit.
 # Alias: /oc run, /ocb run, /oce run.
 # Berechtigt: dsactivi-2, adelddev.
-# Kein Modell, keine Inference-Kosten – nur workflow_dispatch an bestehende Workflows.
+# Kein Modell, keine Inference-Kosten – nur „Re-run“ bestehender Läufe.
 name: "/oc run"
 
 'on':
@@ -28,30 +28,56 @@ jobs:
       actions: write
       pull-requests: read
     steps:
-      - name: PR-Branch ermitteln und Workflows starten
+      - name: Läufe zum PR-Commit wiederholen
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.issue.number }}
         run: |
           set -euo pipefail
 
-          # Nur Branches aus diesem Repo: Bei einem Fork gäbe es den Namen hier nicht oder er zeigte auf fremden Stand.
-          BRANCH=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
-            --jq 'select(.head.repo.full_name == .base.repo.full_name) | .head.ref')
-          [ -n "$BRANCH" ] || { echo "::error::PR #$PR_NUMBER kommt aus einem Fork"; exit 1; }
-          echo "PR #$PR_NUMBER → Branch: $BRANCH"
+          kopf() {
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
+              --jq 'select(.head.repo.full_name == .base.repo.full_name) | .head.sha'
+          }
+          SHA=$(kopf)
+          [ -n "$SHA" ] || { echo "::error::PR #$PR_NUMBER hat keinen Branch in diesem Repo (Fork oder gelöscht)"; exit 1; }
+
+          # Wiederholen statt workflow_dispatch: Ein Dispatch nähme den Branch-Stand beim Start, also auch
+          # Workflow-Dateien aus einem Push dazwischen. Ein Re-run bleibt auf Commit und Rechten des ersten Laufs.
+          laeufe=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$SHA&event=pull_request&per_page=100" --jq '
+            [.workflow_runs[] | select(.path | IN(
+              ".github/workflows/ci.yml", ".github/workflows/dashboard.yml",
+              ".github/workflows/security.yml", ".github/workflows/website.yml"))]
+            | group_by(.path) | map(max_by(.run_number))[] | "\(.id) \(.path) \(.status) \(.conclusion)"')
+          [ -n "$laeufe" ] || { echo "::error::Keine Prüfungen zu $SHA gefunden; „Update branch“ startet sie"; exit 1; }
 
           fehler=0
-          for wf in ci.yml dashboard.yml security.yml website.yml; do
-            echo "Starte $wf auf $BRANCH …"
-            if gh api -X POST \
-              "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/dispatches" \
-              -f ref="$BRANCH"; then
-              echo "  ✓ $wf gestartet"
+          # Dashboard und Website haben Pfadfilter, ein fehlender Lauf ist dort normal. CI und Security laufen immer.
+          for wf in dashboard website; do
+            grep -q "/$wf.yml " <<< "$laeufe" || echo "::notice::$wf.yml hat zu diesem Commit keinen Lauf"
+          done
+          for wf in ci security; do
+            grep -q "/$wf.yml " <<< "$laeufe" || { echo "::error::$wf.yml hat zu diesem Commit keinen Lauf; „Update branch“ startet ihn"; fehler=1; }
+          done
+          while read -r id wf status ergebnis; do
+            if [ "$ergebnis" = "action_required" ]; then
+              echo "::error::$wf wartet auf Freigabe; „Update branch“ startet die Prüfungen"
+              fehler=1
+            elif [ "$status" != "completed" ]; then
+              echo "$wf läuft schon"
+            elif ! jetzt=$(kopf); then
+              echo "::error::Aktueller Commit des PR nicht lesbar; bitte später noch einmal"
+              exit 1
+            elif [ "$jetzt" != "$SHA" ]; then
+              # Ein Re-run des alten Commits bräche die Läufe des neuen ab (gleiche concurrency-Gruppe).
+              echo "::error::Der PR hat einen neuen Commit; dessen Prüfungen laufen von selbst"
+              exit 1
+            elif gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/rerun"; then
+              echo "$wf wiederholt ($SHA)"
             else
-              echo "::error::$wf konnte nicht gestartet werden"
+              echo "::error::$wf konnte nicht wiederholt werden"
               fehler=1
             fi
-          done
+          done <<< "$laeufe"
 
           exit "$fehler"
