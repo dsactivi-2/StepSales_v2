@@ -52,13 +52,16 @@ async function listAgents(env: LiveEnv, fetchImpl: typeof fetch): Promise<AgentV
 }
 
 let cache: { state: SourceState<AgentVersion[]>; at: number } | null = null;
-export function resetAgentVersionsForTests(): void { cache = null; }
+let resets = 0;
+export function resetAgentVersionsForTests(): void { cache = null; resets += 1; }
 /** Nach einem Zurücksetzen: beim nächsten Abruf frisch lesen. */
 export const invalidateAgentVersions = resetAgentVersionsForTests;
 
 export async function loadAgentVersions(env: LiveEnv, fetchImpl: typeof fetch, now: Date, ttlMs: number): Promise<SourceState<AgentVersion[]>> {
   if (cache && now.getTime() - cache.at < ttlMs) return cache.state;
+  const before = resets;
   const state = await run(!!(env.LIVEKIT_URL && env.LIVEKIT_API_KEY && env.LIVEKIT_API_SECRET), now, () => listAgents(env, fetchImpl));
-  cache = { state, at: now.getTime() };
+  // Während des Lesens verworfen (Zurücksetzen): Dieser Stand kann schon veraltet sein, also nicht merken.
+  if (before === resets) cache = { state, at: now.getTime() };
   return state;
 }
