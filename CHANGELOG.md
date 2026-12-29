@@ -74,6 +74,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 - #696 (2026-12-22, nur Quelltext, nicht deployt; Auftrag Denis, Sprachchat, 20:36 Uhr): Wächter im Dashboard-Worker (`dashboard/src/watch.ts`), alle 5 Minuten. Meldet Ausfälle von n8n, LiveKit, Stripe, Apify und „Alert“ direkt an Telegram, abgestürzte Workflows ins Fehler-Log. Neu: Zeitplan, KV-Speicher `WATCH_STATE`, Secrets `TELEGRAM_BOT_TOKEN` und `TELEGRAM_CHAT_ID`. Nebenbei: `dispatcher-compare.test.ts` kennt die zwei Abfragen aus #687; seit `5b70810` schlugen auf `main` 34 Dashboard-Tests fehl.
 
 ### Changed
+- #904 (2026-12-29, nur Doku; Entscheidung Denis): ADR-0005, ADR-0006, ADR-0012 und ADR-0020 stehen auf „Akzeptiert“.
+- #909 (2026-12-29, Agent und n8n-Quelltext, nicht deployt, nicht in n8n; Entscheidung Denis): War beim Wählen nur die Leitung gestört (SIP 5xx, LiveKit nicht erreichbar), wird der Lead nicht mehr gesperrt, sondern nach der Wiederwahl-Regel erneut angerufen; der Versuch zählt mit. Falsche Nummern und unklare Fehler sperren weiter, der Stopp nach drei Fehlern bleibt.
+- #916 (2026-12-29, GitHub-Workflows): `/oc run` startet nur die Prüfungen eines PR; Adel darf die `/oc`-Befehle nutzen (PR #883, #960).
+- #886 (2026-12-29, nur Doku): `MOCK_PORT` und `MOCK_FAIL` des lokalen Dashboard-Ersatzes erklärt (PR #901).
 - Doku (#898, #899, #904, Reste): letzte echte Firmen- und Personennamen aus einem Testlauf und eine interne Adresse entfernt. Lebenszeichen des Dispatchers (#536) steht jetzt überall als „in n8n seit 2026-12-22“. `AGENTS.md`, `SECURITY.md` und Skill nennen fünf Pflichtprüfungen (Plugin `stepsales` 0.2.5).
 - CHANGELOG-Automatik (2026-12-29, GitHub-Workflows): Der CHANGELOG-Generator sammelt alle Einträge unter `[Unreleased]` in einem einzigen PR statt in einem PR je Merge und überspringt PRs, die `CHANGELOG.md` selbst ändern.
 - #243 (2026-12-29, nur Doku): Rufnummern je Kampagne in `docs/runbooks/sip.md` mit offiziellen Quellen belegt (PR #881).
@@ -202,6 +206,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 - #498, #494, #204 (2026-12-17, n8n; Freigabe Denis im Chat 20:00 Uhr): „Lead-Quellen (TheirStack)“, „Leads aus Firmen“ und „Lead-Quellen (Apify)“ in n8n auf `main` `14c5b25` gebracht (Branchenfilter, `lead-core` `2026-12-17.7`, 46 Suchbegriffe). Alle drei inaktiv, nichts ausgeführt; Vergleich und Versionen in `n8n/workflows/README.md`, Abschnitt „Lead-Workflows auf `main` `14c5b25`“.
 
 ### Fixed
+- #878, Nachtrag (2026-12-29, GitHub-Workflows): Lange PR-Beschreibungen brechen die OpenCode-Reviews nicht mehr ab; der Text ist in beiden Reviews begrenzt und als Zitat abgegrenzt.
+- #890 (2026-12-29, nur Quelltext; nicht in n8n übernommen): Auch „Agent-Tools“ und „Zahlung“ wiederholen nach einem kurzen Airtable-Fehler bis zu dreimal, bei Stripe nur Abfragen. Ein neues Angebot anlegen und alles Schreiben bei Stripe läuft nie von selbst doppelt.
+- OpenCode-Abläufe (2026-12-29, GitHub-Workflows): Scheitert OpenCode, steht der Grund jetzt im Protokoll, bei `/oc` auch in der Antwort. Bisher endete der Schritt ohne Meldung, weil GitHub ihn mit `bash -e` startet.
+- #915, #917 (2026-12-29, GitHub-Workflows): Der Dashboard-Lauf und wartende OpenCode-Aufträge gehen nicht mehr verloren (PR #929).
 - OpenCode-Autofix (#918, GitHub-Workflow): startet jetzt direkt nach einem roten Lauf von CI, Dashboard oder Security und nach jedem Push auf `main`. Bisher hing er am Zeitplan, den GitHub um 3 bis 11 Stunden verschob. Grenzen je PR unverändert.
 - #906 (2026-12-29, nur Quelltext/Doku; nicht deployt): Eine Absage geht nicht mehr verloren, wenn das Speichern gestört ist und die Person auflegt; der Agent meldet sie beim Auflegen nach (PR #923).
 - #907 (2026-12-29, nur Quelltext/Doku; nicht deployt): Bei gestörtem n8n legt der Agent nach wenigen Sekunden auf. Ergebnis und Qualitätsmeldung laufen danach weiter, das Merkmal für den Sperrwunsch (#532) kommt weiter vor dem Auflegen.
