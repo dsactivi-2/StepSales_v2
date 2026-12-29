@@ -292,6 +292,18 @@ Inhalt (fest): Zeitstempel, n8n-Workflows aktiv/inaktiv mit Version und sieben f
 
 GitHub Actions `live-status.yml` (Knopf, `gh workflow run live-status.yml`, alle 8 Stunden: 00:00, 08:00 und 16:00 UTC) ruft die Adresse mit dem Service-Token auf und schreibt den Text in das feste Issue „Live-Status“ (`dashboard/scripts/live-status.sh`). Beim ersten Lauf legt der Workflow es mit dem `GITHUB_TOKEN` an; dadurch startet kein OpenCode-Lauf, es hat kein `Backlog`-Label und hält keine Backlog-Stufe auf. Danach wird nur der Text desselben Issues überschrieben, nie ein Kommentar geschrieben. Einrichten und Rücknahme: [`docs/runbooks/dashboard.md`](../docs/runbooks/dashboard.md), „Live-Status“.
 
+## Eigene Anmeldung mit WorkOS (#830)
+
+Nur Quelltext, nicht deployt und nicht eingerichtet. `src/login.ts`, aufgerufen von `authenticate` in `src/access.ts` ([ADR-0045](../docs/adr/0045-eigener-login-mit-workos.md)). Einrichten, Personen sperren, Störungen: Runbook, „Eigene Anmeldung mit WorkOS“.
+
+- **Umschalter `LOGIN_PROVIDER`:** fehlt er, gilt Cloudflare Access wie bisher. `workos` schaltet um. Jeder andere Wert oder eine fehlende bzw. falsche `WORKOS_…`-Einstellung sperrt alles (503). Cloudflare Access bleibt vorerst davor (Abschalten: #847).
+- **Ablauf:** `/auth/login` → AuthKit (Autorisierungscode, `state`, PKCE) → `/auth/callback` → immer `/`. Einen Parameter für ein anderes Ziel gibt es nicht. Nach der Anmeldung öffnet sich deshalb die Übersicht, nicht die zuletzt gewählte Seite.
+- **Wer hineinkommt:** bestätigte Adresse in `ALLOWED_EMAILS`, Anmeldung mit Passwort, Mail-Code oder Passkey, zweiter Faktor eingerichtet (bei einem Passkey nicht nötig). Unternehmens-SSO, Google-, Microsoft- und andere fremde Konten sowie „Impersonation“ aus dem WorkOS-Dashboard werden abgelehnt.
+- **Sitzung:** Cookie `__Host-vc_session` (`HttpOnly`, `Secure`, `SameSite=Lax`, verschlüsselt mit `WORKOS_COOKIE_KEY`). Jede Anfrage prüft Signatur, Aussteller, Anwendung (`client_id`), Ablauf und Alter des Zugriffstokens. Älter als fünf Minuten (`MAX_TOKEN_AGE_S`): WorkOS muss die Sitzung bestätigen. Ist WorkOS dann nicht erreichbar: 503, die Sitzung bleibt erhalten.
+- **Sperren:** Adresse aus `ALLOWED_EMAILS` entfernen wirkt mit der nächsten Anfrage, sobald das Secret gesetzt ist. Eine in WorkOS beendete Sitzung wirkt nach höchstens rund fünf Minuten.
+- **Abmelden:** Knopf oben (`public/logout.js`, nur mit eigener Anmeldung sichtbar), `POST /auth/logout` nur vom eigenen Ursprung; löscht das Cookie und beendet die Sitzung bei WorkOS. `__Host-vc_logout` merkt sich die ID der beendeten Sitzung, damit eine gerade laufende Erneuerung sie nicht wieder öffnet. Wurde das Cookie vorher kopiert, gilt es noch bis zu rund fünf Minuten.
+- **Unverändert über Access-Service-Tokens:** `/api/status` (`STATUS_CLIENT_ID`) und `/mcp` (`AGENT_CLIENT_IDS`); dafür bleiben `TEAM_DOMAIN` und `POLICY_AUD` nötig.
+
 ## MCP-Zugang für Agenten (#835)
 
 Nur Quelltext, nicht deployt. Adresse `/mcp` (`src/mcp.ts`), nur lesend, nach MCP 2026-07-28 ohne SDK ([ADR-0043](../docs/adr/0043-mcp-zugang-fuer-agenten.md)). Einrichten, sperren, Störungen: Runbook, „MCP-Zugang für Agenten“.
@@ -444,6 +456,7 @@ Fällt Airtable aus, zeigt das Dashboard einen roten Hinweis. Gibt es ältere Da
 ```
 src/index.ts      Einstieg: Zugangsprüfung, /api/summary, /api/live, /api/me, /api/control, Sicherheits-Header, Zwischenspeicher
 src/access.ts     Prüfung des Access-Tokens (jose), Adressliste, fail-closed; Schlüsselsatz von Access je Team-Domain auf Modulebene (#524)
+src/login.ts      Eigene Anmeldung mit WorkOS: /auth/…, Cookies, Prüfung und Erneuerung der Sitzung; nur mit LOGIN_PROVIDER (#830)
 src/airtable.ts   Lesender Airtable-Zugriff, Tabellen-IDs, Feldnamen, Seitengrenzen
 src/summary.ts    Auswertung als reine Funktionen
 src/live.ts       Karte „Systeme live“: LiveKit, n8n, Apify, Stripe, je Quelle mit eigenem Zustand (#67)
@@ -504,6 +517,8 @@ Schalter und Knöpfe lokal ausprobieren: `npm run dev -- --var AIRTABLE_WRITE_TO
 | `AIRTABLE_TOKEN` | Secret | Personal Access Token, nur Scope `data.records:read`, nur Base „StepSales“ |
 | `TEAM_DOMAIN` | Secret | `https://<team>.cloudflareaccess.com` |
 | `POLICY_AUD` | Secret | AUD-Tag der Access-Anwendung |
+| `LOGIN_PROVIDER` | Secret, optional | `workos` schaltet die eigene Anmeldung ein (#830). Fehlt es: Cloudflare Access wie bisher. Jeder andere Wert: alles zu |
+| `WORKOS_CLIENT_ID`, `WORKOS_API_KEY`, `WORKOS_ISSUER`, `WORKOS_COOKIE_KEY` | Secret, nur mit `LOGIN_PROVIDER` | Client-ID, API-Schlüssel, Aussteller laut OpenID-Konfiguration, eigener Zufallswert für die Cookies (32 Byte, base64url). Fehlt eines: alles zu |
 | `STATUS_CLIENT_ID` | Secret, optional | Client-ID des Service-Tokens für `/api/status` (#794); fehlt sie, gilt dort kein Service-Token |
 | `AGENT_CLIENT_IDS` | Secret, optional | Agenten für `/mcp` (#835): `name=client-id`, kommagetrennt. Name: Kleinbuchstaben, Ziffern, Bindestrich, keine Personennamen. Fehlt es oder ist ein Eintrag falsch oder doppelt: `/mcp` ist zu |
 | `ALLOWED_EMAILS` | Secret | Kommagetrennte Adressen, die zugreifen dürfen; je Adresse optional die voreingestellte Sprache (`adresse=bs`, `=en`, `=de`) |
