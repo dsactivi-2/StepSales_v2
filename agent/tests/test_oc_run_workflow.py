@@ -15,6 +15,7 @@ case "$*" in
   *pulls/7*)
     echo x >> "$LOG.sha"
     [ -z "$NEU" ] || [ "$(grep -c x "$LOG.sha")" -eq 1 ] || SHA=$NEU
+    [ "$SHA" != "Fehler" ] || exit 1
     echo "$SHA" ;;
   *"actions/runs?head_sha=$SHA&event=pull_request"*) echo "$RUNS" ;;
   *runs/$BROKEN/rerun*) exit 1 ;;
@@ -73,6 +74,12 @@ def test_oc_run_repeats_the_checks_of_the_commit(
 def test_oc_run_stops_when_the_pr_moved_on(tmp_path: Path) -> None:
     """Ein Re-run des alten Commits bräche die Läufe des neuen ab."""
     assert _oc_run(tmp_path, "abc", [CI, SECURITY], neu="def") == (1, [])
+
+
+def test_oc_run_names_an_unreadable_pr_head(tmp_path: Path, capfd: pytest.CaptureFixture) -> None:
+    """Ein Lesefehler ist kein neuer Commit."""
+    assert _oc_run(tmp_path, "abc", [CI, SECURITY], neu="Fehler") == (1, [])
+    assert "nicht lesbar" in capfd.readouterr().out
 
 
 def test_required_ci_has_no_path_filter() -> None:

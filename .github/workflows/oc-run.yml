@@ -65,7 +65,10 @@ jobs:
               fehler=1
             elif [ "$status" != "completed" ]; then
               echo "$wf läuft schon"
-            elif [ "$(kopf)" != "$SHA" ]; then
+            elif ! jetzt=$(kopf); then
+              echo "::error::Aktueller Commit des PR nicht lesbar; bitte später noch einmal"
+              exit 1
+            elif [ "$jetzt" != "$SHA" ]; then
               # Ein Re-run des alten Commits bräche die Läufe des neuen ab (gleiche concurrency-Gruppe).
               echo "::error::Der PR hat einen neuen Commit; dessen Prüfungen laufen von selbst"
               exit 1
