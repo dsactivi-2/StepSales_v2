@@ -421,6 +421,17 @@ def _mark(src: str, mails: list[dict[str, Any]], res: list[dict[str, Any]]) -> d
     return first_json(run_node(code, nodes={"Plan": [plan]}, now=NOW))
 
 
+def test_unclear_mail_is_not_announced_as_retried(src: str) -> None:
+    """#891: Die Mail kann draußen sein, und „Mail senden“ sendet sie nicht erneut."""
+    mail = {"sub_id": "recA", "lead_id": "recL1", "zweck": "post_sale_request", "_set": {}}
+    out = _mark(src, [mail], [{"ok": False, "error": {"code": "mail_unclear"}}])
+    [log] = out["logs"]
+    assert log["Kurztext"] == "Einladung unklar · recA"
+    assert "nicht erneut" in log["Meldung"] and "Versand unklar" in log["Meldung"]
+    assert "versucht es weiter" not in log["Meldung"]
+    assert out["subs"] == []
+
+
 def test_blocked_invitation_is_logged(src: str) -> None:
     mails = [
         {
