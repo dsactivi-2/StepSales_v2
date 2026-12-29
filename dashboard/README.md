@@ -89,6 +89,22 @@ Stand: im Code, **noch nicht deployt**. Unter **Einstellungen → Anrufzeiten un
 - **Kein Durable Object:** Beginn und Ende des Fensters gehen immer beide in einem Airtable-Aufruf (ganz oder gar nicht), jeder andere Wert ist für sich gültig. Kein Zwischenstand kann das Wählen stoppen. Innerhalb einer Worker-Instanz laufen die Änderungen dieser Seite nacheinander, auch die der Leitungen; auf eine hängende oder abgebrochene Speicherung wartet die nächste höchstens 20 Sekunden (`INFLIGHT_WAIT_MS`). Das zweite Lesen vor dem Schreiben gibt es nur bei `settings_save`, nicht bei den Leitungen. Grenze: Speichern zwei Personen über verschiedene Instanzen im selben Augenblick, gilt der letzte Wert; er ist gültig, und beide Einträge stehen im Fehler-Log. Eine Sperre im Worker würde Änderungen direkt in Airtable ohnehin nicht abhalten.
 - Tests: `test/settings.test.ts` (führt auch das „Gate“ aus dem Quelltext des Dispatchers mit den angenommenen Werten aus), Oberfläche in `test/client-errors.test.ts`.
 
+## Seite „Verbindungen“ (#845)
+
+**Noch nicht deployt.** Unter **Technik → Verbindungen** (`#setup`, Daten von `/api/setup`, `src/setup.ts`) steht je System „Verbunden“ oder der nächste Schritt in einfachen Worten. „Verbunden“ heißt nur: Ein lesender Abruf hat gerade geklappt. Schreiben, Anrufe und Zahlungen prüft die Seite nicht.
+
+| System | Prüfung (nur lesend) |
+| --- | --- |
+| n8n, LiveKit, Stripe, Apify | Ergebnis der Karte „Systeme live“ (`src/live.ts`), samt ihrem Zwischenspeicher |
+| Airtable | eine Anfrage an `Config`, dieselbe wie beim Live-Status (`src/status.ts`); während einer Pause nach einem Fehler keine. Geprüft wird nur `AIRTABLE_TOKEN`, nicht `AIRTABLE_WRITE_TOKEN` |
+| Telegram | [`getChat`](https://core.telegram.org/bots/api#getchat) für den Zielchat; prüft Token und Chat zugleich und sendet nichts |
+| R2 | ein Lesezugriff auf eine Datei, die es nicht gibt (`src/transcripts.ts`); „fehlt“ belegt, dass die Ablage antwortet |
+| Langfuse | immer „Hier nicht prüfbar“: Die Schlüssel liegen nur am Agent, nicht im Worker |
+
+- **Antwort:** je System nur `id` und `code` (`ok`, `not_configured`, `auth`, `no_chat`, `rate_limit`, `unreachable`, `error`, `unverifiable`), nie Schlüssel, Adressen oder Fehlertexte der Anbieter. Der Test dazu (`test/setup.test.ts`) legt je System Köder-Schlüssel an und lässt die Anbieter sie in Fehlern zurückgeben. Bei „Fehler“ stehen Status bzw. R2-Nummer ohne Fehlertext im Workers-Log (`airtable_config`, `transcript_store_read`, `setup_telegram`).
+- **Aufwand:** höchstens 38 Subrequests je Prüfung, davon eine an Airtable; je Worker-Instanz höchstens eine Prüfung je `CACHE_TTL_SECONDS`. Die Seite antwortet auch, wenn Airtable fehlt oder ausfällt.
+- **Zugang:** wie alle Seiten; das Service-Token für `/api/status` gilt hier nicht. Kein neues Secret.
+
 ## Generator: Typen, Feldlisten und einfache Formulare (#828)
 
 `scripts/generate-schema.mjs` liest [`airtable/schema.json`](../airtable/schema.json) und erzeugt zwei Dateien, die nicht von Hand geändert werden:
@@ -142,7 +158,7 @@ Der Filter „Alle / Echtdaten / Testdaten“ gilt für alles außer den Leitung
 
 Stand 2026-12-17: deployt mit Version `32bc8980` vom 2026-12-16, 14:10 Uhr, von `main` `40d0dea` (siehe Runbook, „Deploy-Verlauf“). Nach der Anmeldung geprüft ist laut Runbook die Seite „Gespräche“ (2026-12-16); für die übrigen Seiten ist dort keine Kontrolle nach der Anmeldung eingetragen.
 
-Die Navigation (am Rechner links, am Handy unten; seit #826 nach Bereichen geordnet) wechselt zwischen den neun Seiten (`PAGES` in `public/pages.js`; „Berufsgruppen“ kam mit #284, „Auswertung“ mit #834 dazu). Die Adresse merkt sich die Seite (`#campaigns`, `#leads`, `#schedule`, `#calls`, `#evaluation`, `#scraping`, `#alerts`, `#jobgroups`; ohne Angabe die Startseite). Alle Seiten lesen nur; es gibt keine Schalter. Filter, Sprache und Design gelten auf jeder Seite (Filter nicht auf „Auswertung“).
+Die Navigation (am Rechner links, am Handy unten; seit #826 nach Bereichen geordnet) wechselt zwischen den Seiten (`PAGES` in `public/pages.js`; „Berufsgruppen“ kam mit #284, „Auswertung“ mit #834, „Verbindungen“ mit #845 dazu). Die Adresse merkt sich die Seite (`#campaigns`, `#leads`, `#schedule`, `#calls`, `#evaluation`, `#scraping`, `#alerts`, `#jobgroups`, `#setup`; ohne Angabe die Startseite). Alle Seiten lesen nur; es gibt keine Schalter. Filter, Sprache und Design gelten auf jeder Seite (Filter nicht auf „Auswertung“).
 
 | Seite | Inhalt | Quelle in Airtable | Adresse im Worker |
 | --- | --- | --- | --- |
@@ -213,11 +229,14 @@ Karte „Systeme live“, Quelle `/api/live` (`src/live.ts`), zwischengespeicher
 | Quelle | Zeigt | Nötig |
 | --- | --- | --- |
 | LiveKit | aktive Räume, Teilnehmer, seit wann | `LIVEKIT_URL` (Variable), `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` |
+| LiveKit-Agents (#843, noch nicht deployt) | je Agent laufende Version, Deploy-Zeitpunkt und Zustand der Produktion, in der LiveKit-Karte | dieselben drei Werte |
 | n8n | Workflows mit Namen ab `N8N_NAME_PREFIX`: aktiv oder inaktiv, letzter Lauf, Fehler in 24 Stunden (`status=error` und `crashed`, geblättert) | `N8N_API_URL` (Variable), `N8N_API_KEY` |
 | Apify | Verbrauch des Monats gegen das Limit | `APIFY_TOKEN` |
 | Stripe | offene, überfällige und diesen Monat (nach Zahlungsdatum) bezahlte Rechnungen; Testmodus erkennbar | `STRIPE_API_KEY` |
 
 Geblättert wird höchstens über 10 Seiten je Liste (2.500 Ausführungen, 1.000 bezahlte Rechnungen). Gibt es mehr, steht „mindestens“ vor der Zahl (#640).
+
+**Versionen der Agents (#843, nur Quelltext; noch nicht deployt).** `src/agent-versions.ts` ruft genau eine lesende Methode auf, `CloudAgent.ListAgents`, und liefert sie in `/api/live` als `agents`: ein Subrequest mehr (höchstens 36), keine Airtable-Anfrage. Es ist eine eigene Quelle neben denen des Wächters: Fehlt das Recht oder scheitert der Abruf, bleibt die LiveKit-Karte auf OK und zeigt nur „nicht lesbar“; Telegram, Alarmzentrale und Webhooks erfahren davon nichts. Zurückwechseln gibt es nicht (Entscheidung offen, #843). Die Version stammt aus den Produktions-Deployments, sonst vom Agent; Platzhalter von LiveKit gelten als unbekannt. Nicht am Live-Projekt geprüft. Recht, Quellen und Kontrolle: Runbook, „Stufe 2“.
 
 Fehlt ein Schlüssel, steht die Quelle auf „Nicht eingerichtet“. Woher die Schlüssel kommen und mit welchen Rechten: Runbook, „Stufe 2: Systeme live“.
 
@@ -241,7 +260,7 @@ GitHub Actions `live-status.yml` (Knopf, `gh workflow run live-status.yml`, alle
 
 - Airtable fragt der Wächter nur, wenn „Alert“ keinen Erfolg hatte oder etwas zu schreiben ist. Ein Ausfall von Airtable fällt deshalb erst nach rund 30 Minuten auf.
 - Was gemeldet ist, steht im KV-Speicher `WATCH_STATE`. Scheitert Telegram oder Airtable, versucht es der nächste Lauf erneut.
-- Nicht erkannt: ein Ausfall von Cloudflare oder Telegram, eine abgestürzte Agentin (LiveKit gibt den Zustand nicht per API-Schlüssel heraus).
+- Nicht erkannt: ein Ausfall von Cloudflare oder Telegram, eine abgestürzte Agentin (der Wächter fragt den Zustand der Agents nicht ab).
 
 ### Alarmzentrale (#829)
 
@@ -288,7 +307,7 @@ Die Karte hat eine eigene Sperre (`state.reviewBusy`): Während eine Entscheidun
 
 ## Was es nicht zeigt
 
-- Den Deploy-Zustand der Agents in LiveKit (Running, Down, Version). Den gibt LiveKit nicht per API-Schlüssel heraus; dafür bleiben `lk agent status` und die LiveKit-Konsole (Runbook, „Stufe 2“). Die Karte „Systeme live“ zeigt nur laufende Räume.
+- Den Deploy-Zustand der Agents in LiveKit (Zustand, Version), bis #843 deployt ist; so lange bleiben `lk agent status` und die LiveKit-Konsole (Runbook, „Stufe 2“). Auch danach fehlen ältere Versionen und Non-Production-Deployments.
 - Ob der Dispatcher gerade wählt. Die Kachel „Wählbetrieb laut Config“ zeigt, was `Config` und die Regeln des Dispatchers erlauben; ob der Workflow „Dispatcher“ aktiv ist, zeigt die n8n-Zeile der Karte „Systeme live“, sofern `N8N_API_KEY` gesetzt ist.
 - Zahlungen aus Stripe in der Übersicht. Dort erscheinen sie so, wie sie in Airtable stehen; die Rechnungen aus Stripe zeigt nur die Karte „Systeme live“.
 - Telefonnummern, E-Mail-Adressen, Gesprächsinhalte. Der Worker liest `Telefon` nur, um „Nummer vorhanden“ zu bestimmen, und verwirft den Wert.
@@ -366,6 +385,8 @@ src/access.ts     Prüfung des Access-Tokens (jose), Adressliste, fail-closed; S
 src/airtable.ts   Lesender Airtable-Zugriff, Tabellen-IDs, Feldnamen, Seitengrenzen
 src/summary.ts    Auswertung als reine Funktionen
 src/live.ts       Karte „Systeme live“: LiveKit, n8n, Apify, Stripe, je Quelle mit eigenem Zustand (#67)
+src/setup.ts      Seite „Verbindungen“: je System verbunden oder der nächste Schritt (#845)
+src/agent-versions.ts  Version und Deploy-Zeitpunkt je LiveKit-Agent, nur lesend, außerhalb des Wächters (#843)
 src/watch.ts      Wächter im Zeitplan: Ausfälle an Telegram, abgestürzte Workflows ins Fehler-Log (#696), Webhook-Auslöser (#836)
 src/webhooks.ts   Signierte Webhook-Aufträge bei Störungen, Wiederholung, Stundenobergrenze, Telegram-Hinweis (#836)
 src/pricing.ts    Preise und Ablauf: Kanäle, alte Pakete und Einkaufspreise, Abfrageliste, Einreichungen; Preisprotokoll und Prüfung (#840, #896)

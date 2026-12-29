@@ -536,14 +536,27 @@ function liveCard(key, src, body) {
 /** Zahl aus einer gedeckelten Abfrage: als Untergrenze kennzeichnen (#640). */
 const atLeast = (partial, text) => (partial ? t('live.atLeast', { n: text }) : text);
 
+/** Versionen der Agents in der LiveKit-Karte (#843). Ein Fehler hier ist keine Störung: neutraler Hinweis, kein rotes Zeichen. */
+function agentVersions(src) {
+  if (!src || src.code === 'not_configured') return [];
+  if (!src.data) return [el('p', { class: 'note', text: t('livekit.agentsFail') })];
+  if (!src.data.length) return [el('p', { class: 'note', text: t('livekit.agentsNone') })];
+  return [
+    el('p', { class: 'note', text: t('livekit.agents') }),
+    el('ul', { class: 'live-list' }, src.data.map((a) => el('li', {}, [
+      document.createTextNode(`${a.name}: ${a.version || t('livekit.agentNoVersion')}`),
+      el('span', { class: 'muted', text: ` · ${a.deployedAt ? t('livekit.agentDeployed', { time: dateTime(a.deployedAt) }) : t('livekit.agentNoTime')}${a.status ? ` · ${a.status}` : ''}` }),
+    ]))),
+  ];
+}
+
 function renderLive(live) {
   if (live === undefined) return; // lädt noch
   if (!live) {
     // Kein Ergebnis vom Worker: alle drei als nicht erreichbar zeigen, nie als OK.
     live = { livekit: null, n8n: null, apify: null, stripe: null };
   }
-  fill('live', [
-    liveCard('livekit', live.livekit, (d) => [
+  const livekit = liveCard('livekit', live.livekit, (d) => [
       el('p', { class: 'value', text: int.format(d.activeRooms) }),
       el('p', { class: 'note', text: t('livekit.summary', { r: int.format(d.activeRooms), p: int.format(d.participants) }) }),
       d.rooms.length
@@ -553,7 +566,10 @@ function renderLive(live) {
           el('span', { class: 'muted', text: ` · ${t('livekit.people', { n: int.format(r.participants) })}` }),
         ])))
         : el('p', { class: 'note', text: t('livekit.none') }),
-    ]),
+    ]);
+  livekit.append(...agentVersions(live.agents));
+  fill('live', [
+    livekit,
     liveCard('n8n', live.n8n, (d) => [
       el('p', { class: 'note', text: t('n8n.summary', { a: int.format(d.active), i: int.format(d.inactive), e: atLeast(d.errorsPartial, int.format(d.errors24h)) }) }),
       // Alle Workflows des Projekts (Filter im Worker), inaktive mit eigenem Badge am Ende.
