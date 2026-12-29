@@ -4,7 +4,8 @@
 
 import { allowedEmails, authenticate, type AccessEnv, type AuthResult } from './access.ts';
 import { AirtableError, createClient, INTERFACE_PAGES, loadRaw, TABLES } from './airtable.ts';
-import { loadAgentVersions, resetAgentVersionsForTests } from './agent-versions.ts';
+import { invalidateAgentVersions, loadAgentVersions, resetAgentVersionsForTests } from './agent-versions.ts';
+import { parseAgentRollback, previewRollback, runAgentRollback, withRollback, type AgentRollbackEnv } from './agent-rollback.ts';
 import { invalidateLive, loadLive, resetLiveForTests, type LiveEnv } from './live.ts';
 import { hardLimitOf, LEAD_RULES_TABLE, parseControl, runControl } from './control.ts';
 import { isStaleReview, runReview } from './review.ts';
@@ -25,6 +26,7 @@ import { handleLogin, loginConfig, type LoginDeps } from './login.ts';
 import { handleMcp, resetMcpCache, type McpEnv } from './mcp.ts';
 import { handleEngineer, type EngineerEnv } from './engineer.ts';
 import { loadSetup, resetSetupForTests, type SetupEnv } from './setup.ts';
+import { askEvaluation, type AskEnv } from './evaluation-ask.ts';
 import { parseWorkflowAction, runWorkflowAction, withWorkflowControls, type ReleasedWorkflow, type WorkflowEnv } from './workflows.ts';
 
 // Durable Objects für die Serialisierung von Text- (#839) und Preisaktionen (#840).
@@ -32,6 +34,7 @@ export { PriceLock } from './price-lock.ts';
 export { TextLock } from './text-lock.ts';
 export { WorkflowLock } from './workflow-lock.ts'; // #842
 export { EngineerLedger } from './engineer.ts'; // #844
+export { AskBudget } from './ask-budget.ts'; // #841
 type KeyResolver = Parameters<typeof authenticate>[2];
 
 export interface Deps {
@@ -395,6 +398,16 @@ async function control(request: Request, env: Env, deps: Deps, viewer: string): 
     invalidateLive();
     return json(result, result.ok ? 200 : result.status);
   }
+  // #843: LiveKit-Agent auf die vorige Version zurücksetzen; feste Liste und eigenes Zugangspaar in agent-rollback.ts.
+  if (actionName === 'agent_rollback') {
+    const action = parseAgentRollback(body);
+    if (typeof action === 'string') return json({ ok: false, code: action }, 400);
+    const result = await runAgentRollback(action, env as unknown as AgentRollbackEnv, viewer, now);
+    log(result.ok ? 'log' : 'error', { message: 'agent_rollback', viewer, id: action.id, ...action.seen, ...(result.ok ? { changed: result.changed } : { code: result.code }) });
+    // Auch nach einem Fehler: Bei conflict oder unklarem Ausgang ist der gemerkte Stand alt.
+    invalidateAgentVersions();
+    return json(result, result.ok ? 200 : result.status);
+  }
   const parsed = parseControl(body);
   if (typeof parsed === 'string') return json({ ok: false, code: parsed }, 400);
   const writeEnv = env as unknown as Parameters<typeof runControl>[1];
@@ -505,6 +518,15 @@ async function route(request: Request, env: Env, deps: Deps, path: string, auth:
     const found = await handlePage(path, request, env, deps, auth.email, pageSource(env, deps), q);
     return found ? json(found.body, found.status) : json({ error: 'not_found' }, 404);
   }
+  // #841: Fragen an die Auswertung. Wie bei der Suche steht der Text nie in der Adresse.
+  if (path === '/api/evaluation/ask' && request.method === 'POST') {
+    const body = await ownJson(request, 2_000);
+    if (body instanceof Response) return body;
+    const page = new Request(new URL('/api/evaluation', request.url));
+    const answer = await askEvaluation(body, env as unknown as AskEnv, auth.email, { now: deps.now ?? (() => new Date()), fetchImpl: deps.fetchImpl ?? fetch },
+      (question) => handlePage('/api/evaluation', page, env, deps, auth.email, pageSource(env, deps), question));
+    return json(answer.body, answer.status);
+  }
   if (path === '/api/campaign-import') return campaignImport(request, env, deps, auth.email);
   if (path === '/api/control/options' && request.method === 'GET') return controlOptions(env, deps);
   if (request.method !== 'GET' && request.method !== 'HEAD') {
@@ -519,7 +541,12 @@ async function route(request: Request, env: Env, deps: Deps, path: string, auth:
     const args = [env as unknown as LiveEnv, deps.fetchImpl ?? fetch, now, ttlMs] as const;
     // Versionen der Agents (#843) neben den Quellen, die der Wächter prüft: ein Subrequest mehr, höchstens 36 von 50.
     const [live, agents] = await Promise.all([loadLive(...args), loadAgentVersions(...args)]);
-    return json({ ...withWorkflowControls(live, env as unknown as WorkflowEnv, deps.releasedWorkflows), agents });
+    return json({ ...withWorkflowControls(live, env as unknown as WorkflowEnv, deps.releasedWorkflows), agents: withRollback(agents, env as unknown as AgentRollbackEnv) });
+  }
+  // #843: frischer Stand für die Rückfrage vor dem Zurücksetzen, nur lesend.
+  if (pathname === '/api/agent-rollback') {
+    const preview = await previewRollback(new URL(request.url).searchParams.get('id') ?? '', env as unknown as AgentRollbackEnv, deps.fetchImpl ?? fetch);
+    return json(preview, preview.ok ? 200 : preview.status);
   }
   // #845: Seite „Verbindungen“; antwortet auch, wenn Airtable fehlt oder ausfällt.
   if (pathname === '/api/setup') return json({ ...(await loadSetup(env as unknown as SetupEnv, deps, pageSource(env, deps))), viewer: auth.email });

@@ -13,6 +13,7 @@ import {
   buildScraping, findCall, parseEvaluationDrillQuery, parseEvaluationMonth, parseLeadsQuery, transcriptBase,
 } from './pages.ts';
 import { loadEvaluationMonths, syncEvaluationMonths } from './evaluation-store.ts';
+import { askConfigured, parseEvaluationQuestion, type AskEnv } from './evaluation-ask.ts';
 import { DEFAULT_TZ, formatter, localTime } from './summary.ts';
 import { readTranscript, type TranscriptStore } from './transcripts.ts';
 import { loadWatchData } from './watch.ts';
@@ -337,12 +338,17 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
   }
   if (name === 'evaluation' || name === 'evaluationdrill') {
     const fallbackMonth = localTime(formatter(raw.config.timezone || DEFAULT_TZ), now).date.slice(0, 7);
-    const month = parseEvaluationMonth(monthParam, fallbackMonth) as string;
     const extra = await extraOf('evaluation', { get: () => held.evaluation, set: (next) => { held.evaluation = next; } }, () => loadEvaluationExtra(client, now));
     if (!extra.data) return failed(extra.error);
+    // #841: Mit `search` ist es eine Frage; der Server bildet sie hier auf eine feste Auswahl ab, der Text geht nicht weiter.
+    const agents = [...new Set(extra.data.calls.filter((call) => !call.test).map((call) => call.agent.trim()).filter(Boolean))];
+    const selection = search === undefined ? null : parseEvaluationQuestion(search, { campaigns: raw.campaigns, agents }, fallbackMonth);
+    if (selection && 'code' in selection) return { status: 422, body: { ok: false, code: selection.code } };
+    const month = selection?.month ?? parseEvaluationMonth(monthParam, fallbackMonth) as string;
     if (name === 'evaluationdrill') return done(buildEvaluationDrill(raw, extra.data, month, drillQuery as NonNullable<typeof drillQuery>, now), extra.error);
-    const livePage = buildEvaluation(raw, extra.data, month, now);
-    const months = [month, livePage.previousMonth, ...livePage.trend.map((entry) => entry.month)];
+    const livePage = buildEvaluation(raw, extra.data, month, now, {}, selection);
+    // Eine Frage (#841) braucht nur zwei Monate und schreibt den Speicher nicht fort.
+    const months = [month, livePage.previousMonth, ...(selection ? [] : livePage.trend.map((entry) => entry.month))];
     // Monatsspeicher (#838): archivierte Monate, deren Live-Daten fehlen, als Vergleich heranziehen; danach
     // live gerechnete Monate fortschreiben (späte Zahlungen/Erstattungen berichtigen den gespeicherten Monat).
     let stored: Record<string, EvaluationMonthSnapshot> = {};
@@ -352,11 +358,11 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
     } catch {
       archiveReadable = false; // Lesefehler schon geloggt: Seite mit Live-Stand zeigen, Archiv nicht überschreiben.
     }
-    const page = Object.keys(stored).length ? buildEvaluation(raw, extra.data, month, now, stored) : livePage;
+    const page = Object.keys(stored).length ? buildEvaluation(raw, extra.data, month, now, stored, selection) : livePage;
     // Nur frische, vollständige Daten schreiben: ein gekürzter, veralteter oder nicht lesbarer Stand darf den
     // Archivmonat nicht verkleinern.
-    if (archiveReadable && !base.error.code && !extra.error.code) await syncEvaluationMonths(env.WATCH_STATE, raw, extra.data, months, now);
-    return done(page, extra.error);
+    if (!selection && archiveReadable && !base.error.code && !extra.error.code) await syncEvaluationMonths(env.WATCH_STATE, raw, extra.data, months, now);
+    return done(selection ? { ...page, selection, campaignName: raw.campaigns.find((c) => c.id === selection.campaign)?.name || selection.campaign } : { ...page, ask: askConfigured(env as unknown as AskEnv) }, extra.error);
   }
   if (name === 'evaluationcall') {
     const id = leadId as string;

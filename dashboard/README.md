@@ -55,6 +55,15 @@ Die Seite **Auswertung** (`#evaluation`, Bereich „Auswertung") zeigt bezahlte 
 
 **Anrufdetails (#837):** Ein Klick auf „Anruf öffnen" ruft `/api/evaluation/call?id=rec…&scope=real`. Erst dann werden Zusammenfassung, `Langfuse Trace` und `Call-ID` am Anruf sowie die verknüpften `Termine` (`Erstgespräch`, ohne Testdaten) gelesen; die Vorschau liest diese Felder nie. Die Antwort zeigt Zusammenfassung, Transkript aus der R2-Ablage (wie bei „Gespräche"), Langfuse-Link (nur `https`/`http`, sonst „fehlt"), Angebote des Anrufs (ohne Testdaten), Termine und alle erklärenden Werte; fehlende Zusammenfassung, fehlende Antworten oder ein fehlender Link stehen als „fehlt"/„… fehlt." Jeder Aufruf protokolliert `evaluation_call_read` mit Person, Anruf-ID, Transkript-Zustand und ob eine Zusammenfassung da ist – nie den Inhalt. Testdaten und unbekannte IDs antworten 404 vor der Detailabfrage.
 
+**Fragen in normaler Sprache (#841, nur Quelltext; nicht deployt).** Karte „Frage zur Auswertung“ (`public/evaluation-ask.js`, `src/evaluation-ask.ts`), Rahmen: [ADR-0046](../docs/adr/0046-fragen-an-die-auswertung.md).
+
+- **Abbildung statt Freitext:** `POST /api/evaluation/ask` mit `{ question, lang }` (nur eigener Ursprung, höchstens 300 Zeichen). Der Server sucht in der Frage einen Monat (ohne Jahr der letzte solche, ohne Angabe der laufende), Richtung, Agent, Kampagne (Name oder Kampagnen-ID) und Kennzahl. Die Karte zeigt „Verstanden als …“; nicht Erkanntes steht dort als „alle“. Mit 422 und Hinweis lehnt er ab: andere Zeiträume (Tage, Wochen, Quartale, Jahre, „seit“, „Anfang“, mehrere Monate), eine unbekannte Kampagne und einen genannten Agenten, der in den geladenen Anrufen nicht vorkommt. Erkannt wird der Agent am Wort „Agent“ oder an `stepsales-…`; ein bloßer unbekannter Name („Wie lief Sari?“) wählt nichts aus. „Inbound“ und „outbound“ meinen immer die Richtung. Steht der Vormonat nur als Vergleich da („im Vergleich zum Vormonat“), gilt der laufende oder genannte Monat. Der Text der Frage geht weder an das Modell noch ins Log.
+- **Zahlen:** aus `buildEvaluation()` mit Filter; `/api/evaluation/drill` kennt dafür zusätzlich `campaign=rec…`. Das Modell schreibt nur Platzhalter wie `{{calls}}`; der Server setzt die Zahl ein. Text mit Ziffer, Zahlwort, Monatsname oder unbekanntem Platzhalter wird verworfen, dann stehen nur die Zahlen da.
+- **An das Modell gehen** Summen, Vormonat, feste Bezeichner und die Sprache. Keine Namen, keine Kennungen, keine Werkzeuge.
+- **Kosten:** `src/ask-budget.ts` (Durable Object `ASK_BUDGET`, eine Instanz) bucht vor dem Aufruf den Höchstpreis und danach den gemeldeten Preis; ohne Meldung bleibt der Höchstpreis. Bei 10 US-Dollar im Kalendermonat (UTC) ist Schluss (503 `budget_used`), dazu höchstens 10 Fragen je Minute. Ohne Daten oder ohne erkannte Auswahl wird das Modell nicht gerufen.
+- **Aufwand:** dieselben Airtable-Abrufe wie die Seite (60 Sekunden zwischengespeichert), höchstens zwei KV-Lesezugriffe und drei weitere Subrequests.
+- **Log:** `evaluation_ask` mit Person, Auswahl, Ergebnis und Kosten, ohne Frage und Antwort.
+
 - **Zuordnung:** eine Zahlung zählt nur mit der Kette Zahlung → `Zahlungen.Angebot` → `Angebote.Anruf` → `Anrufe.Agent`. Fehlt ein Glied, fehlt der Datensatz oder trägt er Testdaten, steht die Zahlung sichtbar unter **„Ohne Zuordnung“** und wird nie über Lead oder andere Felder geraten.
 - **Bezahlt:** nur `Zahlungen.Status` = `paid`; Anzahl und Umsatz (`Betrag erhalten`) zählen nach `Bezahlt am` im gewählten Monat. Fehlt `Betrag erhalten`, zählt der Betrag als 0 und wird als fehlend genannt. `refunded` (Erstattungen) und `amount_mismatch` (falscher Betrag) stehen getrennt und werden nicht gegengerechnet; Zahlungen ohne `Bezahlt am` stehen gesondert unter „Ohne Zahlungsdatum“.
 - **Abschlussquote:** zählt nach dem Monat des Anrufs, nicht nach dem Zahlungsdatum: bezahlte Abschlüsse, deren zugeordneter Anruf im Monat liegt (auch wenn die Zahlung später kam) ÷ Anrufe (keine Testdaten) im Monat. Eingehend (Agent `stepsales-inbound` oder Typ `inbound`) und ausgehend werden getrennt verglichen.
@@ -291,7 +300,14 @@ Geblättert wird höchstens über 10 Seiten je Liste (2.500 Ausführungen, 1.000
 - **„Starten“ fehlt bewusst:** Die Doku der n8n-Schnittstelle nennt dafür keine Adresse.
 - **Aufwand:** je Aktion höchstens 35 Subrequests im Durable Object, davon zwei an Airtable (nur das Fehler-Log).
 
-**Versionen der Agents (#843, nur Quelltext; noch nicht deployt).** `src/agent-versions.ts` ruft genau eine lesende Methode auf, `CloudAgent.ListAgents`, und liefert sie in `/api/live` als `agents`: ein Subrequest mehr (höchstens 36), keine Airtable-Anfrage. Es ist eine eigene Quelle neben denen des Wächters: Fehlt das Recht oder scheitert der Abruf, bleibt die LiveKit-Karte auf OK und zeigt nur „nicht lesbar“; Telegram, Alarmzentrale und Webhooks erfahren davon nichts. Zurückwechseln gibt es nicht (Entscheidung offen, #843). Die Version stammt aus den Produktions-Deployments, sonst vom Agent; Platzhalter von LiveKit gelten als unbekannt. Nicht am Live-Projekt geprüft. Recht, Quellen und Kontrolle: Runbook, „Stufe 2“.
+**Versionen der Agents (#843, nur Quelltext; noch nicht deployt).** `src/agent-versions.ts` ruft genau eine lesende Methode auf, `CloudAgent.ListAgents`, und liefert sie in `/api/live` als `agents`: ein Subrequest mehr (höchstens 36), keine Airtable-Anfrage. Es ist eine eigene Quelle neben denen des Wächters: Fehlt das Recht oder scheitert der Abruf, bleibt die LiveKit-Karte auf OK und zeigt nur „nicht lesbar“; Telegram, Alarmzentrale und Webhooks erfahren davon nichts. Die Version stammt aus den Produktions-Deployments, sonst vom Agent; Platzhalter von LiveKit gelten als unbekannt. Nicht am Live-Projekt geprüft. Recht, Quellen und Kontrolle: Runbook, „Stufe 2“.
+
+**Agent auf die vorige Version zurücksetzen (#843, nur Quelltext; noch nicht deployt, noch nicht freigegeben).** `src/agent-rollback.ts`, [ADR-0047](../docs/adr/0047-livekit-agenten-zuruecksetzen.md). Der Knopf erscheint erst, wenn der Owner das eigene Paar `LIVEKIT_ROLLBACK_API_KEY`/`LIVEKIT_ROLLBACK_API_SECRET` hinterlegt. Fehlt es oder ist es gleich dem Lese-Schlüssel: kein Knopf, 503 `not_configured`.
+
+- **Weg:** `GET /api/agent-rollback?id=…` liest frisch laufende Version, Ziel und Gespräche; die Rückfrage nennt alles drei. Dann `POST /api/control` mit `agent_rollback` (`id`, `seen`: beide Versionen, `confirm: true`). Laufen Gespräche oder ist ihre Zahl nicht lesbar, fragt die Karte ein zweites Mal, und der Server verlangt `confirmCalls` (`running` oder `unreadable`), sonst 409. Die Zahl gilt für das ganze Projekt, nicht je Agent.
+- **Ziel:** nur die beiden Agents der festen Liste, nur die unmittelbar vorige erfolgreiche, schon ausgerollte Version. 409 bei veraltetem Stand (`conflict`), laufendem Deploy (`rollout_running`: Zustand `Setting Up`, `Building` oder `Scheduling`, oder eine neuere, noch nicht ausgerollte Version), schon älterer Version (`already_rolled_back`) und jedem erkennbaren Zweifel (`previous_unclear`, auch bei Non-Production-Deployments). Ein früheres Zurücksetzen außerhalb von Voice Control ist nicht sicher erkennbar (ADR-0047, Restrisiko); die Rückfrage sagt das.
+- **Reihenfolge:** Eintrag im Fehler-Log, Vermerk im Speicher, genau ein `RollbackAgent`, nachlesen. Unklar heißt `change_unclear` oder `rollback_pending` und wird nie automatisch wiederholt. Eigene Instanzen von `WORKFLOW_LOCK` je Agent verhindern zwei Schritte zurück; keine neue Migration.
+- **Wirkung:** Schreibt keine `Config`, ruft weder n8n noch einen Dispatch auf und löst keinen Anruf aus. „Wählen aus“ bleibt, wie es ist. Höchstens 7 Subrequests im Durable Object, davon zwei an Airtable.
 
 Fehlt ein Schlüssel, steht die Quelle auf „Nicht eingerichtet“. Woher die Schlüssel kommen und mit welchen Rechten: Runbook, „Stufe 2: Systeme live“.
 
@@ -392,7 +408,7 @@ Die Karte hat eine eigene Sperre (`state.reviewBusy`): Während eine Entscheidun
 
 ## Was es nicht zeigt
 
-- Den Deploy-Zustand der Agents in LiveKit (Zustand, Version), bis #843 deployt ist; so lange bleiben `lk agent status` und die LiveKit-Konsole (Runbook, „Stufe 2“). Auch danach fehlen ältere Versionen und Non-Production-Deployments.
+- Den Deploy-Zustand der Agents in LiveKit (Zustand, Version), bis #843 deployt ist; so lange bleiben `lk agent status` und die LiveKit-Konsole (Runbook, „Stufe 2“). Auch danach fehlen die Liste älterer Versionen und Non-Production-Deployments.
 - Ob der Dispatcher gerade wählt. Die Kachel „Wählbetrieb laut Config“ zeigt, was `Config` und die Regeln des Dispatchers erlauben; ob der Workflow „Dispatcher“ aktiv ist, zeigt die n8n-Zeile der Karte „Systeme live“, sofern `N8N_API_KEY` gesetzt ist.
 - Zahlungen aus Stripe in der Übersicht. Dort erscheinen sie so, wie sie in Airtable stehen; die Rechnungen aus Stripe zeigt nur die Karte „Systeme live“.
 - Telefonnummern, E-Mail-Adressen, Gesprächsinhalte. Der Worker liest `Telefon` nur, um „Nummer vorhanden“ zu bestimmen, und verwirft den Wert.
@@ -473,12 +489,15 @@ src/summary.ts    Auswertung als reine Funktionen
 src/live.ts       Karte „Systeme live“: LiveKit, n8n, Apify, Stripe, je Quelle mit eigenem Zustand (#67)
 src/setup.ts      Seite „Verbindungen“: je System verbunden oder der nächste Schritt (#845)
 src/agent-versions.ts  Version und Deploy-Zeitpunkt je LiveKit-Agent, nur lesend, außerhalb des Wächters (#843)
+src/agent-rollback.ts  LiveKit-Agent auf die vorige Version zurücksetzen: feste Liste, eigenes Zugangspaar, Protokoll vor Änderung (#843)
 src/watch.ts      Wächter im Zeitplan: Ausfälle an Telegram, abgestürzte Workflows ins Fehler-Log (#696), Webhook-Auslöser (#836)
 src/webhooks.ts   Signierte Webhook-Aufträge bei Störungen, Wiederholung, Stundenobergrenze, Telegram-Hinweis (#836)
 src/engineer.ts   Ingenieur-Agent: Durable Object ENGINEER_LEDGER (Auftragsbuch), Tagesgrenze, Rückweg der Diagnose /api/engineer (#844)
 src/engineer-receiver.ts  Eigener Worker (wrangler.engineer.jsonc): prüft den Webhook, startet den GitHub-Lauf nur mit der Kennung (#844)
 scripts/engineer-run.mjs  Schritte ohne Modell im GitHub-Lauf: buchen, lesen, prüfen, senden (#844)
 src/pricing.ts    Preise und Ablauf: Kanäle, alte Pakete und Einkaufspreise, Abfrageliste, Einreichungen; Preisprotokoll und Prüfung (#840, #896)
+src/evaluation-ask.ts  Fragen an die Auswertung: Abbildung auf eine feste Auswahl, Modellaufruf, Prüfung des Textes (#841)
+src/ask-budget.ts Durable Object ASK_BUDGET: Monatskonto der Fragen, Höchstpreis vor dem Aufruf (#841)
 src/price-lock.ts Durable Object PRICE_LOCK: führt Preisänderungen (#840) und in eigenen Instanzen Lead- (#832) und Kampagnenänderungen (#831) nacheinander aus
 src/campaign-edit.ts  Kampagnen als Entwurf anlegen und bearbeiten: feste Feldliste ohne Status, Protokoll vor Änderung, Sperre über PRICE_LOCK (#831)
 src/texts.ts      Texte verwalten: Vorschau, Platzhalterprüfung, Versionsschutz, Protokoll vor Änderung, Verlauf im KV (#839)
@@ -539,6 +558,9 @@ Schalter und Knöpfe lokal ausprobieren: `npm run dev -- --var AIRTABLE_WRITE_TO
 | `AIRTABLE_WRITE_TOKEN` | Secret, optional | Eigener Token mit `data.records:read` und `data.records:write`, nur Base „StepSales“; nur für die Schalter (Stufe 3) und die Knöpfe der Karte „Leads in Prüfung“. Fehlt er: nur Anzeige |
 | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `N8N_API_KEY`, `APIFY_TOKEN`, `STRIPE_API_KEY` | Secret, optional | Karte „Systeme live“ (Stufe 2). Fehlt einer: diese Quelle „Nicht eingerichtet“ |
 | `N8N_WRITE_API_KEY` | Secret, optional | Eigener n8n-Schlüssel nur zum Schalten und Wiederholen (#842). Fehlt er: nur Anzeige, `/api/control` antwortet dafür 503 |
+| `LIVEKIT_ROLLBACK_API_KEY`, `LIVEKIT_ROLLBACK_API_SECRET` | Secret, optional | Eigenes LiveKit-Paar nur zum Zurücksetzen der Agents (#843), nie der Lese-Schlüssel. Fehlt es: kein Knopf, `/api/control` antwortet dafür 503 |
+| `OPENROUTER_API_KEY` | Secret, optional | Eigener OpenRouter-Schlüssel nur für Fragen an die Auswertung (#841). Fehlt er: Karte „nicht eingerichtet“, `/api/evaluation/ask` antwortet 503 |
+| `OPENROUTER_MODEL` | Variable in `wrangler.jsonc` | Feste Modellkennung (#841), kein Geheimnis |
 | `KAMPAGNEN_IMPORT_SECRET` | Secret, optional | Wert der n8n-Credential „StepSales Kampagnen-Import Secret“ (#245). Fehlt er: „noch nicht eingerichtet“ |
 | `KAMPAGNEN_IMPORT_PERSONEN` | Secret, optional | Name für das Protokoll je Adresse, genau `Denis` oder `Adel`: `a@example.com=Adel,b@example.com=Denis` (#245). Fehlt die Adresse: nur prüfen |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Secret, optional | Wächter (#696). Ohne sie schreibt er abgestürzte Workflows weiter ins Fehler-Log, meldet Ausfälle aber nur im Worker-Log |

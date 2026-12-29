@@ -1091,6 +1091,7 @@ function renderEvaluation(d) {
   }));
 
   setText('evaluation-note', t('eval.note', { min: int.format(d.minCalls), days: int.format(d.openDays) }));
+  if (typeof renderEvaluationAsk === 'function') renderEvaluationAsk(d);
 }
 
 function openEvaluationDrill(params) {
@@ -1105,6 +1106,7 @@ function openEvaluationDrill(params) {
   const query = new URLSearchParams({ scope: 'real', month: params.month, metric: params.metric });
   if (params.direction) query.set('direction', params.direction);
   if (params.agent) query.set('agent', params.agent);
+  if (params.campaign) query.set('campaign', params.campaign);
   return queued(async () => {
     let data = null;
     let error = '';
@@ -1142,6 +1144,7 @@ function renderEvaluationDrill() {
   const parts = [evalMetricText(d.metric), monthLabel(d.month)];
   if (d.direction) parts.push(evalDirectionText(d.direction));
   if (d.agent) parts.push(d.agent);
+  if (d.campaign) parts.push(d.campaign);
   setText('evaluation-drill-sub', parts.join(' · '));
   setText('evaluation-drill-count', inBrackets(d.rows.length));
   fill('evaluation-drill-rows', d.rows.length ? d.rows.map((r) => {
@@ -1735,6 +1738,7 @@ function initPages() {
   $('leads-campaign').addEventListener('change', () => searchLeads(true));
   $('history-close').addEventListener('click', closeLead);
   if (typeof initLeadEdit === 'function') initLeadEdit();
+  if (typeof initEvaluationAsk === 'function') initEvaluationAsk();
   $('transcript-close').addEventListener('click', closeTranscript);
   const monthInput = $('evaluation-month');
   if (monthInput) monthInput.addEventListener('change', () => {
