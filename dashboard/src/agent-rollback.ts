@@ -14,7 +14,7 @@
 
 import { CLIENT_VERSION, CLOUD_AGENT, joined, known, LIST_AGENTS } from './agent-versions.ts';
 import { fail, writer, WriteError, type ControlResult } from './control.ts';
-import { getJson, livekitToken, type LiveEnv } from './live.ts';
+import { getJson, livekitHost, livekitToken, type LiveEnv } from './live.ts';
 import type { LockStorage, WorkflowEnv, WorkflowLockNamespace } from './workflows.ts';
 
 /** Feste Liste, IDs wie in agent/livekit.toml und agent/livekit.inbound.toml. */
@@ -113,9 +113,8 @@ async function readVersions(env: AgentRollbackEnv, doFetch: typeof fetch, id: st
 /** Aktive Räume im Projekt. Eine Antwort ohne lesbare Liste ist ein Fehler, nicht 0. */
 async function readCalls(env: AgentRollbackEnv, doFetch: typeof fetch): Promise<number | null> {
   try {
-    const host = (env.LIVEKIT_URL ?? '').replace(/^wss:/, 'https:').replace(/\/+$/, '');
     const token = await livekitToken(env, { video: { roomList: true } });
-    const body = await getJson(doFetch, `${host}/twirp/livekit.RoomService/ListRooms`, { Authorization: `Bearer ${token}` }, '{}');
+    const body = await getJson(doFetch, `${livekitHost(env)}/twirp/livekit.RoomService/ListRooms`, { Authorization: `Bearer ${token}` }, '{}');
     // Protobuf-JSON darf eine leere Liste weglassen: {} heißt kein Raum.
     if (body && typeof body === 'object' && !Object.keys(body).length) return 0;
     return Array.isArray(body?.rooms) ? body.rooms.length : null;
