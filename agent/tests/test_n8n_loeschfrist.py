@@ -906,7 +906,7 @@ def test_a_blocked_company_keeps_its_phones(src: str) -> None:
         ],
     )
     assert companies == ["recF4"]
-    # Die Sperre liest nur Firmen.Telefone und gesperrte Leads: Der Kontakt in der Anzeige wird geleert.
+    # Die Sperre liest nur Firmen.Telefone und gesperrte Leads, die Anzeige wird geleert.
     assert ads == ["recAd"]
 
 
