@@ -130,6 +130,7 @@ async function loadPage(page) {
   state.fetchError = '';
   view.problem = null;
   let response = null;
+  let alarmsMissing = false;
   try {
     if (page === 'leads' && view.query.q && typeof postLeadSearch === 'function') response = await postLeadSearch(pageUrl(page), view.query.q);
     else response = await fetch(pageUrl(page), { redirect: 'manual', cache: 'no-store' });
@@ -147,6 +148,7 @@ async function loadPage(page) {
     if (!data || typeof data !== 'object') data = {};
     if (data.viewer) state.viewer = data.viewer;
     const complete = data.page === page;
+    alarmsMissing = !takeAlarms(data) && complete;
     if (complete) view.data[page] = data;
     // Wurde inzwischen die Seite gewechselt, bleibt die Antwort gespeichert; die neue Seite lädt selbst.
     if (view.page === page) {
@@ -167,6 +169,7 @@ async function loadPage(page) {
   setText('viewer', state.viewer ? t('app.viewer', { email: state.viewer }) : '');
   box.classList.remove('loading');
   $('refresh').disabled = false;
+  if (alarmsMissing) await refreshAlarms();
 }
 
 // --- Helfer ----------------------------------------------------------------
@@ -492,6 +495,7 @@ function roleText(role) {
 
 /** Warum kein Transkript zu sehen ist. */
 function transcriptStateText(code) {
+  if (code === 'forbidden') return t('transcript.state.forbidden');
   if (code === 'missing') return t('transcript.state.missing');
   if (code === 'invalid') return t('transcript.state.invalid');
   if (code === 'not_configured') return t('transcript.state.not_configured');
@@ -570,6 +574,8 @@ function openTranscript(id) {
     try {
       const response = await fetch(`/api/transcript?id=${encodeURIComponent(id)}&scope=${encodeURIComponent(scope)}`, { redirect: 'manual', cache: 'no-store' });
       if (response.status === 404) error = 'transcript.gone';
+      // 403 kommt auch bei abgelaufener Anmeldung, dann ohne diesen Code.
+      else if (response.status === 403) { if ((await response.json()).error === 'transcript_forbidden') error = 'transcript.state.forbidden'; }
       else if (response.ok) transcript = await response.json();
     } catch { /* bleibt bei transcript.error */ }
     if (view.transcriptId !== id || view.transcriptScope !== scope) return; // inzwischen anderes Gespräch oder anderer Filter

@@ -1,6 +1,7 @@
 // Wächter (#696): läuft alle 5 Minuten als Zeitplan, auch ohne offenes Dashboard. Meldet Ausfälle direkt an Telegram,
 // weil „StepSales – Alert“ selbst in n8n läuft und aus Airtable liest. Abgestürzte Workflows kommen ins Fehler-Log;
 // die meldet „Alert“. Airtable wird im Normalfall nicht gefragt (Monatslimit): Fällt es aus, fehlt „Alert“ der Erfolg.
+// Ausnahme: die Erinnerung an nicht erledigte Fehler (#895) liest das Fehler-Log höchstens alle 4 Stunden.
 //
 // #829 Alarmzentrale: Jede Meldung des Wächters wird als Eintrag mit Beginn, Ende und Dauer im KV-Speicher geführt
 // (gleicher Speicher WATCH_STATE, Schlüssel incidents). Dazu entstehen Tagesberichte (Schlüssel reports), die auch
@@ -10,7 +11,7 @@
 
 import { writer, type ControlEnv } from './control.ts';
 import { lastSuccessAt, loadLive, type LiveEnv } from './live.ts';
-import { runEngineerWebhooks, type WebhookEnv, type WebhookFault } from './webhooks.ts';
+import { readOpenErrors, runEngineerWebhooks, type WebhookEnv, type WebhookFault } from './webhooks.ts';
 import { alertOverdue, engineerTracker, type EngineerEnv } from './engineer.ts';
 import type { WatchDailyReport, WatchData, WatchIncident, WatchStore } from './types.ts';
 
@@ -38,6 +39,15 @@ const LABELS = { n8n: 'n8n', livekit: 'LiveKit', stripe: 'Stripe', apify: 'Apify
 const REASONS: Record<string, string> = { auth: 'Zugriff abgelehnt', unreachable: 'nicht erreichbar', error: 'antwortet mit Fehler' };
 const INCIDENTS_KEY = 'incidents';
 const REPORTS_KEY = 'reports';
+/** Kennungen der nicht erledigten Einträge (#895): für den Hinweis auf jeder Seite reicht damit ein Lesen statt einer Liste. */
+const OPEN_KEY = 'open_incidents';
+/** Zeit der letzten Erinnerung (#895). */
+const REMINDER_KEY = 'reminder';
+/** Abstand der Erinnerung an nicht erledigte wichtige Fehler; nur von 8 bis 20 Uhr Europe/Berlin. */
+const REMINDER_HOURS = 4;
+const REMINDER_FROM = 8;
+const REMINDER_UNTIL = 20;
+const REMINDER_LINES = 10;
 const EVENT_PREFIX = 'ae:';
 const ACTION_EVENT_LIMIT = 20;
 const MAX_INCIDENTS = 30;
@@ -279,16 +289,62 @@ function capIncidents(incidents: WatchIncident[]): WatchIncident[] {
 }
 
 /** Schreibt den Tagesbericht nur, wenn er sich inhaltlich geändert hat; liefert, ob geschrieben wurde. */
-async function updateReport(store: WatchStore, incidents: WatchIncident[], now: Date, at: string): Promise<boolean> {
+async function updateReport(store: WatchStore, merged: WatchIncident[], now: Date, at: string): Promise<boolean> {
   const reports = parseList<WatchDailyReport>(await store.get(REPORTS_KEY));
   const today = berlinDay(now);
   const previous = reports.find((report) => report.date === today);
-  const computed = reportForDay(today, await mergeIncidentActions(store, incidents));
+  const computed = reportForDay(today, merged);
   if (previous && previous.text === computed.text && previous.started === computed.started && previous.ended === computed.ended && previous.open === computed.open) return false;
   const next = [...reports.filter((report) => report.date !== today), { ...computed, generatedAt: at }]
     .sort((a, b) => b.date.localeCompare(a.date)).slice(0, MAX_REPORTS);
   await store.put(REPORTS_KEY, JSON.stringify(next));
   return true;
+}
+
+/** Kennungen der nicht erledigten Wächter-Einträge; Stand des letzten Wächterlaufs oder der letzten Aktion. */
+export async function openIncidentIds(store: WatchStore | undefined): Promise<string[]> {
+  return store ? parseList<string>(await store.get(OPEN_KEY)) : [];
+}
+
+async function saveOpenIds(store: WatchStore, ids: string[]): Promise<void> {
+  const next = JSON.stringify(ids);
+  if (((await store.get(OPEN_KEY)) ?? '[]') !== next) await store.put(OPEN_KEY, next);
+}
+
+/**
+ * Erinnert gesammelt an alles, was noch nicht erledigt ist (#895): Wächter-Einträge und offene Fehler der Stufen
+ * error und critical aus dem Fehler-Log. Die Zeit wird erst nach der Zustellung gemerkt: Fällt Telegram aus, versucht
+ * es der nächste Lauf erneut. Airtable wird nur gelesen, und nur wenn eine Erinnerung fällig ist.
+ */
+async function remind(env: WatchEnv, doFetch: typeof fetch, now: Date, incidents: WatchIncident[]): Promise<void> {
+  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) return;
+  const at = now.toISOString();
+  const hour = Number.parseInt(berlin(at, { hour: '2-digit', hourCycle: 'h23' }), 10);
+  if (hour < REMINDER_FROM || hour >= REMINDER_UNTIL) return;
+  const last = await env.WATCH_STATE.get(REMINDER_KEY);
+  if (last && now.getTime() - Date.parse(last) < REMINDER_HOURS * 3_600_000) return;
+  const log = await readOpenErrors(env as unknown as WebhookEnv, doFetch);
+  const faults = log?.faults ?? [];
+  // Webhooks und Abfrage davor dauern: Wer inzwischen einen Eintrag erledigt hat, wird nicht mehr erinnert.
+  const open = (await mergeIncidentActions(env.WATCH_STATE, incidents)).filter((i) => !i.resolvedAt);
+  // Nicht lesbar und sonst nichts offen: nichts merken, der nächste Lauf fragt erneut.
+  if (!log && !open.length) return;
+  const total = open.length + faults.length;
+  if (total) {
+    // Nur System, Workflow und Zeit: Kurztext und Meldung können Personendaten enthalten.
+    const items = [
+      ...open.map((i) => ({ critical: true, since: i.start, text: `${i.name}: ${i.problem}${i.end ? ' (wieder in Ordnung, nicht erledigt)' : ''}` })),
+      ...faults.map((f) => ({ critical: f.level === 'critical', since: f.time ?? '', text: f.workflow ? `${f.system}: ${f.workflow}` : f.system })),
+    ].sort((a, b) => Number(b.critical) - Number(a.critical) || a.since.localeCompare(b.since));
+    const lines = items.slice(0, REMINDER_LINES).map((i) => `${i.critical ? '🔴' : '🟠'} ${i.text}${i.since ? ` (seit ${clock(i.since)})` : ''}`);
+    if (items.length > lines.length) lines.push(`… und ${items.length - lines.length} weitere`);
+    if (!log) lines.push('Das Fehler-Log ist gerade nicht lesbar; dort kann mehr offen sein.');
+    const count = `${log?.truncated ? 'mindestens ' : ''}${total}`;
+    const text = `🔔 StepSales Erinnerung: ${count} ${total === 1 ? 'wichtiger' : 'wichtige'} Fehler nicht erledigt\n\n${lines.join('\n')}\n\nErledigen: ${DASHBOARD_URL}/#alerts`;
+    if (!(await sendTelegram(env, text, doFetch))) return;
+  }
+  await env.WATCH_STATE.put(REMINDER_KEY, at);
+  console.log(JSON.stringify({ message: 'watch_reminder', open: total, readable: !!log }));
 }
 
 interface PendingAlert {
@@ -414,7 +470,7 @@ export async function runWatch(env: WatchEnv, doFetch: typeof fetch, now: Date):
   state.down = delivered ? down : { ...down, ...state.down };
   const after = JSON.stringify(state);
 
-  await withIncidentLock(async () => {
+  const open = await withIncidentLock(async () => {
     const rawIncidents = await env.WATCH_STATE.get(INCIDENTS_KEY);
     const incidents = cloneIncidents(rawIncidents);
     let incidentsChanged = false;
@@ -499,8 +555,18 @@ export async function runWatch(env: WatchEnv, doFetch: typeof fetch, now: Date):
     // Lauf wiedergefunden, statt einen Alert als gesendet zu merken, dessen Eintrag fehlt.
     if ((rawIncidents ?? '[]') !== incidentText) await env.WATCH_STATE.put(INCIDENTS_KEY, incidentText);
     if (after !== before) await env.WATCH_STATE.put('state', after);
-    await updateReport(env.WATCH_STATE, capped, now, at);
+    const openIds = (list: WatchIncident[]): string[] => list.filter((incident) => !incident.resolvedAt).map((incident) => incident.id);
+    let merged = await mergeIncidentActions(env.WATCH_STATE, capped);
+    // Weicht die Liste ab, kann seit dem Lesen eine Aktion gelaufen sein: Aktionen vor dem Schreiben neu lesen, sonst
+    // käme ein gerade erledigter Eintrag zurück. Die Sperre hilft nicht: Aktionen laufen in anderen Isolates.
+    // shortcut: trifft eine Aktion nach dem Neulesen genau dieses Schreiben, berichtigt es der nächste Lauf.
+    if (JSON.stringify(openIds(merged)) !== ((await env.WATCH_STATE.get(OPEN_KEY)) ?? '[]')) {
+      merged = await mergeIncidentActions(env.WATCH_STATE, capped);
+      await saveOpenIds(env.WATCH_STATE, openIds(merged));
+    }
+    await updateReport(env.WATCH_STATE, merged, now, at);
     console.log(JSON.stringify({ message: 'watch', down: Object.keys(state.down), crashes: state.crashes.length, incidents: incidentsChanged ? capped.length : 0 }));
+    return merged.filter((incident) => !incident.resolvedAt);
   });
 
   // Webhooks bei Störungen (#836): nach den Einträgen, damit die Links auf denselben Kennungen beruhen.
@@ -539,6 +605,11 @@ export async function runWatch(env: WatchEnv, doFetch: typeof fetch, now: Date):
     await alertOverdue(env as unknown as EngineerEnv, now, (text) => sendTelegram(env, text, doFetch));
   } catch (error) {
     console.error(JSON.stringify({ message: 'watch_overdue', ok: false, error: error instanceof Error ? error.message : String(error) }));
+  }
+  try {
+    await remind(env, doFetch, now, open);
+  } catch (error) {
+    console.error(JSON.stringify({ message: 'watch_reminder', ok: false, error: error instanceof Error ? error.message : String(error) }));
   }
 }
 
@@ -595,6 +666,15 @@ export async function runWatchAction(
     if (!event) return { ok: true, changed: false };
     const key = eventKey(req.id, at, event.op);
     await store.put(key, JSON.stringify(event));
+    if (event.op === 'resolve' || event.op === 'reopen') {
+      // Der Hinweis auf jeder Seite soll nicht auf den nächsten Wächterlauf warten; scheitert das, berichtigt ihn der.
+      try {
+        const others = (await openIncidentIds(store)).filter((id) => id !== req.id);
+        await saveOpenIds(store, event.op === 'resolve' ? others : [...others, req.id]);
+      } catch (error) {
+        console.error(JSON.stringify({ message: 'watch_open_ids', id: req.id, error: error instanceof Error ? error.message : String(error) }));
+      }
+    }
     // Alte Ereignisse desselben Eintrags aufräumen, aber den letzten Stand je Feld immer behalten.
     // Ein Fehler beim Aufräumen meldet die bereits gespeicherte Aktion nicht als fehlgeschlagen.
     try {

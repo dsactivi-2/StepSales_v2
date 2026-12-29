@@ -99,6 +99,9 @@ export function applyLedger(orders: Orders, req: LedgerRequest, now: Date): Engi
       if (known) {
         known.deliveredAt ??= deliveredAt;
         known.workflow ??= workflow; // fehlt, wenn das Fehler-Log beim ersten Eintragen nicht lesbar war
+        // Wieder da mit derselben Kennung (Entwarnung nicht gespeichert): Es kommt kein neuer Auftrag, also bleiben Buchung und Diagnose.
+        delete known.closedAt;
+        if (known.skipped === 'closed') delete known.skipped;
       }
     }
     const active = new Set(req.orders.map((o) => o.id));
@@ -256,7 +259,7 @@ export function sensitiveContent(raw: string): 'email' | 'number' | 'key' | null
 /** Grund, warum eine Diagnose abgelehnt wird; null = in Ordnung. */
 export function diagnosisProblem(text: unknown): 'bad_text' | 'bad_length' | 'link' | 'email' | 'number' | 'key' | null {
   // Steuer- und unsichtbare Zeichen könnten die Prüfung oder die Anzeige täuschen; erlaubt sind Umbruch und Tabulator.
-  if (typeof text !== 'string' || /[^\P{C}\n\t]/u.test(text)) return 'bad_text';
+  if (typeof text !== 'string' || /[^\P{C}\n\t]|[\u2028\u2029]/u.test(text)) return 'bad_text';
   if (text.trim().length < DIAGNOSIS_MIN || text.length > DIAGNOSIS_MAX) return 'bad_length';
   if (/[a-z][a-z0-9+.-]*:\/\/|\bwww\./i.test(text.normalize('NFKC'))) return 'link';
   return sensitiveContent(text);

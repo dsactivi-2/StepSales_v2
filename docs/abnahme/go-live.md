@@ -97,7 +97,7 @@ Stand: 2026-12-29 (Entscheidungen von Denis vom selben Tag eingetragen: T12, F4,
 | R5 | Fachliche Prüfung (§ 7 UWG, Art. 14 DSGVO) | nach dem Pilot; für Kampagne 2 vor dem ersten Anruf. Das Risiko liegt bis dahin bei der Step2Job GmbH | Denis, 2026-12-22, 13:31 Uhr; Kampagne 2: 2026-12-24, 18:15 Uhr | #155, #638 |
 | R6 | Löschfristen je Situation für Anzeigentexte | nach dem Pilot | Denis, 2026-12-06, 01:23 Uhr | #153 |
 | R7 | Datenschutz-Hinweis als Seite auf stepsales.net veröffentlichen | offen; Seite ist online. Entschieden: freigeben, sobald der Satz zur Löschfrist berichtigt ist, TheirStack nicht nennen; Vorschau an Denis folgt | Denis, 2026-12-29 (Fragenboard) | #155, #761, #903, [Entwurf](../compliance/art14-seite-stepsales-net.md) |
-| R8 | Transkripte in R2: Frist, Leserechte | offen; entschieden: 90 Tage, nur Denis und Adel. Löschregel und Leserechte fehlen noch | Denis, 2026-12-29 (Fragenboard) | #180, Kommentar zu #483 |
+| R8 | Transkripte in R2: 90 Tage, lesen dürfen nur Denis und Adel | entschieden; offen: Löschregel, Secret `TRANSKRIPT_PERSONEN`, Deploy ([Runbook](../runbooks/transkripte.md)) | Denis, 2026-12-29 | #180, Kommentar zu #483 |
 | R9 | TheirStack-Bedingungen: B2B-Vertrieb ist erlaubt (§ 4.3), Telefonakquise nicht ausdrücklich genannt. § 4.5 verlangt eine Quellenangabe, wenn man Kunden die Daten zeigt | offen: Quellenangabe klären | Claude (gelesen), 2026-12-24 | #155 |
 | R10 | Vertrag zur Auftragsverarbeitung (AVV) mit OpenAI, **vor** dem ersten echten Anruf | offen; entschieden: Vertrag abschließen, Verarbeitung bleibt in den USA | Denis, 2026-12-29 (Fragenboard) | #897 |
 
@@ -110,7 +110,7 @@ Stand: 2026-12-29 (Entscheidungen von Denis vom selben Tag eingetragen: T12, F4,
 | S3 | Schlüssel nach dem Aufbau tauschen | offen, Runbook da | – | #180, M3 |
 | S4 | Rechte der Claude-Verbindungen | offen | – | #180, M5 |
 | S5 | Apify-Token, LiveKit-Secret, n8n-Credentials trennen | offen | – | #180, M4, M6, N4 |
-| S6 | Error-Workflow und Timeout für „Zahlung“, „Nach Zahlung“, „Agent-Tools“ | teilweise offen: „Agent-Tools“ (30 s) und „Zahlung“ (300 s) haben beides, live gelesen; „Nach Zahlung“ (inaktiv) hat keins von beiden. Entschieden (Denis, 2026-12-29): Ein Rechnungsfehler stoppt das Wählen nicht, er wird stark gemeldet, bis er erledigt ist; vor `payment_enabled` = `true` bauen und übernehmen ([Vertrag](../contracts/zahlung.md)) | Claude (n8n gelesen), 2026-12-29 | #180, #895, N7 |
+| S6 | Error-Workflow und Timeout für „Zahlung“, „Nach Zahlung“, „Agent-Tools“ | teilweise offen: „Agent-Tools“ (30 s) und „Zahlung“ (300 s) haben beides, live gelesen; „Nach Zahlung“ (inaktiv) hat keins von beiden. Entschieden (Denis, 2026-12-29): Ein Rechnungsfehler stoppt das Wählen nicht. Vor `payment_enabled` = `true` „Fehler-Meldung“ in n8n anlegen und bei „Zahlung“ statt „Fehler-Stopp“ eintragen ([Vertrag](../contracts/zahlung.md)) | Claude (n8n gelesen), 2026-12-29 | #180, #895, N7 |
 | S7 | Lücke in `pillow` (kein Fix verfügbar, bei uns nicht erreichbar) | offen, Ausnahme von Denis freigegeben | Claude (PyPI gelesen), 2026-12-24 | #601 |
 | S8 | Eigener Nur-Lese-Zugang für Airtable | nach dem Pilot | Denis, 2026-12-22, 13:30 Uhr | `SECURITY.md`, N7 |
 

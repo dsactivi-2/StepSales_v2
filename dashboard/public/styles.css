@@ -235,6 +235,12 @@ select:focus-visible, input:focus-visible {
 }
 .subnav a[aria-current="page"] { background: var(--series-wash); border-color: var(--series); color: var(--series); font-weight: 600; }
 
+/* Offene wichtige Fehler (#895): bleibt beim Scrollen stehen, leuchtet dreimal auf und steht dann ruhig. */
+.open-alarms { position: sticky; top: 0; z-index: 20; }
+.open-alarms a { display: block; margin-bottom: 14px; padding: 10px 14px; border-radius: 10px; background: #b72f30; color: #ffffff; font-weight: 600; overflow-wrap: anywhere; animation: open-alarms 1s ease-in-out 3; }
+.open-alarms a:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+@keyframes open-alarms { 50% { box-shadow: 0 0 0 6px rgba(220, 60, 61, 0.45); } }
+
 .banners { display: grid; gap: 8px; margin-bottom: 14px; }
 .banners:empty { display: none; }
 .banner { display: flex; gap: 10px; align-items: flex-start; padding: 10px 14px; border: 1px solid var(--border); border-left-width: 4px; border-radius: 10px; background: var(--surface); overflow-wrap: anywhere; }
@@ -519,7 +525,7 @@ tr.selected td { background: var(--series-wash); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; scroll-behavior: auto !important; }
+  * { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
 
 /* Alarmzentrale (#829): Tagesberichte und Sprungziel aus Telegram. */

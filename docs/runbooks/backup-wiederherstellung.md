@@ -190,7 +190,7 @@ Ob n8n dem Quelltext gleicht, zeigt der Abgleich vom 2026-12-10 ([`n8n/workflows
 | Code, Nodes und Verbindungen gleich, Abweichung an anderer Stelle (nicht angeglichen) | Löschfrist Leads: eine Gruppe nur in n8n. LiveKit-Ereignisse: Credential-Name an einem Node, drei Gruppen nur in n8n. Zahlung: Credential-Name an acht Stripe-Nodes. Ergebnisabgleich: Hinweistext an einem Node |
 | Nicht geprüft, weil archiviert (n8n gibt sie nicht heraus) | Lead-Stichprobe (Apify), Import Stichprobe → Leads |
 | Nicht verglichen, weil der Quelltext weiter ist als n8n (#281) | Dispatcher, Inbound, Agent-Tools, Leads aus Firmen, Lead-Quellen (Apify) |
-| Nicht Teil des Abgleichs | Fehler-Stopp, Anzeigentext nachtragen (einmalig) |
+| Nicht Teil des Abgleichs | Fehler-Stopp, Fehler-Meldung (noch nicht in n8n, #895), Anzeigentext nachtragen (einmalig) |
 
 Was die README dazu einschränkt:
 
@@ -212,7 +212,7 @@ Für einen Rückfall folgt daraus (Chronik (`n8n/workflows/CHRONIK.md`), „Erst
 | **Telefonie in LiveKit** (Trunks, Dispatch-Regel) und der eingetragene Webhook | von Hand eingerichtet, nicht im Repo | nach [`inbound.md`](inbound.md) und Chronik (`n8n/workflows/CHRONIK.md`) („Rückfall bei Anrufen ohne Ergebnis“) neu einrichten |
 | **Secrets des Dashboards in Cloudflare** und die Access-Regel | Nicht im Repo. Namen in [`dashboard.md`](dashboard.md) | neu setzen nach [`dashboard.md`](dashboard.md), Schritte 3 und 4 |
 | **Einstellungen in Stripe** (Unternehmensdaten, Nummernkreis, Steuersatz, Zahlungsarten, Webhook) | von Hand eingerichtet. Sollwerte in [`stripe-test.md`](stripe-test.md) | nach [`stripe-test.md`](stripe-test.md) neu einrichten. Die ID des Steuersatzes steht in `Config.stripe_tax_rate_id` |
-| **Transkripte und Traces** (LiveKit, Langfuse) | liegen nur beim Anbieter | Aufbewahrung offen ([`SECURITY.md`](../../SECURITY.md), „Personendaten“) |
+| **Transkripte und Traces** (LiveKit, Langfuse) | liegen nur beim Anbieter | LiveKit 30 Tage, Langfuse 15 Tage entschieden, Einrichtung nicht belegt; R2-Ablage 90 Tage, noch leer ([`transkripte.md`](transkripte.md), [`SECURITY.md`](../../SECURITY.md), „Personendaten“) |
 | **Airtable-Snapshot vor einem großen Schritt** | Airtable nimmt Snapshots von selbst, aber nicht zu einem festen Zeitpunkt | vor dem Schritt von Hand einen nehmen (Abschnitt 2.3) |
 | **CSV-Export außerhalb von Airtable** | gibt es nur, wenn ihn jemand anlegt | Abschnitt 2.3; ob und wie oft, ist nicht entschieden (Frage 2) |
 | **Revisionsverlauf** | steckt nicht im Snapshot und lässt sich nicht exportieren (Q1, Q3) | bleibt nur in der ursprünglichen Base |

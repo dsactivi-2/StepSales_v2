@@ -80,6 +80,9 @@ interface ActiveFault {
   level: WebhookLevel;
   system: string;
   link: string;
+  /** Für das Auftragsbuch, wenn die Quelle später nicht lesbar ist: Ohne beides gälten Absturz und Log-Zeile als zwei Störungen (#844). */
+  time?: string;
+  workflow?: string;
   /** Zustellung, falls ein Auftragsbuch läuft: Es bekommt sie so auch nach einem eigenen Ausfall noch (#844). */
   deliveredAt?: string;
 }
@@ -126,7 +129,8 @@ function stateOf(raw: string | null, hour: string): WebhookState {
         if (!item || typeof item !== 'object') continue;
         const a = item as Partial<ActiveFault>;
         if (typeof a.orderId !== 'string' || typeof a.system !== 'string' || typeof a.link !== 'string') continue;
-        active[key] = { orderId: a.orderId, level: levelOf(a.level), system: a.system, link: a.link, ...(typeof a.deliveredAt === 'string' && { deliveredAt: a.deliveredAt }) };
+        active[key] = { orderId: a.orderId, level: levelOf(a.level), system: a.system, link: a.link };
+        for (const field of ['time', 'workflow', 'deliveredAt'] as const) if (typeof a[field] === 'string') active[key][field] = a[field];
       }
     }
     const pending: PendingDelivery[] = [];
@@ -152,6 +156,9 @@ function stateOf(raw: string | null, hour: string): WebhookState {
     return emptyState(hour);
   }
 }
+
+/** Aktive Störung aus dem gespeicherten Zustand, wenn ihre Quelle in diesem Lauf nicht lesbar ist. */
+const storedFault = (key: string, { level, system, link, time, workflow }: ActiveFault): WebhookFault => ({ key, level, system, link, time, workflow });
 
 function validOrder(value: unknown): value is WebhookOrder {
   if (!value || typeof value !== 'object') return false;
@@ -246,11 +253,10 @@ export async function verifyWebhookSignature(
 // ---- Störungen aus dem Fehler-Log -----------------------------------------------------------------------------
 
 /**
- * Offene Fehler-Einträge der Stufen `error` und `critical` als Störungen. Gelesen werden nur Stufe, Zeit, Quelle und Workflow;
- * `Kurztext` und `Meldung` (Fehlertext) werden weder angefragt noch weitergegeben. null = nicht lesbar (dann werden
- * bestehende Fehler-Störungen in diesem Lauf nicht fälschlich als Entwarnung behandelt).
+ * Offene Fehler-Einträge der Stufen `error` und `critical`, für die Webhooks und die Erinnerung (#895). Gelesen werden nur Stufe, Zeit, Quelle und Workflow;
+ * `Kurztext` und `Meldung` (Fehlertext) werden weder angefragt noch weitergegeben. null = nicht lesbar.
  */
-export async function loadOpenErrorFaults(env: WebhookEnv, doFetch: typeof fetch): Promise<WebhookFault[] | null> {
+export async function readOpenErrors(env: WebhookEnv, doFetch: typeof fetch): Promise<{ faults: WebhookFault[]; truncated: boolean } | null> {
   const token = env.AIRTABLE_TOKEN || env.AIRTABLE_WRITE_TOKEN;
   if (!token || !env.AIRTABLE_BASE_ID || !env.AIRTABLE_API_URL) return null;
   try {
@@ -262,13 +268,7 @@ export async function loadOpenErrorFaults(env: WebhookEnv, doFetch: typeof fetch
       filterByFormula: "AND(NOT({Erledigt}), OR({Stufe}='error', {Stufe}='critical'))",
       maxPages: 2,
     });
-    if (result.truncated) {
-      // Abgeschnittene Liste ist keine vollständige Sicht: wie ein Lesefehler behandeln, damit keine
-      // offenen Fehler fälschlich als erledigt und keine falschen Entwarnungen verschickt werden.
-      logEvent('error', { ok: false, code: 'errors_truncated' });
-      return null;
-    }
-    return result.records.flatMap(({ id, fields }) => {
+    const faults = result.records.flatMap<WebhookFault>(({ id, fields }) => {
       const level = fields.Stufe === 'critical' ? 'critical' : fields.Stufe === 'error' ? 'error' : null;
       if (!level) return [];
       const quelle = typeof fields.Quelle === 'string' && fields.Quelle ? fields.Quelle : '';
@@ -282,11 +282,22 @@ export async function loadOpenErrorFaults(env: WebhookEnv, doFetch: typeof fetch
         ...(typeof fields.Workflow === 'string' && fields.Workflow ? { workflow: fields.Workflow } : {}),
       }];
     });
+    return { faults, truncated: result.truncated };
   } catch (error) {
     const status = typeof (error as { status?: unknown })?.status === 'number' ? (error as { status: number }).status : 0;
     logEvent('error', { ok: false, code: 'errors_unreadable', status });
     return null;
   }
+}
+
+/** Offene Fehler als Störungen für die Webhooks; null = nicht vollständig lesbar, dann gibt es keine Entwarnung. */
+export async function loadOpenErrorFaults(env: WebhookEnv, doFetch: typeof fetch): Promise<WebhookFault[] | null> {
+  const read = await readOpenErrors(env, doFetch);
+  if (!read?.truncated) return read && read.faults;
+  // Abgeschnittene Liste ist keine vollständige Sicht: wie ein Lesefehler behandeln, damit keine
+  // offenen Fehler fälschlich als erledigt und keine falschen Entwarnungen verschickt werden.
+  logEvent('error', { ok: false, code: 'errors_truncated' });
+  return null;
 }
 
 // ---- Zustellung, Wiederholung, Obergrenze, Telegram ---------------------------------------------------------
@@ -363,8 +374,7 @@ async function runEngineerWebhooksUnlocked(
   if (errorFaults === null) {
     for (const key of Object.keys(state.active)) {
       if (!key.startsWith('error:')) continue;
-      const item = state.active[key];
-      current.set(key, { key, level: item.level, system: item.system, link: item.link });
+      current.set(key, storedFault(key, state.active[key]));
     }
   } else {
     for (const fault of errorFaults) current.set(fault.key, fault);
@@ -373,8 +383,7 @@ async function runEngineerWebhooksUnlocked(
   // dieser Präfixe bleiben aktiv, damit keine falsche Entwarnung hinausgeht.
   for (const key of Object.keys(state.active)) {
     if (current.has(key) || !preservePrefixes.some((prefix) => key.startsWith(prefix))) continue;
-    const item = state.active[key];
-    current.set(key, { key, level: item.level, system: item.system, link: item.link });
+    current.set(key, storedFault(key, state.active[key]));
   }
 
   const result: WebhookDispatchResult = { delivered: 0, failed: 0, pending: 0, deferred: 0 };
@@ -402,7 +411,7 @@ async function runEngineerWebhooksUnlocked(
       link: fault.link,
     };
     if (!enqueue(order)) continue;
-    state.active[key] = { orderId: order.id, level: order.level, system: order.system, link: order.link };
+    state.active[key] = { orderId: order.id, level: order.level, system: order.system, link: order.link, time, workflow: fault.workflow };
   }
   // Entwarnung für alles, was nicht mehr vorliegt. Auch sie bleibt bei voller Warteschlange offen und wird im
   // nächsten Lauf erneut versucht; der aktive Eintrag wird erst nach erfolgreichem Einreihen entfernt.
@@ -423,7 +432,7 @@ async function runEngineerWebhooksUnlocked(
 
   await tracker?.open([...current.values()].flatMap((fault) => {
     const active = state.active[fault.key];
-    return active ? [{ ...fault, id: active.orderId, deliveredAt: active.deliveredAt }] : [];
+    return active ? [{ ...fault, time: fault.time ?? active.time, id: active.orderId, deliveredAt: active.deliveredAt }] : [];
   }));
   const deliveredIds: string[] = [];
 

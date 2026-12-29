@@ -158,7 +158,19 @@ jobs:
           # Fester Text: Anlass und Diagnose stehen nur in Voice Control.
           printf '%s\n' 'Automatischer Vorschlag von OpenCode für einen Codefehler (#844).' '' \
             'Nicht geprüft und nicht getestet; bitte Änderung und Prüfungen ansehen. Gemergt wird nur von Hand.' > "$RUNNER_TEMP/pr-body.md"
-          gh pr create --draft --base main --head "$BRANCH" --title "OpenCode: Vorschlag für einen Codefehler" --body-file "$RUNNER_TEMP/pr-body.md"
+          gh pr create --draft --base main --head "$BRANCH" --title "OpenCode: Vorschlag für einen Codefehler" --body-file "$RUNNER_TEMP/pr-body.md" || {
+            # Der Fehler kann nach dem Anlegen kommen: Nur löschen, wenn GitHub sicher keinen Pull Request dazu kennt.
+            sleep 15 # ein gerade angelegter Pull Request steht vielleicht noch nicht in der Liste
+            found=$(gh pr list --head "$BRANCH" --state all --json number --jq length) || found=unbekannt
+            if [ "$found" = 0 ]; then
+              # Kein verwaister öffentlicher Branch; der Patch liegt noch 3 Tage als Artefakt, ein Neustart legt einen neuen an.
+              git push --quiet origin --delete "$BRANCH" || echo "::warning::Der Branch ohne Pull Request konnte nicht gelöscht werden."
+            fi
+            if [ "$found" != 1 ]; then
+              echo "::error::Der Pull Request konnte nicht angelegt oder nicht bestätigt werden."
+              exit 1
+            fi
+          }
           if [ -z "${PUSH_TOKEN:-}" ]; then
             for wf in ci.yml security.yml dashboard.yml; do
               gh workflow run "$wf" --repo "$GH_REPO" --ref "$BRANCH" || echo "::warning::Workflow $wf konnte nicht gestartet werden."
