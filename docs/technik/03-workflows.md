@@ -21,7 +21,7 @@
 | Vorgabe im Code | Fehlt ein Schlüssel oder ist er leer, gilt ein Standard im Code. Welcher, steht in [`schema.md`](../../airtable/schema.md), „Config-Schlüssel“ |
 | Antwortform | Sub-Workflows und Webhooks antworten mit `{ok: true, data}` oder `{ok: false, error: {code, message}}` |
 | `onError: continueRegularOutput` | Der Fehler dieses einen Nodes bricht den Lauf nicht ab (zum Beispiel beim Versand eines Alerts) |
-| `retryOnFail: true` (#890) | n8n führt den Node bei einem Fehler bis zu dreimal aus, mit 1 s Abstand (Standard von n8n). Gilt in Dispatcher, Ergebnisabgleich, Mail senden und Alert für alle Lese-Nodes und für Schreiben, das man gefahrlos wiederholen kann (`update`, `upsert`). Nie für `create`, den Start eines Anrufs oder den Versand. Ausnahmen mit Grund: [`test_n8n_wiederholung.py`](../../agent/tests/test_n8n_wiederholung.py). Scheitern alle Versuche, bricht der Lauf ab wie bisher |
+| `retryOnFail: true` (#890) | n8n führt den Node bei einem Fehler bis zu dreimal aus, mit 1 s Abstand (Standard von n8n). Gilt in Dispatcher, Agent-Tools, Zahlung, Ergebnisabgleich, Mail senden und Alert für alle Lese-Nodes und für Schreiben, das man gefahrlos wiederholen kann (`update`, `upsert`). Nie für `create`, den Start eines Anrufs, den Versand oder Schreiben bei Stripe. Ausnahmen mit Grund: [`test_n8n_wiederholung.py`](../../agent/tests/test_n8n_wiederholung.py). Scheitern alle Versuche, bricht der Lauf ab wie bisher |
 | Absichtlicher Fehler | Ein Code-Node wirft einen Fehler, damit der Error-Workflow „Fehler-Stopp“ das Wählen abschaltet |
 | Upsert über einen Schlüssel | Schreiben mit `Call-ID`, `FU-ID` oder `Kurztext` als Schlüssel: eine Wiederholung ändert denselben Datensatz |
 

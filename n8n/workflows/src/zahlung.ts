@@ -43,7 +43,7 @@ const createInvoice = trigger({
 const invLoadConfig = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Invoice: load config', executeOnce: true, parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_CONFIG, returnAll: true, options: { fields: ['Schlüssel', 'Wert'] } }, credentials: AT },
+  config: { name: 'Invoice: load config', retryOnFail: true, executeOnce: true, parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_CONFIG, returnAll: true, options: { fields: ['Schlüssel', 'Wert'] } }, credentials: AT },
   output: [{ json: { id: 'recCONFIG00000001', 'Schlüssel': 'zahlungsziel_tage', 'Wert': '14' } }]
 });
 
@@ -51,7 +51,7 @@ const invFindOffer = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Invoice: find offer', executeOnce: true, alwaysOutputData: true,
+    name: 'Invoice: find offer', retryOnFail: true, executeOnce: true, alwaysOutputData: true,
     parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANGEBOTE, returnAll: false, limit: 1, filterByFormula: expr("{Angebot-ID}='{{ String($('Create invoice').first().json.angebot_id || '').replace(/'/g, '') }}'") },
     credentials: AT
   },
@@ -62,7 +62,7 @@ const invFindPayment = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Invoice: find payment', executeOnce: true, alwaysOutputData: true,
+    name: 'Invoice: find payment', retryOnFail: true, executeOnce: true, alwaysOutputData: true,
     parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ZAHLUNGEN, returnAll: true, filterByFormula: expr("FIND(',{{ String($('Create invoice').first().json.angebot_id || '').replace(/[',]/g, '') }},', ',' & ARRAYJOIN({Angebot}, ',') & ',')") },
     credentials: AT
   },
@@ -74,7 +74,7 @@ const invFindFollowup = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Invoice: find follow-up', executeOnce: true, alwaysOutputData: true,
+    name: 'Invoice: find follow-up', retryOnFail: true, executeOnce: true, alwaysOutputData: true,
     parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FU, returnAll: true, filterByFormula: expr("AND({Stufe}='payment_link', FIND(',{{ String($('Create invoice').first().json.angebot_id || '').replace(/[',]/g, '') }},', ',' & ARRAYJOIN({Angebot}, ',') & ','))"), options: { fields: ['FU-ID', 'Status', 'Empfänger'] } },
     credentials: AT
   },
@@ -85,7 +85,7 @@ const invFindLead = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Invoice: get lead', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput',
+    name: 'Invoice: get lead', retryOnFail: true, executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput',
     parameters: { resource: 'record', operation: 'get', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, id: expr("{{ (($('Invoice: find offer').first().json.fields || $('Invoice: find offer').first().json)['Lead'] || [''])[0] }}") },
     credentials: AT
   },
@@ -97,7 +97,7 @@ const invFindLeadOffers = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Invoice: find lead offers', executeOnce: true, alwaysOutputData: true,
+    name: 'Invoice: find lead offers', retryOnFail: true, executeOnce: true, alwaysOutputData: true,
     parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANGEBOTE, returnAll: true, filterByFormula: expr("OR(FALSE(){{ [].concat(($('Invoice: get lead').first().json.fields || $('Invoice: get lead').first().json)['Angebote'] || []).map((id) => \", RECORD_ID()='\" + id + \"'\").join('') }})"), options: { fields: ['Angebot-ID', 'Gesendet am'] } },
     credentials: AT
   },
@@ -218,7 +218,7 @@ const invFind = node({
   type: 'n8n-nodes-base.httpRequest',
   version: 4.2,
   config: {
-    name: 'Stripe: find invoices',
+    name: 'Stripe: find invoices', retryOnFail: true,
     parameters: { method: 'GET', url: expr("{{ $('Invoice: prepare').first().json.lookup_url }}"), authentication: 'predefinedCredentialType', nodeCredentialType: 'stripeApi', options: { pagination: STRIPE_PAGES } },
     credentials: STRIPE
   },
@@ -405,7 +405,7 @@ const invRecheck = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Invoice: recheck payment', executeOnce: true, alwaysOutputData: true,
+    name: 'Invoice: recheck payment', retryOnFail: true, executeOnce: true, alwaysOutputData: true,
     parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ZAHLUNGEN, returnAll: false, limit: 5, filterByFormula: expr("{Zahlungs-Ref}='{{ String($('Invoice: finalized').first().json.id || '').replace(/[^A-Za-z0-9_]/g, '') }}'"), options: { fields: ['Zahlungs-Ref', 'Status'] } },
     credentials: AT
   },
@@ -456,7 +456,7 @@ const invStorePayment = node({
   version: 2.2,
   // #522 (M15): Upsert über Zahlungs-Ref (= Stripe-Rechnungs-ID). Zwei gleiche Läufe für dasselbe Angebot bekommen von Stripe
   // dieselbe Rechnung (Idempotency-Key) und schreiben dieselbe Zeile, statt zwei Zeilen mit gleicher Ref anzulegen.
-  config: { name: 'Invoice: store payment', parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_ZAHLUNGEN, columns: REF_MATCH, options: { typecast: true } }, credentials: AT }
+  config: { name: 'Invoice: store payment', retryOnFail: true, parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_ZAHLUNGEN, columns: REF_MATCH, options: { typecast: true } }, credentials: AT }
 });
 
 const invOfferPayload = node({
@@ -468,7 +468,7 @@ const invOfferPayload = node({
 const invUpdateOffer = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Invoice: update offer', parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_ANGEBOTE, columns: ID_MATCH, options: { typecast: true } }, credentials: AT }
+  config: { name: 'Invoice: update offer', retryOnFail: true, parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_ANGEBOTE, columns: ID_MATCH, options: { typecast: true } }, credentials: AT }
 });
 
 const invLeadPayload = node({
@@ -490,7 +490,7 @@ const invLeadNeeded = ifElse({
 const invUpdateLead = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Invoice: update lead', parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, columns: ID_MATCH, options: { typecast: true } }, credentials: AT }
+  config: { name: 'Invoice: update lead', retryOnFail: true, parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, columns: ID_MATCH, options: { typecast: true } }, credentials: AT }
 });
 
 const invResult = node({
@@ -563,7 +563,7 @@ const invFuPayload = node({
 const invStoreFu = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Invoice: store follow-up', parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FU, columns: FU_MATCH, options: { typecast: true } }, credentials: AT }
+  config: { name: 'Invoice: store follow-up', retryOnFail: true, parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FU, columns: FU_MATCH, options: { typecast: true } }, credentials: AT }
 });
 
 const invSendOk = ifElse({
@@ -580,7 +580,7 @@ const invSendLogPayload = node({
 const invSendLog = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Invoice: write send log', parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: LOG_MATCH, options: { typecast: true } }, credentials: AT }
+  config: { name: 'Invoice: write send log', retryOnFail: true, parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: LOG_MATCH, options: { typecast: true } }, credentials: AT }
 });
 
 const invBlocked = ifElse({
@@ -597,7 +597,7 @@ const invBlockLogPayload = node({
 const invBlockLog = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Invoice: write block log', parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: LOG_MATCH, options: { typecast: true } }, credentials: AT }
+  config: { name: 'Invoice: write block log', retryOnFail: true, parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: LOG_MATCH, options: { typecast: true } }, credentials: AT }
 });
 
 // =====================================================================
@@ -728,7 +728,7 @@ const fetchEvent = node({
   type: 'n8n-nodes-base.httpRequest',
   version: 4.2,
   config: {
-    name: 'Stripe: fetch event',
+    name: 'Stripe: fetch event', retryOnFail: true,
     notes: 'Zweite Prüfung nach der Signatur: das Event wird mit dem eigenen API-Schlüssel bei Stripe abgefragt. Gefälschte IDs gibt es dort nicht (404).',
     parameters: {
       method: 'GET', url: expr("https://api.stripe.com/v1/events/{{ $json.event_id }}"), authentication: 'predefinedCredentialType', nodeCredentialType: 'stripeApi',
@@ -784,7 +784,7 @@ const whFindPayment = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Webhook: find payment', executeOnce: true, alwaysOutputData: true,
+    name: 'Webhook: find payment', retryOnFail: true, executeOnce: true, alwaysOutputData: true,
     parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ZAHLUNGEN, returnAll: false, limit: 5, filterByFormula: expr("{Zahlungs-Ref}='{{ String($('Verify event').first().json.object.id || '').replace(/[^A-Za-z0-9_]/g, '') }}'") },
     credentials: AT
   },
@@ -860,7 +860,7 @@ const whPaymentPayload = node({
 const whUpdatePayment = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Webhook: update payment', parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_ZAHLUNGEN, columns: ID_MATCH, options: { typecast: true } }, credentials: AT }
+  config: { name: 'Webhook: update payment', retryOnFail: true, parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_ZAHLUNGEN, columns: ID_MATCH, options: { typecast: true } }, credentials: AT }
 });
 
 const whOfferPayload = node({
@@ -872,7 +872,7 @@ const whOfferPayload = node({
 const whUpdateOffer = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Webhook: update offer', parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_ANGEBOTE, columns: ID_MATCH, options: { typecast: true } }, credentials: AT }
+  config: { name: 'Webhook: update offer', retryOnFail: true, parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_ANGEBOTE, columns: ID_MATCH, options: { typecast: true } }, credentials: AT }
 });
 
 const whLeadPayload = node({
@@ -884,7 +884,7 @@ const whLeadPayload = node({
 const whUpdateLead = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Webhook: update lead', parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, columns: ID_MATCH, options: { typecast: true } }, credentials: AT }
+  config: { name: 'Webhook: update lead', retryOnFail: true, parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, columns: ID_MATCH, options: { typecast: true } }, credentials: AT }
 });
 
 const whMismatchPayload = node({
@@ -896,7 +896,7 @@ const whMismatchPayload = node({
 const whUpdateMismatch = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Webhook: mark mismatch', parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_ZAHLUNGEN, columns: ID_MATCH, options: { typecast: true } }, credentials: AT }
+  config: { name: 'Webhook: mark mismatch', retryOnFail: true, parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_ZAHLUNGEN, columns: ID_MATCH, options: { typecast: true } }, credentials: AT }
 });
 
 const whLogPayload = node({
@@ -908,7 +908,7 @@ const whLogPayload = node({
 const whLog = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Webhook: write log', parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: LOG_MATCH, options: { typecast: true } }, credentials: AT }
+  config: { name: 'Webhook: write log', retryOnFail: true, parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: LOG_MATCH, options: { typecast: true } }, credentials: AT }
 });
 
 const whIsMismatch = ifElse({
@@ -937,7 +937,7 @@ const dailyOpen = node({
   type: 'n8n-nodes-base.httpRequest',
   version: 4.2,
   config: {
-    name: 'Stripe: open invoices',
+    name: 'Stripe: open invoices', retryOnFail: true,
     parameters: { method: 'GET', url: 'https://api.stripe.com/v1/invoices?status=open&limit=100', authentication: 'predefinedCredentialType', nodeCredentialType: 'stripeApi', options: { pagination: STRIPE_PAGES } },
     credentials: STRIPE
   },
@@ -948,7 +948,7 @@ const dailyPending = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Daily: pending payments', executeOnce: true, alwaysOutputData: true,
+    name: 'Daily: pending payments', retryOnFail: true, executeOnce: true, alwaysOutputData: true,
     parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ZAHLUNGEN, returnAll: true, filterByFormula: "{Status}='pending'", options: { fields: ['Zahlungs-Ref', 'Betrag erwartet', 'Lead', 'Testdaten'] } },
     credentials: AT
   },
@@ -978,7 +978,7 @@ const dailyInvoices = node({
   type: 'n8n-nodes-base.httpRequest',
   version: 4.2,
   config: {
-    name: 'Stripe: pending invoices',
+    name: 'Stripe: pending invoices', retryOnFail: true,
     notes: 'Eine Anfrage je offener Zahlung, höchstens 10 je Sekunde. Fehler brechen nicht ab: „Daily: build log“ meldet jede Zahlung ohne lesbare Rechnung.',
     parameters: {
       method: 'GET', url: expr('https://api.stripe.com/v1/invoices/{{ $json.ref }}'), authentication: 'predefinedCredentialType', nodeCredentialType: 'stripeApi',
@@ -1032,7 +1032,7 @@ return out;`
 const dailyLog = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Daily: write log', parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: LOG_MATCH, options: { typecast: true } }, credentials: AT }
+  config: { name: 'Daily: write log', retryOnFail: true, parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: LOG_MATCH, options: { typecast: true } }, credentials: AT }
 });
 
 const note = sticky('## StepSales – Zahlung (#20)\nA) Sub-Workflow „Create invoice“: Angebot → Stripe-Rechnung (send_invoice, Zahlungsziel Config.zahlungsziel_tage, Online-Bezahlseite) → Zahlungen pending, Angebot/Lead payment_pending → Stripe verschickt die Rechnung (/send) → Follow-ups payment_link sent/failed. Nur mit Config.payment_enabled = true. Sperren vor jedem Stripe-Aufruf: DNC, Testbetrieb (nur Testdaten), Rechnungsanschrift am Lead vollständig (ADR-0024, ADR-0025). Vor dem Anlegen sucht der Lauf eine vorhandene Rechnung zum Angebot und führt sie weiter (#889).\nB) Webhook /webhook/stepsales-stripe: erst Signatur (Stripe-Signature über den Rohtext, höchstens 5 Minuten alt, Credential „StepSales Stripe Webhook Test“), dann Abfrage des Events bei Stripe, nur invoice.paid, Betrag = erwartet, Idempotenz über Stripe Event-ID → paid (erst Angebot und Lead, die Zahlung zuletzt). Einziger Weg zu paid (ADR-0006).\nC) Täglich: überfällige Rechnungen und bezahlte ohne Webhook → Fehler-Log. Bucht nie.', [createInvoice, stripeWebhook, daily], { color: 4 });

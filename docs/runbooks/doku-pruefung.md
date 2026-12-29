@@ -16,7 +16,7 @@ keine Schreibzugriffe auf n8n, Airtable, LiveKit oder Stripe.
 | Pflicht-Folgestellen nach geänderten Dateien | `agent/tests/doku_regeln.py` | eigener Schritt im bestehenden CI-Job „Tests und ruff (agent, n8n-Code-Nodes)“, bei jedem PR und wenn `opencode.yml` die CI nach einem eigenen Push per `workflow_dispatch` neu startet; nicht bei Push auf `main` |
 | Alle Agent-Tools stehen in der Tool-Tabelle von `docs/PLAN.md` | `agent/tests/test_doku_werte.py` | pytest |
 
-Die vier Pflichtprüfungen aus [`SECURITY.md`](../../SECURITY.md), Abschnitt „Schutz von `main`“,
+Die fünf Pflichtprüfungen aus [`SECURITY.md`](../../SECURITY.md), Abschnitt „Schutz von `main`“,
 behalten ihre Namen. Der Doku-Schritt läuft im selben Job wie pytest; ein Fehler macht diesen
 Pflichtcheck rot.
 

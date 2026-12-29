@@ -52,7 +52,7 @@ Stand 2026-12-02, 16:38 CET, bei GitHub nachgelesen. Entscheidungen des Owners v
 Was daraus folgt:
 
 - **Rote Prüfung heißt: kein Merge, für niemanden.** Das gilt auch, wenn die Abhängigkeitsprüfung wegen einer neu veröffentlichten Lücke rot wird, ohne dass jemand etwas geändert hat. Dann kommt zuerst ein PR, der die Lücke behebt.
-- **Namen der Prüfungen nicht nebenbei ändern.** Die Regel kennt die vier Prüfungen aus den Workflows über ihren Namen (das Feld `name` der Jobs in `.github/workflows/security.yml` und `ci.yml`). Wer einen Namen ändert oder einen Job entfernt, blockiert damit jeden PR, auch den eigenen: GitHub wartet dann auf eine Prüfung, die nie läuft. Vorher mit dem Owner abstimmen; er passt den Regelsatz an.
+- **Namen der Prüfungen nicht nebenbei ändern.** Die Regel kennt die vier Prüfungen aus den Workflows und dazu Graphify über ihren Namen (das Feld `name` der Jobs in `.github/workflows/security.yml` und `ci.yml`). Wer einen Namen ändert oder einen Job entfernt, blockiert damit jeden PR, auch den eigenen: GitHub wartet dann auf eine Prüfung, die nie läuft. Vorher mit dem Owner abstimmen; er passt den Regelsatz an.
 - **Die Dashboard-Prüfung ist bewusst keine Pflicht.** Sie läuft nur bei Änderungen unter `dashboard/` und würde sonst jeden anderen PR blockieren.
 - **Notausgang:** Der Owner kann den Regelsatz in den Einstellungen ändern oder abschalten. Niemand sonst.
 - **Kein Mensch liest zwingend gegen.** Die Prüfungen finden kaputte Tests, Schlüssel im Code und bekannte Lücken, aber keine fachlichen Fehler. Die Freigaben aus AGENTS.md §4 („bestätige“ des Owners oder von Adel vor Deploy, Aktivieren, Schreiben in Produktions-Airtable) gelten unabhängig davon und werden von GitHub nicht durchgesetzt.
