@@ -233,7 +233,7 @@ def on_session_close(ev: Any, technical: dict[str, str]) -> None:
 
 
 def fallback_outcome(technical: dict[str, str], state: CallState) -> tuple[str, str]:
-    """Ergebnis, wenn das Modell keins gespeichert hat: Sperrwunsch, dann Zusagen, dann Technik."""
+    """Ergebnis, wenn das Modell keins gespeichert hat: Sperrwunsch, Zusagen, Absagen, Technik."""
     if technical.get("human_requested"):
         state.human_requested = True  # geht unten in _report_technical_outcome mit (#637)
     if state.dnc_requested and state.outcome != "dnc_requested":
@@ -252,6 +252,9 @@ def fallback_outcome(technical: dict[str, str], state: CallState) -> tuple[str, 
         return "offer_promised", note + "Angebot gesendet"
     if state.human_requested:
         return "callback_agreed", note + "Person möchte einen Menschen sprechen"
+    if state.refusal_outcome:
+        # #906: Absage vor dem Speichern gemerkt; Speichern gestört, Person legt auf
+        return state.refusal_outcome, note + "Absage gemeldet, Speichern fehlgeschlagen"
     if technical.get("hung_up") and technical["outcome"] == "failed":
         # wie besetzt/abgelehnt: neuer Versuch nach ADR-0016 (Entscheidung Denis, 2026-12-22)
         reason = "Person hat aufgelegt, kein Ergebnis gespeichert"
