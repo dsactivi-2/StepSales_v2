@@ -16,7 +16,7 @@ export function resetInflightForTests(): void {
 }
 
 /** Ergebnis des fremden Abrufs (oder sein Fehler) oder TIMED_OUT, wenn er in der Wartezeit nicht fertig wird. */
-async function waitFor<T>(result: Promise<T>, waitMs: number): Promise<T | typeof TIMED_OUT> {
+export async function waitFor<T>(result: Promise<T>, waitMs: number): Promise<T | typeof TIMED_OUT> {
   let timer: ReturnType<typeof setTimeout> | null = null;
   const timeout = new Promise<typeof TIMED_OUT>((resolve) => { timer = setTimeout(() => resolve(TIMED_OUT), waitMs); });
   try {

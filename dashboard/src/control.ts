@@ -31,7 +31,8 @@ export function hardLimitOf(value: string | null | undefined): number {
 
 export type ControlRequest =
   | { action: 'dial_enabled'; value: boolean }
-  | { action: 'max_parallel_calls'; value: number }
+  /** `seen` (#846, Seite „Anrufzeiten und Leitungen“): Text, den die Person gesehen hat; passt er nicht mehr, gilt 409 conflict. */
+  | { action: 'max_parallel_calls'; value: number; seen?: string }
   | { action: 'campaign_status'; id: string; value: 'Aktiv' | 'Pausiert' }
   | { action: 'scraping'; id: string; value: boolean }
   | { action: 'hormones_enabled'; value: boolean };
@@ -79,8 +80,9 @@ export function parseControl(body: unknown): ControlRequest | ReviewRequest | st
       // das Dashboard ein gleichzeitiges Ausschalten nie aufhebt; das sichert jetzt die Prüfung nach dem Einschalten.
       return typeof b.value === 'boolean' ? { action: 'dial_enabled', value: b.value } : 'bad_value';
     case 'max_parallel_calls':
+      if (b.seen !== undefined && typeof b.seen !== 'string') return 'bad_seen';
       return Number.isInteger(b.value) && (b.value as number) >= 0 && (b.value as number) <= HARD_LIMIT_MAX
-        ? { action: 'max_parallel_calls', value: b.value as number }
+        ? { action: 'max_parallel_calls', value: b.value as number, ...(b.seen === undefined ? {} : { seen: b.seen }) }
         : 'bad_value';
     case 'campaign_status':
       if (typeof b.id !== 'string' || !RECORD_ID.test(b.id)) return 'bad_id';
@@ -192,10 +194,10 @@ export function writer(env: ControlEnv, doFetch: typeof fetch, pace?: () => Prom
 }
 
 /** Alle Zeilen eines Schlüssels. Der Dispatcher nimmt bei doppeltem Schlüssel die letzte gelesene Zeile. */
-const configRowsOf = (rows: Rec[], key: string): Rec[] => rows.filter((r) => r.fields['Schlüssel'] === key);
+export const configRowsOf = (rows: Rec[], key: string): Rec[] => rows.filter((r) => r.fields['Schlüssel'] === key);
 const rowValue = (r: Rec): string => (typeof r.fields['Wert'] === 'string' ? (r.fields['Wert'] as string).trim() : '');
 
-const configValue = (rows: Rec[], key: string): { id: string; value: string } | null => {
+export const configValue = (rows: Rec[], key: string): { id: string; value: string } | null => {
   const matches = rows.filter((r) => r.fields['Schlüssel'] === key);
   // Doppelte Schlüssel sind nicht eindeutig: nicht schreiben.
   if (matches.length !== 1) return null;
@@ -247,6 +249,7 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
           dialBefore = { id: row.id, desc: String(rec?.fields['Beschreibung'] ?? '') };
         }
       } else {
+        if (req.seen !== undefined && req.seen !== row.value) return fail(409, 'conflict');
         // Die Grenze muss eindeutig sein: fehlt der Schlüssel, steht er doppelt oder ist er keine Zahl, wird nicht geschrieben.
         const hard = configValue(rows, 'max_parallel_hard_limit');
         if (!hard || !/^\d+$/.test(hard.value)) return fail(409, 'hard_limit_unclear');

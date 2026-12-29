@@ -13,10 +13,11 @@ import { buildSummary } from './summary.ts';
 import { parseWatchAction, runWatch, runWatchAction, type WatchEnv } from './watch.ts';
 import { buildStatus, type StatusEnv } from './status.ts';
 import type { Lang, Raw, Scope, WatchStore } from './types.ts';
-import { handleOpenProposals, handlePage, invalidatePricingCache, invalidateScheduleCache, invalidateTextsCache, resetPagesForTests, type PageSource } from './page-routes.ts';
+import { handleOpenProposals, handlePage, invalidatePricingCache, invalidateScheduleCache, invalidateSettingsCache, invalidateTextsCache, resetPagesForTests, type PageSource } from './page-routes.ts';
 import { parseScheduleAction, runScheduleAction } from './schedule.ts';
 import { parsePricingAction, runPricingUpdate, type PricingEnv } from './pricing.ts';
 import { parseTextAction, runTextAction, type TextEnv } from './texts.ts';
+import { parseSettingsAction, runSettingsAction, settingsInOrder } from './settings.ts';
 import { INFLIGHT_WAIT_MS, shareInflight } from './inflight.ts';
 import { loadSetup, resetSetupForTests, type SetupEnv } from './setup.ts';
 
@@ -329,13 +330,28 @@ async function control(request: Request, env: Env, deps: Deps, viewer: string): 
     }
     return json(result, result.ok ? 200 : result.status);
   }
+  // #846: Anrufzeiten, Sperrtage und Versuche aus Config; feste Liste in settings.ts, gleicher Schutz wie die Schalter.
+  if (actionName === 'settings_save') {
+    const action = parseSettingsAction(body);
+    if (typeof action === 'string') return json({ ok: false, code: action }, 400);
+    const result = await settingsInOrder(deps.inflightWaitMs ?? INFLIGHT_WAIT_MS,
+      () => runSettingsAction(action, env as unknown as Parameters<typeof runSettingsAction>[1], viewer, now, deps.fetchImpl ?? fetch));
+    log(result.ok ? 'log' : 'error', { message: 'settings', viewer, keys: Object.keys(action.values), ...(result.ok ? { changed: result.changed } : { code: result.code }) });
+    // Auch nach einem Fehler: Bei conflict oder unklarem Ausgang ist der gemerkte Stand alt.
+    invalidateSettingsCache();
+    if (result.ok && result.changed) markStale();
+    return json(result, result.ok ? 200 : result.status);
+  }
   const parsed = parseControl(body);
   if (typeof parsed === 'string') return json({ ok: false, code: parsed }, 400);
   const writeEnv = env as unknown as Parameters<typeof runControl>[1];
   const doFetch = deps.fetchImpl ?? fetch;
   const result = parsed.action === 'review'
     ? await runReview(parsed, writeEnv, viewer, now, doFetch, deps.sleep)
-    : await runControl(parsed, writeEnv, viewer, now, doFetch, deps.sleep);
+    : parsed.action === 'max_parallel_calls' && parsed.seen !== undefined // Seite „Anrufzeiten und Leitungen“ (#846)
+      ? await settingsInOrder(deps.inflightWaitMs ?? INFLIGHT_WAIT_MS, () => runControl(parsed, writeEnv, viewer, now, doFetch, deps.sleep))
+      : await runControl(parsed, writeEnv, viewer, now, doFetch, deps.sleep);
+  if (parsed.action === 'max_parallel_calls') invalidateSettingsCache();
   log(result.ok ? 'log' : 'error', { message: 'control', viewer, action: parsed.action, ...(result.ok ? { changed: result.changed, logged: result.logged } : { code: result.code }) });
   if (!result.ok) {
     // #288: Der Lead steht nicht mehr so da, wie die Liste ihn zeigt: beim nächsten Abruf frisch lesen.

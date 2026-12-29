@@ -55,6 +55,7 @@
         <div class="nav-group">
           <p class="nav-heading" data-i18n="nav.group.settings">Einstellungen</p>
           <a href="#texts" data-page="texts" data-i18n="nav.texts">Texte</a>
+          <a href="#settings" data-page="settings" data-i18n="nav.settings">Anrufzeiten und Leitungen</a>
         </div>
         <div class="nav-group">
           <p class="nav-heading" data-i18n="nav.group.tech">Technik</p>
@@ -92,6 +93,10 @@
         <a href="#leads" data-subpage="leads" data-i18n="nav.leads">Leads</a>
         <a href="#schedule" data-subpage="schedule" data-i18n="nav.schedule">Termine</a>
         <a href="#pricing" data-subpage="pricing" data-i18n="nav.pricing">Preise und Ablauf</a>
+      </nav>
+      <nav class="subnav" id="subnav-settings" data-i18n-aria="nav.group.settings" hidden>
+        <a href="#texts" data-subpage="texts" data-i18n="nav.texts">Texte</a>
+        <a href="#settings" data-subpage="settings" data-i18n="nav.settings">Anrufzeiten und Leitungen</a>
       </nav>
       <nav class="subnav" id="subnav-tech" data-i18n-aria="nav.group.tech" hidden>
         <a href="#scraping" data-subpage="scraping" data-i18n="nav.scraping">Lead-Suche</a>
@@ -716,6 +721,15 @@
         </section>
       </main>
 
+      <main id="page-settings" hidden>
+        <section class="card">
+          <h2 data-i18n="settings.title">Anrufzeiten und Leitungen</h2>
+          <p class="card-sub" data-i18n="settings.sub">Wann und wie oft angerufen wird. Jede Änderung fragt nach und wird zuerst im Fehler-Log protokolliert. Sie gilt für alle Anrufe; der Filter Alle / Echtdaten / Testdaten ändert hier nichts.</p>
+          <p class="note" id="settings-status" aria-live="polite"></p>
+          <div id="settings-rows"></div>
+        </section>
+      </main>
+
       <main id="page-scraping" hidden>
         <section class="card">
           <h2 data-i18n="scrape.title">Lead-Suche</h2>
@@ -960,7 +974,7 @@
     <a href="#campaigns" data-area="sales"><span class="bottom-icon" aria-hidden="true">◆</span><span data-i18n="nav.sales">Verkauf</span></a>
     <a href="#calls" data-area="talks"><span class="bottom-icon" aria-hidden="true">☎</span><span data-i18n="nav.talks">Gespräche</span></a>
     <a href="#evaluation" data-area="reports"><span class="bottom-icon" aria-hidden="true">▤</span><span data-i18n="nav.reports">Auswertung</span></a>
-    <a href="#texts" data-area="settings"><span class="bottom-icon" aria-hidden="true">✎</span><span data-i18n="nav.texts">Texte</span></a>
+    <a href="#texts" data-area="settings"><span class="bottom-icon" aria-hidden="true">✎</span><span data-i18n="nav.settingsArea">Einstel­lungen</span></a>
     <a href="#alerts" data-area="tech"><span class="bottom-icon" aria-hidden="true">⚙</span><span data-i18n="nav.tech">Technik</span></a>
   </nav>
 

@@ -7,6 +7,7 @@ import { before, beforeEach, test } from 'node:test';
 import vm from 'node:vm';
 
 import { handle, resetStateForTests } from '../src/index.ts';
+import { parseSettingsAction } from '../src/settings.ts';
 import { makeEnv, makeKeys, mockAirtable, type Keys } from './helpers.ts';
 
 const START = new Date('2026-12-01T09:00:00.000Z');
@@ -63,9 +64,9 @@ function boot(options: { hash?: string; withPages?: boolean; respond?: Respond; 
     return elements.get(id);
   };
   // Wie in index.html: alle Bereiche sind zu Beginn verborgen.
-  for (const id of ['content', 'page-campaigns', 'page-leads', 'page-schedule', 'page-pricing', 'page-calls', 'page-evaluation', 'page-texts', 'page-scraping', 'page-alerts', 'page-jobgroups', 'page-setup', 'lead-detail', 'call-transcript']) byId(id).hidden = true;
+  for (const id of ['content', 'page-campaigns', 'page-leads', 'page-schedule', 'page-pricing', 'page-calls', 'page-evaluation', 'page-texts', 'page-settings', 'page-scraping', 'page-alerts', 'page-jobgroups', 'page-setup', 'lead-detail', 'call-transcript']) byId(id).hidden = true;
   const nav = fakeElement();
-  const links = ['overview', 'campaigns', 'leads', 'schedule', 'pricing', 'calls', 'evaluation', 'texts', 'scraping', 'alerts', 'jobgroups', 'setup'].map((page) => Object.assign(fakeElement(), { dataset: { page } }));
+  const links = ['overview', 'campaigns', 'leads', 'schedule', 'pricing', 'calls', 'evaluation', 'texts', 'settings', 'scraping', 'alerts', 'jobgroups', 'setup'].map((page) => Object.assign(fakeElement(), { dataset: { page } }));
   const errors: unknown[][] = [];
   const fetched: string[] = [];
   const intervals: number[] = [];
@@ -87,7 +88,8 @@ function boot(options: { hash?: string; withPages?: boolean; respond?: Respond; 
       createElement: (tag: string) => {
         const node = Object.assign(fakeElement(), { tagName: String(tag).toLowerCase() });
         const set = node.setAttribute.bind(node);
-        node.setAttribute = (name: string, value: string) => { set(name, value); if (name === 'id') elements.set(String(value), node); };
+        (node as any).focus = () => { context.document.activeElement = node; };
+        node.setAttribute = (name: string, value: string) => { set(name, value); if (name === 'id') { node.id = String(value); elements.set(node.id, node); } };
         return node;
       },
       createTextNode: (text: string) => ({ textContent: text, children: [] }),
@@ -1469,4 +1471,69 @@ test('Termine: Seite lädt Termine und Follow-ups und zeigt das Formular', async
   assert.ok(ui.fetched.some((path) => path.startsWith('/api/schedule?scope=')), ui.fetched.join(' '));
   assert.ok(textOf(ui.byId('schedule-appointments')).includes('Keine Termine.'), textOf(ui.byId('schedule-appointments')));
   assert.ok(textOf(ui.byId('schedule-followups')).includes('Keine Follow-ups.'), textOf(ui.byId('schedule-followups')));
+});
+
+// ---- Seite „Anrufzeiten und Leitungen“ (#846) ----
+
+test('Anrufzeiten und Leitungen: getippte Werte überstehen den Takt, das Fenster geht als Paar, conflict zeigt den neuen Stand', async () => {
+  const entry = (key: string, value: string, state = 'ok') => ({ key, state, value });
+  let response = {
+    page: 'settings', scope: 'all', dataAt: START.toISOString(), truncated: [], writable: true, viewer: 'denis@example.com', source: { ok: true, stale: false, code: '', status: 0 },
+    settings: [entry('call_days', '1,2,3,4,5'), entry('call_window_start', '9:00'), entry('call_window_end', '17:00'), entry('sperrtage', ''), entry('max_parallel_calls', '1'), entry('max_attempts', '', 'missing')],
+  };
+  const ui = boot({ hash: '#settings', respond: (path) => (path.startsWith('/api/settings') ? jsonResponse(200, response) : undefined) });
+  await ui.settled();
+  const text = () => textOf(ui.byId('settings-rows'));
+  assert.equal(ui.byId('page-settings').hidden, false);
+  assert.ok(text().includes('Zeile „max_attempts“') && !ui.run("$('settings-save-max_attempts').textContent"), text());
+  assert.equal(ui.byId('settings-call_window_start').value, '09:00');
+  ui.run('var sent = []; var answer = { key: "control.done" }; postControl = async (body) => { sent.push(JSON.stringify(body)); return answer; };');
+  const type = (id: string, value: string) => { const input = ui.byId(id); input.value = value; for (const listener of input.listeners.input) listener(); };
+
+  type('settings-call_window_end', '16:00');
+  const input = ui.byId('settings-call_window_end');
+  ui.run('load()');
+  await ui.settled();
+  assert.equal(ui.byId('settings-call_window_end'), input, 'gleicher Stand: das Feld bleibt samt Fokus stehen');
+  ui.run('answer = { key: "control.failed", params: { code: "window_order_invalid" } }');
+  const button = ui.byId('settings-save-call_window_start');
+  button.focus();
+  button.click();
+  button.click();
+  assert.deepEqual([ui.byId('settings-status').textContent, button.disabled], ['Wird gespeichert …', false]);
+  await ui.settled();
+  assert.equal(ui.run('sent.length'), 1, 'ein zweiter Klick während des Speicherns zählt nicht');
+  assert.equal(ui.byId('settings-save-call_window_start'), button, 'nach einer Ablehnung bleibt der Knopf samt Fokus stehen');
+  // Airtable: 9:00. Gesendet wird die Schreibweise, die der echte Worker annimmt; `seen` bleibt der Rohwert.
+  assert.equal(typeof parseSettingsAction({ ...JSON.parse(ui.run('sent[0]')), confirm: true }), 'object');
+  assert.deepEqual(JSON.parse(ui.run('sent[0]')), { action: 'settings_save', values: { call_window_start: '09:00', call_window_end: '16:00' }, seen: { call_window_start: '9:00', call_window_end: '17:00' } });
+  assert.ok(ui.byId('settings-status').textContent.includes('mindestens 17 Minuten'));
+  assert.equal(ui.byId('settings-call_window_end').value, '16:00', 'nach einer Ablehnung bleibt das Getippte stehen');
+
+  response = { ...response, settings: response.settings.map((s) => (s.key === 'call_window_end' ? { ...s, value: '15:00' } : s)) };
+  ui.run('answer = { key: "control.failed", params: { code: "conflict" } }');
+  ui.byId('settings-save-call_window_start').click();
+  await ui.settled();
+  assert.ok(ui.byId('settings-status').textContent.includes('inzwischen geändert'));
+  assert.equal(ui.byId('settings-call_window_end').value, '15:00');
+  assert.notEqual(ui.byId('settings-save-call_window_start'), button);
+  assert.equal(ui.run("document.activeElement === $('settings-save-call_window_start')"), true, 'der neu gezeichnete Knopf hat den Fokus');
+
+  ui.run('answer = { key: "control.done" }');
+  type('settings-max_parallel_calls', '2');
+  ui.byId('settings-save-max_parallel_calls').click();
+  await ui.settled();
+  assert.deepEqual(JSON.parse(ui.run('sent.at(-1)')), { action: 'max_parallel_calls', value: 2, seen: '1' });
+  // Die Meldung gilt nur bis zur nächsten Eingabe oder bis zum Seitenwechsel.
+  assert.equal(ui.byId('settings-status').textContent, 'Gespeichert und protokolliert.');
+  type('settings-sperrtage', '2027-01-04');
+  ui.run('window.confirm = () => false');
+  ui.byId('settings-save-sperrtage').click();
+  assert.equal(ui.byId('settings-status').textContent, 'Neue Werte gelten ab dem nächsten Lauf des Dispatchers.');
+  assert.equal(ui.byId('settings-sperrtage').value, '2027-01-04');
+  ui.run('view.settingsMessage = { key: "control.done" }');
+  ui.goto('#overview');
+  assert.equal(ui.run('view.settingsMessage'), null);
+  await ui.settled();
+  assert.deepEqual(ui.errors, []);
 });
