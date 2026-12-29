@@ -1,10 +1,10 @@
 # 06 Preise der Kanäle ändern
 
-- **Stand:** 2026-12-22, `main` `5351388`. Preise und Häkchen der aktiven Kanäle an diesem Tag in Airtable gelesen, nichts geändert.
+- **Stand:** 2026-12-22, `main` `5351388`. Preise und Häkchen der aktiven Kanäle an diesem Tag in Airtable gelesen, nichts geändert. Der Weg über Voice Control ist vom 2026-12-29, am Quelltext geprüft.
 - **Für wen:** Denis. Preise legt nur er fest ([Handbuch, „Wer darf was“](README.md#wer-darf-was)).
 - **Dauer der Testpreise:** bis zum ersten echten Kunden (Entscheidung Denis, 2026-12-22, 13:27 Uhr, #460).
 
-**Kurz:** Du änderst eine Zahl in Airtable. Mehr ist nicht nötig, kein Code und kein Deploy. Die Agentin verkauft zu dieser Zahl. Rabatt gibt sie nur, wenn die Kampagne einen hat (`Aktionen`) und der Kanal ihn erlaubt (`Max Rabatt %`), und nie unter unseren Einkaufspreis.
+**Kurz:** Du änderst eine Zahl, in Airtable oder in Voice Control. Mehr ist nicht nötig, kein Code und kein Deploy. Die Agentin verkauft zu dieser Zahl. Rabatt gibt sie nur, wenn die Kampagne einen hat (`Aktionen`) und der Kanal ihn erlaubt (`Max Rabatt %`), und nie unter unseren Einkaufspreis.
 
 ## Wo die Preise stehen
 
@@ -26,6 +26,8 @@ Airtable → Base **StepSales** → Tabelle **Kanäle**. Jede Zeile ist ein Kana
 3. In `Verkaufspreis netto` die neue Zahl eintragen, ohne Mehrwertsteuer.
 4. Prüfen: Die Zahl ist mindestens so hoch wie `Einkauf netto`. Sonst wird der Kanal nicht mehr angeboten.
 5. Enter drücken. Airtable speichert sofort. Vertippt? Die alte Zahl einfach wieder eintragen.
+
+**Oder in Voice Control** (seit dem 2026-12-29): **Verkauf → Preise und Ablauf**, Tabelle „Kanäle“. Dort lässt sich nur der Verkaufspreis eines aktiven Kanals ändern. Voice Control fragt nach, schreibt die Änderung zuerst ins Fehler-Log und lehnt einen Preis unter dem Einkaufspreis ab, auch wenn der Einkaufspreis fehlt. Alle anderen Felder änderst du in Airtable ([02](02-voice-control.md)).
 
 ## Ab wann der neue Preis gilt
 
@@ -85,7 +87,7 @@ Die Agentin darf Listenpreis und Ersparnis erst nennen, wenn die echten Preise s
 ## Danach kontrollieren
 
 1. In **Kanäle** die geänderte Zeile noch einmal lesen: Stimmen Zahl und Häkchen? Eine Null zu viel fällt an `Rabatt zum Marktpreis %` auf.
-2. In Voice Control die Übersicht öffnen: Der blaue Hinweis „Testbetrieb“ darf nicht „kein Kanal ist anbietbar“ nennen. Andere Gründe für den Testbetrieb haben nichts mit den Preisen zu tun ([02](02-voice-control.md)).
+2. In Voice Control die Startseite öffnen: Der blaue Hinweis „Testbetrieb“ darf nicht „kein Kanal ist anbietbar“ nennen. Andere Gründe für den Testbetrieb haben nichts mit den Preisen zu tun ([02](02-voice-control.md)).
 3. Beim nächsten neuen Angebot in der Tabelle **Angebote** das Feld `Positionen` ansehen: Dort steht der verwendete Preis je Kanal.
 
 Ein Testgespräch im Browser (Web-Test) zeigt deine Preise **nicht**: Es arbeitet mit nachgebauten Daten, nicht mit Airtable.
@@ -100,6 +102,7 @@ Hat ein Kunde schon einen falschen Preis bekommen: [Vorfall-Runbook](../runbooks
 | Höchstrabatt je Kanal, nie unter Einkauf | `agent-tools.ts`, Funktion `kanalMaxRabatt` und Node „Offer: calculate“ |
 | Jeder Aufruf liest Airtable neu; Reihenfolge und Budget | `agent-tools.ts`, Nodes „List active channels“, „Offer: find channels“, „Channels result“ |
 | Altes Angebot behält seinen Preis, auch auf der Rechnung | [`schema.md`](../../airtable/schema.md), `Angebote.Positionen`; [`zahlung.ts`](../../n8n/workflows/src/zahlung.ts) (`Endpreis`, `Positionen`) |
+| Verkaufspreis in Voice Control ändern, nie unter Einkauf | [`pricing.ts`](../../dashboard/src/pricing.ts), Funktion `runPricingUpdateDirect` |
 | Kein anbietbarer Kanal → Testbetrieb | [`dispatcher.ts`](../../n8n/workflows/src/dispatcher.ts), Node „Find offerable channels“; `schema.md`, Regel 3 |
 | Testpreise und gesicherte Marktpreise | #460, Kommentare vom 2026-12-16 |
 | Web-Test mit nachgebauten Tools | [`AGENTS.md`](../../AGENTS.md) §8 |

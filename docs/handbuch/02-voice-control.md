@@ -3,9 +3,9 @@
 - **Stand:** 2026-12-29, `main` `6b82e75d`.
 - **Belege:** [`dashboard/README.md`](../../dashboard/README.md), [`docs/runbooks/dashboard.md`](../runbooks/dashboard.md), [`docs/runbooks/transkripte.md`](../runbooks/transkripte.md), Texte der Oberfläche in [`dashboard/public/i18n.js`](../../dashboard/public/i18n.js), Schalter in [`dashboard/src/control.ts`](../../dashboard/src/control.ts), Wächter in [`dashboard/src/watch.ts`](../../dashboard/src/watch.ts), Kommentare in #221 und #222. Entscheidung: [ADR-0029](../adr/0029-verwaltung-airtable-interface-und-voice-control.md).
 
-„Voice Control“ heißt das Dashboard. Es ist **keine Sprachsteuerung**. Es zeigt, was in Airtable steht, und hat fünf Schalter. Inhalte (Kampagnen, Leitfäden, Aktionen) pflegt man nicht hier, sondern im Airtable-Interface ([01 Kampagnen](01-kampagnen.md)).
+„Voice Control“ heißt das Dashboard. Es ist **keine Sprachsteuerung**. Es zeigt, was in Airtable steht, und hat fünf Schalter. Seit dem Deploy vom 2026-12-29 lassen sich hier auch Texte (Leitfäden, Mail-Vorlagen, Marketing-Aussagen), die Verkaufspreise der Kanäle sowie Termine und Follow-ups ändern. Kampagnen, Lead-Regeln und Aktionen pflegt man weiter im Airtable-Interface ([01 Kampagnen](01-kampagnen.md)); nur ein Entwurf aus einer Datei lässt sich hier anlegen.
 
-> **Stand auf `vc.activi.io`** (Deploy-Verlauf im [Runbook](../runbooks/dashboard.md)): Zuletzt deployt am 2026-12-29, 16:01 Uhr, von `main` `6b82e75d`, Version `83732e19-3415-49f3-9f77-bb10f257f40f`. Enthalten sind die Übersicht mit neuer Navigation (#826), alle Seiten (darunter „Gespräche“, #483), fünf Schalter, „Freigeben“ und „Ablehnen“ (#288), der Wächter (#696), die Kachel „Gesprächsqualität“ (#313; noch ohne Werte, solange die Agents im Web-Test laufen), die Alarmzentrale (#829), Termine (#833), Auswertung (#834, #837, #838), Webhooks bei Störungen (#836, ohne Secrets aus), Texte (#839) sowie Preise und Ablauf (#840, #896). Die Karte „Kampagne aus Datei anlegen“ (#245) ist eingerichtet und mit Testdaten geprüft. Noch nicht deployt: Kampagnen anlegen und bearbeiten (#831), Leads anlegen und bearbeiten (#832), Verbindungen (#845), Anrufzeiten und Leitungen (#846), Agent-Versionen (#843), n8n-Workflows schalten (#842), Zugang für Agenten (#835) und die eigene Anmeldung (#830). Der Schreib-Token `AIRTABLE_WRITE_TOKEN` ist seit dem 2026-12-14, 21:05 Uhr gesetzt; die Schalter sind nicht mehr auf Anzeige beschränkt. Ob ein Schalten klappt, ist laut Runbook nicht geprüft; Freigeben ist an einem Test-Lead geprüft, Ablehnen und DNC nicht. Wächter im Log geprüft und Probe-Nachricht gesendet; die Seite nach der Anmeldung wurde nicht geprüft. Die Bilder unten zeigen einen früheren Stand von `main` mit fiktiven Testdaten.
+> **Stand auf `vc.activi.io`** (Deploy-Verlauf im [Runbook](../runbooks/dashboard.md)): Zuletzt deployt am 2026-12-29, 16:01 Uhr, von `main` `6b82e75d`, Version `83732e19-3415-49f3-9f77-bb10f257f40f`. Enthalten sind die Startseite mit neuer Navigation (#826), alle Seiten (darunter „Gespräche“, #483), fünf Schalter, „Freigeben“ und „Ablehnen“ (#288), der Wächter (#696), die Kachel „Gesprächsqualität“ (#313; noch ohne Werte, solange die Agents im Web-Test laufen), die Alarmzentrale (#829), Termine (#833), Auswertung (#834, #837, #838), Webhooks bei Störungen (#836, ohne Secrets aus), Texte (#839) sowie Preise und Ablauf (#840, #896). Die Karte „Kampagne aus Datei anlegen“ (#245) ist eingerichtet und mit Testdaten geprüft. Noch nicht deployt: Kampagnen anlegen und bearbeiten (#831), Leads anlegen und bearbeiten (#832), Verbindungen (#845), Anrufzeiten und Leitungen (#846), Agent-Versionen (#843), n8n-Workflows schalten (#842), Fragen an die Auswertung (#841), Zugang für Agenten (#835) und die eigene Anmeldung (#830). Der Schreib-Token `AIRTABLE_WRITE_TOKEN` ist seit dem 2026-12-14, 21:05 Uhr gesetzt; die Schalter sind nicht mehr auf Anzeige beschränkt. Ob ein Schalten klappt, ist laut Runbook nicht geprüft; Freigeben ist an einem Test-Lead geprüft, Ablehnen und DNC nicht. Wächter im Log geprüft und Probe-Nachricht gesendet; die Seite nach der Anmeldung wurde nicht geprüft. Die Bilder unten zeigen einen früheren Stand von `main` mit fiktiven Testdaten.
 
 ## Anmelden
 
@@ -23,8 +23,8 @@ Kommt kein Code oder steht dort „Kein Zugriff“: [05 Fehlerfälle](05-fehlerf
 | --- | --- |
 | Datenstand | Zeitpunkt der Zahlen. Das Dashboard liest Airtable höchstens einmal je Minute |
 | Anrufe stoppen | Schaltet den Wählbetrieb sofort aus, auf jeder Seite oben. Derselbe Schalter wie „Ausschalten“ in der Karte „Steuerung“ |
-| Navigation | Seit #826 nach Bereichen geordnet: Start, Verkauf (Kampagnen, Leads, Termine), Gespräche, Auswertung (#834), Technik (Lead-Suche, Fehler und Alerts, Berufsgruppen, Verbindungen (#845, noch nicht deployt); Berufsgruppen nur Anzeige: Monatsbericht, Vorschläge zu den Suchbegriffen, Suchbegriffe je Lead-Regel), Einstellungen (Texte, #839; Anrufzeiten und Leitungen, #846, noch nicht deployt). Am Handy liegt die Navigation unten, mit Unterpunkten für Verkauf und Technik |
-| Alle / Echtdaten / Testdaten | Filter nach dem Häkchen `Testdaten`. Gilt für alles außer den Leitungen |
+| Navigation | Seit #826 nach Bereichen geordnet: Start, Verkauf (Kampagnen, Leads, Termine, Preise und Ablauf), Gespräche, Auswertung (#834), Technik (Lead-Suche, Fehler und Alerts, Berufsgruppen, Verbindungen (#845, noch nicht deployt); Berufsgruppen nur Anzeige: Monatsbericht, Vorschläge zu den Suchbegriffen, Suchbegriffe je Lead-Regel), Einstellungen (Texte, #839; Anrufzeiten und Leitungen, #846, noch nicht deployt). Am Handy liegt die Navigation unten, mit Unterpunkten für Verkauf und Technik |
+| Alle / Echtdaten / Testdaten | Filter nach dem Häkchen `Testdaten`. Gilt nicht für die Leitungen und nicht auf den Seiten „Auswertung“, „Berufsgruppen“ und „Texte“ |
 | Aktualisieren | Zahlen neu holen |
 | Sprache | Deutsch, Englisch, Bosnisch. Inhalte aus Airtable (Firmennamen, Fehlernotizen) werden nicht übersetzt |
 | Dunkles / Helles Design | Darstellung |
@@ -69,11 +69,11 @@ Zustand von LiveKit (Gespräche jetzt), n8n (Workflows aktiv, Fehler in 24 h), A
 
 ### Kacheln
 
-![Kacheln der Übersicht](bilder/03-kacheln.png)
+![Kacheln der Startseite](bilder/03-kacheln.png)
 
 | Kachel | Bedeutung |
 | --- | --- |
-| **Wählbetrieb laut Config** | „Wählbereit“: freigegeben und in der Anrufzeit. „Gestoppt“: Kill-Switch ist nicht `true`. „Pause“: außerhalb der Anrufzeit, kein Anruftag oder Sperrtag; seit #524 auch außerhalb des Takts des Dispatchers (Mo–Fr 8–18 Uhr, Europe/Berlin), wenn die Anrufzeit in Config weiter reicht. „Config-Fehler“: `livekit_api_key` fehlt oder ist ungültig. „Unbekannt“: `dial_enabled` fehlt in Config. Die Kachel liest nur Airtable; ob der Dispatcher in n8n läuft, zeigt „Systeme live“ |
+| **Wählbetrieb** | „Wählbereit“: freigegeben und in der Anrufzeit. „Gestoppt“: Kill-Switch ist nicht `true`. „Pause“: außerhalb der Anrufzeit, kein Anruftag oder Sperrtag; seit #524 auch außerhalb des Takts des Dispatchers (Mo–Fr 8–18 Uhr, Europe/Berlin), wenn die Anrufzeit in Config weiter reicht. „Einstellungsfehler“: Die LiveKit-Zugangsdaten fehlen oder sind ungültig, oder Sperrtage oder Anruftage enthalten einen ungültigen Eintrag. „Unbekannt“: `dial_enabled` fehlt in Config. Die Kachel liest nur Airtable; ob der Dispatcher in n8n läuft, zeigt „Systeme live“ |
 | **Leitungen** | belegt, frei, eingestellt. „eingestellt X, Obergrenze Y“: Der Wunsch liegt über der Obergrenze, gewählt wird höchstens Y |
 | **Anrufe heute** | Anrufversuche heute, davon abgehoben, nicht erreicht, laufend, ohne Ergebnis |
 | **Abgehoben heute / Fehlgeschlagen heute** | Anteil an den Anrufen mit Ergebnis. „Abgehoben“ heißt: Ein Mensch hat angenommen |
@@ -117,7 +117,7 @@ Zahlen je Status, so wie sie in Airtable stehen. Hinweise wie „laufen in 2 Tag
 
 ### Fehler-Log
 
-![Fehler-Log auf der Übersicht](bilder/06-fehler-log.png)
+![Fehler-Log auf der Startseite](bilder/06-fehler-log.png)
 
 Offene Einträge, neueste zuerst, mit Stufe, Quelle, Workflow, Meldung und ob ein Alert gesendet wurde. Bedeutung und Vorgehen: [03 Alerts und Tagesbericht](03-alerts-und-tagesbericht.md).
 
@@ -162,9 +162,11 @@ Die Seite listet die neuesten Anrufe (höchstens 200, neueste zuerst) mit Zeit, 
 
 Je Anruf mit Call-ID gibt es „Lesen“. Dort erscheint das gespeicherte Transkript. Solange die Transkript-Ablage nicht aktiv ist (#483), wird nichts abgelegt und es steht „kein Transkript in der Ablage“ (Stand: Workflow in n8n inaktiv, [`transkripte.md`](../runbooks/transkripte.md)). Jedes Öffnen steht im Log des Workers (`transcript_read`), ohne Gesprächsinhalt. Lesen dürfen nur Denis und Adel, alle anderen sehen „Kein Zugriff“; Transkripte werden 90 Tage aufbewahrt (#180; beides noch nicht deployt bzw. eingerichtet). Der Hinweis im Gespräch ist noch offen (#4).
 
-## Seite „Scraping“
+## Seite „Lead-Suche“
 
-![Seite Scraping](bilder/09-scraping.png)
+Unter **Technik → Lead-Suche**; bis #826 hieß die Seite „Scraping“.
+
+![Seite Lead-Suche](bilder/09-scraping.png)
 
 | Bereich | Bedeutung |
 | --- | --- |
@@ -223,12 +225,12 @@ Noch nicht deployt. Unter **Technik → Verbindungen** steht je System „Verbun
 
 ## Seite „Texte“ (#839)
 
-Unter **Einstellungen → Texte** lassen sich Leitfäden, Mail-Vorlagen und Marketing-Aussagen lesen und mit Vorschau bearbeiten. Die Vorschau der Mail-Vorlagen setzt bekannte Platzhalter mit fiktiven Beispieldaten ein; unbekannte Platzhalter werden genannt und verhindern das Speichern. Jede Änderung wird zuerst im Fehler-Log protokolliert und dann in Airtable geschrieben. Den vorigen Stand holt „Vorigen Stand wiederherstellen“ zurück; ein weiterer Klick macht diese Wiederherstellung rückgängig (wechselt also zum vorher ersetzten Text). Hat jemand anderes den Text inzwischen geändert, wird dein Speichern abgelehnt und du lädst die Seite neu. Der Wortlaut bleibt deine Entscheidung; die Seite schreibt nur, was du bestätigst. Filter und Sprache ändern an den Texten nichts.
+Unter **Einstellungen → Texte** lassen sich Leitfäden, Mail-Vorlagen und Marketing-Aussagen lesen und mit Vorschau bearbeiten. Die Vorschau der Mail-Vorlagen setzt bekannte Platzhalter mit fiktiven Beispieldaten ein; unbekannte Platzhalter werden genannt und verhindern das Speichern. Jede Änderung wird zuerst im Fehler-Log protokolliert und dann in Airtable geschrieben. **Bei einem aktiven Leitfaden gilt der neue Text ab dem nächsten Anruf für echte Kunden**, und die Version ändert sich dabei nicht; so geht es richtig: [01](01-kampagnen.md), Schritt 6. Den vorigen Stand holt „Vorigen Stand wiederherstellen“ zurück; ein weiterer Klick macht diese Wiederherstellung rückgängig (wechselt also zum vorher ersetzten Text). Hat jemand anderes den Text inzwischen geändert, wird dein Speichern abgelehnt und du lädst die Seite neu. Der Wortlaut bleibt deine Entscheidung; die Seite schreibt nur, was du bestätigst. Filter und Sprache ändern an den Texten nichts.
 
 ## Was Voice Control nicht kann
 
 - Kampagnen testen, starten oder beenden, Rechtsgrundlage setzen, Aktionen ändern: im Airtable-Interface. Anlegen und Bearbeiten in Voice Control kommt mit #831 (noch nicht deployt).
-- Vorschläge zu den Suchbegriffen annehmen oder ablehnen: in Airtable. Die Übersicht zeigt die Karte „Vorschläge zu den Suchbegriffen“ mit der Zahl der offenen Vorschläge (#284); die Zahl kann bis zu 3 Stunden alt sein, die Karte nennt ihren Stand und führt zur Seite „Berufsgruppen“.
+- Vorschläge zu den Suchbegriffen annehmen oder ablehnen: in Airtable. Die Startseite zeigt die Karte „Vorschläge zu den Suchbegriffen“ mit der Zahl der offenen Vorschläge (#284); die Zahl kann bis zu 3 Stunden alt sein, die Karte nennt ihren Stand und führt zur Seite „Berufsgruppen“.
 - Leads außerhalb der Prüfung freigeben oder sperren: in Airtable ([04](04-leads-rueckrufe-dnc.md)). Nur Leads in Prüfung lassen sich hier freigeben oder ablehnen (Abschnitt „Leads in Prüfung“, #288).
 - Einen Abruf von Anzeigen starten: nur von Hand in n8n.
 - Laufende Gespräche beenden: im LiveKit-Dashboard ([`kill-switch.md`](../runbooks/kill-switch.md)).

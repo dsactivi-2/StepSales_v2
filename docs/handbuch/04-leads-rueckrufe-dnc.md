@@ -1,9 +1,9 @@
 # 04 Leads, Rückrufe und „nicht mehr anrufen“
 
-- **Stand:** 2026-12-10, `main` `e632554`.
+- **Stand:** 2026-12-10, `main` `e632554`; Angaben zu Voice Control am 2026-12-29 am Quelltext geprüft.
 - **Belege:** [`airtable/schema.md`](../../airtable/schema.md) (Regeln für n8n, Status-Werte), [`docs/contracts/tools-webhook.md`](../contracts/tools-webhook.md) (`log_call_outcome`), [`n8n/workflows/CHRONIK.md`](../../n8n/workflows/CHRONIK.md) („Rückruf absichern“, „Grundbestand geladen“), [`kill-switch.md`](../runbooks/kill-switch.md), [`incident.md`](../runbooks/incident.md), [`inbound.md`](../runbooks/inbound.md), [AGENTS.md](../../AGENTS.md) §5.
 
-Leads ändert man in **Airtable**, Tabelle `Leads`. Die Seite „Leads“ im Interface „Kampagnen-Verwaltung“ ist nur zum Ansehen, dort ist nur `Notizen Team` änderbar ([`kampagnen-verwaltung.md`](../runbooks/kampagnen-verwaltung.md)). Voice Control zeigt Leads nur an.
+Leads ändert man in **Airtable**, Tabelle `Leads`. Die Seite „Leads“ im Interface „Kampagnen-Verwaltung“ ist nur zum Ansehen, dort ist nur `Notizen Team` änderbar ([`kampagnen-verwaltung.md`](../runbooks/kampagnen-verwaltung.md)). Voice Control zeigt Leads an; dort lassen sich nur Leads in Prüfung freigeben oder ablehnen (Abschnitt „Neue Leads prüfen und freigeben“).
 
 ## Wann wird ein Lead angerufen?
 
@@ -27,7 +27,7 @@ Neue Leads aus dem Abruf kommen mit **`Wählbar` = aus** an (`n8n/workflows/CHRO
 | `needs_review` | ein Mensch soll prüfen; die Gründe stehen in `Eligibility Gründe` |
 | `blocked` | von den Regeln gesperrt |
 
-> **Freigeben und Ablehnen (#288, Stand 2026-12-22):** in Voice Control auf der Übersicht, Karte „Leads in Prüfung“ ([02](02-voice-control.md)). Freigeben dürfen Denis und Adel; eine Freigabe gibt den Lead auch zum Anruf frei. Die Karte fragt vorher nach und lehnt gesperrte Leads ab. Freigeben ist mit einem Test-Lead geprüft, Ablehnen noch nicht. Auf der Seite im Airtable-Interface „Kampagnen-Verwaltung“ wirkt eine Freigabe erst, wenn die drei Automationen eingeschaltet sind (angelegt, ausgeschaltet).
+> **Freigeben und Ablehnen (#288, Stand 2026-12-22):** in Voice Control auf der Startseite, Karte „Leads in Prüfung“ ([02](02-voice-control.md)). Freigeben dürfen Denis und Adel; eine Freigabe gibt den Lead auch zum Anruf frei. Die Karte fragt vorher nach und lehnt gesperrte Leads ab. Freigeben ist mit einem Test-Lead geprüft, Ablehnen noch nicht. Auf der Seite im Airtable-Interface „Kampagnen-Verwaltung“ wirkt eine Freigabe erst, wenn die drei Automationen eingeschaltet sind (angelegt, ausgeschaltet).
 
 In Voice Control (Seite „Leads“) steht der Eligibility-Stand als „Regeln erfüllt“, „von den Regeln gesperrt“ oder „in Prüfung“.
 
@@ -35,7 +35,7 @@ In Voice Control (Seite „Leads“) steht der Eligibility-Stand als „Regeln e
 
 **Wer:** Adel, jeden Werktag bis 10:00 Uhr; Vertretung Denis (Entscheidung Denis, 2026-12-22, [`pilot-ablaeufe.md`](../runbooks/pilot-ablaeufe.md)).
 
-Leads mit `Wählbar` = aus und einer `Fehlernotiz` stehen in Voice Control in der **Prüfliste** auf der Übersicht ([02](02-voice-control.md)). Typische Fehlernotizen:
+Leads mit `Wählbar` = aus und einer `Fehlernotiz` stehen in Voice Control in der **Prüfliste** auf der Startseite ([02](02-voice-control.md)). Typische Fehlernotizen:
 
 | Fehlernotiz (Wortlaut aus dem Quelltext) | Entstanden durch | Was tun |
 | --- | --- | --- |
@@ -64,7 +64,7 @@ In Voice Control, Karte **Warteliste**:
 
 | Anzeige | Was tun |
 | --- | --- |
-| Rückrufe fällig, „davon N länger als 60 Minuten überfällig“ | Prüfen, ob gewählt wird: Kachel „Wählbetrieb laut Config“; ist die Kampagne pausiert? |
+| Rückrufe fällig, „davon N länger als 60 Minuten überfällig“ | Prüfen, ob gewählt wird: Kachel „Wählbetrieb“; ist die Kampagne pausiert? |
 | **Rückruf vereinbart, Lead gesperrt** | Der Kunde wartet, aber der Lead hat `Wählbar` = aus. Lead öffnen, Grund in `Fehlernotiz` klären, freigeben oder Denis fragen |
 
 Ist ein Rückruf mehr als 30 Minuten überfällig (`Config.callback_overdue_minutes`), schreibt der Ergebnisabgleich einen Eintrag ins Fehler-Log (Stufe `error`), der als Alert kommt. Der Ergebnisabgleich ist in n8n heute **inaktiv** (`n8n/workflows/README.md`, Übersicht).
