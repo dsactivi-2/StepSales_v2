@@ -34,6 +34,7 @@ Wir bieten Unternehmen an, ihre Stellenanzeigen auf weiteren Kanälen zu veröff
 
 **Rechtsgrundlage**
 <Offen. Bisheriger Entwurf: berechtigtes Interesse, Art. 6 Abs. 1 lit. f DSGVO, mit Nennung des Interesses.>
+Für Personen, die der Datenanbieter nennt (Entscheidung Denis, 2026-12-29): ebenfalls berechtigtes Interesse; unser Interesse ist, diese Angaben mit der Anzeige abzugleichen. Rechtlich nicht geprüft, siehe offene Frage 3.
 
 **KI und Aufzeichnung**
 Unsere Anrufe führt eine KI-Assistentin. <Wortlaut zu Tonaufzeichnung und Mitschrift offen, siehe offene Frage 5.>
@@ -64,13 +65,13 @@ Claude beantwortet diese Fragen nicht.
 
 1. **KI-Anruf:** Zählt die Agentin als automatische Anrufmaschine (§ 7 Abs. 2 Nr. 2 UWG)? Dann wäre auch bei Firmen eine vorherige ausdrückliche Einwilligung nötig.
 2. **Rechtsgrundlage** nach DSGVO und Interessenabwägung.
-3. **Quelle:** Reicht „öffentliche Stellenanzeige“, bezogen über „einen Datenanbieter“ ohne Namen (Entscheidung Denis, 2026-12-29)? Ein Lieferant kann Namen, Rollen und LinkedIn-Adressen mitliefern, die nicht in der Anzeige stehen (`Stellenanzeigen.Hiring-Team (TheirStack)`; laut ADR-0027 bisher leer). Wie sind diese Personen zu informieren?
+3. **Quelle:** Reicht „öffentliche Stellenanzeige“, bezogen über „einen Datenanbieter“ ohne Namen (Entscheidung Denis, 2026-12-29)? Ein Lieferant kann Namen, Rollen und LinkedIn-Adressen mitliefern, die nicht in der Anzeige stehen (`Stellenanzeigen.Hiring-Team (TheirStack)`; laut ADR-0027 bisher leer). Wie sind diese Personen zu informieren? Denis hat am 2026-12-29 entschieden, sie weiter zu speichern, Grundlage „berechtigtes Interesse“: Reicht der bloße Abgleich mit der Anzeige dafür?
 4. **Empfänger:** Reichen Kategorien, oder müssen die Dienstleister namentlich genannt werden? Intern gilt, dass Kunden TheirStack nie genannt wird (ADR-0030). Verlangt die Fachperson die Nennung, muss Denis neu entscheiden.
 5. **Aufzeichnung:** Laut [ADR-0037](../adr/0037-aufzeichnung-von-gespraechen.md) werden Ton und Transkript aufgezeichnet, der Hinweis soll als Ansage vor dem Gespräch kommen. Der frühere Entwurf und der Prompt sprechen nur von „schriftlich mitprotokolliert“. Welcher Wortlaut ist richtig, und genügt die Ansage?
-6. **Speicherdauer:** Welche Fristen müssen auf der Seite stehen? Seit 2026-12-29 (#903) steht auf der Seite, dass die Frist mit der erneuten Aufnahme wegen einer neuen Anzeige neu beginnt (#629, ADR-0026 Punkt 7). Nach 6 Monaten werden nur die Kontaktfelder am Lead und die Personendaten in `Anrufe` und `Follow-ups` geleert (ADR-0026). Kontakt und Text in `Stellenanzeigen` und die Nummern in `Firmen.Telefone` haben keine Löschregel ([Datenmodell](../technik/02-datenmodell.md), „Personendaten“); die Seite sagt deshalb „noch keine feste Frist“. Genügt das? Aufzeichnungen bei LiveKit haben 30 Tage, Langfuse hat noch keine gesetzte Frist, für den Anzeigentext gilt #153.
+6. **Speicherdauer:** Welche Fristen müssen auf der Seite stehen? Seit 2026-12-29 (#903) steht auf der Seite, dass die Frist mit der erneuten Aufnahme wegen einer neuen Anzeige neu beginnt (#629, ADR-0026 Punkt 7). Nach 6 Monaten werden nur die Kontaktfelder am Lead und die Personendaten in `Anrufe` und `Follow-ups` geleert (ADR-0026). Kontakt und Text in `Stellenanzeigen` und die Nummern in `Firmen.Telefone` haben keine Löschregel ([Datenmodell](../technik/02-datenmodell.md), „Personendaten“); die Seite sagt deshalb „noch keine feste Frist“. Genügt das? Aufzeichnungen bei LiveKit haben 30 Tage, Langfuse hat noch keine gesetzte Frist, für den Anzeigentext gilt #153: Denis hat am 2026-12-29 dieselben 6 Monate entschieden. Die Seite nennt sie erst, wenn die Löschung eingeschaltet ist.
 7. **Nie erreichte Personen:** Wie werden Menschen informiert, die weder Anruf noch Mail bekommen (Discussion #430)?
 8. **Zeitpunkt:** Genügt die Information auf der Website und in der Mail, ohne aktiven Hinweis im Gespräch (Entscheidung Denis, 2026-12-15)?
-9. **Sperrliste:** Darf die Telefonnummer nach einem Widerspruch gespeichert bleiben, und wie lange?
+9. **Sperrliste:** Darf die Telefonnummer nach einem Widerspruch gespeichert bleiben, und wie lange? Die [Orientierungshilfe Direktwerbung der DSK](https://datenschutzkonferenz-online.de/media/oh/OH-Werbung_Februar%202022_final.pdf) (Februar 2022, Seite 17) nennt für Sperrdateien Art. 21 Abs. 3, Art. 6 Abs. 1 lit. f und Art. 17 Abs. 3 lit. b DSGVO, aber nur, wenn die Werbung selbst auf Art. 6 Abs. 1 lit. f beruht. Passt das hier (siehe Frage 1)? Bis zur Antwort nennt die Seite keine Rechtsgrundlage dafür (Entscheidung Denis, 2026-12-29).
 
 ## Interne Liste der Dienstleister (nicht Teil der Seite)
 
