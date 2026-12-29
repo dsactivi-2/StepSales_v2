@@ -14,7 +14,10 @@ export interface ReleasedWorkflow {
   /** Genauer Name in n8n; nach einer Umbenennung gilt die Freigabe nicht mehr. */
   name: string;
   switchable?: boolean;
-  /** Nur für Workflows, bei denen ein zweiter Lauf ab dem Fehler keinen Anruf, keine Mail und keine Rechnung doppelt auslöst. */
+  /**
+   * Nur, wenn ein zweiter Lauf ab dem Fehler keinen Anruf, keine Mail und keine Rechnung doppelt auslöst und davor keine Prüfung
+   * steht, die inzwischen anders ausgehen kann (DNC, dial_enabled, „schon erledigt“): n8n prüft sie nicht noch einmal.
+   */
   retryable?: boolean;
 }
 
@@ -130,6 +133,8 @@ async function n8nPost(env: WorkflowEnv, doFetch: typeof fetch, path: string, bo
   }
 }
 
+const startOf = (run: any): number => Date.parse(run.startedAt ?? run.stoppedAt);
+
 /** Läufe dieses Workflows, neueste zuerst, bis zum gesuchten Lauf, dazu die gerade laufenden (die n8n sonst weglässt). */
 async function readRuns(env: WorkflowEnv, doFetch: typeof fetch, id: string, run: string): Promise<any[]> {
   const headers = { [N8N_KEY_HEADER]: env.N8N_API_KEY ?? '' };
@@ -168,10 +173,13 @@ export async function runWorkflowActionDirect(
       const runs = await readRuns(env, doFetch, req.id, req.run);
       const run = runs.find((e) => String(e.id) === req.run && String(e.workflowId) === req.id);
       if (run?.retrySuccessId || wasRetried(runs, req.run)) return fail(409, 'already_retried');
-      const age = run ? now.getTime() - Date.parse(run.startedAt ?? run.stoppedAt) : NaN;
+      const age = run ? now.getTime() - startOf(run) : NaN;
       // Nur der ursprüngliche Lauf: Die Wiederholung einer Wiederholung wäre derselbe Vorgang zum dritten Mal.
-      const fits = run && (run.status === 'error' || run.status === 'crashed') && run.mode !== 'manual' && run.mode !== 'retry' && !run.retryOf && age <= RUN_MAX_AGE_MS;
+      // Nicht 'crashed': Nach einem Absturz beginnt n8n wieder beim Trigger, nicht beim gescheiterten Schritt.
+      const fits = run && run.status === 'error' && run.mode !== 'manual' && run.mode !== 'retry' && !run.retryOf && age <= RUN_MAX_AGE_MS;
       if (!fits) return fail(409, 'run_not_retryable');
+      // Ein späterer Lauf kann denselben Datensatz schon erledigt haben; die Wiederholung nähme die alten Daten.
+      if (runs.some((e) => String(e.id) !== req.run && !(startOf(e) < startOf(run)))) return fail(409, 'newer_run');
     }
   } catch {
     return fail(502, 'n8n_read_failed');
@@ -213,7 +221,8 @@ export async function runWorkflowActionDirect(
   const done: ControlResult = { ok: true, changed: true, action: req.action, old, new: wanted, logged: true };
 
   if (req.action === 'workflow_toggle') {
-    // versionId: genau die Fassung einschalten, die eben gelesen wurde, nicht eine inzwischen gespeicherte.
+    // versionId: genau die Fassung einschalten, die eben gelesen wurde, nicht eine inzwischen gespeicherte. Es ist der neueste
+    // gespeicherte Stand, nicht unbedingt der zuletzt aktive; das sagt die Rückfrage.
     const answer = await n8nPost(env, doFetch, `workflows/${req.id}/${req.value ? 'activate' : 'deactivate'}`,
       req.value && live.version ? { versionId: live.version } : {}, SWITCH_TIMEOUT_MS);
     if (typeof answer === 'object') return notDone(502, answer.rejected);

@@ -301,7 +301,7 @@ test('kann der Vermerk nicht gespeichert werden, wird nicht wiederholt', async (
 
 test('nur ein fehlgeschlagener, frischer, ursprünglicher Lauf genau dieses Workflows', async () => {
   for (const over of [
-    { status: 'success' }, { status: 'running' }, { status: 'waiting' }, { status: 'canceled' }, { mode: 'manual' }, { mode: 'retry' }, { retryOf: '90' },
+    { status: 'crashed' }, { status: 'success' }, { status: 'running' }, { status: 'waiting' }, { status: 'canceled' }, { mode: 'manual' }, { mode: 'retry' }, { retryOf: '90' },
     { startedAt: '2026-12-09T09:00:00.000Z' }, { startedAt: null, stoppedAt: null }, { workflowId: 'wfFREE' },
   ]) {
     const w = world();
@@ -315,6 +315,29 @@ test('nur ein fehlgeschlagener, frischer, ursprünglicher Lauf genau dieses Work
     assert.deepEqual([(await w.post(retry())).body.code, w.posts().length], ['already_retried', 0]);
   }
   assert.equal((await world().post(retry('999'))).body.code, 'run_not_retryable');
+});
+
+test('seitdem wieder gelaufen: 409 newer_run ohne Eintrag; ältere Läufe stören nicht', async () => {
+  for (const status of ['success', 'error', 'crashed', 'waiting', 'running']) {
+    const w = world();
+    w.runs.unshift(w.run('110', { status, startedAt: '2026-12-10T09:10:00.000Z' }));
+    assert.deepEqual([(await w.post(retry())).body.code, w.posts().length, w.logs().length], ['newer_run', 0, 0], status);
+  }
+  const w = world();
+  w.runs.push(w.run('90', { status: 'success', startedAt: '2026-12-10T08:50:00.000Z' }));
+  assert.equal((await w.post(retry())).status, 200);
+});
+
+test('/api/live bietet weder einen Absturz noch einen Fehlerlauf vor einem späteren Lauf an', async () => {
+  const offered = async (change: (w: ReturnType<typeof world>) => void) => {
+    resetStateForTests();
+    const w = world();
+    change(w);
+    return (await w.live()).workflows.find((one: any) => one.id === 'wfBOTH').retryRun;
+  };
+  assert.equal(await offered(() => {}), '100');
+  assert.equal(await offered((w) => { w.runs[0].status = 'crashed'; }), null);
+  assert.equal(await offered((w) => { w.runs.unshift(w.run('110', { status: 'success', startedAt: '2026-12-10T09:10:00.000Z' })); }), null);
 });
 
 test('/api/live nennt nur Freigegebenes als schaltbar und wiederholbar; Aufrufe bleiben unter 50', async () => {
@@ -337,17 +360,23 @@ test('/api/live nennt nur Freigegebenes als schaltbar und wiederholbar; Aufrufe 
 /** Führt nur die Teile von app.js aus, die die n8n-Karte braucht; `data` ist die echte Antwort von /api/live. */
 function card(data: any) {
   const js = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
-  const part = js.slice(js.indexOf('// --- n8n-Workflows schalten'), js.indexOf('async function loadLive() {'));
+  const part = js.slice(js.indexOf('// --- Systeme live (Stufe 2)'), js.indexOf('async function loadLive() {'));
+  let drawn: any[] = [];
+  const all = (nodes: any[]): any[] => nodes.filter(Boolean).flatMap((n) => [n, ...all(n.children ?? [])]);
   const sent: any[] = [];
   const asked: string[] = [];
   const context: any = vm.createContext({
-    state: {} as any, sent, answer: { key: 'control.done' }, agree: true, renderLive() {}, loadLive: async () => {}, $: () => null,
+    state: {} as any, sent, answer: { key: 'control.done' }, agree: true, loadLive: async () => { context.draw(context.state.live); }, $: (id: string) => all(drawn).find((n) => n.id === id) ?? null,
+    fill: (_id: string, nodes: any[]) => { drawn = nodes; }, badge: () => null, int: new Intl.NumberFormat('de'), dateTime: String, document: { createTextNode: (text: string) => ({ text }) },
     t: (key: string, params: Record<string, string> = {}) => { assert.ok(key in I18N.de!, key); return I18N.de![key]!.replace(/\{(\w+)\}/g, (_, name) => String(params[name])); },
-    el: (tag: string, props: any) => ({ tag, ...props, addEventListener(_type: string, job: () => unknown) { this.click = job; } }),
+    el: (tag: string, props: any, children: any = []) => ({
+      tag, ...props, children: [children].flat(), append(...more: any[]) { this.children.push(...more); }, focus() { context.focused = this; },
+      addEventListener(_type: string, job: () => unknown) { this.click = job; },
+    }),
     window: { confirm: (question: string) => { asked.push(question); return context.agree; } },
     postControl: async (body: unknown) => { sent.push(JSON.parse(JSON.stringify(body))); return context.answer; },
   });
-  vm.runInContext(`${part}\nthis.buttons = workflowButtons; this.notes = workflowNotes;`, context);
+  vm.runInContext(`${part}\nthis.buttons = workflowButtons; this.notes = workflowNotes; this.draw = renderLive;`, context);
   const buttons = () => data.workflows.flatMap((w: any) => [...context.buttons(w, data.control)]) as any[];
   return { context, sent, asked, buttons, notes: () => [...context.notes(data.control)].map((n: any) => n.text).join(' ') };
 }
@@ -379,6 +408,26 @@ test('Oberfläche: Knöpfe nur für Freigegebenes, mit Rückfrage, ohne Doppelkl
   ui.context.answer = { key: 'control.failed', params: { code: 'network' } };
   await off.click();
   assert.match(ui.notes(), /Ausgang unklar/);
+});
+
+test('Oberfläche: Die Meldung steht auch da und bekommt den Fokus, wenn n8n danach nicht lesbar ist', async () => {
+  const live = { n8n: { code: 'ok', status: 200, data: await world().live() } };
+  for (const after of [live, { n8n: { code: 'unreachable', status: 0, data: null } }, null]) {
+    const ui = card(live.n8n.data);
+    ui.context.state.live = live;
+    ui.context.answer = { key: 'control.failed', params: { code: 'change_unclear' } };
+    ui.context.postControl = async () => { ui.context.state.live = after; return ui.context.answer; };
+    await ui.buttons()[0].click();
+    assert.equal(ui.context.focused?.id, 'n8n-status');
+    assert.match(ui.context.focused.text, /Ausgang unklar/);
+  }
+});
+
+test('Rückfragen nennen in jeder Sprache den veröffentlichten Entwurf und die alten Daten', () => {
+  for (const [lang, draft, old] of [['de', /Entwurf/, /Daten von damals/], ['en', /draft/, /data from back then/], ['bs', /nacrt/, /tadašnji podaci/]] as const) {
+    assert.match(I18N[lang]!['n8n.confirmOn']!, draft);
+    assert.match(I18N[lang]!['n8n.confirmRetry']!, old);
+  }
 });
 
 test('jeder eigene Fehlertext der Karte existiert in allen Sprachen; Bindung und Migration stehen in wrangler.jsonc', () => {

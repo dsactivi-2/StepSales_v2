@@ -155,8 +155,8 @@ export async function loadN8n(env: LiveEnv, fetchImpl: typeof fetch, now: Date):
       // Für den Wächter (#696): Läufe von Hand im Editor sind keine Störung.
       const newest = mineFailed.filter((e) => e.mode !== 'manual').sort((a, b) => time(b) - time(a))[0];
       const lastFailed = newest ? { id: String(newest.id), at: new Date(time(newest)).toISOString() } : null;
-      // Für die Wiederholung (#842): nur der ursprüngliche Lauf, und nur, solange keine Wiederholung davon zu sehen ist.
-      const retryRun = newest && newest.mode !== 'retry' && !newest.retryOf && !newest.retrySuccessId && !mine.some((e) => String(e.retryOf ?? '') === String(newest.id)) ? String(newest.id) : null;
+      // Für die Wiederholung (#842): nur ein ursprünglicher Lauf mit Fehler (kein Absturz), nach dem kein weiterer zu sehen ist.
+      const retryRun = newest && newest.id === last.id && newest.status === 'error' && newest.mode !== 'retry' && !newest.retryOf && !newest.retrySuccessId ? String(newest.id) : null;
       return { id: String(w.id), name: String(w.name ?? ''), active: !!w.active, lastRun: last?.startedAt ?? null, lastStatus: String(last?.status ?? ''), errors24h: mineFailed.length, lastFailed, version: typeof w.versionId === 'string' ? w.versionId : '', retryRun };
     })
     .sort((a: any, b: any) => b.errors24h - a.errors24h || Number(b.active) - Number(a.active) || a.name.localeCompare(b.name));
