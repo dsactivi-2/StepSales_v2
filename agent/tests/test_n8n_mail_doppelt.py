@@ -44,18 +44,25 @@ class Run:
     def claim(self, at: float) -> dict[str, Any]:
         nodes = {"Render mail": [_render([])], "Claim token": [self.token]}
         code = extract_js(SRC, "Prepare claim")
+        self.written = first_json(run_node(extract_js(SRC, "Claim written"), now=_t(at)))
         return {"id": "recFU1", **first_json(run_node(code, nodes=nodes, now=_t(at)))}
 
     def confirm(self, rows: list[dict[str, Any]], at: float) -> dict[str, Any]:
-        nodes = {"Read claim": rows, "Claim token": [self.token], "Render mail": [_render([])]}
+        nodes = {
+            "Read claim": rows,
+            "Claim token": [self.token],
+            "Claim written": [self.written],
+            "Render mail": [_render([])],
+        }
         return first_json(run_node(extract_js(SRC, "Confirm claim"), nodes=nodes, now=_t(at)))
 
 
 @pytest.mark.parametrize("last", ["a", "b"])
 def test_two_runs_at_the_same_time_send_one_mail(last: str) -> None:
     a, b = Run(0), Run(0.1)
-    row = {"a": a, "b": b}[last].claim(0.6)  # Upsert über FU-ID: der letzte Eintrag bleibt stehen
-    out = {"a": a.confirm([row], 3.8), "b": b.confirm([row], 3.9)}
+    claims = {"a": a.claim(0.6), "b": b.claim(0.6)}
+    row = claims[last]  # Upsert über FU-ID: der letzte Eintrag bleibt stehen
+    out = {"a": a.confirm([row], 4.8), "b": b.confirm([row], 4.9)}
     assert out[last]["send"] is True
     other = out["b" if last == "a" else "a"]
     assert other["send"] is False
@@ -66,22 +73,38 @@ def test_two_rows_for_one_fu_id_still_send_one_mail() -> None:
     """Legt Airtable bei zwei gleichzeitigen Upserts zwei Zeilen an, wählen beide dieselbe."""
     a, b = Run(0), Run(0.1)
     rows = [a.claim(0.5), {**b.claim(0.5), "id": "recFU2"}]
-    out = [a.confirm(rows, 3.8), b.confirm(rows[::-1], 3.9)]
+    out = [a.confirm(rows, 4.8), b.confirm(rows[::-1], 4.9)]
     assert sorted(o["send"] for o in out) == [False, True]
 
 
 def test_late_claim_does_not_send() -> None:
     """Der Eintrag kam erst, als ein anderer Lauf schon bestätigt haben konnte."""
     run = Run(0)
-    out = run.confirm([run.claim(4)], 7.2)
+    out = run.confirm([run.claim(4.5)], 9.2)
     assert out["send"] is False
     assert out["_response"]["error"]["code"] == "mail_unclear"
     assert run.confirm([run.claim(0.5)], 1)["send"] is False  # ohne Wartezeit
 
 
+@pytest.mark.parametrize("retried", [None, "Find existing follow-up", "Claim", "Read claim"])
+def test_one_airtable_retry_still_sends_one_mail(retried: str | None) -> None:
+    """#890: 0,7 s je Aufruf (ADR-0020); eine Wiederholung kostet 1 s Pause und einen Aufruf."""
+
+    def took(name: str) -> float:
+        return 0.7 + (1.7 if name == retried else 0)
+
+    slow, other = Run(0), Run(0.1)
+    written = took("Find existing follow-up") + took("Claim")
+    other.claim(1)
+    row = slow.claim(written)  # der langsamere Lauf schreibt zuletzt
+    confirmed = written + slow.token["settle_seconds"] + took("Read claim")
+    assert slow.confirm([row], confirmed)["send"] is True
+    assert other.confirm([row], 1 + other.token["settle_seconds"] + 0.7)["send"] is False
+
+
 def test_already_sent_row_wins() -> None:
     run = Run(0)
-    out = run.confirm([run.claim(0.5), {"id": "recFU2", "FU-ID": FU_ID, "Status": "sent"}], 3.8)
+    out = run.confirm([run.claim(0.5), {"id": "recFU2", "FU-ID": FU_ID, "Status": "sent"}], 4.8)
     assert out["send"] is False
 
 
@@ -184,6 +207,7 @@ def test_gmail_is_only_reached_through_the_confirmed_claim(tmp_path: Path) -> No
         "Route action",
         "Prepare claim",
         "Claim follow-up",
+        "Claim written",
         "Settle claim",
         "Read claim",
         "Confirm claim",

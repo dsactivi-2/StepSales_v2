@@ -62,11 +62,13 @@ const claimToken = node({
     notes: 'Kennung und Beginn dieses Laufs (#891), direkt vor dem Lesen des Follow-ups.',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const now = DateTime.now();
-return [{ json: { token: 'versand_laeuft: ' + now.toMillis().toString(36) + Math.random().toString(36).slice(2, 10), read_at: now.toUTC().toISO(), settle_seconds: 3 } }];`
+      jsCode: `// 4 s: Lesen und Eintragen (je rund 0,7 s) samt einer Wiederholung (#890: 1 s Pause, 0,7 s Aufruf) dauern 3,1 s.
+// Nicht viel länger: Der Agent wartet bei Tools 8 s und fragt dann mit derselben FU-ID noch einmal nach.
+const now = DateTime.now();
+return [{ json: { token: 'versand_laeuft: ' + now.toMillis().toString(36) + Math.random().toString(36).slice(2, 10), read_at: now.toUTC().toISO(), settle_seconds: 4 } }];`
     }
   },
-  output: [{ json: { token: 'versand_laeuft: abc123', read_at: '2026-11-26T09:00:00.000Z', settle_seconds: 3 } }]
+  output: [{ json: { token: 'versand_laeuft: abc123', read_at: '2026-11-26T09:00:00.000Z', settle_seconds: 4 } }]
 });
 
 const findExisting = node({
@@ -400,6 +402,17 @@ const claimFollowup = node({
   output: [{ json: { id: 'recFU000000000001' } }]
 });
 
+const claimWritten = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Claim written',
+    notes: 'Zeitpunkt, zu dem der eigene Eintrag sicher steht. „Confirm claim“ misst daran, ob der Lauf schnell genug war (#891).',
+    parameters: { mode: 'runOnceForAllItems', jsCode: `return [{ json: { written_at: DateTime.now().toUTC().toISO() } }];` }
+  },
+  output: [{ json: { written_at: '2026-11-26T09:00:01.400Z' } }]
+});
+
 const settleClaim = node({
   type: 'n8n-nodes-base.wait',
   version: 1.1,
@@ -442,16 +455,19 @@ const confirmClaim = node({
 // warten, zurücklesen. Zwei Läufe zugleich: Wer zuletzt schrieb, sendet; der andere findet eine fremde Kennung.
 // Das trägt nur, wenn zwischen dem ersten Lesen und dem eigenen Eintrag höchstens die Wartezeit lag. War der Lauf
 // langsamer, kann ein anderer schon gesendet haben: Er sendet nicht, und der Eintrag bleibt „planned“ (unklar).
+// Wie lange „Read claim“ braucht, ist egal: Wer erst danach einträgt, hat vor dem eigenen Eintrag gelesen und ist zu langsam.
 const own = $('Claim token').first().json;
 const fuId = $('Render mail').first().json['FU-ID'];
 const rows = $('Read claim').all().map((i) => Object.assign({ id: i.json.id }, i.json.fields || i.json)).filter((r) => r.id);
-const elapsed = DateTime.now().diff(DateTime.fromISO(own.read_at)).as('seconds');
+const written = DateTime.fromISO($('Claim written').first().json.written_at);
+const toWrite = written.diff(DateTime.fromISO(own.read_at)).as('seconds');
+const waited = DateTime.now().diff(written).as('seconds');
 const stop = (response) => [{ json: { send: false, _response: response } }];
 const sent = rows.some((r) => r['Status'] === 'sent');
 // Haben gleichzeitige Upserts zwei Zeilen angelegt, sehen beide Läufe beide und nehmen dieselbe.
 const winner = rows.filter((r) => r['Status'] === 'planned').map((r) => String(r['Fehler'] || '')).sort()[0];
 if (sent || (winner && winner !== own.token)) return stop({ ok: true, data: { fu_id: fuId, status: sent ? 'sent' : 'sending', duplicate: true } });
-if (!winner || !(elapsed >= own.settle_seconds && elapsed <= 2 * own.settle_seconds)) {
+if (!winner || !(toWrite <= own.settle_seconds && waited >= own.settle_seconds)) {
   return stop({ ok: false, error: { code: 'mail_unclear', message: 'Versand unklar: nicht erneut senden, das Team prüft' } });
 }
 return [{ json: { send: true } }];`
@@ -597,7 +613,7 @@ const resultDone = node({
   output: [{ json: { ok: true, data: { fu_id: 'call-TEST-0001:send_followup:3', status: 'sent', duplicate: true } } }]
 });
 
-const note = sticky('## Mail senden\nEin Baustein für alle Mails (Tools, Follow-up-Sequenz, Zahlung).\nEingabe: zweck, lead_id, empfaenger, fu_id, angebot_id, vars.\nVorlage: die der Kampagne des Leads (Mail-Vorlagen.Kampagne), sonst die allgemeine (#231).\nPlatzhalter {{aktion_name}}, {{aktion_prozent}}, {{aktion_gueltig_bis}} kommen aus dem Angebot (Angebote.Aktion), nur solange die Aktion läuft.\nBlockiert fail-closed bei fehlendem Platzhalter (auch {{signatur}}), ungültiger Adresse, DNC, Testbetrieb ohne Testdaten-Lead, fehlender Vorlage oder nicht angebundenem mail_dienst.\nFU-ID ist der Idempotenz-Schlüssel: schon gesendet = nicht erneut senden.\nZwei Läufe zugleich (#891): Kennung eintragen, 3 s warten, zurücklesen; nur wessen Kennung noch dasteht, sendet.\nVersand unklar (planned länger als 5 Min. oder mail_unclear): nie von selbst erneut, „Alert“ meldet es. Von Hand in Gmail prüfen, dann Status sent oder failed setzen.', [startTrigger, loadConfig, renderMail], { color: 4 });
+const note = sticky('## Mail senden\nEin Baustein für alle Mails (Tools, Follow-up-Sequenz, Zahlung).\nEingabe: zweck, lead_id, empfaenger, fu_id, angebot_id, vars.\nVorlage: die der Kampagne des Leads (Mail-Vorlagen.Kampagne), sonst die allgemeine (#231).\nPlatzhalter {{aktion_name}}, {{aktion_prozent}}, {{aktion_gueltig_bis}} kommen aus dem Angebot (Angebote.Aktion), nur solange die Aktion läuft.\nBlockiert fail-closed bei fehlendem Platzhalter (auch {{signatur}}), ungültiger Adresse, DNC, Testbetrieb ohne Testdaten-Lead, fehlender Vorlage oder nicht angebundenem mail_dienst.\nFU-ID ist der Idempotenz-Schlüssel: schon gesendet = nicht erneut senden.\nZwei Läufe zugleich (#891): Kennung eintragen, 4 s warten, zurücklesen; nur wessen Kennung noch dasteht, sendet.\nVersand unklar (planned länger als 5 Min. oder mail_unclear): nie von selbst erneut, „Alert“ meldet es. Von Hand in Gmail prüfen, dann Status sent oder failed setzen.', [startTrigger, loadConfig, renderMail], { color: 4 });
 
 export default workflow('stepsales-mail-senden', 'StepSales – Mail senden')
   .add(startTrigger)
@@ -610,15 +626,15 @@ export default workflow('stepsales-mail-senden', 'StepSales – Mail senden')
   .to(findExisting)
   .to(renderMail)
   .to(routeAction
-    .onCase(0, prepareClaim.to(claimFollowup.to(settleClaim.to(readClaim.to(confirmClaim.to(claimWon
+    .onCase(0, prepareClaim.to(claimFollowup.to(claimWritten.to(settleClaim.to(readClaim.to(confirmClaim.to(claimWon
       .onTrue(buildMime.to(sendGmail.to(saveSent.to(upsertSent.to(resultSent)))))
-      .onFalse(resultDone)))))))
+      .onFalse(resultDone))))))))
     .onCase(1, upsertBlocked.to(resultBlocked))
     .onCase(2, resultDone))
   .add(sendGmail.onError(prepareFailed.to(upsertFailed.to(resultFailed))))
   .add(note)
   .group('Daten laden', [loadConfig, findTemplate, getLead, findOffer, findAction, claimToken, findExisting], { description: 'Config, aktive Vorlagen des Zwecks, Lead, Angebot und dessen Aktion, schon gesendete FU-ID lesen.' })
-  .group('Eintragen und bestätigen', [prepareClaim, claimFollowup, settleClaim, readClaim, confirmClaim, claimWon], { description: 'Kennung eintragen, warten, zurücklesen: Zwei Läufe zugleich senden nur eine Mail (#891).' })
+  .group('Eintragen und bestätigen', [prepareClaim, claimFollowup, claimWritten, settleClaim, readClaim, confirmClaim, claimWon], { description: 'Kennung eintragen, warten, zurücklesen: Zwei Läufe zugleich senden nur eine Mail (#891).' })
   .group('Senden und speichern', [saveSent, upsertSent, resultSent], { description: 'Erfolgreich gesendete Mail als Follow-up "sent" speichern.' })
   .group('Bei Gmail-Fehler', [prepareFailed, upsertFailed, resultFailed], { description: 'Gmail-Fehler als failed speichern, unklaren Versand als planned mit mail_unclear; ok:false zurück.' })
   .group('Blockiert', [upsertBlocked, resultBlocked], { description: 'Versand blockiert (Platzhalter, Adresse, DNC, Testbetrieb): failed speichern.' });
