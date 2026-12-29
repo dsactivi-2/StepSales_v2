@@ -32,7 +32,18 @@ Ist `ENGINEER_WEBHOOK_URL` und `ENGINEER_WEBHOOK_SECRET` gesetzt (beide optional
 - **Signatur:** `X-StepSales-Signature: t=<Unix-Sekunden>,v1=<Hex>`, HMAC-SHA256 über `<t>.<Rohtext>` mit dem Secret; `t` wird beim Senden gesetzt, nicht am Laufanfang. Der Empfänger prüft über den Rohtext; `t` höchstens 300 Sekunden alt/zukunftsfern, ein passendes `v1` genügt, Vergleich in fester Laufzeit (`verifyWebhookSignature`). Fehlende, unvollständige, falsche und alte Signaturen werden abgewiesen. Weiterleitungen folgen nicht (`redirect: "error"`).
 - **Wiederholung:** sofortiger Versuch, dann in den nächsten Wächterläufen bis insgesamt 3 Versuche je Auftrag; jeder Versuch mit frischer Signatur, gleicher Kennung. Nach dem dritten Fehlversuch wird der Auftrag verworfen und einmal per Telegram gemeldet (`⚠️ Webhook-Auftrag nicht zugestellt: …`); scheitert Telegram, nächster Lauf erneut, höchstens 20 offene Hinweise.
 - **Obergrenze:** höchstens 10 Zustellversuche je Kalenderstunde in UTC (Wiederholungen zählen mit). Darüber wartende Aufträge bleiben bis zur nächsten Stunde; höchstens 100 offene Aufträge. Ist die Warteschlange voll, bleiben neue Störungen unmarkiert und Entwarnungen aktiv, bis sie im nächsten Lauf eingereiht sind; nichts wird still verworfen. Gleichzeitige Läufe im selben Isolate laufen nacheinander. Zustand im KV `WATCH_STATE`, Schlüssel `engineer_webhooks`.
-- **Ohne Konfiguration:** es passiert nichts, kein KV-Zugriff und keine zusätzliche Airtable-Anfrage. Ist der Webhook konfiguriert, liest der Wächterlauf zusätzlich offene `error`/`critical`-Einträge im `Fehler-Log` (nur `Stufe`, `Zeit`, `Quelle`, höchstens 2 Seiten). Ein Lesefehler oder eine abgeschnittene Liste dort gilt als nicht lesbar; ebenso bleiben aktive Absturz-/Alarm-Störungen stehen, solange n8n nicht lesbar oder die Ausführungsliste unvollständig ist. Es gibt dann keine falsche Entwarnung; Fehler hier halten Wächter und Telegram nicht auf. Tests: `test/webhooks.test.ts`.
+- **Ohne Konfiguration:** es passiert nichts, kein KV-Zugriff und keine zusätzliche Airtable-Anfrage. Ist der Webhook konfiguriert, liest der Wächterlauf zusätzlich offene `error`/`critical`-Einträge im `Fehler-Log` (nur `Stufe`, `Zeit`, `Quelle`, `Workflow`, höchstens 2 Seiten). Ein Lesefehler oder eine abgeschnittene Liste dort gilt als nicht lesbar; ebenso bleiben aktive Absturz-/Alarm-Störungen stehen, solange n8n nicht lesbar oder die Ausführungsliste unvollständig ist. Es gibt dann keine falsche Entwarnung; Fehler hier halten Wächter und Telegram nicht auf. Tests: `test/webhooks.test.ts`.
+
+## Ingenieur-Agent OpenCode (#844)
+
+Nur Quelltext, nicht deployt. Bei einer Störung untersucht OpenCode den Quelltext, hängt eine Diagnose an den Eintrag auf „Fehler und Alerts“ und schlägt bei einem Codefehler einen PR als Entwurf vor. Ablauf, Schutz und Restrisiken: [ADR-0048](../docs/adr/0048-ingenieur-agent-opencode.md); Einrichten: Runbook, „Ingenieur-Agent OpenCode“.
+
+- **Aus ohne `ENGINEER_DIAGNOSIS_SECRET`** (mindestens 16 Zeichen): `/api/engineer` antwortet 503, `/api/alerts` enthält kein `engineer`, Webhook und Wächter laufen wie bisher.
+- **Weg:** Wächter trägt aktive Störungen ins Durable Object `ENGINEER_LEDGER` ein und sendet den Webhook → `src/engineer-receiver.ts` (eigener Worker) startet `.github/workflows/ingenieur-diagnose.yml` nur mit der Kennung → `scripts/engineer-run.mjs` bucht, liest `status` und `open_errors` über `/mcp` und schickt nach dem Modelllauf die geprüfte Diagnose signiert zurück.
+- **Grenzen:** 3 Modellläufe je UTC-Tag (`ENGINEER_MAX_PER_DAY`), dieselbe Störung einmal je 24 Stunden, ein Absturz und seine Fehler-Log-Zeile (gleicher `Workflow`, höchstens 60 Sekunden auseinander) zählen als eine Störung. Aufträge bleiben 30 Tage im Speicher.
+- **Keine Antwort nach 60 Minuten** (`ENGINEER_TIMEOUT_MS`): eine Telegram-Meldung `⏳ OpenCode hat nicht geantwortet: …`, bei mehreren Aufträgen gemeinsam, höchstens 10 je Lauf; scheitert Telegram, versucht es der nächste Lauf. War das Auftragsbuch beim Zustellen nicht erreichbar, trägt der nächste Lauf die Zustellung nach.
+- **Anzeige:** Stand oder Diagnose am Wächter-Eintrag bzw. an der Zeile im Fehler-Log, immer als Text („nicht geprüft“), mit Link zur Suche nach dem Vorschlag; der PR entsteht erst nach der Diagnose und kann noch scheitern. Kein Airtable-Zugriff.
+- **Tests:** `test/engineer.test.ts` (ganzer Weg mit Ersatzdiensten), `test/client-errors.test.ts` (Anzeige), `agent/tests/test_ingenieur_workflow.py` (Rechte, Protokoll, PR-Schritt).
 
 ## Seite „Auswertung“ (#834)
 
@@ -289,7 +300,14 @@ Geblättert wird höchstens über 10 Seiten je Liste (2.500 Ausführungen, 1.000
 - **„Starten“ fehlt bewusst:** Die Doku der n8n-Schnittstelle nennt dafür keine Adresse.
 - **Aufwand:** je Aktion höchstens 35 Subrequests im Durable Object, davon zwei an Airtable (nur das Fehler-Log).
 
-**Versionen der Agents (#843, nur Quelltext; noch nicht deployt).** `src/agent-versions.ts` ruft genau eine lesende Methode auf, `CloudAgent.ListAgents`, und liefert sie in `/api/live` als `agents`: ein Subrequest mehr (höchstens 36), keine Airtable-Anfrage. Es ist eine eigene Quelle neben denen des Wächters: Fehlt das Recht oder scheitert der Abruf, bleibt die LiveKit-Karte auf OK und zeigt nur „nicht lesbar“; Telegram, Alarmzentrale und Webhooks erfahren davon nichts. Zurückwechseln gibt es nicht (Entscheidung offen, #843). Die Version stammt aus den Produktions-Deployments, sonst vom Agent; Platzhalter von LiveKit gelten als unbekannt. Nicht am Live-Projekt geprüft. Recht, Quellen und Kontrolle: Runbook, „Stufe 2“.
+**Versionen der Agents (#843, nur Quelltext; noch nicht deployt).** `src/agent-versions.ts` ruft genau eine lesende Methode auf, `CloudAgent.ListAgents`, und liefert sie in `/api/live` als `agents`: ein Subrequest mehr (höchstens 36), keine Airtable-Anfrage. Es ist eine eigene Quelle neben denen des Wächters: Fehlt das Recht oder scheitert der Abruf, bleibt die LiveKit-Karte auf OK und zeigt nur „nicht lesbar“; Telegram, Alarmzentrale und Webhooks erfahren davon nichts. Die Version stammt aus den Produktions-Deployments, sonst vom Agent; Platzhalter von LiveKit gelten als unbekannt. Nicht am Live-Projekt geprüft. Recht, Quellen und Kontrolle: Runbook, „Stufe 2“.
+
+**Agent auf die vorige Version zurücksetzen (#843, nur Quelltext; noch nicht deployt, noch nicht freigegeben).** `src/agent-rollback.ts`, [ADR-0047](../docs/adr/0047-livekit-agenten-zuruecksetzen.md). Der Knopf erscheint erst, wenn der Owner das eigene Paar `LIVEKIT_ROLLBACK_API_KEY`/`LIVEKIT_ROLLBACK_API_SECRET` hinterlegt. Fehlt es oder ist es gleich dem Lese-Schlüssel: kein Knopf, 503 `not_configured`.
+
+- **Weg:** `GET /api/agent-rollback?id=…` liest frisch laufende Version, Ziel und Gespräche; die Rückfrage nennt alles drei. Dann `POST /api/control` mit `agent_rollback` (`id`, `seen`: beide Versionen, `confirm: true`). Laufen Gespräche oder ist ihre Zahl nicht lesbar, fragt die Karte ein zweites Mal, und der Server verlangt `confirmCalls` (`running` oder `unreadable`), sonst 409. Die Zahl gilt für das ganze Projekt, nicht je Agent.
+- **Ziel:** nur die beiden Agents der festen Liste, nur die unmittelbar vorige erfolgreiche, schon ausgerollte Version. 409 bei veraltetem Stand (`conflict`), laufendem Deploy (`rollout_running`: Zustand `Setting Up`, `Building` oder `Scheduling`, oder eine neuere, noch nicht ausgerollte Version), schon älterer Version (`already_rolled_back`) und jedem erkennbaren Zweifel (`previous_unclear`, auch bei Non-Production-Deployments). Ein früheres Zurücksetzen außerhalb von Voice Control ist nicht sicher erkennbar (ADR-0047, Restrisiko); die Rückfrage sagt das.
+- **Reihenfolge:** Eintrag im Fehler-Log, Vermerk im Speicher, genau ein `RollbackAgent`, nachlesen. Unklar heißt `change_unclear` oder `rollback_pending` und wird nie automatisch wiederholt. Eigene Instanzen von `WORKFLOW_LOCK` je Agent verhindern zwei Schritte zurück; keine neue Migration.
+- **Wirkung:** Schreibt keine `Config`, ruft weder n8n noch einen Dispatch auf und löst keinen Anruf aus. „Wählen aus“ bleibt, wie es ist. Höchstens 7 Subrequests im Durable Object, davon zwei an Airtable.
 
 Fehlt ein Schlüssel, steht die Quelle auf „Nicht eingerichtet“. Woher die Schlüssel kommen und mit welchen Rechten: Runbook, „Stufe 2: Systeme live“.
 
@@ -324,7 +342,7 @@ Nur Quelltext, nicht deployt. Adresse `/mcp` (`src/mcp.ts`), nur lesend, nach MC
 | `metrics` | Anrufe (heute, 7 Tage), Warteschlange, Leads, Angebote, Zahlungen und Onboarding als Zahlen, ohne Geldbeträge |
 | `campaigns` | Record-ID, Status, Laufzeit, Grenzen und Anrufzahlen, höchstens 100 |
 
-- **Zugang:** ein Service-Token je Agent, Name und Client-ID in `AGENT_CLIENT_IDS`. Fehlt die Liste oder ist sie fehlerhaft, ist `/mcp` zu (503). Agent-Tokens gelten nur auf `/mcp`, Personen und das Token des Live-Status dort nicht.
+- **Zugang:** ein Service-Token je Agent, Name und Client-ID in `AGENT_CLIENT_IDS`. Fehlt die Liste oder ist sie fehlerhaft, ist `/mcp` zu (503). Agent-Tokens gelten nur auf `/mcp` (das des Agenten `opencode` auch auf `/api/engineer`, #844), Personen und das Token des Live-Status dort nicht.
 - **Keine Personendaten:** Jede Antwort entsteht aus einer festen Feldliste. Firmen, Personen, Nummern, Mails, Transkripte, Kampagnennamen, Kampagnen-IDs (frei vergeben, könnten einen Namen enthalten) und Workflow-Namen sowie Texte aus dem Fehler-Log fehlen; unbekannte Auswahlwerte zählen als `other`.
 - **Zahlen wie in der Oberfläche:** dieselben Funktionen, immer Echt- und Testdaten zusammen (`scope: all`).
 - **Airtable:** Der Stand gilt für Agenten 15 Minuten je Worker-Instanz (`MCP_TTL_MS`), der Grundstand für alle vier Werkzeuge gemeinsam. Nach einer Änderung in Voice Control wird er in derselben Instanz verworfen, auch wenn gerade gelesen wird. `dataAt` nennt die Zeit der Daten; Zustände wie „läuft“, „hängen geblieben“ oder „Leitung belegt“ gelten für diese Zeit, nicht für den Moment der Anfrage; `stale: true` heißt, dass das letzte Lesen gescheitert ist, `truncated: true`, dass eine Abfragegrenze erreicht ist.
@@ -390,7 +408,7 @@ Die Karte hat eine eigene Sperre (`state.reviewBusy`): Während eine Entscheidun
 
 ## Was es nicht zeigt
 
-- Den Deploy-Zustand der Agents in LiveKit (Zustand, Version), bis #843 deployt ist; so lange bleiben `lk agent status` und die LiveKit-Konsole (Runbook, „Stufe 2“). Auch danach fehlen ältere Versionen und Non-Production-Deployments.
+- Den Deploy-Zustand der Agents in LiveKit (Zustand, Version), bis #843 deployt ist; so lange bleiben `lk agent status` und die LiveKit-Konsole (Runbook, „Stufe 2“). Auch danach fehlen die Liste älterer Versionen und Non-Production-Deployments.
 - Ob der Dispatcher gerade wählt. Die Kachel „Wählbetrieb laut Config“ zeigt, was `Config` und die Regeln des Dispatchers erlauben; ob der Workflow „Dispatcher“ aktiv ist, zeigt die n8n-Zeile der Karte „Systeme live“, sofern `N8N_API_KEY` gesetzt ist.
 - Zahlungen aus Stripe in der Übersicht. Dort erscheinen sie so, wie sie in Airtable stehen; die Rechnungen aus Stripe zeigt nur die Karte „Systeme live“.
 - Telefonnummern, E-Mail-Adressen, Gesprächsinhalte. Der Worker liest `Telefon` nur, um „Nummer vorhanden“ zu bestimmen, und verwirft den Wert.
@@ -471,8 +489,12 @@ src/summary.ts    Auswertung als reine Funktionen
 src/live.ts       Karte „Systeme live“: LiveKit, n8n, Apify, Stripe, je Quelle mit eigenem Zustand (#67)
 src/setup.ts      Seite „Verbindungen“: je System verbunden oder der nächste Schritt (#845)
 src/agent-versions.ts  Version und Deploy-Zeitpunkt je LiveKit-Agent, nur lesend, außerhalb des Wächters (#843)
+src/agent-rollback.ts  LiveKit-Agent auf die vorige Version zurücksetzen: feste Liste, eigenes Zugangspaar, Protokoll vor Änderung (#843)
 src/watch.ts      Wächter im Zeitplan: Ausfälle an Telegram, abgestürzte Workflows ins Fehler-Log (#696), Webhook-Auslöser (#836)
 src/webhooks.ts   Signierte Webhook-Aufträge bei Störungen, Wiederholung, Stundenobergrenze, Telegram-Hinweis (#836)
+src/engineer.ts   Ingenieur-Agent: Durable Object ENGINEER_LEDGER (Auftragsbuch), Tagesgrenze, Rückweg der Diagnose /api/engineer (#844)
+src/engineer-receiver.ts  Eigener Worker (wrangler.engineer.jsonc): prüft den Webhook, startet den GitHub-Lauf nur mit der Kennung (#844)
+scripts/engineer-run.mjs  Schritte ohne Modell im GitHub-Lauf: buchen, lesen, prüfen, senden (#844)
 src/pricing.ts    Preise und Ablauf: Kanäle, alte Pakete und Einkaufspreise, Abfrageliste, Einreichungen; Preisprotokoll und Prüfung (#840, #896)
 src/evaluation-ask.ts  Fragen an die Auswertung: Abbildung auf eine feste Auswahl, Modellaufruf, Prüfung des Textes (#841)
 src/ask-budget.ts Durable Object ASK_BUDGET: Monatskonto der Fragen, Höchstpreis vor dem Aufruf (#841)
@@ -536,6 +558,7 @@ Schalter und Knöpfe lokal ausprobieren: `npm run dev -- --var AIRTABLE_WRITE_TO
 | `AIRTABLE_WRITE_TOKEN` | Secret, optional | Eigener Token mit `data.records:read` und `data.records:write`, nur Base „StepSales“; nur für die Schalter (Stufe 3) und die Knöpfe der Karte „Leads in Prüfung“. Fehlt er: nur Anzeige |
 | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `N8N_API_KEY`, `APIFY_TOKEN`, `STRIPE_API_KEY` | Secret, optional | Karte „Systeme live“ (Stufe 2). Fehlt einer: diese Quelle „Nicht eingerichtet“ |
 | `N8N_WRITE_API_KEY` | Secret, optional | Eigener n8n-Schlüssel nur zum Schalten und Wiederholen (#842). Fehlt er: nur Anzeige, `/api/control` antwortet dafür 503 |
+| `LIVEKIT_ROLLBACK_API_KEY`, `LIVEKIT_ROLLBACK_API_SECRET` | Secret, optional | Eigenes LiveKit-Paar nur zum Zurücksetzen der Agents (#843), nie der Lese-Schlüssel. Fehlt es: kein Knopf, `/api/control` antwortet dafür 503 |
 | `OPENROUTER_API_KEY` | Secret, optional | Eigener OpenRouter-Schlüssel nur für Fragen an die Auswertung (#841). Fehlt er: Karte „nicht eingerichtet“, `/api/evaluation/ask` antwortet 503 |
 | `OPENROUTER_MODEL` | Variable in `wrangler.jsonc` | Feste Modellkennung (#841), kein Geheimnis |
 | `KAMPAGNEN_IMPORT_SECRET` | Secret, optional | Wert der n8n-Credential „StepSales Kampagnen-Import Secret“ (#245). Fehlt er: „noch nicht eingerichtet“ |

@@ -6,7 +6,7 @@ import vm from 'node:vm';
 
 import { decodeJwt } from 'jose';
 
-import { loadAgentVersions, resetAgentVersionsForTests } from '../src/agent-versions.ts';
+import { invalidateAgentVersions, loadAgentVersions, resetAgentVersionsForTests } from '../src/agent-versions.ts';
 import { handle } from '../src/index.ts';
 import { resetLiveForTests } from '../src/live.ts';
 import { runWatch, type WatchEnv } from '../src/watch.ts';
@@ -49,6 +49,16 @@ function mock(agents: unknown | number | 'throw') {
 }
 
 beforeEach(() => { resetLiveForTests(); resetAgentVersionsForTests(); });
+
+test('ein Abruf, der beim Zurücksetzen schon läuft, füllt den Zwischenspeicher nicht mit dem alten Stand', async () => {
+  const { fetchImpl, seen } = mock(AGENTS);
+  const running = loadAgentVersions(ENV, fetchImpl, NOW, 60_000);
+  invalidateAgentVersions();
+  await running;
+  await loadAgentVersions(ENV, fetchImpl, NOW, 60_000);
+  await loadAgentVersions(ENV, fetchImpl, NOW, 60_000);
+  assert.equal(seen.length, 2);
+});
 
 test('liest Name, Version, Zustand und Zeitpunkt je Agent; Secrets und Unbekanntes bleiben draußen', async () => {
   const { fetchImpl } = mock(AGENTS);

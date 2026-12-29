@@ -231,7 +231,7 @@ Ein Secret wirkt sofort, ohne neuen Deploy. Bis #843 deployt ist, zeigen nur `lk
 
 ### Versionen der LiveKit-Agents (#843, noch nicht deployt)
 
-In der LiveKit-Karte steht je Agent die laufende Version, der Deploy-Zeitpunkt und der Zustand der Produktion. Nur Anzeige, kein Zurückwechseln; dafür gilt weiter [rollback.md](rollback.md).
+In der LiveKit-Karte steht je Agent die laufende Version, der Deploy-Zeitpunkt und der Zustand der Produktion. Zurücksetzen: nächster Abschnitt; ohne dessen Freigabe gilt nur [rollback.md](rollback.md).
 
 - **Aufruf:** `POST https://agents.livekit.cloud/twirp/livekit.CloudAgent/ListAgents` mit leerem Objekt. Er liest nur. Namen von Secrets, die LiveKit mitliefern kann, verwirft der Worker.
 - **Recht:** Token mit `agent: { "admin": true }`, 60 Sekunden gültig, signiert mit dem vorhandenen Schlüssel. Ein reines Leserecht gibt es für diesen Dienst nicht: Dasselbe Recht erlaubt auch Deploy, Rollback und Löschen. Der Worker schickt das Token nur an diese eine Adresse; es erreicht nie den Browser und steht in keinem Log.
@@ -240,6 +240,24 @@ In der LiveKit-Karte steht je Agent die laufende Version, der Deploy-Zeitpunkt u
 - **Nicht geprüft:** ob LiveKit den Schlüssel `stepsales-dashboard` dafür annimmt. Hier stand bis #843, das gehe nur mit persönlicher Anmeldung; SDK und Doku sagen, der API-Schlüssel reicht.
 - **Kontrolle nach dem Deploy:** Karte „Systeme live“ mit `lk agent status` (Version je Region) und `lk agent list` („Deployed At“) vergleichen.
 - **„Versionen der Agents gerade nicht lesbar“:** kein Ausfall und kein Alarm. Die Logs des Workers nennen unter `live_http` den Status für `ListAgents`. Bei `malformed` verlangt LiveKit einen neueren Stand: `CLIENT_VERSION` in `dashboard/src/agent-versions.ts` anheben.
+
+### LiveKit-Agent auf die vorige Version zurücksetzen (#843, noch nicht deployt, noch nicht freigegeben)
+
+Knopf „Auf vorige Version zurücksetzen“ je Agent in der LiveKit-Karte ([ADR-0047](../adr/0047-livekit-agenten-zuruecksetzen.md)). Er bleibt aus, bis der Owner diese Schritte macht:
+
+1. In cloud.livekit.io, Projekt stepsalesv2 → Settings → API Keys, einen **eigenen** Schlüssel anlegen, zum Beispiel `stepsales-dashboard-rollback`. LiveKit kennt dafür kein engeres Recht: Der Schlüssel könnte auch deployen und Agents löschen. Der Worker nutzt ihn nur für `RollbackAgent`.
+2. Hinterlegen (im Ordner `dashboard/`): `npx wrangler secret put LIVEKIT_ROLLBACK_API_KEY`, dann `npx wrangler secret put LIVEKIT_ROLLBACK_API_SECRET`. Nicht die Werte des Lese-Schlüssels nehmen, sonst bleibt der Knopf aus. `AIRTABLE_WRITE_TOKEN` muss gesetzt sein (Protokoll).
+3. Deployen. Eine eigene Migration gibt es nicht; genutzt wird `WORKFLOW_LOCK` aus #842.
+4. Erster Versuch nur ohne laufende Gespräche und mit „Wählen aus“. Danach `lk agent status` und `lk agent versions` mit der Karte vergleichen und einen Testanruf machen.
+
+Abschalten: `npx wrangler secret delete LIVEKIT_ROLLBACK_API_KEY`; der Knopf verschwindet, `/api/control` antwortet dafür 503. Den Schlüssel danach auch in LiveKit löschen.
+
+- **Laufende Gespräche:** Laut [LiveKit-Doku](https://docs.livekit.io/deploy/agents/deployments/) (gelesen am 2026-12-29) laufen sie auf der alten Instanz weiter, höchstens 1 Stunde. Die Zahl in der Rückfrage zählt alle Räume des Projekts, nicht nur die dieses Agents.
+- **Wählbetrieb:** Das Zurücksetzen löst keinen Anruf aus und schaltet nichts um. Ist der Wählbetrieb an, führt danach die ältere Version die nächsten Anrufe. Bei einem Fehler im Gespräch deshalb zuerst „Ausschalten“, dann zurücksetzen. Ältere Versionen kennen neuere Regeln und Felder nicht; vorher im Changelog nachsehen, was dazwischen lag.
+- **Ausgang unklar / noch nicht bestätigt:** nicht noch einmal drücken. `lk agent versions` zeigt, welche Version läuft („Production“). Der Server sperrt eine Wiederholung 15 Minuten.
+- **„Welche Version vorher lief, ist nicht eindeutig“:** LiveKit sagt nicht, für welches Deployment eine Version gebaut wurde. Mit einem Non-Production-Deployment oder nach einem früheren Zurücksetzen in Voice Control entscheidet deshalb ein Mensch nach [rollback.md](rollback.md). **Restrisiko 1:** Ein Zurücksetzen mit `lk agent rollback` oder in der LiveKit-Konsole kennt Voice Control nicht. Nach dem nächsten Deploy kann der Knopf dann genau die fehlerhafte Version, von der weggesetzt wurde, als „vorige“ anbieten. In dem Fall den Knopf nicht nutzen, sondern die Version mit `lk agent versions` selbst wählen. **Restrisiko 2:** Wurde ein Non-Production-Deployment wieder gelöscht, kann seine Version als „vorige“ erscheinen; Git-Stand und Zeitpunkt in der Rückfrage prüfen.
+- **Wieder vor:** nur mit einem neuen Deploy oder `lk agent rollback --version …`.
+- **Nicht geprüft** (kein Aufruf gegen LiveKit): ob LiveKit den Schlüssel annimmt, wann „current“ nach dem Zurücksetzen umspringt, ob sich `deployed_at` dabei ändert und ob der Tarif sofortiges Zurücksetzen enthält. Nicht ausdrücklich belegt ist, ob die heutigen Secrets des Agents gelten; die Doku nennt sie je Agent, nicht je Version.
 
 ### n8n-Workflows schalten und Fehlerläufe wiederholen (#842, noch nicht deployt)
 
@@ -466,7 +484,7 @@ Kontrolle nach dem Deploy:
 
 ### Webhooks bei Störungen (#836)
 
-Der Wächterlauf (alle 5 Minuten) schickt bei Dienstausfällen, Abstürzen, `Fehler-Log`-Einträgen der Stufen `error`/`critical`, Alarm-Workflow-Ausfall und Entwarnung signierte Aufträge an den Ingenieur-Agenten (#844). Vertrag und Inhalt: [`docs/contracts/engineer-webhook.md`](../../docs/contracts/engineer-webhook.md). Ohne die beiden Secrets ist die Zustellung aus (kein KV-, kein Airtable-Zugriff). Sind beide gesetzt, liest der Wächterlauf zusätzlich offene `error`/`critical`-Einträge im `Fehler-Log` (nur `Stufe`, `Zeit`, `Quelle`, höchstens 2 Seiten à 100) und legt den Zustand im KV `WATCH_STATE` unter `engineer_webhooks` ab.
+Der Wächterlauf (alle 5 Minuten) schickt bei Dienstausfällen, Abstürzen, `Fehler-Log`-Einträgen der Stufen `error`/`critical`, Alarm-Workflow-Ausfall und Entwarnung signierte Aufträge an den Ingenieur-Agenten (#844). Vertrag und Inhalt: [`docs/contracts/engineer-webhook.md`](../../docs/contracts/engineer-webhook.md). Ohne die beiden Secrets ist die Zustellung aus (kein KV-, kein Airtable-Zugriff). Sind beide gesetzt, liest der Wächterlauf zusätzlich offene `error`/`critical`-Einträge im `Fehler-Log` (nur `Stufe`, `Zeit`, `Quelle`, `Workflow`, höchstens 2 Seiten à 100) und legt den Zustand im KV `WATCH_STATE` unter `engineer_webhooks` ab.
 
 Einrichten (Owner, einmalig; derselbe Secret-Wert steht beim Empfänger):
 
@@ -489,6 +507,47 @@ Kontrolle nach dem Deploy und Einrichten:
 | Mehr als 10 neue Störungen in einer Stunde | höchstens 10 Zustellversuche in dieser Kalenderstunde (UTC); der Rest `pending`/`deferred`, in der nächsten Stunde |
 | KV `WATCH_STATE` → `engineer_webhooks` | `active`, `pending`, `hour`, `attemptsThisHour`, `notices` (höchstens 20); zum Zurücksetzen Schlüssel löschen |
 | Secret `ENGINEER_WEBHOOK_SECRET` | steht nie in Logs, Aufträgen oder Fehlermeldungen |
+
+### Ingenieur-Agent OpenCode (#844)
+
+Stand 2026-12-29: nur Quelltext, **nicht deployt und nicht eingerichtet**. Ablauf und Restrisiken: [ADR-0048](../adr/0048-ingenieur-agent-opencode.md).
+
+**Einrichten (macht nur der Owner, nach „bestätige“; Reihenfolge einhalten):**
+
+1. **Vorbereiten:** „Webhooks bei Störungen“ noch nicht einschalten. MCP-Zugang (#835) ist deployt. Erledigte Zeilen im `Fehler-Log` abhaken, sonst verbrauchen alte Fehler die ersten Tage.
+2. **Service-Token** in Zero Trust anlegen (Weg wie unter „MCP-Zugang für Agenten“, Schritt 1 und 2) und in `AGENT_CLIENT_IDS` mit genau dem Namen `opencode` eintragen.
+3. **Dashboard deployen** wie unter „Neue Version“. Der Deploy legt `ENGINEER_LEDGER` an (Migration `v1-engineer-ledger`, nicht rücknehmbar).
+4. **Zwei eigene Zufallswerte** erzeugen (je mindestens 16 Zeichen, nicht denselben): einen für den Webhook, einen für den Rückweg. `npx wrangler secret put ENGINEER_DIAGNOSIS_SECRET`.
+5. **GitHub-Secrets** des Repos: `VC_ACCESS_CLIENT_ID`, `VC_ACCESS_CLIENT_SECRET` (aus Schritt 2), `ENGINEER_DIAGNOSIS_SECRET` (aus Schritt 4). `OPEN_ROUTER_API_KEY` gibt es schon.
+6. **GitHub-Token** (fine-grained, nur dieses Repo, nur „Actions: Read and write“, mit Ablaufdatum) im Konto `dsactivi-2` oder `adelddev`; andere Konten startet der Workflow nicht.
+7. **Empfänger deployen**, Domain wählen (offen, eigene Subdomain **ohne** Access davor; der Wächter meldet sich dort nur mit der Signatur an):
+
+   ```bash
+   npx wrangler deploy -c wrangler.engineer.jsonc --domain <DOMAIN>
+   npx wrangler secret put ENGINEER_WEBHOOK_SECRET -c wrangler.engineer.jsonc
+   npx wrangler secret put GITHUB_DISPATCH_TOKEN -c wrangler.engineer.jsonc
+   ```
+
+   Verlangt Wrangler die beiden Pflicht-Secrets schon beim ersten Deploy, sie mit `--secrets-file` aus einer Datei außerhalb des Repos mitgeben und die Datei danach löschen. Der Ablauf ist hier nicht ausprobiert.
+8. **Webhook einschalten** (Abschnitt oben): `ENGINEER_WEBHOOK_URL` = `https://<DOMAIN>/`, `ENGINEER_WEBHOOK_SECRET` = derselbe Wert wie in Schritt 7.
+
+| Prüfung | Erwartet |
+| --- | --- |
+| Testzeile im `Fehler-Log` (Stufe `error`, `Testdaten`) | nach höchstens 5 Minuten ein Lauf „Ingenieur-Agent“ auf GitHub; an der Zeile steht „OpenCode sucht die Ursache“, danach die Diagnose |
+| Protokoll des Laufs | keine Kennung, kein System, keine Diagnose, kein Ablehnungsgrund; kein Artefakt außer `vorschlag` |
+| Codefehler gefunden | Entwurfs-PR vom Branch `diagnose/<Lauf>-<Versuch>` mit festem Text; gemergt wird von Hand |
+| Vierte Störung am selben UTC-Tag | Lauf endet vor dem Modell; an der Zeile steht „Keine Diagnose“ |
+| Lauf abgebrochen | 60 Minuten später eine Telegram-Meldung „OpenCode hat nicht geantwortet“ |
+
+| Beobachtung | Vorgehen |
+| --- | --- |
+| Telegram „Webhook-Auftrag nicht zugestellt“ | Workers-Logs des Empfängers, `engineer_receiver`: `signature` = Secrets verschieden, `github_401`/`github_403` = Token abgelaufen oder ohne Recht, `github_404` = Workflow nicht auf `main` |
+| Lauf rot, „Buchung nicht angenommen“ oder „Diagnose nicht angenommen“ | Workers-Logs des Dashboards, `engineer`: `code` nennt den Grund (zum Beispiel `forbidden`, `signature`, `number`) |
+| Lauf grün, aber „nicht eingerichtet“ | ein GitHub-Secret aus Schritt 5 fehlt |
+| Link am Eintrag findet keinen PR | Job „vorschlagen“ im Lauf ansehen: noch nicht fertig, `OPENCODE_PUSH_TOKEN` abgelaufen oder „Keine erlaubte Änderung“ |
+| Modelllauf gescheitert | Guthaben und Limit bei OpenRouter prüfen; der Grund steht absichtlich nicht im Protokoll |
+
+**Abschalten:** `npx wrangler secret delete ENGINEER_DIAGNOSIS_SECRET` (keine Buchung, also kein Modelllauf mehr) und die beiden Webhook-Secrets löschen. Für ganz aus auch GitHub-Token und Service-Token widerrufen. Die Bindung `ENGINEER_LEDGER` bleibt.
 
 ### Seite „Texte“ (#839)
 
