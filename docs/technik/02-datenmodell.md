@@ -182,6 +182,7 @@ Die wichtigsten Schalter:
 | `max_attempts` und die `retry_*`-Schlüssel | Wiederwahl |
 | `payment_enabled` | Nur `true` schaltet Rechnungen frei |
 | `loeschung_aktiv` | Nur `true` leert Personendaten; sonst zählt „Löschfrist“ nur |
+| `loeschung_anzeigen_aktiv` | Zusätzlich nötig für Anzeigentext, Kontakt der Anzeige und Firmennummern (#153) |
 
 Welcher Workflow welchen Schlüssel liest, steht je Workflow in [03 Workflows](03-workflows.md). Bedeutung und Startwerte: `schema.md`, „Config-Schlüssel“.
 
@@ -209,10 +210,11 @@ Stand: Quelltext auf `main`, 2026-12-14 (#257). Was davon in n8n läuft, steht i
 
 | Ort | Inhalt | Was es leert | Offen |
 | --- | --- | --- | --- |
-| `Stellenanzeigen`: `TheirStack Datensatz` (Anhang) | Der ganze Datensatz von TheirStack als JSON-Datei: Anzeigentext, Firmendaten, `hiring_team` | „Löschfrist Leads“, zusammen mit dem Lead, an dem die Anzeige hängt. Hängen mehrere Leads daran, erst wenn alle geleert sind | Anzeigen ohne Lead bleiben (#153; der Lauf zählt sie). Eine Anzeige an einem Kunden bleibt (Entscheidung von Denis, 2026-12-10) |
+| `Stellenanzeigen`: `TheirStack Datensatz` (Anhang) | Der ganze Datensatz von TheirStack als JSON-Datei: Anzeigentext, Firmendaten, `hiring_team` | „Löschfrist Leads“, zusammen mit dem Lead, an dem die Anzeige hängt. Hängen mehrere Leads daran, erst wenn alle geleert sind | Anzeigen ohne Lead: siehe Zeile `Anzeigentext` (#153). Eine Anzeige an einem Kunden bleibt (Entscheidung von Denis, 2026-12-10) |
 | `Stellenanzeigen`: `Hiring-Team (TheirStack)` | Je Person Name, Rolle, LinkedIn-Adresse | wie oben, im selben Schritt | wie oben |
 | `Leads`: `TheirStack Datensatz (Anzeige)`, `Hiring-Team (Anzeige)` | Nachschlagefelder, zeigen den Inhalt der Anzeige | keine eigene Regel nötig: leer, sobald die Anzeige geleert ist | – |
-| `Stellenanzeigen`: `Anzeigentext`, `Kontakt Name`, `Kontakt Rolle`, `Kontakt Telefon`, `Kontakt E-Mail` | Text der Anzeige und der Ansprechpartner daraus. Keine Felder von TheirStack: Apify füllt dieselben | noch keine Regel | Fristen je Anzeige: #153 |
+| `Stellenanzeigen`: `Anzeigentext`, `Kontakt Name`, `Kontakt Rolle`, `Kontakt Telefon`, `Kontakt E-Mail` | Text der Anzeige und der Ansprechpartner daraus. Keine Felder von TheirStack: Apify füllt dieselben | „Löschfrist Leads“ mit derselben Frist ab dem letzten Abruf, zusammen mit den TheirStack-Feldern; erst wenn die Frist jedes Leads der Anzeige und ihrer Firma abgelaufen ist (#153, ADR-0026 Punkt 10) | Nur mit `Config.loeschung_anzeigen_aktiv` = `true`; noch nicht in n8n |
+| `Firmen`: `Telefone` | Nummern aus den Anzeigen der Firma | wie `Anzeigentext`; eine gesperrte Firma behält sie | wie `Anzeigentext` |
 | `Stellenanzeigen`: `Anzahl Anzeigen 30 Tage`, `Anzahl Anzeigen Stand` (#499) | Firmenzahl aus TheirStack und Abrufdatum, keine Personendaten | keine Regel nötig (Firma bleibt) | – |
 | `Leads`: `Ansprechpartner`, `Rolle`, `E-Mail`, `Telefon`, `Notizen Team`, `Prüfung Notiz`, `Prüfung Voice Control`, Rechnungsempfänger und Rechnungsanschrift | Kontakt des Leads, aus der Anzeige übernommen oder im Gespräch erfasst | „Löschfrist Leads“ (bei DNC bleibt `Telefon`) | Frist: #154 |
 | `Anrufe`: `Anrufer-Nummer`, `Zusammenfassung`; `Follow-ups`: `Empfänger` | Nummer bei eingehenden Anrufen, Inhalt des Gesprächs, Adresse der Mail | „Löschfrist Leads“ mit derselben Frist wie der Lead (#640) | – |
