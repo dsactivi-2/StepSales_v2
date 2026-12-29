@@ -12,7 +12,7 @@ START = "# Changelog\n\n## [Unreleased]\n\n### Added\n- alt\n\n### Changed\n\n##
 FAKE_GH = """#!/usr/bin/env bash
 case "$1 $2" in
   "api --paginate") echo "$FILES" ;;
-  "pr list") cat "$LOG" ;;
+  "pr list") [[ "$*" != *"--head chore/changelog-sammlung --state open"* ]] || cat "$LOG" ;;
   "pr create") echo 1 >> "$LOG" ;;
 esac
 """
@@ -71,8 +71,10 @@ def test_entries_of_several_merges_end_up_in_one_pull_request(tmp_path: Path) ->
     assert log.read_text(encoding="utf-8") == "1\n"  # nur ein PR
 
     _git(work, "push", "-q", "origin", "chore/changelog-sammlung:main")  # Sammel-PR übernommen
+    log.write_text("", encoding="utf-8")
     _git(work, "fetch", "-q", "origin")
     merged("4", "chore: danach")
+    assert log.read_text(encoding="utf-8") == "1\n"  # danach entsteht ein neuer PR
     assert collected().count("(#1)") == 1 and "### Changed\n- chore: danach (#4)" in collected()
 
     # Per Squash übernommen: der alte Branch ist kein Vorfahr von main, nichts kommt doppelt.
@@ -85,6 +87,20 @@ def test_entries_of_several_merges_end_up_in_one_pull_request(tmp_path: Path) ->
     assert "## [Unreleased]\n\n### Fixed\n- fix: neu (#5)\n\n## [1.0.0]\n" in collected()
     assert collected().count("(#4)") == 1
 
+    # Jemand schiebt während des Laufs etwas auf den Branch: nicht überschreiben.
+    (bin_dir / "git").write_text(
+        "#!/usr/bin/env bash\n"
+        f'PATH="${{PATH#{bin_dir}:}}"\n'
+        f'[ "$1" != commit ] || git --git-dir={origin} update-ref'
+        " refs/heads/chore/changelog-sammlung main\n"
+        'exec git "$@"\n',
+        encoding="utf-8",
+    )
+    (bin_dir / "git").chmod(0o755)
+    assert merged("6", "fix: gleichzeitig") != 0
+    assert collected() == _git(origin, "show", "main:CHANGELOG.md")
+    (bin_dir / "git").unlink()
+
     # Branch nicht lesbar: abbrechen statt gesammelte Einträge zu überschreiben.
     before = collected()
     (bin_dir / "git").write_text(
@@ -93,5 +109,5 @@ def test_entries_of_several_merges_end_up_in_one_pull_request(tmp_path: Path) ->
         encoding="utf-8",
     )
     (bin_dir / "git").chmod(0o755)
-    assert merged("6", "fix: Netz weg") == 128
+    assert merged("7", "fix: Netz weg") == 128
     assert collected() == before
