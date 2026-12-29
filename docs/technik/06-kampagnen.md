@@ -80,11 +80,11 @@ Passen mehrere Kampagnen, gewinnt die kleinste `Priorität` (1 = zuerst, leer = 
 
 Weitere Regeln:
 
-- **Ein Lead wechselt jederzeit nach Priorität** (Entscheidung Denis, 2026-12-22, #215; Quelltext, noch nicht in n8n), auch mit offenem Angebot oder Rückruf. Nicht bei DNC, laufendem Anruf, laufendem Kauf oder abgeschlossenem Lead.
+- **Ein Lead wechselt jederzeit nach Priorität** (Entscheidung Denis, 2026-12-22, #215; in n8n übernommen, Workflow inaktiv), auch mit offenem Angebot oder Rückruf. Nicht bei DNC, laufendem Anruf, laufendem Kauf oder abgeschlossenem Lead.
 - **Ist die Anzeige zu alt, scheidet der Lead aus** (`anzeige_zu_alt`; dieselbe Entscheidung) oder wechselt in eine Kampagne, die passt. Vereinbarte Rückrufe, Zweittermine und offene Angebote bleiben (Annahme). Einzelheiten: [`n8n/workflows/CHRONIK.md`](../../n8n/workflows/CHRONIK.md), „Kampagnenwechsel und Höchstalter der Anzeige“.
 - **Passt keine Kampagne, bleibt `Leads.Kampagne` leer.** Der Dispatcher wählt den Lead dann nicht.
 - **Die Regel liefert die Werte für die Pflichtprüfung.** Größe, Höchstzahl der Anzeigen, Alter und zusätzliche Ausschlüsse kommen aus der Regel; fehlt ein Wert, gilt die Vorgabe aus `lead-core.js`. Die verwendete Regel steht am Ende von `Leads.Regel-Version`.
-- **Für alle Kampagnen gleich und nicht je Regel änderbar:** DNC, frühere Ablehnung, die harten Ausschlüsse (rechtsnah, öffentlich, Konzern, Personaldienstleister), die Sperrliste, die erlaubten Quellen, Sprache Deutsch, „aktiv am Rekrutieren“ (`schema.md`, Abschnitt `Lead-Regeln`), und dass Anzeigen für Ausbildung, Praktikum, duales Studium, Werkstudenten, Trainees und Abschlussarbeiten zu keinem neuen Lead führen (#320; Quelltext, noch nicht in n8n).
+- **Für alle Kampagnen gleich und nicht je Regel änderbar:** DNC, frühere Ablehnung, die harten Ausschlüsse (rechtsnah, öffentlich, Konzern, Personaldienstleister), die Sperrliste, die erlaubten Quellen, Sprache Deutsch, „aktiv am Rekrutieren“ (`schema.md`, Abschnitt `Lead-Regeln`), und dass Anzeigen für Ausbildung, Praktikum, duales Studium, Werkstudenten, Trainees und Abschlussarbeiten zu keinem neuen Lead führen (#320; in n8n übernommen, Workflow inaktiv).
 
 Das Feld `Lieferant` der Regel sagt, über wen die Anzeigen abgerufen werden (`theirstack` oder `apify`). Es ist nicht die Quelle: Die Quelle bleibt das Portal ([ADR-0030](../adr/0030-theirstack-als-lieferant.md)).
 

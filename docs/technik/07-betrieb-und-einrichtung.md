@@ -78,7 +78,7 @@ Dieser Teil nennt Konten, Credentials und Reihenfolge. Er nennt **keine Werte**.
 
 | Konto | Wofür | Hinweis |
 | --- | --- | --- |
-| GitHub-Repo | Quelltext, Issues, CI | `main` nur per PR mit vier Pflichtprüfungen ([`SECURITY.md`](../../SECURITY.md), „Schutz von `main`“) |
+| GitHub-Repo | Quelltext, Issues, CI | `main` nur per PR mit fünf Pflichtprüfungen ([`SECURITY.md`](../../SECURITY.md), „Schutz von `main`“) |
 | Airtable | Base „StepSales“ | Tarif-Grenzen im Kopf von [`schema.md`](../../airtable/schema.md) |
 | n8n-Instanz | alle Workflows | Adresse in [`AGENTS.md`](../../AGENTS.md) §1 |
 | LiveKit Cloud | Projekt nur für StepSales, zwei produktiv vorgesehene Agents (laut `deploy.md` bisher im Web-Test-Modus) | Plan-Grenze und Agent-IDs in [`deploy.md`](../runbooks/deploy.md) |
@@ -161,6 +161,6 @@ Hinweis zu Schritt 7: Die Liste „Aktivierung“ in der README nennt „Agent-T
 | Dashboard | in `dashboard/`: `npm ci --ignore-scripts`, `npm run check` | bei Änderungen am Dashboard oder an den Wählregeln |
 | Verhaltenstests mit echtem Modell | in `agent/`: `uv run --env-file ../.env pytest -m live` | nur bewusst; kostet |
 
-Die vier Pflichtprüfungen vor einem Merge in `main` heißen in GitHub: „Secret-Scan (gitleaks)“, „Abhängigkeiten (pip-audit, npm audit)“, „Code-Prüfung (ruff, Regelgruppe S)“ und „Tests und ruff (agent, n8n-Code-Nodes)“ ([`SECURITY.md`](../../SECURITY.md)). Die Workflows dazu liegen in [`.github/workflows/`](../../.github/workflows/).
+Fünf Prüfungen sind vor einem Merge in `main` Pflicht. Eine ist Graphify (GitHub-App), die übrigen vier heißen in GitHub: „Secret-Scan (gitleaks)“, „Abhängigkeiten (pip-audit, npm audit)“, „Code-Prüfung (ruff, Regelgruppe S)“ und „Tests und ruff (agent, n8n-Code-Nodes)“ ([`SECURITY.md`](../../SECURITY.md)). Die Workflows dazu liegen in [`.github/workflows/`](../../.github/workflows/).
 
 Was die Tests **nicht** prüfen: n8n, Airtable und LiveKit selbst. Sie prüfen den Quelltext mit fiktiven Daten. Ob ein Workflow in n8n dem Quelltext entspricht, zeigt nur ein Vergleich mit dem Stand in n8n: [`n8n-abgleich.md`](../runbooks/n8n-abgleich.md) (#283; Ergebnis vom 2026-12-10 in [`n8n/workflows/README.md`](../../n8n/workflows/README.md)).

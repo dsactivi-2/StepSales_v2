@@ -43,7 +43,7 @@ Stand 2026-12-02, 16:38 CET, bei GitHub nachgelesen. Entscheidungen des Owners v
 | Freigabe durch eine zweite Person | nicht nötig (0 Freigaben). Jeder mergt seinen PR selbst |
 | Pflichtprüfungen | `Secret-Scan (gitleaks)`, `Abhängigkeiten (pip-audit, npm audit)`, `Code-Prüfung (ruff, Regelgruppe S)`, `Tests und ruff (agent, n8n-Code-Nodes)` |
 | Weitere Pflichtprüfung | Graphify (GitHub-App, kein Job in `.github/workflows/`). Am 2026-12-29 über die GitHub-API im Regelsatz gelesen; seit wann, ist im Repo nicht vermerkt |
-| Zweig muss vor dem Merge auf dem Stand von `main` sein | nein |
+| Zweig muss vor dem Merge auf dem Stand von `main` sein | ja (am 2026-12-29 über die GitHub-API gelesen; Regelsatz zuletzt geändert am 2026-12-28). Nach jedem Merge müssen die übrigen offenen PRs `main` erst nachziehen |
 | Force-Push und Löschen von `main` | gesperrt |
 | Ausnahmen | keine. Auch der Owner kann die Regel nicht übergehen |
 | Copilot-Prüfung | wird je PR einmal automatisch angefordert (nicht bei jedem Push, nicht bei Entwürfen); blockiert keinen Merge |
