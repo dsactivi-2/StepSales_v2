@@ -432,11 +432,13 @@ _INBOUND = (
 _MAIL = (
     "Load config",
     "Find template",
-    "Find existing follow-up",
     "Get lead",
     "Find offer",
     "Find action",
+    "Find existing follow-up",
 )
+# #891: Kennung eintragen und nach der Wartezeit zurücklesen, bei jeder Mail, die raus soll.
+_MAIL_CLAIM = (*_MAIL, "Claim follow-up", "Read claim")
 _INVOICE = (
     "Invoice: load config",
     "Invoice: find offer",
@@ -605,6 +607,12 @@ PATHS: dict[str, dict[str, Route]] = {
             *_TOOLS,
             Sub("zahlung.ts", "invoice_send_failed"),
         ),
+        "send_payment_link_error": _p(
+            "send_payment_link, „Zahlung“ bricht vor der Rechnung ab",
+            *_TOOLS,
+            Sub("zahlung.ts", "invoice_aborted"),
+            "Payment link: write error log",
+        ),
         "save_billing_address": _p("save_billing_address", *_TOOLS, "Billing address: update lead"),
         "log_call_outcome": _p(
             "log_call_outcome (der Sofort-Lauf des Dispatchers danach zählt eigens)",
@@ -635,8 +643,8 @@ PATHS: dict[str, dict[str, Route]] = {
         ),
     },
     "mail-senden.ts": {
-        "sent": _p("Mail gesendet", *_MAIL, "Claim follow-up", "Store sent follow-up"),
-        "failed": _p("Gmail-Fehler", *_MAIL, "Claim follow-up", "Store failed follow-up"),
+        "sent": _p("Mail gesendet", *_MAIL_CLAIM, "Store sent follow-up"),
+        "failed": _p("Gmail-Fehler", *_MAIL_CLAIM, "Store failed follow-up"),
         "blocked": _p("Versand blockiert", *_MAIL, "Store blocked follow-up"),
     },
     "inbound.ts": {
@@ -679,6 +687,7 @@ PATHS: dict[str, dict[str, Route]] = {
         "all": _p(
             "je ein hängender Anruf, verpasster Zweittermin, überfälliger Rückruf",
             *_ABGLEICH,
+            "Re-check calls",
             Step("Mark calls failed", items="k"),
             Step("Lock leads for review", items="k"),
             "Find second calls",
@@ -741,6 +750,7 @@ PATHS: dict[str, dict[str, Route]] = {
             *_INVOICE_DONE,
             "Invoice: write send log",
         ),
+        "invoice_aborted": _p("Rechnung anlegen, Stripe lehnt ab", *_INVOICE),
         "invoice_blocked": _p("Rechnung gesperrt", *_INVOICE, "Invoice: write block log"),
         "webhook_paid": _p(
             "Stripe meldet bezahlt",

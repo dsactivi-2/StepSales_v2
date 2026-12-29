@@ -42,7 +42,7 @@ Erst wenn die Ursache behoben ist:
 
 | Ereignis | Wirkung |
 | --- | --- |
-| Fehler in Dispatcher, Ergebnisabgleich oder Agent-Tools | Fehler-Stopp: `dial_enabled = false` + Alarm-Mail (sobald als Error-Workflow verknüpft) |
+| Fehler in Dispatcher, Ergebnisabgleich oder Agent-Tools | Fehler-Stopp: `dial_enabled = false` + Alarm-Mail (sobald als Error-Workflow verknüpft). Einen kurzen Airtable-Fehler fangen Dispatcher und Ergebnisabgleich seit #890 im Quelltext mit bis zu drei Versuchen je Node ab; ausgenommen sind „Create call record“, „Dispatch agent“ und „Mark calls failed“ |
 | Dispatch an LiveKit fehlgeschlagen | Lead gesperrt + Fehler-Stopp |
 | Drei abgeschlossene Anrufe in Folge mit `Ergebnis = failed` in den letzten 30 Minuten (z. B. Trunk-Störung, falsches Secret, Agent nimmt nur Testanrufe an; Reihenfolge nach Anrufende) | „Select calls“ bricht ab, auch wenn alle Leitungen belegt sind → Fehler-Stopp (#520). Ursache in den LiveKit-Agent-Logs und in **Anrufe** → Zusammenfassung prüfen. Erst **10 Minuten nach dem letzten Fehlschlag** wieder einschalten; früher stoppt die alte Folge sofort erneut. Schlägt danach der nächste Anruf fehl und liegen zwei weitere Fehlschläge in den letzten 30 Minuten, stoppt es wieder |
 | `livekit_api_key` fehlt | Dispatcher bricht ab → Fehler-Stopp |

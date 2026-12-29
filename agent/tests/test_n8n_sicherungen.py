@@ -144,22 +144,45 @@ STALE = [
 
 def test_reconcile_marks_call_failed() -> None:
     # $input.all() liest im Test-Runner die Items des ersten Nodes
-    out = run_node(
-        extract_js(RECONCILE, "Build call updates"), nodes={"Find calls without result": STALE}
-    )
+    out = run_node(extract_js(RECONCILE, "Build call updates"), nodes={"Re-check calls": STALE})
     rows = [i["json"] for i in out]
     assert [r["Ergebnis"] for r in rows] == ["failed", "failed"]
     assert all("vom Ergebnisabgleich gesetzt" in r["Zusammenfassung"] for r in rows)
 
 
 def test_reconcile_locks_lead_once() -> None:
-    out = run_node(
-        extract_js(RECONCILE, "Build lead updates"), nodes={"Find calls without result": STALE}
-    )
+    out = run_node(extract_js(RECONCILE, "Build lead updates"), nodes={"Re-check calls": STALE})
     [lead] = [i["json"] for i in out]
     assert lead["id"] == "recTESTLEAD000001"
     assert lead["Wählbar"] is False and lead["Reserviert bis"] is None
     assert "ohne Ergebnis" in lead["Fehlernotiz"]
+
+
+def test_reconcile_keeps_result_that_arrived_after_the_search() -> None:
+    """#892: Anruf 2 bekam nach der Suche ein Ergebnis und fehlt deshalb beim erneuten Lesen."""
+    other = {"id": "recCALL0000000003", "Call-ID": "call-TEST-0003", "Lead": ["recTESTLEAD000003"]}
+    # Was „Build call updates“ bekommt, liefert der Node direkt davor in der Kette.
+    var = re.search(r"\.to\((\w+)\)\s+\.to\(buildCalls\)", RECONCILE)
+    assert var
+    block = RECONCILE[RECONCILE.index(f"const {var[1]} = node(") :]
+    before = block.split("name: '")[1].split("'")[0]
+    found = {"Find calls without result": [STALE[0], other], "Re-check calls": [STALE[0]]}
+    calls = run_node(
+        extract_js(RECONCILE, "Build call updates"), nodes={before: found[before], **found}
+    )
+    leads = run_node(extract_js(RECONCILE, "Build lead updates"), nodes=found)
+    assert [i["json"]["id"] for i in calls] == ["recCALL0000000001"]
+    assert [i["json"]["id"] for i in leads] == ["recTESTLEAD000001"]
+
+
+def test_reconcile_recheck_uses_the_same_filter_as_the_search() -> None:
+    def query(name: str) -> str:
+        block = _if_block(RECONCILE, name)
+        found = re.search(r'filterByFormula: expr\("(.+)"\)', block)
+        assert found and "{Ergebnis}=BLANK()" in found[1]
+        return found[1].replace("$('Load config').first().json", "$json")
+
+    assert query("Re-check calls") == query("Find calls without result")
 
 
 # ---------- Agent-Tools: IF-Weichen ----------

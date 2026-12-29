@@ -1,6 +1,6 @@
 # ADR-0031: Suchbegriffe monatlich prüfen – Vorschläge mit Freigabe, danach automatische Anpassung
 
-- **Status:** Akzeptiert für die Punkte unter „Entschieden“ (Denis, Chat 2026-12-09 und 2026-12-10). Die Punkte unter „Vorschlag“ sind mit dem Bau zu bestätigen. Nichts davon ist gebaut oder in Airtable angelegt.
+- **Status:** Akzeptiert für die Punkte unter „Entschieden“ (Denis, Chat 2026-12-09 und 2026-12-10). Die Punkte unter „Vorschlag“ sind mit dem Bau zu bestätigen. Bau-Stand 2026-12-29: Tabellen in Airtable und „Vorschlag umsetzen“ in n8n (inaktiv) seit 2026-12-10, siehe Nachtrag unten; der Monatslauf ist offen (#205).
 - **Datum:** 2026-12-10
 - **Issue:** #205 (Automatik), #284 (Abschnitt im Dashboard), #204 (erste Liste)
 

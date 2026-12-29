@@ -98,7 +98,7 @@ Belege: „Find campaigns“ liest nur `Aktiv` und `Test` (`dispatcher.ts` Z. 16
 | Hinweis | Bedeutung | Was tun |
 | --- | --- | --- |
 | Kampagne endet bald | `Ende` liegt in höchstens `Config.kampagne_ende_warn_tage` Tagen (Vorgabe 7) | `Ende` verlängern oder das Ende vorbereiten (Abschnitt 3.6) |
-| Aktion läuft aus | `Gültig bis` einer aktiven Aktion liegt in höchstens `Config.aktion_ende_warn_tage` Tagen (Vorgabe 7) | Aktion verlängern oder auslaufen lassen (Abschnitt 3.7). Nach dem Ende gibt es zu ihren Angeboten keine Follow-ups mehr (Chronik (`n8n/workflows/CHRONIK.md`), „Mail-Vorlagen und Follow-ups je Kampagne“, #231; ebenfalls nur Quelltext) |
+| Aktion läuft aus | `Gültig bis` einer aktiven Aktion liegt in höchstens `Config.aktion_ende_warn_tage` Tagen (Vorgabe 7) | Aktion verlängern oder auslaufen lassen (Abschnitt 3.7). Nach dem Ende gibt es zu ihren Angeboten keine Follow-ups mehr (Chronik (`n8n/workflows/CHRONIK.md`), „Mail-Vorlagen und Follow-ups je Kampagne“, #231; „Follow-up-Sequenz“ ist in n8n übernommen, aber inaktiv) |
 | Kampagne ohne wählbare Leads | Die Kampagne läuft, aber kein echter Lead ist wählbar | Leads nachladen oder die Kampagne pausieren |
 | Leitfaden fehlt | Die Kampagne läuft, aber es gibt keinen gültigen Leitfaden im Status `Aktiv`, oder ein Teil der wählbaren Leads hat keinen. Diese Leads wählt der Dispatcher nicht (Abschnitt 1.1) | Leitfaden nach Abschnitt 3.8 prüfen: Status, Pflichtfelder, Format von `Einwände`, `Version` |
 | Kampagne ungültig | Die Kampagne hat den Status `Aktiv`, aber eine Pflichtangabe fehlt oder ist ungültig: `Kampagnen-ID`, `Kampagne`, `Produkt`, `Ziel` oder `Rufnummer` ohne passenden `SIP-Trunk` (Abschnitt 1.1, `campaignOk`). Der Dispatcher wählt keinen ihrer Leads. Im Bericht steht „läuft nicht (Angaben der Kampagne ungültig)“ | Die Angabe korrigieren, die die Meldung nennt: `Kampagnen-ID` aus Großbuchstaben, Ziffern und Unterstrich (3 bis 40 Zeichen), `Kampagne` höchstens 120 Zeichen, `Produkt` vorhanden und höchstens 600 Zeichen, `Ziel` höchstens 600 Zeichen |
@@ -142,7 +142,7 @@ Die Klicks stehen in [`kampagnen-verwaltung.md`](kampagnen-verwaltung.md), Absch
 
 ### 3.1 Kampagne anlegen
 
-1. Fragen der Aufnahme beantworten: [`docs/kampagnen/AUFNAHME.md`](../kampagnen/AUFNAHME.md), am einfachsten mit dem Skill `stepsales-neue-kampagne`. Den Import der Datei gibt es seit dem 2026-12-10 als Quelltext (#245); in n8n ist er nicht angelegt. Bis zur Übernahme wird von Hand angelegt. Was der Import danach tut: Abschnitt 3.1a.
+1. Fragen der Aufnahme beantworten: [`docs/kampagnen/AUFNAHME.md`](../kampagnen/AUFNAHME.md), am einfachsten mit dem Skill `stepsales-neue-kampagne`. Der Import der Datei (#245) ist in n8n aktiv seit 2026-12-25, bisher nur mit Testdaten gelaufen. Jeder Schreiblauf braucht ein eigenes „bestätige“; ohne ihn wird von Hand angelegt. Was der Import danach tut: Abschnitt 3.1a.
 2. Im Interface die Kampagne im Status `Entwurf` anlegen, dann Leitfaden und Lead-Regel verknüpfen ([`kampagnen-verwaltung.md`](kampagnen-verwaltung.md)).
 3. Eine Kampagne mit offenen Punkten bleibt `Entwurf` (`AUFNAHME.md`, Abschnitt 12).
 
@@ -152,12 +152,12 @@ Die Klicks stehen in [`kampagnen-verwaltung.md`](kampagnen-verwaltung.md), Absch
 
 ### 3.1a Kampagne aus der Aufnahme-Datei importieren (#245)
 
-**In n8n angelegt (2026-12-24), inaktiv, bisher nur mit Testdaten gelaufen** ([`n8n/workflows/CHRONIK.md`](../../n8n/workflows/CHRONIK.md), „Kampagnen-Import“). Dieser Abschnitt beschreibt, was der Quelltext kann. Vertrag: [`docs/contracts/kampagnen-import.md`](../contracts/kampagnen-import.md).
+**In n8n angelegt (2026-12-24), aktiv seit 2026-12-25, bisher nur mit Testdaten gelaufen** ([`n8n/workflows/CHRONIK.md`](../../n8n/workflows/CHRONIK.md), „Kampagnen-Import“). Dieser Abschnitt beschreibt, was der Quelltext kann. Vertrag: [`docs/contracts/kampagnen-import.md`](../contracts/kampagnen-import.md).
 
 | Frage | Antwort aus dem Quelltext | Beleg |
 | --- | --- | --- |
 | Wer darf auslösen | Denis und Adel (Entscheidung Denis, 2026-12-22). Ein Schreiblauf nimmt als `ausgeloest_von` nur `Denis` oder `Adel`. Das ist eine Angabe, kein Nachweis: Das Secret des Webhooks bekommen deshalb nur die beiden | `kampagnen-import-core.js`, `KI_AUSLOESER` |
-| Wo liegt die Datei | Als Anhang an der Kampagne, `Kampagnen.Aufnahme-Datei` (Entscheidung Denis, 2026-12-22). Das Feld ist seit dem 2026-12-22 angelegt; der Workflow steht noch nicht in n8n | `kiDecide`, `kiFileRow` |
+| Wo liegt die Datei | Als Anhang an der Kampagne, `Kampagnen.Aufnahme-Datei` (Entscheidung Denis, 2026-12-22). Das Feld ist seit dem 2026-12-22 angelegt | `kiDecide`, `kiFileRow` |
 | Braucht „bestätige“ | Ja für Claude und andere Coding-Agents: Ein Schreiblauf schreibt in die Produktions-Base (`AGENTS.md` §4). „Nur prüfen“ schreibt nichts, liest aber vier Tabellen | `AGENTS.md` §4 |
 | Was passiert ohne Schalter | Nur Prüfung und Vorschau. Geschrieben wird nur mit `nur_pruefen` = `false` | `kampagnen-import-core.js`, `kiRequest` |
 | Was wird angelegt | Kampagne und Leitfäden mit `Status` = `Entwurf`, eine Lead-Regel und Aktionen mit `Aktiv` = aus, `Scraping aktiv` = aus. `Rechtsgrundlage` und `Version` bleiben leer | `kampagnen-import-core.js`, `kiPlan` |
@@ -334,7 +334,7 @@ Der Quelltext und die Doku auf `main` beantworten diese Punkte nicht. Hier ist n
 3. **Zugesagte Zweittermine und Rückrufe** einer pausierten oder beendeten Kampagne werden nicht gewählt; der Zweittermin wird nach 45 Minuten `rescheduled`, der Lead gesperrt. Sollen zugesagte Termine trotzdem geführt werden? In der Chronik (`n8n/workflows/CHRONIK.md`) als offen geführt („Kampagne im Inbound“, Verweis auf PR #269).
 4. **Follow-up-Mails** laufen bei pausierter oder beendeter Kampagne weiter, und es gibt keinen Schalter dafür in `Config`. Ist das gewollt? Wie werden sie im Notfall gestoppt?
 5. **Schon verschickte Angebote mit falschem Rabatt:** gelten lassen oder zurückziehen? Mit welchem `Angebote.Status`? Der Quelltext zeigt nur: Follow-up-Mails gehen an Angebote mit `Status` = `sent` (`follow-up-sequenz.ts` Z. 37), eine Rechnung gibt es nur für `sent`, `accepted` und `payment_pending` (`zahlung.ts` Z. 117).
-6. **Leads einer beendeten Kampagne: entschieden** (Denis, 2026-12-22, #215): Ein Lead wechselt jederzeit nach Priorität. Beim nächsten Lauf von „Leads aus Firmen“ kommt er in die passende laufende Kampagne; das gilt auch für eine pausierte Kampagne. Passt keine, behält er seine und wird nicht gewählt. Quelltext, noch nicht in n8n (Chronik (`n8n/workflows/CHRONIK.md`), „Kampagnenwechsel und Höchstalter der Anzeige“).
+6. **Leads einer beendeten Kampagne: entschieden** (Denis, 2026-12-22, #215): Ein Lead wechselt jederzeit nach Priorität. Beim nächsten Lauf von „Leads aus Firmen“ kommt er in die passende laufende Kampagne; das gilt auch für eine pausierte Kampagne. Passt keine, behält er seine und wird nicht gewählt. In n8n übernommen, „Leads aus Firmen“ ist inaktiv (Chronik (`n8n/workflows/CHRONIK.md`), „Kampagnenwechsel und Höchstalter der Anzeige“).
 7. **Aktionen gelten im Angebot auch bei pausierter Kampagne.** Gewollt?
 8. **Ein laufender Dispatcher-Lauf liest den Status der Kampagne nicht noch einmal,** nur `dial_enabled`. Reicht das?
 9. **Freigabe eines Leitfadens: entschieden** (Denis, 2026-12-22): `Freigegeben am` reicht als Nachweis. Das „bestätige“ für den Wechsel auf `Aktiv` folgt weiter aus `AGENTS.md` §4, weil danach echte Anrufe laufen.

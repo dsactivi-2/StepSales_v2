@@ -3,7 +3,7 @@
 - **Status:** Vorgeschlagen (Claude). Das Ziel ist vom Owner entschieden (Entscheidungen 19 und 20 in `docs/PLAN.md`, Baufreigabe im Chat am 2026-12-01, 23:25 CET). Die Technik unten, die Standardwerte und die Zahl 20 sind Vorschlag und gelten mit dem Merge des PR zu #59 als angenommen.
 - **Datum:** 2026-12-01, 23:52 CET
 - **Issue:** #59
-- **Geltung:** Quelltext im Repo. In n8n läuft bis zu einer eigenen Freigabe („bestätige“) der alte Stand; alle Workflows sind inaktiv.
+- **Geltung:** In n8n übernommen und aktiv (Stand 2026-12-24); gewählt wird erst mit `Config.dial_enabled` = `true`.
 
 ## Kontext
 
@@ -60,6 +60,12 @@ Beide Abbrüche enden ohne Fehler, lösen also keinen Fehler-Stopp aus.
 - Der harte Stopp „Dispatcher in n8n deaktivieren“ muss neu geprüft werden (siehe „Vor der Aktivierung zu prüfen“).
 - Verliert ein Lauf wegen der Leitungszahl (zweiter Punkt in Schritt 3), bleibt seine Reservierung bis zum Ablauf stehen und belegt so lange eine Leitung. Das passiert nur, wenn zwei Läufe innerhalb von etwa einer Sekunde starten und ein Schreibzugriff genau zwischen zwei Leseabrufe des anderen fällt. Eine Freigabe solcher Reservierungen ist möglich, aber nicht gebaut (Folgearbeit, falls es im Betrieb auffällt).
 - Timeout des Dispatchers in n8n: 90 Sekunden. Bis 10 Leitungen reicht das rechnerisch (Wartezeit 24 Sekunden). Vor mehr als 10 Leitungen messen und den Timeout anheben.
+
+**Nachtrag 2026-12-29 (#890): Wiederholung bei Airtable-Fehlern.** Lese-Nodes, „Reserve lead“ und „Dispatch failed: mark lead“ laufen bei einem Fehler bis zu dreimal (1 s Abstand), höchstens 2 s Wartezeit mehr je Node.
+
+- **Zeitgrenze (gerechnet, nicht gemessen):** Ein Lauf mit einem Anruf hat 21 Airtable-Aufrufe. Mit knapp 1 s je Aufruf und 8 s Wartezeit sind das rund 30 s; bis 90 s bleiben 60 s für Wiederholungen. Ein kurzer Ausfall trifft ein bis zwei Nodes (2 bis 4 s). Hängt Airtable länger, bricht n8n den Lauf nach 90 s ab; „Create call record“ und „Dispatch agent“ werden dabei nie wiederholt.
+- **Reservierung:** Eine Wiederholung schreibt dieselbe Kennung und dieselben Werte. Verspätet sie sich, greift das Zeitbudget oben: Wer beim Bestätigen länger als die doppelte Wartezeit unterwegs ist, wählt nicht. Zwei Anrufe an denselben Lead entstehen dadurch nicht.
+- **Rate-Limit (429):** Airtable sperrt dann 30 s. Dagegen helfen drei Versuche im Sekundenabstand nicht; der Fehler-Stopp greift weiter.
 
 ## Annahmen (nicht gemessen)
 
