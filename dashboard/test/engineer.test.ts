@@ -187,6 +187,21 @@ test('kein Codefehler oder ein Patch mit internen Angaben: Diagnose ja, Pull Req
   assert.throws(() => antwort('{"type":"text","part":{"text":"nur Text"}}'), /verwertbare/);
 });
 
+test('Uhrzeit der Störung ohne führende Null oder mit Sekunden sperrt den Patch; andere Zeiten und Zeilennummern nicht', () => {
+  const order = '# Daten\n{"time": "2026-12-29T08:05:12.000Z"}';
+  const allowed = (text: string) => patchErlaubt(PATCH.replace('+neu', `+// ${text}`), order, 'wh-abc-def-f');
+  for (const bad of ['seit 9:05 Uhr', 'um 8:05', '09:05:12', '9:05:12 Uhr', '08:05:12.000']) assert.equal(allowed(bad), false, bad);
+  for (const good of ['um 9:06', '19:05', '10:09:05', 'watch.ts:9:05', '2026-12-28T09:05:12Z']) assert.equal(allowed(good), true, good);
+});
+
+test('Klammern im Text um die Antwort des Modells stören nicht', () => {
+  const answer = { diagnose: 'Ursache: {a} fehlt in "x"', codefehler: true };
+  const read = (text: string) => antwort(JSON.stringify({ type: 'text', part: { text } }));
+  for (const [before, after] of [['', ''], ['Der Block {x} fehlt.\n', ''], ['', '\nSiehe {y}.'], ['Muster {"diagnose": "…", "codefehler": true oder false}\n', '']]) {
+    assert.deepEqual(read(`${before}${JSON.stringify(answer)}${after}`), answer, before + after);
+  }
+});
+
 test('ein Absturz und seine Zeile im Fehler-Log sind eine Störung; die Diagnose steht an der Zeile', async () => {
   const t = world();
   const time = new Date(t.base.getTime() - 5 * MIN).toISOString();
@@ -273,7 +288,6 @@ test('Tagesgrenze, dieselbe Störung nach kurzer Entwarnung und vorbei: kein wei
   await open(at + 24 * 60, day.at(-1)!);
   const refused = t.book.orders();
   assert.equal(refused[day.at(-1)!].skipped, 'limit');
-  delete refused[day.at(-1)!].closedAt;
   assert.equal(applyLedger(refused, { op: 'claim', id: day.at(-1)! }, new Date(noon)).body.code, 'limit');
   assert.equal(applyLedger(refused, { op: 'claim', id: day.at(-1)! }, new Date(noon + 24 * 60 * MIN)).status, 200);
   assert.equal(refused[day.at(-1)!].skipped, undefined);
@@ -326,6 +340,56 @@ test('fehlt der Workflow beim ersten Eintragen, wird er nachgetragen; Absturz un
   assert.equal((await t.post({ op: 'claim', id: row.id })).body.code, 'duplicate');
 });
 
+test('Auftragsbuch beim ersten Lauf und n8n beim zweiten nicht lesbar: Absturz und Zeile bleiben eine Störung', async () => {
+  let down = true;
+  const book = ledgerOf();
+  const t = world({ ENGINEER_LEDGER: { ...book.binding, get: () => { if (down) throw new Error('weg'); return book.binding.get(); } } });
+  const time = new Date(t.base.getTime() - 5 * MIN).toISOString();
+  t.w.failed = [{ id: '7', workflowId: 'wI', status: 'error', mode: 'webhook', startedAt: time }];
+  t.w.errors = [errorRow('recTESTERR1', time, 'StepSales – Inbound')];
+  await t.watch();
+  down = false;
+  (t.env as any).N8N_API_URL = undefined;
+  t.later(5 * MIN);
+  await t.watch();
+  const codes: unknown[] = [];
+  for (const { body } of t.w.dispatches) codes.push((await t.post({ op: 'claim', id: body.inputs.auftrag })).body.code ?? 'ok');
+  assert.deepEqual(codes.sort(), ['duplicate', 'ok']);
+});
+
+test('dieselbe Kennung taucht wieder auf (Zustand nicht gespeichert): wieder buchbar; Buchung und Diagnose bleiben', async () => {
+  const t = world();
+  const store = (t.env as any).WATCH_STATE;
+  const put = store.put;
+  let minutes = 0;
+  /** Störung weg, aber der Zustand der Webhooks lässt sich nicht speichern; danach ist sie wieder da. */
+  const gap = async (during?: () => Promise<void>) => {
+    const rows = t.w.errors;
+    t.w.errors = [];
+    store.put = async (k: string, v: string) => { if (k === 'engineer_webhooks') throw new Error('TEST-KV'); return put(k, v); };
+    t.later((minutes += 5) * MIN);
+    await t.watch();
+    await during?.();
+    t.w.errors = rows;
+    store.put = put;
+    t.later((minutes += 5) * MIN);
+    await t.watch();
+  };
+  t.w.errors = [errorRow('recTESTERR1', t.base.toISOString())];
+  await t.watch();
+  const id = t.w.dispatches[0].body.inputs.auftrag;
+  await gap(async () => { assert.equal((await t.post({ op: 'claim', id })).body.code, 'closed'); });
+  assert.equal(t.w.dispatches.length, 1, 'kein neuer Auftrag, also dieselbe Kennung');
+  assert.equal((await t.alerts()).engineer[0].state, 'open');
+  assert.equal((await t.post({ op: 'claim', id })).status, 200);
+  await gap();
+  assert.equal((await t.post({ op: 'claim', id })).body.code, 'already_claimed');
+  assert.equal((await t.post({ op: 'diagnosis', id, text: DIAGNOSE })).status, 200);
+  await gap();
+  assert.equal((await t.alerts()).engineer[0].text, DIAGNOSE);
+  assert.equal((await t.post({ op: 'claim', id })).body.code, 'already_claimed');
+});
+
 test('Rückweg: nur OpenCode, nur gültig signiert, nur Buchung und Diagnose', async () => {
   const t = world();
   t.w.errors = [errorRow('recTESTERR1', t.base.toISOString())];
@@ -360,7 +424,7 @@ test('Inhalt der Diagnose: keine Nummern, Mails, Schlüssel, Links; Codeverweise
     assert.equal(diagnosisProblem(pad(good)), null, good);
   }
   const bad: [unknown, string][] = [
-    [7, 'bad_text'], ['kurz', 'bad_length'], ['x'.repeat(2001), 'bad_length'], [pad('a\u202eb'), 'bad_text'], [pad('a\u0000b'), 'bad_text'],
+    [7, 'bad_text'], ['kurz', 'bad_length'], ['x'.repeat(2001), 'bad_length'], [pad('a\u202eb'), 'bad_text'], [pad('a\u0000b'), 'bad_text'], [pad('030\u20281234567'), 'bad_text'], [pad('a\u2029b'), 'bad_text'],
     [pad('https://example.com'), 'link'], [pad('www.example.com'), 'link'], [pad('test@example.com'), 'email'], [pad('test＠example.com'), 'email'],
     [pad('+49 30 1234567'), 'number'], [pad('030/1234567'), 'number'], [pad('(030) 123-45-67'), 'number'], [pad('４９３０１２３４５６７'), 'number'],
     [pad('030–123–4567'), 'number'], [pad('030·123·4567'), 'number'], [pad('+49-30-1234567'), 'number'], [pad('0176-1234 5678'), 'number'], [pad('176-1234 5678'), 'number'], [pad('29.12.2026 030 1234567'), 'number'],

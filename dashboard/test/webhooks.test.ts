@@ -417,6 +417,18 @@ test('gleichzeitige Läufe senden denselben Auftrag nicht doppelt', async () => 
   assert.deepEqual([first?.delivered, second?.delivered].sort(), [0, 1]);
 });
 
+test('Störung ohne eigene Zeit: das Auftragsbuch bekommt in jedem Lauf die Zeit aus dem Auftrag (#844)', async () => {
+  const env = { WATCH_STATE: memoryStore({}), ENGINEER_WEBHOOK_URL: HOOK_URL, ENGINEER_WEBHOOK_SECRET: SECRET };
+  const sent: string[] = [];
+  const fetchImpl = (async (_url: string, init: RequestInit) => { sent.push(JSON.parse(String(init.body)).time); return new Response('{}'); }) as unknown as typeof fetch;
+  const times: (string | undefined)[] = [];
+  const tracker = { open: async (orders: { time?: string }[]) => { times.push(...orders.map((o) => o.time)); }, delivered: async () => {} };
+  const fault: WebhookFault = { key: 'error:recTESTERR1', level: 'error', system: 'n8n', link: 'https://vc.example.com/#alerts' };
+  for (const at of [START, START + 5 * 60_000]) await runEngineerWebhooks(env, fetchImpl, new Date(at), [fault], async () => true, [], tracker);
+  const start = new Date(START).toISOString();
+  assert.deepEqual([sent, times], [[start], [start, start]]);
+});
+
 test('Telegram-Hinweise wachsen nicht unbegrenzt', async () => {
   const stored: Record<string, string> = {};
   const notices = Array.from({ length: 30 }, (_, i) => ({ id: `n-${i}`, text: `Hinweis ${i}` }));
