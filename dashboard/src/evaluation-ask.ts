@@ -33,18 +33,35 @@ export const MAX_QUESTION = 300;
 
 export interface AskSelection extends EvaluationFilter { month: string; metrics: AskMetric[] }
 export type AskMetric = EvaluationDrillMetric | 'quota';
-export type AskRefusal = 'not_understood' | 'only_months' | 'many_months' | 'unknown_campaign' | 'many_campaigns' | 'many_agents' | 'unassigned_total';
+export type AskRefusal = 'not_understood' | 'only_months' | 'many_months' | 'unknown_campaign' | 'many_campaigns' | 'unknown_agent' | 'many_agents' | 'unassigned_total';
 
 const MONTHS: readonly (readonly string[])[] = [
-  ['januar', 'jänner', 'january', 'januara', 'januaru'], ['februar', 'february', 'februara', 'februaru'], ['märz', 'maerz', 'march', 'mart', 'martu'],
-  ['april', 'aprila', 'aprilu'], ['mai', 'may', 'maj', 'maju'], ['juni', 'june', 'juna', 'junu'], ['juli', 'july', 'jula', 'julu'],
-  ['august', 'avgust', 'augusta', 'augustu', 'avgusta', 'avgustu'], ['september', 'septembar', 'septembra', 'septembru'],
-  ['oktober', 'october', 'oktobar', 'oktobra', 'oktobru'], ['november', 'novembar', 'novembra', 'novembru'],
-  ['dezember', 'december', 'decembar', 'decembra', 'decembru'],
+  ['januar', 'jänner', 'january', 'januara', 'januaru', 'jan'], ['februar', 'february', 'februara', 'februaru', 'feb'], ['märz', 'maerz', 'march', 'mart', 'martu', 'marta', 'mär', 'mar'],
+  ['april', 'aprila', 'aprilu', 'apr'], ['mai', 'may', 'maj', 'maju', 'maja'], ['juni', 'june', 'juna', 'junu', 'jun'], ['juli', 'july', 'jula', 'julu', 'jul'],
+  ['august', 'avgust', 'augusta', 'augustu', 'avgusta', 'avgustu', 'aug', 'avg'], ['september', 'septembar', 'septembra', 'septembru', 'sept', 'sep'],
+  ['oktober', 'october', 'oktobar', 'oktobra', 'oktobru', 'okt', 'oct'], ['november', 'novembar', 'novembra', 'novembru', 'nov'],
+  ['dezember', 'december', 'decembar', 'decembra', 'decembru', 'dez', 'dec'],
 ];
-const PREVIOUS_MONTH = / (?:vormonats?|(?:letzte|vergangene|vorige)[nrsm]? monate?s?|(?:last|previous) month|(?:prošl|prethodn)\p{L}+ mjesec\p{L}*) /u;
-/** Zeiträume, die es in der Auswertung nicht gibt: lieber ablehnen als still den ganzen Monat zeigen. */
-const OTHER_PERIOD = /woche|wöchent|gestern|heute|täglich|quartal|jahr|week|yesterday|today|daily|quarter|sedmi[cč]|juče|danas|kvartal|godin| (?:tag|tage|tagen|tages|days?|years?|dan|dana|danu) /u;
+/** Auch gewöhnliche Wörter oder Vornamen: nur mit Präposition davor oder Jahr dahinter ein Monat, sonst Rückfrage. */
+const AMBIGUOUS_MONTH = / (?:may|marta|maja) /u;
+const CLEAR_MONTH = / (?:in|of|for|during|and|vs|than|to|with|u|mjeseca) (?:may|marta|maja) | (?:may|marta|maja) 20\d\d /u;
+const NUMERIC_MONTH = /(?<= )(?:(20\d\d) (0?[1-9]|1[0-2])|(0?[1-9]|1[0-2]) (20\d\d))(?= )/gu;
+const THIS_MONTH = /(?<= )(?:(?:diese|aktuelle|laufende)[nmrs]? monat(?:e?s)?|(?:this|current) month|(?:ov|tekuć)(?:aj|i|og|oga|eg|om|ome|em) mjesec(?:a|u|om)?)(?= )/gu;
+const LAST_MONTH = /(?<= )(?:(?:letzte|vergangene|vorige)[nmrs]? monat(?:e?s)?|last month|(?:pro[šs]l|zadnj|posljednj)(?:i|im|og|oga|eg|ega|om|ome|em|emu) mjesec(?:a|u|om)?)(?= )/gu;
+/** Der Monat vor dem genannten; ohne genannten Monat der vor dem laufenden. */
+const MONTH_BEFORE = /(?<= )(?:vormonats?|previous month|prethodn(?:i|im|og|oga|om|ome) mjesec(?:a|u|om)?)(?= )/gu;
+/** Steht das direkt davor, ist der Monat nur der Vergleich, nicht der gefragte: „im Vergleich zum Vormonat“. */
+const COMPARED = / (?:zum?|mit|gegen|gegenüber|als|vs|versus|to|with|than|against|na|s|sa|nego|prema)(?: (?:dem|den|der|im|in|the|u))* $/u;
+/** Zeiträume, die es in der Auswertung nicht gibt: lieber ablehnen als still einen ganzen Monat zeigen. `§` steht für den schon erkannten Monat. */
+const OTHER_PERIOD = new RegExp([
+  'woch|wöchent|gestern|heute|täglich|quartal|jahr|week|yesterday|today|daily|quarter|sedmi[cč]|ju[čc]er?|danas|kvartal|godin',
+  'letzt|vergangen|nächst|naechst|zadnj|pro[šs]l|posljednj|prethodn|sljede[ćc]|sommer|herbst|frühling|summer|autumn|proljeć|stunde|ponedjelj|utor[ak]|srijed|četvrt|subot|nedjelj',
+  ' (?:\\p{L}*tag(?:e[ns]?|s)?|\\p{L}*days?|years?|dan|dana|danu|mittwoch|petak|petka|petkom|(?:vorvor)?monat(?:e[ns]?|s)?|months?|mjesec\\p{L}*) ',
+  ' (?:seit|bis|since|until|till|last|past|next|previous|vorige[nmrs]?|ago|prije|poslije|nakon|hours?|uhr|sati|winters?|spring|zim[aiue]|ljet[aou]|jesen\\p{L}*) ',
+  ' (?:anfang|mitte|ende|hälfte|early|mid|late|beginning|end|half|po[čc]et\\p{L}*|sredin\\p{L}*|kraj\\p{L}*) ',
+  ' (?:ab|vor|nach|after|before|through|od|do) (?:dem )?§| § onwards? ',
+  ' (?:\\d|(?:q|kw|cw|h)\\d)',
+].join('|'), 'u');
 const METRIC_WORDS: readonly (readonly [AskMetric, RegExp])[] = [
   ['calls', /anruf|gespräch|telefonat|\bcalls?\b|poziv/u],
   ['closed', /abschl[uü]ss|\bdeals?\b|\bclosed\b|zaključ/u],
@@ -56,6 +73,9 @@ const METRIC_WORDS: readonly (readonly [AskMetric, RegExp])[] = [
 ];
 const ALL_METRICS: readonly AskMetric[] = ['calls', 'closed', 'quota', 'paid', 'refunded', 'mismatch', 'unassigned'];
 
+/** Internationale Rufnummer: Ihre Ziffern sind kein Zeitraum. */
+const PHONE = /(?:\+|\b00)\d[\d ()/-]{5,}\d/g;
+const DIRECTION_WORD = /^(?:in|out)bound$/;
 const plain = (text: string): string => ` ${text.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
 const twoDigits = (n: number): string => String(n).padStart(2, '0');
 
@@ -71,42 +91,77 @@ function takeNames(text: string, names: readonly (readonly [id: string, name: st
   return { ids: [...ids], rest };
 }
 
+/** Nimmt den gefragten Monat aus dem Text; ohne Angabe der laufende. Bleibt danach ein Zeitraum übrig, wird abgelehnt. */
+function takeMonth(text: string, currentMonth: string): { month: string; given: boolean; rest: string } | { code: AskRefusal } {
+  const [currentYear, currentIndex] = currentMonth.split('-').map(Number) as [number, number];
+  const lastMonth = currentIndex === 1 ? `${currentYear - 1}-12` : `${currentYear}-${twoDigits(currentIndex - 1)}`;
+  const found = new Set<string>();
+  // Das englische „do last month“ ist nicht das bosnische „do“ (bis).
+  let rest = text.replace(/ +/g, ' ').replace(/ do (?=(?:last|this|current|previous) )/g, ' ');
+  if (AMBIGUOUS_MONTH.test(rest) && !CLEAR_MONTH.test(rest)) return { code: 'only_months' };
+
+  rest = rest.replace(NUMERIC_MONTH, (_, y1, m1, m2, y2) => { found.add(`${y1 ?? y2}-${twoDigits(Number(m1 ?? m2))}`); return '§'; });
+  const words = rest.split(' ');
+  const indexOf = (word: string): number => MONTHS.findIndex((names) => names.includes(word)) + 1;
+  if (words.some(indexOf)) {
+    const years = [...new Set(words.filter((word) => /^20\d\d$/.test(word)).map(Number))];
+    if (years.length > 1) return { code: 'many_months' };
+    // Ohne Jahr ist der letzte solche Monat gemeint, nie ein künftiger.
+    for (const index of words.map(indexOf).filter(Boolean)) found.add(`${years[0] ?? (index > currentIndex ? currentYear - 1 : currentYear)}-${twoDigits(index)}`);
+    rest = words.filter((word) => !/^20\d\d$/.test(word)).map((word) => (indexOf(word) ? '§' : word)).join(' ');
+  }
+  const take = (pattern: RegExp): { asked: boolean; compared: boolean } => {
+    const hit = { asked: false, compared: false };
+    rest = rest.replace(pattern, (_, offset: number, whole: string) => { hit[COMPARED.test(whole.slice(0, offset)) ? 'compared' : 'asked'] = true; return '§'; });
+    return hit;
+  };
+  const current = take(THIS_MONTH);
+  const last = take(LAST_MONTH);
+  const before = take(MONTH_BEFORE);
+  const thisMonth = current.asked || current.compared;
+  if (thisMonth || last.compared) found.add(currentMonth);
+  // „Diesen und letzten Monat“: Der Vormonat steht in jeder Antwort daneben.
+  else if (last.asked) found.add(lastMonth);
+  if (!found.size && (before.asked || before.compared)) found.add(before.compared ? currentMonth : lastMonth);
+  if (found.size > 1) return { code: 'many_months' };
+  rest = rest.replace(/(?<= )(?:monats?|month(?: of)?|mjesec\p{L}*) §/gu, '§');
+  if (OTHER_PERIOD.test(rest)) return { code: 'only_months' };
+  return { month: [...found][0] ?? currentMonth, given: found.size > 0, rest };
+}
+
+/** Nennt die Frage einen Agenten, der in den Anrufen nicht vorkommt? Sonst stünden da die Zahlen aller Agenten. */
+function namesUnknownAgent(question: string, text: string, direction: boolean): boolean {
+  if (/stepsales-[\p{L}\p{N}]/iu.test(question)) return true;
+  const generic = / (?:alle[nr]?|die|unsere[nr]?|beide[nr]?) agenten | agents | agent(?:i|ata|ima) /u;
+  if (!direction && / \p{L}*agent(?:en|s|a|u|om)? /u.test(text.replace(generic, ' '))) return true;
+  // „Der ausgehende Agent Sari“: großgeschrieben und weder Monat noch Kennzahl.
+  const name = /[Aa]gent(?:en|a|u|om)?\s+["„“]?(\p{Lu}[\p{L}\p{N}-]*)/u.exec(question)?.[1];
+  return name !== undefined && !MONTHS.some((names) => names.includes(name.toLowerCase())) && !METRIC_WORDS.some(([, words]) => words.test(plain(name)));
+}
+
 /** Bildet eine Frage auf Monat, Richtung, Agent, Kampagne und Kennzahlen ab. Was nicht erkannt ist, zeigt die Karte als „alle“. */
 export function parseEvaluationQuestion(
   question: string, known: { campaigns: readonly { id: string; name: string; key: string }[]; agents: readonly string[] }, currentMonth: string,
 ): AskSelection | { code: AskRefusal } {
-  const campaigns = takeNames(plain(question), known.campaigns.flatMap((c) => [[c.id, c.name], [c.id, c.key]] as const));
+  const campaigns = takeNames(plain(question.replace(PHONE, ' ')), known.campaigns.flatMap((c) => [[c.id, c.name], [c.id, c.key]] as const));
   if (campaigns.ids.length > 1) return { code: 'many_campaigns' };
   if (!campaigns.ids.length && /kampagne|campaign|kampanj/u.test(campaigns.rest)) return { code: 'unknown_campaign' };
-  const agents = takeNames(campaigns.rest, known.agents.flatMap((a) => [[a, a], [a, a.replace(/^stepsales-/i, '')]] as const));
+  const agents = takeNames(campaigns.rest, known.agents.flatMap((a) => [[a, a], [a, a.replace(/^stepsales-/i, '')]] as const)
+    // Das bloße Wort „inbound“ meint die Richtung, nicht den Agenten stepsales-inbound.
+    .filter(([, name]) => !DIRECTION_WORD.test(name.toLowerCase())));
   if (agents.ids.length > 1) return { code: 'many_agents' };
-  const text = agents.rest;
-
-  const words = text.split(' ');
-  const [currentYear, currentIndex] = currentMonth.split('-').map(Number) as [number, number];
-  const years = [...new Set(words.filter((word) => /^20\d\d$/.test(word)).map(Number))];
-  const named = [...new Set(words.map((word) => MONTHS.findIndex((names) => names.includes(word)) + 1).filter((index) => index > 0))];
-  const numeric = / (20\d\d) (0?[1-9]|1[0-2]) /.exec(text) ?? / (?<m>0?[1-9]|1[0-2]) (?<y>20\d\d) /.exec(text);
-  if (OTHER_PERIOD.test(text)) return { code: 'only_months' };
-  if (named.length > 1 || years.length > 1) return { code: 'many_months' };
-  let month = currentMonth;
-  let monthGiven = true;
-  if (named.length) {
-    // Ohne Jahr ist der letzte solche Monat gemeint, nie ein künftiger.
-    const year = years[0] ?? (named[0]! > currentIndex ? currentYear - 1 : currentYear);
-    month = `${year}-${twoDigits(named[0]!)}`;
-  } else if (numeric) month = `${numeric.groups?.y ?? numeric[1]}-${twoDigits(Number(numeric.groups?.m ?? numeric[2]))}`;
-  else if (years.length) return { code: 'only_months' };
-  else if (PREVIOUS_MONTH.test(text)) month = currentIndex === 1 ? `${currentYear - 1}-12` : `${currentYear}-${twoDigits(currentIndex - 1)}`;
-  else monthGiven = / (?:monate?s?|month|mjesec\p{L}*) /u.test(text);
+  const period = takeMonth(agents.rest, currentMonth);
+  if ('code' in period) return period;
+  const { month, given, rest: text } = period;
 
   const outbound = /ausgehend|outbound|odlazn/u.test(text);
   const inbound = /eingehend|inbound|dolazn/u.test(text);
   const direction: EvaluationDirection | null = outbound === inbound ? null : outbound ? 'outbound' : 'inbound';
+  if (!agents.ids.length && namesUnknownAgent(question, text, outbound || inbound)) return { code: 'unknown_agent' };
   const asked = METRIC_WORDS.filter(([, words]) => words.test(text)).map(([metric]) => metric);
   const campaign = campaigns.ids[0] ?? null;
   const agent = agents.ids[0] ?? null;
-  if (!monthGiven && !outbound && !inbound && !campaign && !agent && !asked.length) return { code: 'not_understood' };
+  if (!given && !outbound && !inbound && !campaign && !agent && !asked.length) return { code: 'not_understood' };
   // „Ohne Zuordnung“ gibt es nur insgesamt: Ohne Anruf sind Agent, Richtung und Kampagne unbekannt.
   const narrowed = Boolean(direction || campaign || agent);
   if (narrowed && asked.includes('unassigned')) return { code: 'unassigned_total' };
@@ -178,9 +233,26 @@ export function buildMessages(page: EvaluationPage, selection: AskSelection, fig
 
 export type AskPart = { text: string } | { figure: string; previous: boolean } | { month: string };
 
-/** Zahlwörter der drei Sprachen: Teile von Wörtern und ganze Wörter. Zu streng ist erlaubt, dann fehlt nur die Erklärung. */
-const NUMBER_STEMS = /zwei|zwo|drei|vier|fünf|sechs|sieben|neun|zehn|zwölf|zwanzig|achtzig|hundert|tausend|million|milliard|hälfte|doppel|drittel|prozent|dutzend|teen|twent|thirt|fort(?:y|ies)|fift|sixt|sevent|eight|ninet|hundred|thousand|billion|percent|double|triple|dozen|quarter|postot|dvadeset|devet|deset|naest|stotin|hiljad|milijun|milion|polovin|dvostruk|trostruk|četvrt|trećin/u;
-const NUMBER_WORDS = / (?:null|eins|einmal|acht|elf|halb\p{L}*|kein\p{L}*|euro|zero|none|one|once|two|twice|three|thrice|four|five|six|seven|nine|ten|eleven|twelve|half|halves|halved|third|thirds|euros|nula|jedan|jedna|jedno|jednom|dva|dvije|dvaput|tri|triput|četiri|pet|šest|sedam|osam|sto|posto|pola|nijed\p{L}*|eura) /u;
+/**
+ * Zahlwörter der drei Sprachen: Teile von Wörtern und ganze Wörter, verglichen ohne Akzente und Umlautpunkte.
+ * Zu streng ist erlaubt, dann fehlt nur die Erklärung.
+ */
+const NUMBER_STEMS = new RegExp([
+  'zwei|zwo|drei|vier|fuenf|funf|sech[sz]|sieb(?:en|z)|achtz|undacht|neun|zehn|zwanzig|hundert|tausend|milli|haelfte|halfte|anderthalb|einhalb|doppe?l|drittel|prozent|dutzend',
+  'teen|twent|thirt|fort(?:y|ie)|fift|sixt|sevent|eight|ninet|hundred|thousand|billi|trilli|percent|doubl|tripl|quadrupl|quintupl|dozen|quarter|\\p{L}fold ',
+  'deset|devet|naest|stotin|hiljad|tisuc|milij|milion|polovin|prepolov|ostru[kc]|dupl|cetvrt|trecin|postot|procen|(?:dvi|dve|dvje|tri|ceti?ri|pet|sest|sedam|osam)st[oa] ',
+].join('|'), 'u');
+const NUMBER_WORDS = new RegExp(` (?:${[
+  'null\\p{L}*|eins|einmal\\p{L}*|einzig\\p{L}*|acht\\p{L}*|elf\\p{L}*|halb\\p{L}*|kein\\p{L}*|paar|zig|euro',
+  'zero|nil|none|one|ones|once|single|two|twos|twice|three|threefold|thrice|four|fourths?|fours|five|fives|six|sixes|seven|sevens|nine|nines|ninths?|ten|tens|tenths?|eleven|elevenths?|twelve|twelfths?|hal(?:f|ves|ved|ving)|thirds?|couple|pair|euros',
+  'nul[aeiuo]\\p{L}*|jedan|jedanput|jedn(?:a|o|og|oga|om|ome|u|im|e|i|ih|oj)|dva|dvaju|dvije|dvjema|dvoje|dvaput|tri|triju|trima|troje|triput|cet(?:i?ri|ver|vor)\\p{L}*|pet|pet(?:i|a|o|oro|ero|orica|in[aeu]|put)|sest\\p{L}*|sedam\\p{L}*|osam\\p{L}*|pola|nijed\\p{L}*|par|tuce|eura',
+  'i{2,3}|iv|vi{2,3}|ix|x[ivx]+',
+].join('|')}) `, 'u');
+/** „što“ und „pošto“ sind keine Zahlen, deshalb mit Akzenten verglichen. */
+const ACCENTED_NUMBER_WORDS = / (?:sto|posto) /u;
+/** Römische Zahlen in Großbuchstaben; ein einzelnes „I“ ist das englische Pronomen. */
+const ROMAN = /(?<!\p{L})(?!I(?!\p{L}))[IVXLCDM]+(?!\p{L})/u;
+const FOREIGN_LETTER = /(?!\p{Script=Latin})\p{L}/u;
 
 /** Text des Modells in geprüfte Stücke zerlegen; `null` = verworfen. Zahlen kommen nur über bekannte Platzhalter hinein. */
 export function checkText(text: unknown, figures: readonly AskFigure[], page: { month: string; previousMonth: string }): AskPart[] | null {
@@ -204,8 +276,11 @@ export function checkText(text: unknown, figures: readonly AskFigure[], page: { 
   }
   const own = parts.map((part) => ('text' in part ? part.text : ' ')).join('');
   if (!used || /[\p{N}%‰€$£{}<>[\]|@/\\`*_#]/u.test(own + own.normalize('NFKC'))) return null;
-  const words = plain(own.normalize('NFKC').replace(/\p{Cf}/gu, ''));
-  if (NUMBER_STEMS.test(words) || NUMBER_WORDS.test(words)) return null;
+  const clean = own.normalize('NFKC').replace(/\p{Cf}/gu, '');
+  if (ROMAN.test(clean) || FOREIGN_LETTER.test(clean)) return null;
+  const words = plain(clean);
+  const folded = words.normalize('NFD').replace(/\p{M}/gu, '');
+  if (NUMBER_STEMS.test(folded) || NUMBER_WORDS.test(folded) || ACCENTED_NUMBER_WORDS.test(words)) return null;
   // „may“ und „march“ sind im Englischen auch gewöhnliche Wörter.
   if (words.split(' ').some((word) => word !== 'may' && word !== 'march' && MONTHS.some((names) => names.includes(word)))) return null;
   return parts;

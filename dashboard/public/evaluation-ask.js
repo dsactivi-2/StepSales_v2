@@ -2,7 +2,7 @@
 // Jede Zahl kommt fertig vom Worker und ist ein Knopf in die Anrufliste. Alle Werte gehen über textContent in die Seite.
 'use strict';
 
-const evaluationAsk = { ready: false, busy: false, error: '', answer: null };
+const evaluationAsk = { ready: false, busy: false, error: null, answer: null }; // error: [Schlüssel, Werte], damit der Sprachwechsel ihn mitnimmt
 
 const askPost = (body) => fetch('/api/evaluation/ask', {
   method: 'POST', redirect: 'manual', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
@@ -21,7 +21,7 @@ function drawEvaluationAsk() {
   $('ask-form').hidden = !ready;
   $('ask-off').hidden = ready;
   $('ask-send').disabled = busy;
-  setText('ask-state', busy ? t('ask.busy') : error);
+  setText('ask-state', busy ? t('ask.busy') : error ? t(...error) : '');
   const box = $('ask-answer');
   box.hidden = !answer || busy;
   if (box.hidden) return;
@@ -60,17 +60,17 @@ function drawEvaluationAsk() {
 async function sendEvaluationAsk() {
   const question = $('ask-question').value.trim();
   if (!question || evaluationAsk.busy) return;
-  Object.assign(evaluationAsk, { busy: true, error: '', answer: null });
+  Object.assign(evaluationAsk, { busy: true, error: null, answer: null });
   drawEvaluationAsk();
   try {
     const response = await askPost({ question, lang: state.lang });
     const answer = await response.json().catch(() => null);
     const code = answer && typeof answer.code === 'string' ? answer.code : '';
     if (response.ok && answer && answer.ok === true) evaluationAsk.answer = answer;
-    else if (response.type === 'opaqueredirect' || ((response.status === 401 || response.status === 403) && !code)) evaluationAsk.error = t('banner.session');
-    else evaluationAsk.error = I18N.de[`ask.fail.${code}`] ? t(`ask.fail.${code}`) : t('ask.fail.other', { code: code || response.status });
+    else if (response.type === 'opaqueredirect' || ((response.status === 401 || response.status === 403) && !code)) evaluationAsk.error = ['banner.session'];
+    else evaluationAsk.error = I18N.de[`ask.fail.${code}`] ? [`ask.fail.${code}`] : ['ask.fail.other', { code: code || response.status }];
   } catch {
-    evaluationAsk.error = t('ask.fail.other', { code: 'network' });
+    evaluationAsk.error = ['ask.fail.other', { code: 'network' }];
   }
   evaluationAsk.busy = false;
   drawEvaluationAsk();

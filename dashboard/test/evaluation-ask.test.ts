@@ -26,7 +26,9 @@ const reply = (content: string, cost: unknown = 0.0002, over: object = {}) =>
 const GOOD = 'Im {{month}} gab es {{calls}} Anrufe, davor {{calls_previous}}. Der Umsatz lag bei {{revenue}}.';
 
 function budgetBinding(store = new Map<string, unknown>()) {
-  const object = new AskBudget({ storage: { get: async (key) => store.get(key), put: async (key, value) => { store.set(key, value); } } });
+  // Lesen und Schreiben dauern: Ohne Warteschlange im Konto läsen gleichzeitige Buchungen denselben Stand.
+  const slow = () => new Promise((resolve) => { setTimeout(resolve, 2); });
+  const object = new AskBudget({ storage: { get: async (key) => { await slow(); return store.get(key); }, put: async (key, value) => { await slow(); store.set(key, value); } } });
   return { store, object, binding: { idFromName: (name: string) => name, get: () => ({ fetch: (url: string, init?: RequestInit) => object.fetch(new Request(url, init)) }) } };
 }
 
@@ -98,6 +100,41 @@ test('Frage wird auf eine feste Auswahl abgebildet, in drei Sprachen; Unklares w
   ] as const) assert.equal(parse(question).code, code, question);
 });
 
+test('Agent und Richtung: „inbound“ ist die Richtung; ein unbekannter Agent wird abgelehnt statt mit allen Zahlen beantwortet', () => {
+  const known = { campaigns: [], agents: ['stepsales-gptlive', 'stepsales-gemini', 'stepsales-inbound'] };
+  const pick = (question: string) => { const s = parseEvaluationQuestion(question, known, '2026-12') as any; return s.code ?? [s.month, s.direction, s.agent]; };
+  for (const [question, expected] of [
+    ['Compare inbound and outbound calls in November', ['2026-11', null, null]], ['Vergleiche Inbound und Outbound im November', ['2026-11', null, null]],
+    ['How did the inbound agent do last month?', ['2026-11', 'inbound', null]], ['Wie lief der Inbound-Agent im November?', ['2026-11', 'inbound', null]],
+    ['Wie lief stepsales-inbound im November?', ['2026-11', null, 'stepsales-inbound']], ['Wie lief Agent Gemini im November?', ['2026-11', null, 'stepsales-gemini']],
+    ['Wie liefen die Agenten im November?', ['2026-11', null, null]], ['Outbound Agent November Umsatz', ['2026-11', 'outbound', null]],
+    ['Wie lief StepSales im November?', ['2026-11', null, null]],
+    ['Wie lief Agent Sari im November?', 'unknown_agent'], ['how did agent sari do in november', 'unknown_agent'], ['Wie lief der ausgehende Agent Sari im November?', 'unknown_agent'],
+    ['stepsales-sari im November', 'unknown_agent'], ['Umsatz pro Agent im November', 'unknown_agent'], ['Kako je radio agent Sari u novembru?', 'unknown_agent'],
+  ] as const) assert.deepEqual(pick(question), expected, question);
+});
+
+test('Zeitraum: nur ganze Monate; alles andere wird abgelehnt statt still auf einen Monat abgebildet', () => {
+  const month = (question: string) => { const s = parseEvaluationQuestion(question, { campaigns: [], agents: [] }, '2026-12') as any; return s.code ?? s.month; };
+  for (const question of [
+    'Umsatz im vorletzten Monat', 'Umsatz der letzten drei Monate', 'Umsatz der letzten Monate', 'Anrufe in den letzten 3 Monaten', 'Umsatz nächsten Monat', 'Umsatz pro Monat', 'Umsatz im Sommer',
+    'Anrufe am 12. November', 'Anrufe am 11.12.2025', 'Anrufe seit August', 'Anrufe bis November', 'Anrufe ab November', 'Umsatz Anfang November', 'Umsatz im November 1999', 'Umsatz im November 25',
+    'Umsatz in Q3', 'Umsatz KW 45', 'Anrufe am Montag', 'Umsatz im Vorvormonat', 'Calls in the last 3 months', 'Two months ago revenue', 'revenue the month before last', 'calls since October',
+    'calls in the first half of November', 'calls on November 3rd', 'What may the outbound agent do better?', 'promet zadnja tri mjeseca', 'promet prošlih mjeseci', 'promet od oktobra', 'promet do novembra', 'pozivi prije novembra',
+  ]) assert.equal(month(question), 'only_months', question);
+  for (const question of ['Anrufe 11/2025 und 12/2025', 'November 2025 und 2026', 'Umsatz im Oktober und letzten Monat', 'calls from October to November']) assert.equal(month(question), 'many_months', question);
+  for (const [question, expected] of [
+    ['Anrufe Nov', '2026-11'], ['Umsatz im Sept', '2026-09'], ['Anrufe Nov 2025', '2025-11'], ['Umsatz im Monat November', '2026-11'], ['revenue for the month of November', '2026-11'], ['revenue in May', '2026-05'], ['May 2025 revenue', '2025-05'],
+    ['Umsatz diesen Monat', '2026-12'], ['calls this month', '2026-12'], ['promet ovog mjeseca', '2026-12'], ['Umsatz', '2026-12'],
+    ['Umsatz letzten Monat', '2026-11'], ['promet prošlog mjeseca', '2026-11'], ['promet zadnjeg mjeseca', '2026-11'], ['promet prosli mjesec', '2026-11'], ['promet u prošlom mjesecu', '2026-11'],
+    ['Anrufe von +49 30 5550100 im November', '2026-11'],
+    // Der Vormonat als Vergleich ist nicht der gefragte Monat; er steht ohnehin daneben.
+    ['Wie viele Anrufe hatten wir im Vergleich zum Vormonat?', '2026-12'], ['Umsatz diesen Monat gegenüber letztem Monat', '2026-12'], ['Mehr Umsatz als im letzten Monat?', '2026-12'], ['revenue compared to last month', '2026-12'],
+    ['Compare this month with last month: calls', '2026-12'], ['više poziva nego prošli mjesec', '2026-12'], ['promet u odnosu na prethodni mjesec', '2026-12'], ['Umsatz im Oktober im Vergleich zum Vormonat', '2026-10'],
+    ['Vergleiche den Umsatz im letzten Monat mit dem Vormonat', '2026-11'],
+  ] as const) assert.equal(month(question), expected, question);
+});
+
 test('Antwort: Zahlen setzt der Server ein, jede führt zur Anrufliste mit genau dieser Zahl', async () => {
   const w = world();
   const { status, body } = await w.ask('Wie lief es im November?');
@@ -137,6 +174,19 @@ test('Modell erfindet Zahlen: der Text wird verworfen, die Zahlen des Servers bl
   assert.equal(checkText(null, figures, page), null);
   assert.ok(checkText('Die Zahl der Anrufe lag bei {{ calls }}. Deshalb innerhalb der Erwartung.', figures, page));
 
+  // Zahlwörter jeder Sprache, je Zahl geprüft, auch ohne Umlaute und Akzente.
+  for (const word of ('null eins zwei drei vier fünf sechs sieben acht neun zehn elf zwölf dreizehn sechzehn siebzehn achtzehn zwanzig einundzwanzig dreißig vierzig fünfzig sechzig siebzig achtzig neunzig '
+    + 'hundert hundertacht achthundert tausend fuenf zwoelf fuenfzig sechzigtausend zweifach achtfach zehnfach verdoppelt Verdopplung halbiert anderthalb Hälfte Haelfte Achtel Viertel Dutzend paar IV XII V iii '
+    + 'zero one two three four five six seven eight nine ten eleven twelve thirteen twenty forty fifty sixty seventy eighty ninety hundred twofold fourfold tenfold hundredfold doubled tripled quadrupled halved tenth couple single '
+    + 'nula jedan jedna jednog jednu dva dvije tri četiri pet šest sedam osam devet deset jedanaest dvanaest dvadeset trideset četrdeset pedeset šezdeset sedamdeset osamdeset devedeset sto dvjesto dvjesta tristo trista '
+    + 'četiristo petsto šeststo šesto sedamsto osamsto devetsto hiljadu cetiri sest cetrdeset duplo dvostruko petostruko udvostručen polovina četvrtina trećina desetak шест 三').split(' ')) {
+    assert.equal(checkText(`{{calls}} x, ${word} x.`, figures, page), null, word);
+  }
+  for (const text of [
+    'Im {{month}} gab es {{calls}} Anrufe, deutlich mehr als davor. Der Monat wird noch beobachtet, deshalb sind die Zahlen vorläufig.',
+    'In {{month}} there were {{calls}} calls, so I would call it a stronger month. The weekly view may differ.', 'U mjesecu {{month}} bilo je {{calls}} poziva, više nego ranije, zato što mjesec još traje. Pošto nije završen, brojke su privremene, a često se mijenjaju na ovom mjestu.',
+  ]) assert.ok(checkText(text, figures, page), text);
+
   const w = world(() => reply('Es gab 999 Anrufe und {{calls}}.'));
   const { body } = await w.ask('Wie lief es im November?');
   assert.equal(body.state, 'rejected');
@@ -159,6 +209,9 @@ test('Personendaten: Köder aus Frage und Daten erreichen weder das Modell noch 
 
   const { url, init, body } = w.sent[0]!;
   assert.equal(url, 'https://openrouter.ai/api/v1/chat/completions');
+  // Einem Redirect folgt der Schlüssel nie, und die Anfrage hat eine Zeitgrenze.
+  assert.equal(init.redirect, 'manual');
+  assert.ok(init.signal instanceof AbortSignal);
   assert.equal(new Headers(init.headers).get('authorization'), 'Bearer test-kein-echter');
   assert.deepEqual(Object.keys(body).sort(), ['max_tokens', 'messages', 'model', 'provider', 'temperature']);
   assert.equal(body.model, 'mistralai/mistral-small-2603');
@@ -259,7 +312,7 @@ test('antwortet das Konto nicht, geht keine Frage an das Modell', async () => {
   assert.equal(w.sent.length, 0);
 });
 
-test('Oberfläche: Texte vollständig, kein HTML, Frage nur im Anfragekörper; jede Zahl der Antwort ist ein Knopf', () => {
+test('Oberfläche: Texte vollständig, kein HTML, Frage nur im Anfragekörper; jede Zahl der Antwort ist ein Knopf', async () => {
   const js = read('../public/evaluation-ask.js');
   const html = read('../public/index.html');
   assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(js));
@@ -276,7 +329,7 @@ test('Oberfläche: Texte vollständig, kein HTML, Frage nur im Anfragekörper; j
     monthLabel: (m: string) => m, evalDirectionText: (d: string) => d, state: { lang: 'de' },
   });
   vm.runInContext(read('../public/i18n.js'), context);
-  vm.runInContext('const I18N = STEPSALES_I18N; const t = (key, p = {}) => I18N.de[key].replace(/\\{(\\w+)\\}/g, (m, n) => p[n] ?? m);', context);
+  vm.runInContext('const I18N = STEPSALES_I18N; const t = (key, p = {}) => I18N[state.lang][key].replace(/\\{(\\w+)\\}/g, (m, n) => p[n] ?? m);', context);
   vm.runInContext(js, context);
   vm.runInContext('renderEvaluationAsk({ ask: false })', context);
   assert.deepEqual([nodes['ask-form'].hidden, nodes['ask-off'].hidden, nodes['ask-answer'].hidden], [true, false, true]);
@@ -290,6 +343,14 @@ test('Oberfläche: Texte vollständig, kein HTML, Frage nur im Anfragekörper; j
   assert.match(nodes['ask-note'].text, /noch offen/);
   assert.deepEqual({ ...nodes['ask-text'].children[1].params }, { month: '2026-10', metric: 'calls', direction: 'outbound', agent: null, campaign: CAMPAIGN });
   assert.deepEqual(nodes['ask-figures'].children[0].children.slice(1).map((cell: any) => cell.children[0].button), ['3', '1']);
+
+  // Eine Ablehnung bleibt beim Sprachwechsel nicht in der alten Sprache stehen.
+  $('ask-question').value = 'Umsatz';
+  context.fetch = async () => ({ ok: false, status: 503, json: async () => ({ ok: false, code: 'budget_used' }) });
+  await vm.runInContext('sendEvaluationAsk()', context);
+  assert.match(nodes['ask-state'].text, /Monatsbudget/);
+  vm.runInContext("state.lang = 'en'; renderEvaluationAsk({ ask: true })", context);
+  assert.match(nodes['ask-state'].text, /monthly budget/);
 
   const codes = [...new Set([...read('../src/evaluation-ask.ts').matchAll(/code: '([a-z_]+)'|refuse\(\d+, '([a-z_]+)'/g)].map((m) => m[1] ?? m[2]))].filter((code) => code !== 'bad_request');
   assert.ok(codes.length >= 9);

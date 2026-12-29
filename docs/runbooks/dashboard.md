@@ -436,7 +436,7 @@ Kontrolle nach dem Deploy:
 | „Wie lief der ausgehende Agent im November?“ | „Verstanden als: November … · Ausgehend · alle Agenten · alle Kampagnen“, kurzer Text, Tabelle mit Vormonat |
 | Klick auf eine Zahl | Anrufliste mit derselben Zahl |
 | Monat ohne Anrufe und Zahlungen | „Für diese Auswahl gibt es keine Daten“; bei OpenRouter kein neuer Eintrag |
-| „Wie ist das Wetter?“ | Hinweis, keine Antwort |
+| „Wie ist das Wetter?“, „Umsatz seit August“, „Wie lief Agent Beispiel im November?“ | je ein Hinweis, keine Antwort |
 | Workers-Logs `evaluation_ask` | `result`, `reservedMicroUsd`, `costMicroUsd` (Millionstel Dollar); weder Frage noch Antwort |
 | Aktivität bei OpenRouter | Anbieter Mistral, Preis wie `costMicroUsd` |
 
