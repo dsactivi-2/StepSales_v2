@@ -578,6 +578,35 @@ Inhalt aus Voice Control: Zeitstempel, n8n-Workflows aktiv/inaktiv mit Version u
 
 **Rücknahme:** GitHub-Secrets `CF_ACCESS_CLIENT_ID`/`CF_ACCESS_CLIENT_SECRET` löschen und/oder Service-Token in Cloudflare deaktivieren; Workflow `live-status.yml` deaktivieren. Für ganz zurück: vorige Worker-Version ausrollen. Das Issue „Live-Status“ bleibt als Text stehen, bis es jemand schließt/löscht.
 
+## MCP-Zugang für Agenten (Issue #835)
+
+Stand 2026-12-29: nur Quelltext, **nicht deployt und nicht eingerichtet**. Unter `/mcp` lesen Agenten Status, offene Fehler, Kennzahlen und Kampagnen ohne Personendaten ([ADR-0043](../adr/0043-mcp-zugang-fuer-agenten.md); Inhalt und Grenzen: `dashboard/README.md`, „MCP-Zugang für Agenten“). Welche Agenten Zugang bekommen, ist offen.
+
+**Einrichten (macht nur der Owner, nach „bestätige“):**
+
+1. **Service-Token je Agent:** Zero Trust → Access controls → Service credentials → Service Tokens → Create Service Token, Name zum Beispiel `StepSales MCP backup`. Nie ein Token für zwei Agenten und nie das Token `StepSales Live-Status`. Client ID und Secret werden nur einmal angezeigt; sie gehören nur in den Schlüsselspeicher des Agenten, nicht in Chat, Issue oder Code.
+2. **Policy:** In der bestehenden Access-Anwendung für `vc.activi.io` eine Policy mit Aktion **Service Auth** und Include **Service Token** mit genau diesen Tokens. Die E-Mail-Policy bleibt unverändert.
+3. **Deploy** wie unter „Neue Version“. Er legt die Bindung `MCP_LIMIT` an; die Nummer `835` in `wrangler.jsonc` (`namespace_id`) darf im Cloudflare-Konto nicht schon für einen anderen Begrenzer benutzt sein.
+4. **Liste setzen:** `npx wrangler secret put AGENT_CLIENT_IDS`, Wert `name=client-id,name2=client-id2` ohne Komma am Ende. Der Name steht im Protokoll: Kleinbuchstaben, Ziffern, Bindestrich, keine Personennamen.
+5. **Agent verbinden:** Adresse `https://vc.activi.io/mcp`, Transport „Streamable HTTP“, Header `CF-Access-Client-Id` und `CF-Access-Client-Secret`. Der Client muss MCP 2026-07-28 sprechen; das offizielle TypeScript-SDK braucht dafür `versionNegotiation`.
+6. **Kontrolle:** Der Agent sieht genau vier Werkzeuge und liest `status` und `open_errors`. In den Workers-Logs steht je Zugriff `mcp_access` mit seinem Namen. Mit demselben Token antwortet `/api/summary` mit 403.
+
+**Einen Agenten sperren:** `npx wrangler secret put AGENT_CLIENT_IDS` mit der Liste ohne seinen Eintrag; beim letzten Agenten `npx wrangler secret delete AGENT_CLIENT_IDS`. Er bekommt danach 403, die anderen laufen weiter. Zusätzlich das Service-Token in Zero Trust löschen. Dasselbe gilt, wenn ein Secret bekannt geworden ist.
+
+**Protokoll ansehen:** Cloudflare → Workers → `stepsales-dashboard` → Logs, nach `mcp_access` filtern. Aufbewahrung höchstens 7 Tage; ob das reicht, ist offen.
+
+| Beobachtung | Vorgehen |
+| --- | --- |
+| 503, im Log `agent_client_ids_missing_or_invalid` | Liste fehlt oder ist fehlerhaft: Form, Komma am Ende, doppelter Name, doppelte Client-ID oder die Client-ID des Live-Status |
+| 503 „Begrenzung der Anfragen ist nicht eingerichtet“ | Bindung `MCP_LIMIT` fehlt; Deploy prüfen |
+| 403, im Log `agent_not_allowed` | Client-ID steht nicht in der Liste (gesperrt oder Token erneuert) |
+| 403, im Log `agent_required` | Eine Person hat `/mcp` geöffnet; dort gelten nur Agenten |
+| 400 mit Code `-32022` | Der Client spricht eine ältere MCP-Fassung |
+| 429 | Mehr als 60 Anfragen in einer Minute; der Agent soll seltener fragen, die Daten ändern sich höchstens alle 15 Minuten |
+| Antwort mit `error`, zum Beispiel `rate_limit` oder `auth` | Airtable nicht lesbar; „Störungen“ |
+
+**Rücknahme:** `npx wrangler secret delete AGENT_CLIENT_IDS`; `/mcp` ist sofort zu.
+
 ## Störungen
 
 | Anzeige | Bedeutung | Vorgehen |

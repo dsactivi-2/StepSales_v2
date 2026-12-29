@@ -2,8 +2,9 @@
 // Person an; der Worker prüft zusätzlich selbst das Access-Token. So bleibt
 // das Dashboard auch dann zu, wenn Access falsch eingerichtet ist oder der
 // Worker über eine Adresse ohne Access erreichbar wäre.
-// Es gelten zwei getrennte Allowlists: ALLOWED_EMAILS für Personen und
-// STATUS_CLIENT_ID für genau das eine Service-Token der Status-Adresse (#794).
+// Es gelten drei getrennte Allowlists: ALLOWED_EMAILS für Personen,
+// STATUS_CLIENT_ID für genau das eine Service-Token der Status-Adresse (#794) und
+// AGENT_CLIENT_IDS für die Service-Tokens der Agenten, nur auf /mcp (#835).
 //
 // Vorgehen nach der Cloudflare-Doku "Validate JWTs":
 // https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/
@@ -18,16 +19,20 @@ export interface AccessEnv {
   ALLOWED_EMAILS?: string;
   /** Client-ID des einen Service-Tokens für den Live-Status (#794); fehlt sie, gilt kein Service-Token. */
   STATUS_CLIENT_ID?: string;
+  /** Ein Service-Token je Agent für /mcp (#835): "name=client-id,name2=client-id2". Fehlt sie, bleibt /mcp zu. */
+  AGENT_CLIENT_IDS?: string;
   DEV_NO_AUTH?: string;
 }
 
 export type AuthResult =
-  | { ok: true; email: string; service?: boolean }
+  | { ok: true; email: string; service?: boolean; agent?: string }
   | { ok: false; status: 403 | 503; reason: string };
 
 export interface AuthenticateOptions {
   /** Nur die Status-Adresse (#794) nimmt ein Cloudflare-Access-Service-Token ohne E-Mail an. */
   allowService?: boolean;
+  /** Nur /mcp (#835): nimmt ausschließlich Service-Tokens aus AGENT_CLIENT_IDS an, keine Personen. */
+  allowAgent?: boolean;
 }
 
 const TEAM_DOMAIN_PATTERN = /^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/;
@@ -39,6 +44,20 @@ const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
  */
 export function allowedEmails(value: string | undefined): string[] {
   return (value ?? '').split(',').map((entry) => entry.split('=')[0].trim().toLowerCase()).filter(Boolean);
+}
+
+/**
+ * AGENT_CLIENT_IDS als Client-ID → Name. Ein Fehler in der Liste (Form, doppelter Name, doppelte Client-ID oder die
+ * des Live-Status) macht die ganze Liste ungültig: lieber zu als ein Zugriff unter falschem Namen.
+ */
+export function agentClientIds(env: AccessEnv): Map<string, string> | null {
+  const agents = new Map<string, string>();
+  for (const entry of (env.AGENT_CLIENT_IDS ?? '').split(',')) {
+    const [, name, id] = /^\s*([a-z][a-z0-9-]{0,39})\s*=\s*([^\s=,]+)\s*$/.exec(entry) ?? [];
+    if (!name || agents.has(id) || [...agents.values()].includes(name) || id === (env.STATUS_CLIENT_ID ?? '').trim()) return null;
+    agents.set(id, name);
+  }
+  return agents;
 }
 
 // #524 (G14): Der Schlüsselsatz von Cloudflare Access lebt auf Modulebene, je Team-Domain einer. jose hält darin
@@ -72,7 +91,7 @@ export async function authenticate(
 ): Promise<AuthResult> {
   // Nur für die lokale Entwicklung: DEV_NO_AUTH steht in .dev.vars, die nie deployt wird,
   // und gilt zusätzlich nur für localhost.
-  if (env.DEV_NO_AUTH === 'true' && LOCAL_HOSTS.has(new URL(request.url).hostname)) {
+  if (!options.allowAgent && env.DEV_NO_AUTH === 'true' && LOCAL_HOSTS.has(new URL(request.url).hostname)) {
     return { ok: true, email: 'lokal (ohne Login)' };
   }
 
@@ -82,6 +101,8 @@ export async function authenticate(
   if (!TEAM_DOMAIN_PATTERN.test(teamDomain)) return unconfigured('team_domain_missing_or_invalid');
   if (!audience) return unconfigured('policy_aud_missing');
   if (allowed.length === 0) return unconfigured('allowed_emails_missing');
+  const agents = options.allowAgent ? agentClientIds(env) : null;
+  if (options.allowAgent && !agents) return unconfigured('agent_client_ids_missing_or_invalid');
 
   // Die Doku empfiehlt den Header statt des Cookies CF_Authorization.
   const token = request.headers.get('cf-access-jwt-assertion');
@@ -100,6 +121,8 @@ export async function authenticate(
   if (email) {
     // Personen-Token: Es gilt ausschließlich die Allowlist ALLOWED_EMAILS.
     if (!allowed.includes(email)) return deny('email_not_allowed');
+    // /mcp verlangt eine Agentenkennung für das Protokoll; Personen haben die Oberfläche.
+    if (agents) return deny('agent_required');
     return { ok: true, email };
   }
 
@@ -107,6 +130,10 @@ export async function authenticate(
   // Auch dafür gilt eine Allowlist: nur die exakte Client-ID aus STATUS_CLIENT_ID, und nur auf der Status-Adresse
   // (allowService). Ohne STATUS_CLIENT_ID oder mit jeder anderen Client-ID bleibt es bei email_missing; so lässt
   // auch eine zu weite Access-Policy kein fremdes Service-Token herein.
+  if (agents) {
+    const agent = payload.type === 'app' && payload.sub === '' ? agents.get(String(payload.common_name)) : undefined;
+    return agent ? { ok: true, email: '', agent } : deny('agent_not_allowed');
+  }
   if (options.allowService) {
     const serviceAllowlist = (env.STATUS_CLIENT_ID ?? '').trim();
     const commonName = typeof payload.common_name === 'string' ? payload.common_name : '';
