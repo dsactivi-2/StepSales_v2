@@ -92,5 +92,5 @@ jobs:
           git push -q --force-with-lease="$branch:$stand" origin "$branch"
           if [ -z "$(gh pr list --head "$branch" --state open --json number --jq '.[].number')" ]; then
             gh pr create --base main --head "$branch" --title "chore(changelog): Einträge gesammelt" \
-              --body "Automatisch gesammelte Einträge für CHANGELOG.md. Weitere Merges kommen hier dazu."
+              --body "Automatisch gesammelte Einträge für CHANGELOG.md. Weitere Merges kommen hier dazu. Der Branch wird dabei neu gebaut: Nur Zeilen mit „- “ bleiben, anderes bitte nach dem Merge auf main ändern."
           fi

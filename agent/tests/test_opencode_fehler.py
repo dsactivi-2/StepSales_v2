@@ -15,7 +15,7 @@ FILES = sorted(
     for p in WORKFLOWS.glob("opencode*.yml")
     if "opencode run --format json" in p.read_text(encoding="utf-8")
 )
-ERROR = '{"type":"error","error":{"name":"APIError","data":{"message":"Guthaben leer"}}}'
+ERROR = '{"type":"error","error":{"name":"APIError","data":{"message":"Guthaben\\nleer"}}}'
 
 
 def _run(tmp_path: Path, name: str, line: str, code: int) -> subprocess.CompletedProcess[str]:
@@ -24,7 +24,7 @@ def _run(tmp_path: Path, name: str, line: str, code: int) -> subprocess.Complete
     )
     script = before.split("run: |\n")[-1] + "opencode run --format json" + after.split("\n\n")[0]
     fake = tmp_path / "opencode"
-    fake.write_text(f"#!/bin/sh\necho '{line}'\nexit {code}\n", encoding="utf-8")
+    fake.write_text(f"#!/bin/sh\nprintf '%s\\n' '{line}'\nexit {code}\n", encoding="utf-8")
     fake.chmod(0o755)
     (tmp_path / "aus").mkdir()
     for order in ("auftrag.md", "review-auftrag.md"):
@@ -55,6 +55,9 @@ def test_failure_stays_red_and_names_the_reason(tmp_path: Path, name: str) -> No
     assert result.returncode == 3
     answer = tmp_path / "aus" / "antwort.md"
     text = answer.read_text(encoding="utf-8") if answer.exists() else result.stdout
+    # Ein Umbruch darf die Protokollzeile nicht abschneiden; in der Antwort stört er nicht.
+    if answer.exists():
+        text = " ".join(text.split())
     assert "Guthaben leer" in text
 
 
