@@ -135,12 +135,14 @@ const fromSummary = (fields: (summary: Summary) => Data) => async ({ env, source
 };
 
 async function readCampaigns({ env, deps, source, origin, now }: Context): Promise<Data> {
-  if (heldCampaigns && isFresh(heldCampaigns.dataAt, now)) return heldCampaigns.data;
+  if (heldCampaigns && isFresh(heldCampaigns.dataAt, now)) return { ...heldCampaigns.data, generatedAt: now.toISOString() };
   const seen = writes;
   const result = await handlePage('/api/campaigns', new Request(`${origin}/api/campaigns`), env, deps, '', { ...source, raw: (at) => baseRaw(source, at) });
   const page = result?.body as CampaignsPage & { source: { stale: boolean; code: string } };
   if (result?.status !== 200) throw new SourceFailure(page?.source?.code || 'error');
-  const data = { ...envelope(now, page.dataAt, page.source.stale, page.truncated), ...campaignFields(page) };
+  const data: Data = { ...envelope(now, page.dataAt, page.source.stale, page.truncated), ...campaignFields(page) };
+  // Auch die eigene Obergrenze kürzt die Liste; `total` nennt weiter alle.
+  if (page.campaigns.length > MAX_CAMPAIGNS) data.truncated = true;
   if (!page.source.stale && seen === writes) heldCampaigns = { data, dataAt: page.dataAt };
   return data;
 }
