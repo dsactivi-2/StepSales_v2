@@ -831,17 +831,6 @@ const dailyOpen = node({
   output: [{ json: { data: [] } }]
 });
 
-const dailyPaid = node({
-  type: 'n8n-nodes-base.httpRequest',
-  version: 4.2,
-  config: {
-    name: 'Stripe: paid invoices',
-    parameters: { method: 'GET', url: expr("https://api.stripe.com/v1/invoices?status=paid&limit=100&created[gte]={{ Math.floor(DateTime.now().minus({ days: 45 }).toSeconds()) }}"), authentication: 'predefinedCredentialType', nodeCredentialType: 'stripeApi', options: {} },
-    credentials: STRIPE
-  },
-  output: [{ json: { data: [] } }]
-});
-
 const dailyPending = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
@@ -851,6 +840,40 @@ const dailyPending = node({
     credentials: AT
   },
   output: [{ json: {} }]
+});
+
+// #887: Stripe kann Rechnungen nicht nach Bezahldatum filtern (docs.stripe.com/api/invoices/list, gelesen 2026-12-29).
+// Deshalb jede offene Zahlung aus Airtable einzeln abfragen; Zahlungs-Ref ist die Rechnungs-ID.
+const dailyRefs = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Daily: payment refs',
+    parameters: { mode: 'runOnceForAllItems', jsCode: `const refs = $('Daily: pending payments').all().map((i) => String((i.json.fields || i.json)['Zahlungs-Ref'] || '')).filter((r) => /^in_[A-Za-z0-9_]+$/.test(r));
+// Ohne Zahlung ein leerer Eintrag: Der Lauf muss weitergehen, sonst fehlen die überfälligen Rechnungen.
+return (refs.length ? [...new Set(refs)] : ['']).map((r) => ({ json: { ref: r } }));` }
+  },
+  output: [{ json: { ref: 'in_TEST000000001' } }]
+});
+
+const dailyHasRefs = ifElse({
+  version: 2.2,
+  config: { name: 'Daily: any refs?', parameters: { conditions: { options: COND, conditions: [{ leftValue: expr('{{ $json.ref }}'), operator: { type: 'string', operation: 'notEmpty', singleValue: true } }], combinator: 'and' } } }
+});
+
+const dailyInvoices = node({
+  type: 'n8n-nodes-base.httpRequest',
+  version: 4.2,
+  config: {
+    name: 'Stripe: pending invoices',
+    notes: 'Eine Anfrage je offener Zahlung, höchstens 10 je Sekunde. Fehler brechen nicht ab: „Daily: build log“ meldet jede Zahlung ohne lesbare Rechnung.',
+    parameters: {
+      method: 'GET', url: expr('https://api.stripe.com/v1/invoices/{{ $json.ref }}'), authentication: 'predefinedCredentialType', nodeCredentialType: 'stripeApi',
+      options: { batching: { batch: { batchSize: 10, batchInterval: 1000 } }, response: { response: { fullResponse: true, neverError: true } } }
+    },
+    credentials: STRIPE
+  },
+  output: [{ json: { statusCode: 200, body: { id: 'in_TEST000000001', status: 'open' } } }]
 });
 
 const dailyBuild = node({
@@ -867,6 +890,8 @@ const now = DateTime.now();
 const pending = $('Daily: pending payments').all().map((i) => flat(i.json)).filter((r) => r.id);
 const byRef = {};
 pending.forEach((p) => { byRef[p['Zahlungs-Ref']] = p; });
+const invoices = {};
+($('Stripe: pending invoices').isExecuted ? $('Stripe: pending invoices').all() : []).forEach((i) => { const r = i.json; if (r.statusCode === 200 && r.body && r.body.id) invoices[r.body.id] = r.body; });
 const out = [];
 list('Stripe: open invoices').filter(mine).forEach((inv) => {
   if (!inv.due_date || DateTime.fromSeconds(inv.due_date) >= now) return;
@@ -874,9 +899,14 @@ list('Stripe: open invoices').filter(mine).forEach((inv) => {
   const due = DateTime.fromSeconds(inv.due_date).setZone('Europe/Berlin').toFormat('dd.MM.yyyy');
   out.push({ json: { 'Kurztext': 'Rechnung überfällig · ' + inv.id, 'Zeit': DateTime.fromSeconds(inv.due_date).toUTC().toISO(), 'Stufe': 'warn', 'Quelle': 'stripe', 'Workflow': 'StepSales – Zahlung', 'Meldung': 'Rechnung ' + (inv.number || inv.id) + ' über ' + (inv.amount_remaining / 100).toFixed(2) + ' EUR war am ' + due + ' fällig und ist offen.', 'Lead-ID': p ? ((p['Lead'] || [])[0] || '') : String((inv.metadata && inv.metadata.lead_id) || ''), 'Testdaten': inv.livemode !== true } });
 });
-list('Stripe: paid invoices').filter(mine).forEach((inv) => {
-  const p = byRef[inv.id];
-  if (!p) return;
+pending.forEach((p) => {
+  const inv = invoices[p['Zahlungs-Ref']];
+  if (!inv) {
+    const ref = p['Zahlungs-Ref'] || p.id;
+    out.push({ json: { 'Kurztext': 'Zahlung nicht abgeglichen · ' + ref, 'Zeit': now.toUTC().toISO(), 'Stufe': 'warn', 'Quelle': 'stripe', 'Workflow': 'StepSales – Zahlung', 'Meldung': 'Zahlung ' + ref + ' steht auf pending, Stripe hat dazu keine Rechnung geliefert. In Stripe nachsehen; nichts gebucht.', 'Lead-ID': (p['Lead'] || [])[0] || '', 'Testdaten': p['Testdaten'] === true } });
+    return;
+  }
+  if (inv.status !== 'paid') return;
   out.push({ json: { 'Kurztext': 'Zahlung ohne Webhook · ' + inv.id, 'Zeit': now.toUTC().toISO(), 'Stufe': 'error', 'Quelle': 'stripe', 'Workflow': 'StepSales – Zahlung', 'Meldung': 'Stripe meldet ' + (inv.number || inv.id) + ' als bezahlt, Airtable steht noch auf pending. Webhook prüfen; nicht automatisch gebucht (ADR-0006).', 'Lead-ID': (p['Lead'] || [])[0] || '', 'Testdaten': inv.livemode !== true } });
 });
 return out;`
@@ -928,5 +958,7 @@ export default workflow('stepsales-zahlung', 'StepSales – Zahlung')
     .onFalse(respond400)))
     .onFalse(respond400)))))
   .add(daily)
-  .to(dailyOpen.to(dailyPaid.to(dailyPending.to(dailyBuild.to(dailyLog)))))
+  .to(dailyOpen.to(dailyPending.to(dailyRefs.to(dailyHasRefs
+    .onTrue(dailyInvoices.to(dailyBuild.to(dailyLog)))
+    .onFalse(dailyBuild)))))
   .add(note);

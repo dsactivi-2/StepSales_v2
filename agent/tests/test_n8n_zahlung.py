@@ -790,12 +790,12 @@ def test_daily_reports_overdue_and_missed_webhook_without_booking(src: str) -> N
     }
     not_due = dict(overdue, id="in_NOTDUE00000001", due_date=NOW_TS + 86400)
     foreign = dict(overdue, id="in_FOREIGN0000001", metadata={})
-    paid = {"id": "in_TEST000000001", "livemode": False, "metadata": meta}
+    paid = {"id": "in_TEST000000001", "status": "paid", "livemode": False, "metadata": meta}
     out = run_node(
         extract_js(src, "Daily: build log"),
         nodes={
             "Stripe: open invoices": [{"data": [overdue, not_due, foreign]}],
-            "Stripe: paid invoices": [{"data": [paid]}],
+            "Stripe: pending invoices": [{"statusCode": 200, "body": paid}],
             "Daily: pending payments": [dict(PAY)],
         },
     )
@@ -807,6 +807,71 @@ def test_daily_reports_overdue_and_missed_webhook_without_booking(src: str) -> N
     assert logs["Rechnung überfällig · in_OVERDUE0000001"]["Stufe"] == "warn"
     assert logs["Zahlung ohne Webhook · in_TEST000000001"]["Stufe"] == "error"
     assert all("Status" not in v for v in logs.values())
+
+
+def _daily(src: str, payments: list[dict[str, Any]], answers: list[dict[str, Any]]) -> Any:
+    out = run_node(
+        extract_js(src, "Daily: build log"),
+        nodes={
+            "Stripe: open invoices": [{"data": []}],
+            "Stripe: pending invoices": answers,
+            "Daily: pending payments": payments,
+        },
+        executed={"Stripe: pending invoices": bool(answers)},
+    )
+    return {i["json"]["Kurztext"]: i["json"] for i in out}
+
+
+def test_old_invoice_paid_today_is_reported(src: str, edges: dict[tuple[str, int], str]) -> None:
+    """#887: vor 50 Tagen erstellt, heute bezahlt, Webhook verloren."""
+    refs = run_node(
+        extract_js(src, "Daily: payment refs"),
+        nodes={"Daily: pending payments": [dict(PAY), {"id": "recPAY2", "Zahlungs-Ref": "x"}]},
+    )
+    assert [i["json"] for i in refs] == [{"ref": PAY["Zahlungs-Ref"]}]
+    assert edges["Daily: pending payments", 0] == "Daily: payment refs"
+    assert edges["Daily: payment refs", 0] == "Daily: any refs?"
+    assert edges["Daily: any refs?", 0] == "Stripe: pending invoices"
+    assert edges["Stripe: pending invoices", 0] == "Daily: build log"
+    block = src[src.index("name: 'Stripe: pending invoices'") :].split("\n});")[0]
+    assert "https://api.stripe.com/v1/invoices/{{ $json.ref }}" in block
+    assert "method: 'GET'" in block and "neverError: true" in block
+    old = {
+        "id": PAY["Zahlungs-Ref"],
+        "status": "paid",
+        "created": NOW_TS - 50 * 86400,
+        "livemode": False,
+    }
+    logs = _daily(src, [dict(PAY)], [{"statusCode": 200, "body": old}])
+    assert list(logs) == ["Zahlung ohne Webhook · in_TEST000000001"]
+    still_open = _daily(src, [dict(PAY)], [{"statusCode": 200, "body": dict(old, status="open")}])
+    assert still_open == {}
+
+
+def test_daily_without_pending_payment_still_checks_overdue(
+    src: str, edges: dict[tuple[str, int], str]
+) -> None:
+    refs = run_node(extract_js(src, "Daily: payment refs"), nodes={"Daily: pending payments": [{}]})
+    assert [i["json"] for i in refs] == [{"ref": ""}]
+    assert edges["Daily: any refs?", 1] == "Daily: build log"
+    assert _daily(src, [{}], []) == {}
+
+
+def test_payment_that_stripe_cannot_show_is_reported(src: str) -> None:
+    """Eine Zahlung ohne lesbare Rechnung darf nicht still aus dem Abgleich fallen."""
+    second = dict(PAY, id="recPAY0000000002", **{"Zahlungs-Ref": "in_GONE00000001"})
+    no_ref = {"id": "recPAY0000000003", "Status": "pending"}
+    ok = {"id": PAY["Zahlungs-Ref"], "status": "open"}
+    logs = _daily(
+        src,
+        [dict(PAY), second, no_ref],
+        [{"statusCode": 200, "body": ok}, {"statusCode": 404, "body": {"error": {}}}],
+    )
+    assert set(logs) == {
+        "Zahlung nicht abgeglichen · in_GONE00000001",
+        "Zahlung nicht abgeglichen · recPAY0000000003",
+    }
+    assert all(entry["Stufe"] == "warn" for entry in logs.values())
 
 
 def test_idempotency_key_differs_per_offer(src: str) -> None:
