@@ -93,10 +93,16 @@ export function antwort(jsonl) {
       if (event?.type === 'text' && typeof event.part?.text === 'string') last = event.part.text;
     } catch { /* abgebrochene Zeile */ }
   }
-  try {
-    const { diagnose, codefehler } = JSON.parse(last.slice(last.indexOf('{'), last.lastIndexOf('}') + 1));
-    if (typeof diagnose === 'string') return { diagnose: diagnose.replaceAll('\r\n', '\n'), codefehler: codefehler === true };
-  } catch { /* kein JSON */ }
+  // Auch im Text davor und danach können Klammern stehen: Es gilt das letzte Objekt, das sich lesen lässt.
+  const ends = [...last.matchAll(/\}/g)].reverse();
+  for (const { index: from } of [...last.matchAll(/\{(?=\s*")/g)].reverse()) {
+    for (const { index: to } of ends) {
+      try {
+        const { diagnose, codefehler } = JSON.parse(last.slice(from, to + 1));
+        if (typeof diagnose === 'string') return { diagnose: diagnose.replaceAll('\r\n', '\n'), codefehler: codefehler === true };
+      } catch { /* kein JSON */ }
+    }
+  }
   throw new RunError('Das Modell hat keine verwertbare Antwort geliefert.');
 }
 
@@ -109,11 +115,11 @@ export function patchErlaubt(patch, auftrag, id) {
   if (sensitiveContent(added) || added.includes(id) || /\b(?:rec|app|tbl|fld|usr)[A-Za-z0-9]{14}\b/.test(added)) return false;
   // Der erste Treffer mit Zeilenumbruch ist die Überschrift; im JSON darunter stehen keine echten Umbrüche.
   const times = auftrag.slice(Math.max(0, auftrag.indexOf('\n# Daten\n'))).match(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/g) ?? [];
-  // Auch als bloße Uhrzeit, in UTC und in Berliner Zeit („seit 11:05 Uhr“); ISO-Zeiten anderer Tage bleiben erlaubt.
+  // Auch als bloße Uhrzeit, in UTC und in Berliner Zeit („seit 11:05 Uhr“, „9:05“, „11:05:30“); ISO-Zeiten anderer Tage bleiben erlaubt.
   const berlin = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' });
   const clocks = new Set(times.flatMap((time) => [time.slice(11), berlin.format(new Date(`${time}Z`))]));
   return !times.some((time) => added.includes(time) || added.includes(time.replace('T', ' ')))
-    && ![...added.matchAll(/(?<![T\d:])\d{2}:\d{2}(?!:?\d)/g)].some(([clock]) => clocks.has(clock));
+    && ![...added.matchAll(/(?<![T\d:])(\d{1,2}:\d{2})(?::\d{2})?(?!:?\d)/g)].some(([, clock]) => clocks.has(clock.padStart(5, '0')));
 }
 
 export async function senden(env, doFetch = fetch) {
