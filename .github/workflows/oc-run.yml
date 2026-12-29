@@ -35,8 +35,11 @@ jobs:
         run: |
           set -euo pipefail
 
-          SHA=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
-            --jq 'select(.head.repo.full_name == .base.repo.full_name) | .head.sha')
+          kopf() {
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
+              --jq 'select(.head.repo.full_name == .base.repo.full_name) | .head.sha'
+          }
+          SHA=$(kopf)
           [ -n "$SHA" ] || { echo "::error::PR #$PR_NUMBER hat keinen Branch in diesem Repo (Fork oder gelöscht)"; exit 1; }
 
           # Wiederholen statt workflow_dispatch: Ein Dispatch nähme den Branch-Stand beim Start, also auch
@@ -49,12 +52,23 @@ jobs:
           [ -n "$laeufe" ] || { echo "::error::Keine Prüfungen zu $SHA gefunden; „Update branch“ startet sie"; exit 1; }
 
           fehler=0
+          # Dashboard und Website haben Pfadfilter, ein fehlender Lauf ist dort normal. CI und Security laufen immer.
+          for wf in dashboard website; do
+            grep -q "/$wf.yml " <<< "$laeufe" || echo "::notice::$wf.yml hat zu diesem Commit keinen Lauf"
+          done
+          for wf in ci security; do
+            grep -q "/$wf.yml " <<< "$laeufe" || { echo "::error::$wf.yml hat zu diesem Commit keinen Lauf; „Update branch“ startet ihn"; fehler=1; }
+          done
           while read -r id wf status ergebnis; do
             if [ "$ergebnis" = "action_required" ]; then
               echo "::error::$wf wartet auf Freigabe; „Update branch“ startet die Prüfungen"
               fehler=1
             elif [ "$status" != "completed" ]; then
               echo "$wf läuft schon"
+            elif [ "$(kopf)" != "$SHA" ]; then
+              # Ein Re-run des alten Commits bräche die Läufe des neuen ab (gleiche concurrency-Gruppe).
+              echo "::error::Der PR hat einen neuen Commit; dessen Prüfungen laufen von selbst"
+              exit 1
             elif gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/rerun"; then
               echo "$wf wiederholt ($SHA)"
             else
