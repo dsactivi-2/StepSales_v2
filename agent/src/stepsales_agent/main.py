@@ -359,7 +359,8 @@ def _start_tracing(
     if not settings.langfuse_enabled:
         return None
     metadata: dict[str, Any] = {
-        "langfuse.session.id": ctx.room.name,
+        # #910: Call-ID statt Raumname; bei Inbound enthält der Raumname die Anrufernummer
+        "langfuse.session.id": call.call_id,
         "stepsales.agent": settings.label,
         "stepsales.model": settings.model,
         "stepsales.lead_id": call.lead_id,
@@ -433,8 +434,6 @@ async def _limit_duration(
 
 
 async def _run_call(ctx: JobContext, settings: Settings) -> None:
-    ctx.log_context_fields = {"room": ctx.room.name, "agent": settings.label}
-
     raw_metadata = ctx.job.metadata
     if settings.web_test and not raw_metadata:
         sim = ctx.simulation_context()
@@ -451,6 +450,7 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
         logger.error("invalid dispatch metadata: %s", exc)
         ctx.shutdown("invalid metadata")
         return
+    ctx.log_context_fields = {"call_id": call.call_id, "agent": settings.label}
     strategie, leitfaden_version = call_labels(call.campaign) if call.campaign else ("", "")
     logger.info(
         "call campaign",
@@ -703,8 +703,8 @@ def _after_detection(
 
 async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
     """Eingehender Anruf (ADR-0021): Anrufer zuordnen, dann wie Outbound verkaufen."""
-    ctx.log_context_fields = {"room": ctx.room.name, "agent": settings.label}
     call_id = inbound_call_id(ctx.room.name)
+    ctx.log_context_fields = {"call_id": call_id, "agent": settings.label}
     try:
         participant = await asyncio.wait_for(ctx.wait_for_participant(), INBOUND_JOIN_TIMEOUT_S)
     except (TimeoutError, RuntimeError):

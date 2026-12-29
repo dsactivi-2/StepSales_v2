@@ -14,6 +14,7 @@ import asyncio
 import dataclasses
 import json
 import logging
+import re
 import threading
 from types import SimpleNamespace
 from typing import Any
@@ -477,6 +478,8 @@ async def _run_role(
     if role == "outbound":
         await main._run_call(ctx, _settings(**settings))  # type: ignore[arg-type]
         return ctx
+    # #910: der Raumname eines eingehenden Anrufs enthält die Anrufernummer
+    ctx.room.name = f"inbound-{CALLER}-abc"
 
     async def join() -> Any:
         ctx.room.remote_participants["caller"] = object()
@@ -577,9 +580,17 @@ async def test_both_roles_trace_to_langfuse(
     )
 
     s = _settings()
+    session_id = traced[0]["langfuse.session.id"]
+    if role == "inbound":
+        # #910: Call-ID ohne Anrufernummer statt Raumname, weiterhin zum Anruf passend
+        assert re.fullmatch(r"inbound-abc-[0-9a-f]{12}", session_id), session_id
+        assert not re.search(r"\d", session_id.rsplit("-", 1)[0])
+    else:
+        assert session_id == ROOM
+    assert ctx.log_context_fields == {"call_id": session_id, "agent": s.label}
     assert traced == [
         {
-            "langfuse.session.id": ROOM,
+            "langfuse.session.id": session_id,
             "stepsales.agent": s.label,
             "stepsales.model": s.model,
             "stepsales.lead_id": lead_id,
