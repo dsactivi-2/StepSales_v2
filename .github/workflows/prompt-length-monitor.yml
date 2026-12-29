@@ -1,0 +1,113 @@
+name: Prompt-Längen-Monitor
+
+# Bei Prompt-Änderungen: Token-Zahl berechnen und warnen, wenn der
+# System-Prompt zu lang wird (teuer, langsam, Context-Window-Risiko).
+# Schwellwert: 4000 Token Warnung, 8000 Token Blockade.
+
+'on':
+  pull_request:
+    types: [opened, synchronize]
+    paths:
+      - 'agent/src/**/prompts.py'
+      - 'agent/src/**/prompts/**'
+
+permissions: {}
+
+concurrency:
+  group: prompt-length-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  token-zaehlen:
+    if: >-
+      github.event.pull_request.draft != true &&
+      !github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Token zählen
+        run: |
+          set -euo pipefail
+
+          # tiktoken installieren (für GPT-Token-Zählung)
+          uv pip install --system tiktoken 2>/dev/null || pip install tiktoken
+
+          python3 -I <<'PYEOF' > "$RUNNER_TEMP/token-bericht.md"
+          import glob, tiktoken, os
+
+          enc = tiktoken.get_encoding("cl100k_base")
+          WARN = 4000
+          BLOCK = 8000
+
+          print("## Prompt-Längen-Monitor")
+          print()
+          print("| Datei | Zeichen | Token | Status |")
+          print("|---|---|---|---|")
+
+          total_tokens = 0
+          probleme = []
+
+          for pattern in ["agent/src/**/prompts.py", "agent/src/**/prompts/**/*.py"]:
+              for path in sorted(glob.glob(pattern, recursive=True)):
+                  if path.endswith("__pycache__") or "__pycache__" in path:
+                      continue
+                  with open(path) as f:
+                      text = f.read()
+                  zeichen = len(text)
+                  tokens = len(enc.encode(text))
+                  total_tokens += tokens
+
+                  kurz = path.replace("agent/src/", "")
+                  if tokens >= BLOCK:
+                      status = f"❌ **>{BLOCK} Token**"
+                      probleme.append(f"- `{kurz}`: {tokens} Token (Limit: {BLOCK})")
+                  elif tokens >= WARN:
+                      status = f"⚠️ >{WARN} Token"
+                      probleme.append(f"- `{kurz}`: {tokens} Token (Warnung ab {WARN})")
+                  else:
+                      status = "✅"
+
+                  print(f"| `{kurz}` | {zeichen:,} | {tokens:,} | {status} |")
+
+          print()
+          print(f"**Gesamt: {total_tokens:,} Token** (Warnung: {WARN}, Blockade: {BLOCK})")
+          print()
+
+          if probleme:
+              print("### Probleme")
+              print()
+              for p in probleme:
+                  print(p)
+              print()
+              print("Lange Prompts erhöhen Kosten und Latenz. Prüfe, ob Teile ausgelagert")
+              print("werden können (z. B. in den Leitfaden der Kampagne oder in Tool-Beschreibungen).")
+          else:
+              print("✅ Alle Prompts im grünen Bereich.")
+          PYEOF
+
+          cat "$RUNNER_TEMP/token-bericht.md"
+
+      - name: Ergebnis posten
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NR: ${{ github.event.pull_request.number }}
+          LAUF: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          {
+            cat "$RUNNER_TEMP/token-bericht.md"
+            echo ""
+            echo "---"
+            echo "[Lauf ansehen]($LAUF)"
+          } > "$RUNNER_TEMP/kommentar.md"
+          gh pr comment "$PR_NR" --body-file "$RUNNER_TEMP/kommentar.md"
