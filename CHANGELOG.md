@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-29
+
+- **docs:** docs(dashboard): MOCK_PORT und MOCK_FAIL im lokalen Ersatz erklären (#886) (#901) – @dsactivi-2
+
 Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung: [SemVer](https://semver.org/lang/de/).
 
 ## [Unreleased]
