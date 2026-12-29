@@ -429,7 +429,7 @@ async def _report_and_hang_up(
         await _late_reports.pop()
     try:
         await report
-    except Exception:  # noqa: BLE001 - Transkript und Fehlermeldung danach müssen trotzdem laufen
+    except Exception:  # Transkript und Fehlermeldung danach müssen trotzdem laufen
         logger.exception("could not report technical outcome")
 
 
