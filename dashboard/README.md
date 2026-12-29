@@ -34,6 +34,17 @@ Ist `ENGINEER_WEBHOOK_URL` und `ENGINEER_WEBHOOK_SECRET` gesetzt (beide optional
 - **Obergrenze:** höchstens 10 Zustellversuche je Kalenderstunde in UTC (Wiederholungen zählen mit). Darüber wartende Aufträge bleiben bis zur nächsten Stunde; höchstens 100 offene Aufträge. Ist die Warteschlange voll, bleiben neue Störungen unmarkiert und Entwarnungen aktiv, bis sie im nächsten Lauf eingereiht sind; nichts wird still verworfen. Gleichzeitige Läufe im selben Isolate laufen nacheinander. Zustand im KV `WATCH_STATE`, Schlüssel `engineer_webhooks`.
 - **Ohne Konfiguration:** es passiert nichts, kein KV-Zugriff und keine zusätzliche Airtable-Anfrage. Ist der Webhook konfiguriert, liest der Wächterlauf zusätzlich offene `error`/`critical`-Einträge im `Fehler-Log` (nur `Stufe`, `Zeit`, `Quelle`, höchstens 2 Seiten). Ein Lesefehler oder eine abgeschnittene Liste dort gilt als nicht lesbar; ebenso bleiben aktive Absturz-/Alarm-Störungen stehen, solange n8n nicht lesbar oder die Ausführungsliste unvollständig ist. Es gibt dann keine falsche Entwarnung; Fehler hier halten Wächter und Telegram nicht auf. Tests: `test/webhooks.test.ts`.
 
+## Ingenieur-Agent OpenCode (#844)
+
+Nur Quelltext, nicht deployt. Bei einer Störung untersucht OpenCode den Quelltext, hängt eine Diagnose an den Eintrag auf „Fehler und Alerts“ und schlägt bei einem Codefehler einen PR als Entwurf vor. Ablauf, Schutz und Restrisiken: [ADR-0048](../docs/adr/0048-ingenieur-agent-opencode.md); Einrichten: Runbook, „Ingenieur-Agent OpenCode“.
+
+- **Aus ohne `ENGINEER_DIAGNOSIS_SECRET`** (mindestens 16 Zeichen): `/api/engineer` antwortet 503, `/api/alerts` enthält kein `engineer`, Webhook und Wächter laufen wie bisher.
+- **Weg:** Wächter trägt aktive Störungen ins Durable Object `ENGINEER_LEDGER` ein und sendet den Webhook → `src/engineer-receiver.ts` (eigener Worker) startet `.github/workflows/ingenieur-diagnose.yml` nur mit der Kennung → `scripts/engineer-run.mjs` bucht, liest `status` und `open_errors` über `/mcp` und schickt nach dem Modelllauf die geprüfte Diagnose signiert zurück.
+- **Grenzen:** 3 Modellläufe je UTC-Tag (`ENGINEER_MAX_PER_DAY`), dieselbe Störung einmal je 24 Stunden, ein Absturz und seine Fehler-Log-Zeile zählen als eine Störung. Aufträge bleiben 30 Tage im Speicher.
+- **Keine Antwort nach 60 Minuten** (`ENGINEER_TIMEOUT_MS`): eine Telegram-Meldung `⏳ OpenCode hat nicht geantwortet: …`; scheitert Telegram, versucht es der nächste Lauf.
+- **Anzeige:** Stand oder Diagnose am Wächter-Eintrag bzw. an der Zeile im Fehler-Log, immer als Text („nicht geprüft“), mit Link auf den Vorschlag. Kein Airtable-Zugriff.
+- **Tests:** `test/engineer.test.ts` (ganzer Weg mit Ersatzdiensten), `test/client-errors.test.ts` (Anzeige), `agent/tests/test_ingenieur_workflow.py` (Rechte, Protokoll, PR-Schritt).
+
 ## Seite „Auswertung“ (#834)
 
 Die Seite **Auswertung** (`#evaluation`, Bereich „Auswertung") zeigt bezahlte Abschlüsse und einen Agentenvergleich je Kalendermonat. Der Zeitraum ist ein Monat `JJJJ-MM` in `Config.timezone` (Vorgabe: laufender Monat); verglichen wird mit dem Monat davor. Die Monatsgrenzen gelten für `Zahlungen.Bezahlt am` und `Anrufe.Start` in `Config.timezone`. Daten von `/api/evaluation?month=JJJJ-MM&scope=…`; ein ungültiger Monat antwortet 400, ohne Airtable zu fragen. Außer dem Grundstand (dort liest `Angebote` zusätzlich das Feld `Anruf`) wird `Anrufe` mit `Start`, `Agent`, `Typ`, `Testdaten`, `Kampagne` und den erklärenden Werten `Ergebnis`, `Dauer Sek`, `Einwand-Typ`, den Antwortzeit-/Antwort-/Überlappungsfeldern, `Tool-Fehler`, `Tool-Ausfälle` und `Prompt-Version` gelesen (eine Anfrage, höchstens 20 Seiten, 60 Sekunden zwischengespeichert; Test: `test/evaluation.test.ts`, Worker: `test/pages-worker.test.ts`). Kein neues Secret; die Seite schreibt nichts in Airtable.
@@ -303,7 +314,7 @@ Nur Quelltext, nicht deployt. Adresse `/mcp` (`src/mcp.ts`), nur lesend, nach MC
 | `metrics` | Anrufe (heute, 7 Tage), Warteschlange, Leads, Angebote, Zahlungen und Onboarding als Zahlen, ohne Geldbeträge |
 | `campaigns` | Record-ID, Status, Laufzeit, Grenzen und Anrufzahlen, höchstens 100 |
 
-- **Zugang:** ein Service-Token je Agent, Name und Client-ID in `AGENT_CLIENT_IDS`. Fehlt die Liste oder ist sie fehlerhaft, ist `/mcp` zu (503). Agent-Tokens gelten nur auf `/mcp`, Personen und das Token des Live-Status dort nicht.
+- **Zugang:** ein Service-Token je Agent, Name und Client-ID in `AGENT_CLIENT_IDS`. Fehlt die Liste oder ist sie fehlerhaft, ist `/mcp` zu (503). Agent-Tokens gelten nur auf `/mcp` (das des Agenten `opencode` auch auf `/api/engineer`, #844), Personen und das Token des Live-Status dort nicht.
 - **Keine Personendaten:** Jede Antwort entsteht aus einer festen Feldliste. Firmen, Personen, Nummern, Mails, Transkripte, Kampagnennamen, Kampagnen-IDs (frei vergeben, könnten einen Namen enthalten) und Workflow-Namen sowie Texte aus dem Fehler-Log fehlen; unbekannte Auswahlwerte zählen als `other`.
 - **Zahlen wie in der Oberfläche:** dieselben Funktionen, immer Echt- und Testdaten zusammen (`scope: all`).
 - **Airtable:** Der Stand gilt für Agenten 15 Minuten je Worker-Instanz (`MCP_TTL_MS`), der Grundstand für alle vier Werkzeuge gemeinsam. Nach einer Änderung in Voice Control wird er in derselben Instanz verworfen, auch wenn gerade gelesen wird. `dataAt` nennt die Zeit der Daten; Zustände wie „läuft“, „hängen geblieben“ oder „Leitung belegt“ gelten für diese Zeit, nicht für den Moment der Anfrage; `stale: true` heißt, dass das letzte Lesen gescheitert ist, `truncated: true`, dass eine Abfragegrenze erreicht ist.
@@ -451,6 +462,9 @@ src/setup.ts      Seite „Verbindungen“: je System verbunden oder der nächst
 src/agent-versions.ts  Version und Deploy-Zeitpunkt je LiveKit-Agent, nur lesend, außerhalb des Wächters (#843)
 src/watch.ts      Wächter im Zeitplan: Ausfälle an Telegram, abgestürzte Workflows ins Fehler-Log (#696), Webhook-Auslöser (#836)
 src/webhooks.ts   Signierte Webhook-Aufträge bei Störungen, Wiederholung, Stundenobergrenze, Telegram-Hinweis (#836)
+src/engineer.ts   Ingenieur-Agent: Durable Object ENGINEER_LEDGER (Auftragsbuch), Tagesgrenze, Rückweg der Diagnose /api/engineer (#844)
+src/engineer-receiver.ts  Eigener Worker (wrangler.engineer.jsonc): prüft den Webhook, startet den GitHub-Lauf nur mit der Kennung (#844)
+scripts/engineer-run.mjs  Schritte ohne Modell im GitHub-Lauf: buchen, lesen, prüfen, senden (#844)
 src/pricing.ts    Preise und Ablauf: Kanäle, alte Pakete und Einkaufspreise, Abfrageliste, Einreichungen; Preisprotokoll und Prüfung (#840, #896)
 src/price-lock.ts Durable Object PRICE_LOCK: führt Preisänderungen (#840) und in eigenen Instanzen Lead- (#832) und Kampagnenänderungen (#831) nacheinander aus
 src/campaign-edit.ts  Kampagnen als Entwurf anlegen und bearbeiten: feste Feldliste ohne Status, Protokoll vor Änderung, Sperre über PRICE_LOCK (#831)

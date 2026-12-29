@@ -49,6 +49,15 @@ export interface WebhookFault {
   time?: string;
 }
 
+/** Aktiver Auftrag für das Auftragsbuch des Ingenieur-Agenten (#844). */
+export interface TrackedOrder extends WebhookFault { id: string }
+/** Optionales Auftragsbuch (src/engineer.ts); seine Funktionen werfen nie. */
+export interface WebhookTracker {
+  /** Alle aktiven Störungen, vor der Zustellung: Der Empfänger kann sofort nach einem Auftrag fragen. */
+  open(orders: TrackedOrder[]): Promise<void>;
+  delivered(ids: string[]): Promise<void>;
+}
+
 export interface WebhookEnv {
   WATCH_STATE?: WatchStore;
   ENGINEER_WEBHOOK_URL?: string;
@@ -309,8 +318,9 @@ export function runEngineerWebhooks(
   faults: WebhookFault[],
   notify: (text: string) => Promise<boolean>,
   preservePrefixes: string[] = [],
+  tracker?: WebhookTracker,
 ): Promise<WebhookDispatchResult | null> {
-  const job = (): Promise<WebhookDispatchResult | null> => runEngineerWebhooksUnlocked(env, doFetch, now, faults, notify, preservePrefixes);
+  const job = (): Promise<WebhookDispatchResult | null> => runEngineerWebhooksUnlocked(env, doFetch, now, faults, notify, preservePrefixes, tracker);
   const next = webhookQueue.then(job, job);
   webhookQueue = next.catch(() => undefined);
   return next;
@@ -323,6 +333,7 @@ async function runEngineerWebhooksUnlocked(
   faults: WebhookFault[],
   notify: (text: string) => Promise<boolean>,
   preservePrefixes: string[],
+  tracker?: WebhookTracker,
 ): Promise<WebhookDispatchResult | null> {
   const config = engineerWebhookConfig(env);
   if (!config) return null;
@@ -405,6 +416,9 @@ async function runEngineerWebhooksUnlocked(
     delete state.active[key];
   }
 
+  await tracker?.open([...current.values()].flatMap((fault) => (state.active[fault.key] ? [{ ...fault, id: state.active[fault.key].orderId }] : [])));
+  const deliveredIds: string[] = [];
+
   // Jeden offenen Auftrag in diesem Lauf höchstens einmal versuchen.
   const remaining: PendingDelivery[] = [];
   const failedNotices: { id: string; text: string }[] = [];
@@ -432,6 +446,7 @@ async function runEngineerWebhooksUnlocked(
       status = response.status;
       if (status >= 200 && status < 300) {
         result.delivered += 1;
+        deliveredIds.push(item.order.id);
         logEvent('log', { ok: true, id: item.order.id, kind: item.order.kind, system: item.order.system, status, attempt: item.attempts + 1 });
         continue;
       }
@@ -451,6 +466,7 @@ async function runEngineerWebhooksUnlocked(
       logEvent('error', { ok: false, id: item.order.id, kind: item.order.kind, system: item.order.system, status, attempt: item.attempts });
     }
   }
+  if (deliveredIds.length) await tracker?.delivered(deliveredIds);
   state.pending = remaining;
   result.pending = state.pending.length;
   // Hinweise auf gescheiterte Zustellungen bleiben begrenzt (höchstens MAX_NOTICES, älteste fallen weg).

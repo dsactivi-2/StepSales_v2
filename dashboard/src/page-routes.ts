@@ -22,6 +22,7 @@ import { buildTextsPage } from './texts.ts';
 import { loadCampaignForm, type CampaignForm } from './campaign-edit.ts';
 import { loadSettingsExtra, type SettingsExtra } from './settings.ts';
 import type { AlertsExtra, CallQualityExtra, CampaignExtra, EvaluationExtra, EvaluationMonthSnapshot, JobGroupsExtra, PageName, PricingExtra, Raw, ScheduleExtra, Scope, ScrapingExtra, TextsExtra, WatchStore } from './types.ts';
+import { engineerEntries, type EngineerEnv } from './engineer.ts';
 
 /** Fehler als Code, gleich aufgebaut wie in index.ts; die Oberfläche übersetzt ihn (Schlüssel source.*). */
 interface SourceError {
@@ -31,7 +32,7 @@ interface SourceError {
 const NO_ERROR: SourceError = { code: '', status: 0 };
 
 /** Was index.ts an Einstellungen und Hilfen weitergibt. */
-export interface PageEnv {
+export interface PageEnv extends EngineerEnv {
   AIRTABLE_TOKEN: string;
   AIRTABLE_BASE_ID: string;
   AIRTABLE_API_URL: string;
@@ -327,7 +328,8 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
     const page = buildAlerts(raw, extra.data, now, scope);
     try {
       const watch = await loadWatchData(env.WATCH_STATE, now);
-      return done({ ...page, watch }, extra.error);
+      const engineer = await engineerEntries(env, now); // #844: fehlt, solange der Ingenieur-Agent aus ist
+      return done({ ...page, watch, ...(engineer && { engineer }) }, extra.error);
     } catch (error) {
       log('error', { message: 'watch_store_read', ok: false, error: error instanceof Error ? error.message : String(error) });
       return done({ ...page, watchError: 'watch_store' }, extra.error);

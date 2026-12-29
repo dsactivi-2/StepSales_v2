@@ -44,12 +44,14 @@
       { "name": "TEXT_LOCK", "class_name": "TextLock" },
       { "name": "PRICE_LOCK", "class_name": "PriceLock" },
       { "name": "WORKFLOW_LOCK", "class_name": "WorkflowLock" }, // #842: je n8n-Workflow
+      { "name": "ENGINEER_LEDGER", "class_name": "EngineerLedger" }, // #844: Auftragsbuch, eine Instanz
     ],
   },
   "migrations": [
     { "tag": "v1-text-lock", "new_sqlite_classes": ["TextLock"] },
     { "tag": "v1-price-lock", "new_sqlite_classes": ["PriceLock"] },
     { "tag": "v1-workflow-lock", "new_sqlite_classes": ["WorkflowLock"] },
+    { "tag": "v1-engineer-ledger", "new_sqlite_classes": ["EngineerLedger"] },
   ],
   // MCP-Zugang (#835): höchstens 60 Anfragen je Agent und Minute, gezählt je Cloudflare-Standort. Die namespace_id ist
   // eine frei gewählte Zahl, die im Cloudflare-Konto nur einmal vorkommen darf.

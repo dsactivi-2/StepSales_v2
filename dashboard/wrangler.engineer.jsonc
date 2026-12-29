@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // Empfänger der Störungs-Webhooks (#844, ADR-0048). Eigener Worker, damit der GitHub-Token nicht im Dashboard liegt.
+  // Die Domain ist offen (Entscheidung des Owners) und kommt beim Deploy mit --domain dazu (docs/runbooks/dashboard.md).
+  "name": "stepsales-engineer-receiver",
+  "main": "src/engineer-receiver.ts",
+  "compatibility_date": "2026-11-20",
+  "workers_dev": false,
+  "preview_urls": false,
+  "secrets": { "required": ["ENGINEER_WEBHOOK_SECRET", "GITHUB_DISPATCH_TOKEN"] },
+  "observability": { "enabled": true }
+}

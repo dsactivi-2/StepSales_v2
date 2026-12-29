@@ -464,6 +464,46 @@ Kontrolle nach dem Deploy und Einrichten:
 | KV `WATCH_STATE` → `engineer_webhooks` | `active`, `pending`, `hour`, `attemptsThisHour`, `notices` (höchstens 20); zum Zurücksetzen Schlüssel löschen |
 | Secret `ENGINEER_WEBHOOK_SECRET` | steht nie in Logs, Aufträgen oder Fehlermeldungen |
 
+### Ingenieur-Agent OpenCode (#844)
+
+Stand 2026-12-29: nur Quelltext, **nicht deployt und nicht eingerichtet**. Ablauf und Restrisiken: [ADR-0048](../adr/0048-ingenieur-agent-opencode.md).
+
+**Einrichten (macht nur der Owner, nach „bestätige“; Reihenfolge einhalten):**
+
+1. **Vorbereiten:** „Webhooks bei Störungen“ noch nicht einschalten. MCP-Zugang (#835) ist deployt. Erledigte Zeilen im `Fehler-Log` abhaken, sonst verbrauchen alte Fehler die ersten Tage.
+2. **Service-Token** in Zero Trust anlegen (Weg wie unter „MCP-Zugang für Agenten“, Schritt 1 und 2) und in `AGENT_CLIENT_IDS` mit genau dem Namen `opencode` eintragen.
+3. **Dashboard deployen** wie unter „Neue Version“. Der Deploy legt `ENGINEER_LEDGER` an (Migration `v1-engineer-ledger`, nicht rücknehmbar).
+4. **Zwei eigene Zufallswerte** erzeugen (je mindestens 16 Zeichen, nicht denselben): einen für den Webhook, einen für den Rückweg. `npx wrangler secret put ENGINEER_DIAGNOSIS_SECRET`.
+5. **GitHub-Secrets** des Repos: `VC_ACCESS_CLIENT_ID`, `VC_ACCESS_CLIENT_SECRET` (aus Schritt 2), `ENGINEER_DIAGNOSIS_SECRET` (aus Schritt 4). `OPEN_ROUTER_API_KEY` gibt es schon.
+6. **GitHub-Token** (fine-grained, nur dieses Repo, nur „Actions: Read and write“, mit Ablaufdatum) im Konto `dsactivi-2` oder `adelddev`; andere Konten startet der Workflow nicht.
+7. **Empfänger deployen**, Domain wählen (offen, eigene Subdomain **ohne** Access davor; der Wächter meldet sich dort nur mit der Signatur an):
+
+   ```bash
+   npx wrangler deploy -c wrangler.engineer.jsonc --domain <DOMAIN>
+   npx wrangler secret put ENGINEER_WEBHOOK_SECRET -c wrangler.engineer.jsonc
+   npx wrangler secret put GITHUB_DISPATCH_TOKEN -c wrangler.engineer.jsonc
+   ```
+
+   Verlangt Wrangler die beiden Pflicht-Secrets schon beim ersten Deploy, sie mit `--secrets-file` aus einer Datei außerhalb des Repos mitgeben und die Datei danach löschen. Der Ablauf ist hier nicht ausprobiert.
+8. **Webhook einschalten** (Abschnitt oben): `ENGINEER_WEBHOOK_URL` = `https://<DOMAIN>/`, `ENGINEER_WEBHOOK_SECRET` = derselbe Wert wie in Schritt 7.
+
+| Prüfung | Erwartet |
+| --- | --- |
+| Testzeile im `Fehler-Log` (Stufe `error`, `Testdaten`) | nach höchstens 5 Minuten ein Lauf „Ingenieur-Agent“ auf GitHub; an der Zeile steht „OpenCode sucht die Ursache“, danach die Diagnose |
+| Protokoll des Laufs | keine Kennung, kein System, keine Diagnose, kein Ablehnungsgrund; kein Artefakt außer `vorschlag` |
+| Codefehler gefunden | Entwurfs-PR vom Branch `diagnose/<Lauf>` mit festem Text; gemergt wird von Hand |
+| Vierte Störung am selben UTC-Tag | Lauf endet vor dem Modell; an der Zeile steht „Keine Diagnose“ |
+| Lauf abgebrochen | 60 Minuten später eine Telegram-Meldung „OpenCode hat nicht geantwortet“ |
+
+| Beobachtung | Vorgehen |
+| --- | --- |
+| Telegram „Webhook-Auftrag nicht zugestellt“ | Workers-Logs des Empfängers, `engineer_receiver`: `signature` = Secrets verschieden, `github_401`/`github_403` = Token abgelaufen oder ohne Recht, `github_404` = Workflow nicht auf `main` |
+| Lauf rot, „Buchung nicht angenommen“ oder „Diagnose nicht angenommen“ | Workers-Logs des Dashboards, `engineer`: `code` nennt den Grund (zum Beispiel `forbidden`, `signature`, `number`) |
+| Lauf grün, aber „nicht eingerichtet“ | ein GitHub-Secret aus Schritt 5 fehlt |
+| Modelllauf gescheitert | Guthaben und Limit bei OpenRouter prüfen; der Grund steht absichtlich nicht im Protokoll |
+
+**Abschalten:** `npx wrangler secret delete ENGINEER_DIAGNOSIS_SECRET` (keine Buchung, also kein Modelllauf mehr) und die beiden Webhook-Secrets löschen. Für ganz aus auch GitHub-Token und Service-Token widerrufen. Die Bindung `ENGINEER_LEDGER` bleibt.
+
 ### Seite „Texte“ (#839)
 
 Unter **Einstellungen → Texte** (`#texts`, `/api/texts`) liest Voice Control `Leitfäden` (Feldtexte), `Mail-Vorlagen` (`Betreff`, `Text`) und `Marketing-Aussagen` (`Aussage`, mit Quelle und Gültigkeit) mit dem Lese-Token; kein neues Secret. Schreiben geht über `/api/control` (`action: 'text_save'` oder `'text_restore'`, `confirm: true`, gleicher Origin-/JSON-/Token-Schutz wie die Schalter) mit `AIRTABLE_WRITE_TOKEN` nur in die drei Texttabellen und nur in die bearbeitbaren Felder. Jeder Eintrag trägt eine `version`; die Aktion muss den gesehenen Stand als `base` mitschicken. Passt er nicht, antwortet der Worker 409 `conflict`; zwischen Protokoll und Patch liest er erneut und prüft die Version, damit fremde Änderungen nicht überschrieben werden. Geschrieben werden nur geänderte Felder; die Oberfläche merkt sich beim Aufbau des Formulars Vergleichsstand und Version, schickt nur geänderte Felder und zeigt bei Konflikt einen Hinweis statt eines rohen Codes. Jede Textaktion läuft durch das Durable Object `TEXT_LOCK` (Bindung in `wrangler.jsonc`, Klasse `TextLock`, eine Instanz je Textzeile), damit gleichzeitige Speicherungen auch aus verschiedenen Worker-Instanzen nacheinander laufen; der Anfrage-Rumpf wird vor der Warteschlange gelesen, Airtable-Aufrufe im Objekt sind auf 10 Sekunden begrenzt, die Folgenummer des Verlaufs wird dauerhaft im Durable Object vergeben und steigt auch bei gleicher Millisekunde und scheiterndem Auflisten streng an. Ohne Bindung antwortet `/api/control` 503 `not_configured` bzw. 502 `lock_failed` und schreibt nichts. Jede Änderung wird zuerst im `Fehler-Log` protokolliert (Stufe `info`, Workflow „Voice Control (Dashboard)“, `Meldung` mit Person, Zeit, Art/Kennung, alt/neu), dann nach Airtable geschrieben; scheitert das Protokoll, wird nichts geschrieben. Unbekannte Platzhalter in Mail-Vorlagen (`{{…}}`, bekannt sind die 20 aus `src/texts.ts` mit fiktiven Beispieldaten) lehnen das Speichern mit 422 `placeholder_missing` ab. Der vorige Stand liegt im KV `WATCH_STATE` unter `text_history:<art>:<record-id>:v1:<folge>:<zufall>` (eigener Schlüssel je Stand, höchstens 20 je Text); „Vorigen Stand wiederherstellen“ nimmt den jüngsten vom aktuellen abweichenden Stand, schreibt ihn erneut protokolliert zurück und entfernt den Schlüssel. Den ersetzten Stand sichert es vor dem Airtable-Patch im Verlauf (scheitert das, bleibt der Text unverändert und die Antwort ist 502 `history_failed`), sodass sich die Wiederherstellung wieder rückgängig machen lässt; gleiche Stände werden übersprungen. Scheitert das Speichern oder Löschen nach einem zweiten Versuch, warnt die Oberfläche (`historyCleanupFailed`), der nächste Aufruf räumt auf. Nach jeder Änderung erhöht `invalidateTextsCache` eine Version, sodass ein laufender Abruf keinen alten Stand in den Seitenspeicher legt und die Seite frisch lädt; abgelaufene Anmeldung zeigt den Sitzungshinweis. Deploy: Die neue Bindung `TEXT_LOCK` und Migration `v1-text-lock` (`new_sqlite_classes: ["TextLock"]`) legt `npx wrangler deploy` an; die Migration ist nicht rücknehmbar, ein Code-Rollback kann die Bindung ungenutzt lassen (ADR-0041).

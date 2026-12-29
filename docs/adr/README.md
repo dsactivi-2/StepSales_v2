@@ -48,3 +48,4 @@ Format: [Vorlage](template.md). Neue ADR = nächste freie Nummer. Akzeptieren da
 | 0042 | [Durable Object `PRICE_LOCK` serialisiert Preisänderungen in Voice Control](0042-durable-object-sperre-fuer-preise.md) | Vorgeschlagen (Technik PR zu #840; Deploy durch den Owner); ergänzt ADR-0029 nur für Preise |
 | 0043 | [MCP-Zugang für Agenten in Voice Control, nur lesend](0043-mcp-zugang-fuer-agenten.md) | Vorgeschlagen (Technik PR zu #835; Einrichtung und Deploy durch den Owner); nur die Stufe „Lesen“ |
 | 0044 | [Durable Object `WORKFLOW_LOCK` verhindert doppelte Wiederholungen von n8n-Läufen](0044-durable-object-sperre-fuer-n8n-workflows.md) | Vorgeschlagen (Technik zu #842; Freigabeliste und Deploy durch den Owner); ergänzt ADR-0029 nur für n8n-Workflows |
+| 0048 | [Ingenieur-Agent OpenCode: Diagnose bei Störungen und Vorschlag als Pull Request](0048-ingenieur-agent-opencode.md) | Vorgeschlagen (Technik zu #844; Einrichtung und Deploy durch den Owner) |

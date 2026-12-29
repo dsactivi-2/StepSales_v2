@@ -662,6 +662,20 @@ function renderScraping(d) {
 
 // --- Fehler und Alerts -----------------------------------------------------
 
+// #844: Diagnosen von OpenCode je Eintrag; leer, solange der Ingenieur-Agent aus ist.
+let diagnoses = new Map();
+
+/** Stand oder Diagnose zu einem Eintrag. Der Text kommt von einem Modell und wird nur als Text angezeigt. */
+function diagnosisNote(id) {
+  const d = diagnoses.get(id);
+  if (!d) return null;
+  return el('div', {}, [
+    el('div', { class: 'muted', text: t(`diag.${d.state}`, { time: dateTime(d.at) }) }),
+    d.text ? el('div', { class: 'summary-text', text: d.text }) : null,
+    d.run ? el('a', { href: `https://github.com/dsactivi-2/StepSales_v2/pulls?q=${encodeURIComponent(`is:pr head:diagnose/${d.run}`)}`, target: '_blank', rel: 'noopener noreferrer', text: t('diag.pr') }) : null,
+  ]);
+}
+
 /** Eine Zeile des Fehler-Logs, gleich aufgebaut wie in der Übersicht (renderErrors in app.js). */
 function logRow(e) {
   // Eine unbekannte Stufe erscheint mit ihrem Wert aus Airtable und neutralem Zeichen.
@@ -673,7 +687,7 @@ function logRow(e) {
     el('td', {}, badge(kind, icon, label('level', e.level))),
     el('td', { text: e.source }),
     el('td', { text: e.workflow }),
-    el('td', { class: 'wide' }, [document.createTextNode(detail), ids ? el('div', { class: 'muted', text: ids }) : null]),
+    el('td', { class: 'wide' }, [document.createTextNode(detail), ids ? el('div', { class: 'muted', text: ids }) : null, diagnosisNote(e.id)]),
     el('td', { text: e.alertSent ? t('log.sent') : t('log.notSent') }),
   ]);
 }
@@ -718,7 +732,7 @@ function watchIncidentRow(incident) {
     el('td', { class: 'nowrap', text: dateTime(incident.start) }),
     el('td', { class: 'nowrap', text: watchDuration(incident) }),
     el('td', { class: 'nowrap', text: incident.end ? dateTime(incident.end) : t('watch.noEnd') }),
-    el('td', { class: 'wide' }, [el('strong', { text: incident.name }), el('div', { text: incident.problem })]),
+    el('td', { class: 'wide' }, [el('strong', { text: incident.name }), el('div', { text: incident.problem }), diagnosisNote(incident.id)]),
     el('td', {}, badge(kind, icon, t(labelKey))),
     el('td', { class: 'wide' }, [
       el('div', { text: incident.assignee ? t('watch.assignedTo', { who: incident.assignee }) : t('watch.unassigned') }),
@@ -755,6 +769,7 @@ function renderWatch(d) {
 }
 
 function renderAlerts(d) {
+  diagnoses = new Map((d.engineer || []).map((x) => [x.entry, x]));
   renderWatch(d);
   fill('alerts-tiles', [
     tile(t('level.critical'), int.format(d.open.critical), t('alerts.openNote')),

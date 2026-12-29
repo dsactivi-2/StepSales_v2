@@ -1,6 +1,6 @@
 # Vertrag: Webhook bei Störungen (#836)
 
-Voice Control schickt bei einer Störung einen signierten Auftrag an den Ingenieur-Agenten (#844). Quelle: [`dashboard/src/webhooks.ts`](../../dashboard/src/webhooks.ts), eingebunden in den Wächterlauf alle 5 Minuten ([`dashboard/src/watch.ts`](../../dashboard/src/watch.ts)). Der Empfänger ist noch nicht gebaut (#844 ist blockiert); diese Datei ist die verbindliche Schnittstelle. Die Referenzprüfung steht als `verifyWebhookSignature` in `dashboard/src/webhooks.ts`.
+Voice Control schickt bei einer Störung einen signierten Auftrag an den Ingenieur-Agenten (#844). Quelle: [`dashboard/src/webhooks.ts`](../../dashboard/src/webhooks.ts), eingebunden in den Wächterlauf alle 5 Minuten ([`dashboard/src/watch.ts`](../../dashboard/src/watch.ts)). Der Empfänger ist gebaut, aber nicht deployt ([`dashboard/src/engineer-receiver.ts`](../../dashboard/src/engineer-receiver.ts), #844); diese Datei ist die verbindliche Schnittstelle. Die Referenzprüfung steht als `verifyWebhookSignature` in `dashboard/src/webhooks.ts`.
 
 ## Wann ein Auftrag entsteht
 
@@ -59,6 +59,17 @@ Referenz: `verifyWebhookSignature(secret, rawBody, header, nowSec)` in `dashboar
 - **Zustand:** KV `WATCH_STATE`, Schlüssel `engineer_webhooks` (`active`, `pending`, `hour`, `attemptsThisHour`, `notices`). Maximal 100 offene Aufträge. Ist die Warteschlange voll, wird eine neue Störung nicht als aktiv markiert und eine Entwarnung nicht als erledigt entfernt; beide werden im nächsten Lauf erneut eingereiht, nie still verworfen. Gleichzeitige Läufe innerhalb eines Worker-Isolates laufen nacheinander, damit kein Auftrag doppelt gesendet und kein Zustand überschrieben wird.
 - **Ohne Konfiguration** (`ENGINEER_WEBHOOK_URL` und `ENGINEER_WEBHOOK_SECRET` leer) ist die Zustellung aus; es werden weder KV noch Airtable für Webhooks gelesen. Fehlt nur eines, ist das Secret kürzer als 16 Zeichen oder ist die Adresse nicht `https://` (ohne Zugangsdaten in der Adresse), wird nichts gesendet und ein Fehlercode (`config`, `config_url`) geloggt.
 - **Airtable:** Ist der Webhook konfiguriert, liest der Wächterlauf zusätzlich offene `error`/`critical`-Einträge im `Fehler-Log` (höchstens 2 Seiten à 100, Felder `Stufe`, `Zeit`, `Quelle`). Eine abgeschnittene Abfrage gilt als nicht lesbar. Secrets, Adresse und Antwortinhalt des Empfängers stehen nie im Log.
+
+## Rückweg der Diagnose (#844)
+
+`POST https://vc.activi.io/api/engineer` ([ADR-0048](../adr/0048-ingenieur-agent-opencode.md), Quelle [`dashboard/src/engineer.ts`](../../dashboard/src/engineer.ts)). Aufrufer ist nur das Skript [`dashboard/scripts/engineer-run.mjs`](../../dashboard/scripts/engineer-run.mjs), nie das Modell. Nötig sind das Access-Service-Token des Agenten `opencode` und dieselbe Signaturform wie oben, aber mit dem eigenen Secret `ENGINEER_DIAGNOSIS_SECRET`.
+
+| Körper | Antwort |
+| --- | --- |
+| `{"op":"claim","id":"wh-…-f"}` | 200 mit `order` (`kind`, `level`, `system`, `time`); 409 `already_claimed`, `closed`, `duplicate`, `limit`; 404 `unknown_order` |
+| `{"op":"diagnosis","id":"wh-…-f","text":"…","run":"<Lauf>"}` (`run` nur mit Vorschlag) | 200; 409 `not_claimed`, `already_answered`, `expired`; 422 `bad_text`, `bad_length`, `link`, `email`, `number`, `key` |
+
+Sonst: 400 (Form, unbekanntes Feld), 401 (Signatur), 403 (anderer Agent oder Person), 413 (über 12.000 Zeichen), 503 `not_configured`.
 
 ## Einrichtung (Owner)
 

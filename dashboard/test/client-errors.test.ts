@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { before, beforeEach, test } from 'node:test';
 import vm from 'node:vm';
 
+import { EngineerLedger } from '../src/engineer.ts';
 import { handle, resetStateForTests } from '../src/index.ts';
 import { parseSettingsAction } from '../src/settings.ts';
 import { makeEnv, makeKeys, mockAirtable, type Keys } from './helpers.ts';
@@ -1596,4 +1597,24 @@ test('Anrufzeiten und Leitungen: getippte Werte überstehen den Takt, das Fenste
   assert.equal(ui.run('view.settingsMessage'), null);
   await ui.settled();
   assert.deepEqual(ui.errors, []);
+});
+
+// --- Diagnose von OpenCode am Eintrag (#844) ---
+
+test('Fehler und Alerts zeigt die Diagnose an der Zeile, als Text und mit Link auf den Vorschlag', async () => {
+  const at = START.toISOString();
+  const orders = { 'wh-a-1-f': { key: 'error:recTESTERR1', level: 'error', system: 'TEST', link: '', times: [at], openedAt: at, claimedAt: at, diagnosis: { at, text: 'TEST Ursache <b>im Code</b>', run: '4711' } } };
+  const ledger = new EngineerLedger({ storage: { get: async () => JSON.stringify(orders), put: async () => {} } });
+  const ui = boot({ hash: '#alerts', env: {
+    ENGINEER_DIAGNOSIS_SECRET: 'TEST-DIAGNOSIS-SECRET', ENGINEER_LEDGER: { idFromName: (n: string) => n, get: () => ({ fetch: (i: string, init?: RequestInit) => ledger.fetch(new Request(i, init)) }) },
+  } });
+  await ui.settled();
+  assert.match(textOf(ui.byId('alerts-open')), /TEST Dispatch-Fehler.*Diagnose von OpenCode.*TEST Ursache <b>im Code<\/b>.*Vorgeschlagener Pull Request/);
+  const link = ui.byId('alerts-open').querySelectorAll('a').find((a: any) => a.attributes.href?.includes('4711'));
+  assert.equal(link.attributes.href, 'https://github.com/dsactivi-2/StepSales_v2/pulls?q=is%3Apr%20head%3Adiagnose%2F4711');
+
+  const off = boot({ hash: '#alerts' });
+  await off.settled();
+  assert.doesNotMatch(textOf(off.byId('alerts-open')), /OpenCode/);
+  assert.deepEqual([...ui.errors, ...off.errors], []);
 });
