@@ -2,7 +2,9 @@
 
 Workflow „StepSales – Zahlung“, Quelle [`n8n/workflows/src/zahlung.ts`](../../n8n/workflows/src/zahlung.ts). Entscheidungen: [ADR-0006](../adr/0006-zahlungsstatus-nur-per-stripe-webhook.md), [ADR-0017](../adr/0017-marke-stepsales-vertragspartner-step2job.md), [ADR-0018](../adr/0018-rechnung-zahlung-und-onboarding.md), [ADR-0024](../adr/0024-rechnungsversand-durch-stripe.md) (Versand durch Stripe), [ADR-0025](../adr/0025-rechnungsanschrift-im-gespraech.md) (Rechnungsanschrift).
 
-Stand 2026-12-07: Der Workflow ist in n8n angelegt (`w3giwJuK4l2xNV4D`, inaktiv). Versand durch Stripe, die Sperren und die Rechnungsanschrift (#144) stehen nur im Quelltext und sind in n8n noch nicht übernommen (#145). Test-Ablauf: [Runbook](../runbooks/stripe-test.md).
+Dieser Vertrag beschreibt den Quelltext auf `main`. Ob der Workflow (`w3giwJuK4l2xNV4D`) in n8n aktiv ist und welche Version dort läuft, steht im [Live-Status (#806)](https://github.com/dsactivi-2/StepSales_v2/issues/806); den Vergleich mit dem Quelltext führt die Tabelle „Stand in n8n“ in [`n8n/workflows/README.md`](../../n8n/workflows/README.md).
+
+Laut #893 (n8n gelesen am 2026-12-29), Version `16cfde6f`: Versand durch Stripe, Sperren und Rechnungsanschrift (#144) sind übernommen, „Agent-Tools“ ist als Aufrufer zugelassen. **Noch nicht in n8n:** die letzte Änderung an „Invoice: prepare“ (nur das neueste Angebot, `offer_superseded`) und die Änderungen aus #887, #888 und #889. Test-Ablauf: [Runbook](../runbooks/stripe-test.md).
 
 ## Ein Baustein für beide Wünsche
 
@@ -59,7 +61,7 @@ Stripe lehnt einen Idempotency-Key ab, wenn sich der Inhalt geändert hat, und m
 
 Bricht „Zahlung“ mit einem Fehler ab (zum Beispiel lehnt Stripe ab), antwortet `send_payment_link` mit `ok:false`, Code `payment_failed`, und schreibt „Rechnung fehlgeschlagen · <Angebot-ID>“ ins Fehler-Log (`error`). Der Lauf von „Agent-Tools“ gilt nicht als Fehler, ein einzelner Rechnungsfehler löst also keinen Fehler-Stopp aus.
 
-### Versand durch Stripe (ADR-0024, gebaut in #144, in n8n noch nicht übernommen)
+### Versand durch Stripe (ADR-0024, #144)
 
 1. Die beiden Sperren `lead_dnc` und `test_mode` (Tabelle oben) greifen **vor** dem Anlegen der Rechnung.
 2. Reihenfolge nach dem Finalisieren: erst `Zahlungen`, Angebot und Lead in Airtable schreiben, dann `POST /v1/invoices/{id}/send` (eigener Idempotency-Key je Angebot, Endung `-send`). So findet der Webhook die Zahlung auch dann, wenn der Versand scheitert. Stripe schickt die Rechnung mit PDF und Bezahllink an die E-Mail des Stripe-Kunden.
@@ -67,13 +69,13 @@ Bricht „Zahlung“ mit einem Fehler ab (zum Beispiel lehnt Stripe ab), antwort
 4. Bei `existing: true` wird nicht erneut versendet. Ist der Versand nicht belegt (`sent: false`, zum Beispiel nach einem gescheiterten Versand), meldet `send_payment_link` `invoice_send_failed` und nicht „verschickt“.
 5. Absender: Standard von Stripe, Anzeigename „Step2Job GmbH“, Antworten an `info@stepsales.net`.
 
-Die Vorlage `payment_link_v1` wird nicht mehr verschickt (Wortlaut und Deaktivierung: #180, Abschnitt 2). Im Testmodus verschickt Stripe laut API-Referenz keine Mail; wie getestet wird, entscheidet #145.
+Die Vorlage `payment_link_v1` wird nicht mehr verschickt (Wortlaut und Deaktivierung: #180, Abschnitt 2). Im Testmodus verschickt Stripe keine Rechnungsmail, auch nicht an Adressen aus dem Stripe-Team (zweimal geprüft am 2026-12-07, #145). Der Mailtest folgt im Live-Modus (#180).
 
 ## B) Webhook `POST /webhook/stepsales-stripe`
 
 | Schritt | Regel |
 | --- | --- |
-| Echtheit 1: Signatur (#232, seit 2026-12-22 in n8n und im Quelltext; Workflow seit 2026-12-23 aktiv) | Header `Stripe-Signature`: genau ein `t`, mindestens ein `v1`; andere Einträge (`v0`, `secret`, `destination`, `payload`) zählen nicht. Erwartet wird HMAC-SHA256(Signing Secret, `t` + `.` + Rohtext) als Hex. Ein passendes `v1` genügt, weil Stripe beim Wechsel des Secrets je Secret eine Signatur schickt. Vergleich in fester Laufzeit. `t` darf höchstens 300 Sekunden von der Uhr abweichen, in beide Richtungen ([Stripe-Doku](https://docs.stripe.com/webhooks?verify=verify-manually#verify-manually), gelesen 2026-12-22). Ohne gültige Signatur: 400, keine Anfrage an Stripe, keine Buchung |
+| Echtheit 1: Signatur (#232) | Header `Stripe-Signature`: genau ein `t`, mindestens ein `v1`; andere Einträge (`v0`, `secret`, `destination`, `payload`) zählen nicht. Erwartet wird HMAC-SHA256(Signing Secret, `t` + `.` + Rohtext) als Hex. Ein passendes `v1` genügt, weil Stripe beim Wechsel des Secrets je Secret eine Signatur schickt. Vergleich in fester Laufzeit. `t` darf höchstens 300 Sekunden von der Uhr abweichen, in beide Richtungen ([Stripe-Doku](https://docs.stripe.com/webhooks?verify=verify-manually#verify-manually), gelesen 2026-12-22). Ohne gültige Signatur: 400, keine Anfrage an Stripe, keine Buchung |
 | Echtheit 2: Abfrage | Aus dem signierten Rohtext wird nur `id` (`evt_…`) genommen; das Event wird mit dem eigenen API-Schlüssel bei Stripe abgefragt (`GET /v1/events/{id}`) und nur dessen Inhalt verwendet. Unbekannte ID oder Abweichung → 400 |
 | Ereignis | nur `invoice.paid`; alles andere 200 `ignored` |
 | Zuordnung | genau eine Zahlung mit `Zahlungs-Ref` = Rechnungs-ID, sonst Fehler-Log (error). Mehrere Zeilen derselben Rechnung mit gleichem Betrag und Angebot (alter Stand vor dem Upsert) gelten als eine; gebucht wird die erste (#522) |
@@ -116,9 +118,8 @@ Bucht nie. Einträge per Upsert über `Kurztext`, also einmal je Rechnung.
 
 - Zahlungserinnerung an den Kunden: Stripe kann selbst erinnern (Einstellung im Stripe-Konto). Ob wir die nutzen oder eigene Mails, entscheidet #73 (Mahnstufen).
 - Nach `paid` die Abfrageliste schicken: #62.
-- Agent-Tool `send_payment_link` ruft diesen Sub-Workflow im Quelltext auf (#144), in n8n noch nicht (#145). „Zahlung“ muss vor „Agent-Tools“ veröffentlicht sein und „Agent-Tools“ als Aufrufer zulassen.
+- Übernahme von #887, #888 und #889 nach n8n, nur nach „bestätige“: „Zahlung“ vor „Agent-Tools“ veröffentlichen; „Agent-Tools“ bleibt als Aufrufer zugelassen.
 - Eine fehlgeschlagene Rechnung nach dem Speichern der Zahlung wird nicht automatisch erneut verschickt.
-- Ob Stripe im Testmodus eine Rechnungsmail verschickt, klärt #145.
 - Pflichtangaben der Step2Job GmbH auf der Rechnung (Entscheidung des Owners 2026-12-04, #134, #70): Name und Anschrift kommen aus dem Stripe-Konto (Public business information). Die **Steuernummer** steht in der Fußzeile (`Config.rechnung_fusszeile`); eine USt-IdNr. wird nicht eingetragen (§ 14 Abs. 4 Nr. 2 UStG: Steuernummer oder USt-IdNr.).
 - Rechnungsnummer: eigener Nummernkreis „SA“ im Stripe-Konto (Präfix `SA`, Zählung über das ganze Konto, Format `SA-0001`). n8n vergibt keine Nummern.
 - Keine Bankverbindung der GmbH auf der Rechnung: der Kunde zahlt an Stripe. Eine Direktüberweisung müsste von Hand als „paid out of band“ gebucht werden (siehe oben).
