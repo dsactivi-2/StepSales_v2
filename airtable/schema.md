@@ -893,7 +893,7 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 | livekit_http_url | *(optional)* | Standard `https://stepsalesv2-walghbs5.livekit.cloud`. Erlaubt ist nur `https://<projekt>.livekit.cloud` (ohne Pfad und Port): An diese Adresse schickt der Dispatcher das LiveKit-Token und die Lead-Daten. Jeder andere Wert stoppt den Dispatcher mit Fehler (#232) |
 | sperrtage | *(optional)* | `YYYY-MM-DD,…` ohne Anrufe (z. B. Feiertage); getrennt durch Komma, Semikolon, Leerzeichen oder Zeilenumbruch. Ein ungültiger Eintrag (anderes Format, kein echtes Datum) stoppt das Wählen: der Dispatcher bricht mit Fehler ab, Voice Control zeigt „Config-Fehler“ (#508). Seit 2026-12-17 mit 20 Tagen bis 2027-12-31 gefüllt; am 2026-12-21 um 16 Tage für 2028 ergänzt (36 Einträge bis 2028-12-31, Freigabe Denis im Chat, 19:40 Uhr, #564; Regel und Liste im Issue). Die Liste für 2029 vor Ende 2028 nachtragen |
 | alarm_email | *(optional)* | Empfänger der Fehler-Stopp-Mail; sonst `absender_adresse` |
-| angaben_form_url | *(optional)* | Adresse des Formulars in der Mail nach der Zahlung („Nach Zahlung“, #62). Standard `https://n8n.activi.io/form/stepsales-angaben` |
+| angaben_formular_neu | *(optional; in Airtable nicht angelegt)* | Nur `true` schaltet auf das eigene Formular `https://stepsales.net/angaben` um („Nach Zahlung“, „Angaben-Formular“, #180, [ADR-0049](../docs/adr/0049-eigenes-formular-nach-dem-kauf.md)). Fehlt der Wert, gilt das n8n-Formular. Beide Adressen stehen fest im Code; `angaben_form_url` liest der Quelltext seitdem nicht mehr (in n8n noch bis zur Übernahme) |
 | hormones_enabled | `true` (angelegt 2026-12-14, 14:57 Uhr, Europe/Sarajevo, laut Beschreibung nach „bestätige true“ von Denis; in Airtable gelesen 2026-12-14, 21:00 Uhr. Wirkt erst nach Agent-Deploy und Übernahme nach n8n. Fehlt der Schlüssel, gilt aus) | Hormon-Modul der Agentin (#360, [ADR-0033](../docs/adr/0033-hormon-modul.md)): nur `true` schaltet ein. „Dispatcher“ gibt den Wert je Anruf als `hormones_enabled` in die Metadaten, „Inbound“ in die Antwort von `lookup_caller`; wirkt ab dem nächsten Anruf. Anleitung: [`docs/technik/08-hormone.md`](../docs/technik/08-hormone.md) |
 | inbound_hold_minutes | 60 | So lange sperrt ein eingehender Anruf den Lead für den Dispatcher („Inbound“); Standard im Code 60 |
 | inbound_kampagne | Record-ID der Kampagne (`rec…`), heute K1 Multiposting | Kampagne für Anrufer ohne eigene Kampagne oder mit einer, die beendet ist oder vor dem vereinbarten Anruf endet, wenn sie einen Rückruf oder Zweittermin vereinbaren („Agent-Tools“, #639). Fehlt der Wert, wird der Anruf nicht automatisch gewählt; der Lead steht mit Fehlernotiz in der Prüfliste |
@@ -931,7 +931,7 @@ Werte `termin_dauer_min`, `angebot_gueltig_tage`, `fu_abstand_tage`, `max_call_s
 | alert_max_items | 20 | Alert |
 | alarm_email | leer (dann `absender_adresse`) | Alert, Tagesbericht, Fehler-Stopp |
 | dashboard_url | `https://vc.activi.io` | Alert, Tagesbericht |
-| angaben_form_url | `https://n8n.activi.io/form/stepsales-angaben` | Nach Zahlung |
+| angaben_form_url | `https://n8n.activi.io/form/stepsales-angaben` | Nach Zahlung (bis zur Übernahme von #180) |
 | onboarding_reminder_days | 3 | Nach Zahlung |
 | onboarding_warn_days | 7 | Nach Zahlung |
 

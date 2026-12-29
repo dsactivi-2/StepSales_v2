@@ -94,7 +94,9 @@ const remindDays = num('onboarding_reminder_days', 3);
 const warnDays = num('onboarding_warn_days', 7);
 const publishWarnDays = num('onboarding_publish_warn_days', 2);
 const WF = 'StepSales – Nach Zahlung';
-const formUrl = cfg.angaben_form_url || 'https://n8n.activi.io/form/stepsales-angaben';
+// Beide Adressen stehen fest im Code (SECURITY.md, N8). Config schaltet nur zwischen ihnen um (#180, ADR-0049).
+// Hinter „#“ bleibt das Token im Browser: Es steht in keinem Server-Log und in keinem Referrer.
+const formLink = cfg.angaben_formular_neu === 'true' ? 'https://stepsales.net/angaben#' : 'https://n8n.activi.io/form/stepsales-angaben?token=';
 const placeholder = rows('Find questions').some((q) => q['Platzhalter'] === true);
 const leads = {};
 rows('Find paid leads').forEach((l) => { leads[l.id] = l; });
@@ -134,13 +136,13 @@ subs.forEach((s) => {
         logs.push({ 'Kurztext': 'Einladung nicht möglich · ' + s.id, 'Stufe': 'warn', 'Workflow': WF, 'Meldung': 'Bezahlt, aber der Lead zur Einreichung fehlt oder steht nicht auf paid/onboarding_pending. Der Formular-Link wurde nicht verschickt. Bitte Lead prüfen.', 'Lead-ID': leadId || '', 'Testdaten': test });
         return;
       }
-      mails.push(Object.assign({}, base, { zweck: 'post_sale_request', fu_id: 'post_sale:' + s['Token'], vars: { link: formUrl + '?token=' + s['Token'] }, _set: { 'Eingeladen am': now.toISO() } }));
+      mails.push(Object.assign({}, base, { zweck: 'post_sale_request', fu_id: 'post_sale:' + s['Token'], vars: { link: formLink + s['Token'] }, _set: { 'Eingeladen am': now.toISO() } }));
       if (lead['Status'] === 'paid') leadSet[leadId] = 'onboarding_pending';
       return;
     }
     const age = ageDays(s['Eingeladen am']);
     if (age >= remindDays && !s['Erinnert am'] && lead) {
-      mails.push(Object.assign({}, base, { zweck: 'post_sale_request', fu_id: 'post_sale:' + s['Token'] + ':reminder', vars: { link: formUrl + '?token=' + s['Token'] }, _set: { 'Erinnert am': now.toISO() } }));
+      mails.push(Object.assign({}, base, { zweck: 'post_sale_request', fu_id: 'post_sale:' + s['Token'] + ':reminder', vars: { link: formLink + s['Token'] }, _set: { 'Erinnert am': now.toISO() } }));
     }
     if (age >= warnDays) {
       logs.push({ 'Kurztext': 'Angaben fehlen · ' + s.id, 'Stufe': 'warn', 'Workflow': 'StepSales – Nach Zahlung', 'Meldung': label + ' hat das Formular seit ' + Math.floor(age) + ' Tagen nicht ausgefüllt. Bitte anrufen.', 'Lead-ID': leadId || '', 'Testdaten': test });
@@ -362,6 +364,8 @@ const fail = (msg) => [{ json: { ok: false, message: msg } }];
 // #232 (N6): dieselbe Mindestlänge wie im Planer. Ein kurzes, von Hand angelegtes Token öffnet nichts.
 if (!/^[a-f0-9]{16,64}$/.test(token) || !sub) return fail('Dieser Link ist ungültig. Bitte nutzen Sie den Link aus unserer E-Mail oder antworten Sie direkt auf die Mail.');
 if (sub['Status'] !== 'offen') return fail('Ihre Angaben liegen uns bereits vor. Vielen Dank! Für Änderungen antworten Sie bitte auf unsere E-Mail.');
+// #180: Es ist immer nur ein Formular offen. Das neue prüft auch, ob der Link abgelaufen ist.
+if (rows('Form: load config').some((r) => r['Schlüssel'] === 'angaben_formular_neu' && String(r['Wert']).trim() === 'true')) return fail('Dieses Formular ist umgezogen. Bitte öffnen Sie diese Adresse: https://stepsales.net/angaben#' + token);
 const qs = rows('Form: find questions').sort((a, b) => (Number(a['Reihenfolge']) || 0) - (Number(b['Reihenfolge']) || 0));
 if (!qs.length) return fail('Das Formular ist gerade nicht verfügbar. Bitte antworten Sie auf unsere E-Mail.');
 if (sub['Testdaten'] !== true && qs.some((q) => q['Platzhalter'] === true)) return fail('Das Formular ist gerade nicht verfügbar. Bitte antworten Sie auf unsere E-Mail.');

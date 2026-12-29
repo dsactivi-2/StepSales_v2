@@ -113,6 +113,7 @@ def test_return_all_defaults_to_true_when_missing() -> None:
 def test_direct_http_calls_to_airtable() -> None:
     found = {f: [h.name for h in ac.parse(f).http_airtable] for f in FILES}
     assert {f: names for f, names in found.items() if names} == {
+        "angaben-formular.ts": ["Datei hochladen"],
         "kampagnen-import.ts": ["Aufnahme-Datei anhängen"],
         "lead-quellen-theirstack.ts": ["Datensatz hochladen"],
         "nach-zahlung.ts": ["Upload file"],
