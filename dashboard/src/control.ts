@@ -170,6 +170,12 @@ export function writer(env: ControlEnv, doFetch: typeof fetch, pace?: () => Prom
       const body = await call(`${table}/listRecords`, 'POST', { filterByFormula: formula, maxRecords: 1, pageSize: 1 });
       return body?.records?.[0] ?? null;
     },
+    /** Alle Treffer einer Formel (#832). Mehr als eine Seite ist ein Fehler, damit nie ein Teil als „alles“ durchgeht. */
+    async list(table: string, formula: string, fields: string[]): Promise<Rec[]> {
+      const body = await call(`${table}/listRecords`, 'POST', { fields, filterByFormula: formula, pageSize: 100 });
+      if (!Array.isArray(body?.records) || body.offset) throw new WriteError(-1);
+      return body.records;
+    },
     /** Legt einen Datensatz an und gibt ihn mit der neuen Record-ID zurück. */
     async create(table: string, fields: Record<string, unknown>): Promise<Rec> {
       const body = await call(table, 'POST', { records: [{ fields }] });

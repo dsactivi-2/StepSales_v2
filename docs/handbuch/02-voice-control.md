@@ -154,6 +154,8 @@ Die Karte zeigt außerdem: Anrufe heute gegen das Tageslimit („11 von 40 heute
 - Das Pfeilsymbol neben der Firma öffnet den Datensatz in Airtable. Geändert wird dort.
 - Die Historie folgt dem Filter: Steht er auf „Echtdaten“ und der Lead ist ein Test-Lead, kommt „Dieser Lead steht nicht im aktuellen Datenstand oder gehört nicht zum gewählten Filter“.
 
+Seit #832 (noch nicht deployt) lassen sich Leads hier auch nach Nummer oder E-Mail suchen, anlegen und bearbeiten; geöffnet zeigt ein Lead seine Herkunft (Stellenanzeigen). Kontaktdaten erscheinen nur als „vorhanden“. Ein neuer Lead und ein Lead mit neuer Nummer oder Firma ist nicht wählbar und muss erst geprüft werden. „Entsperren“ gibt nur eine Ablehnung zurück in die Prüfung. Bei einer ausgeschlossenen Firma oder ohne Stellenanzeige bleibt der Lead gesperrt. Während eines Anrufs lassen sich Nummer, E-Mail und Firma nicht ändern. Leads mit „nicht anrufen“ (DNC) lassen sich hier weder ändern noch entsperren.
+
 ## Seite „Gespräche“
 
 Die Seite listet die neuesten Anrufe (höchstens 200, neueste zuerst) mit Zeit, Firma, Art, Ergebnis, Dauer, Agent und Kampagne. Der Filter Alle / Echtdaten / Testdaten gilt auch hier.

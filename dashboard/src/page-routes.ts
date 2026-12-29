@@ -16,6 +16,7 @@ import { loadEvaluationMonths, syncEvaluationMonths } from './evaluation-store.t
 import { DEFAULT_TZ, formatter, localTime } from './summary.ts';
 import { readTranscript, type TranscriptStore } from './transcripts.ts';
 import { loadWatchData } from './watch.ts';
+import { contactFormula, findByContact, loadLeadEdit, readErrorCode } from './lead-edit.ts';
 import { buildPricingPage } from './pricing.ts';
 import { buildTextsPage } from './texts.ts';
 import { loadCampaignForm, type CampaignForm } from './campaign-edit.ts';
@@ -59,7 +60,7 @@ export interface PageSource {
 }
 
 const PAGES = new Map<string, PageName>([
-  ['/api/campaigns', 'campaigns'], ['/api/leads', 'leads'], ['/api/lead', 'lead'], ['/api/scraping', 'scraping'], ['/api/alerts', 'alerts'],
+  ['/api/campaigns', 'campaigns'], ['/api/leads', 'leads'], ['/api/lead', 'lead'], ['/api/lead/edit', 'leadedit'], ['/api/scraping', 'scraping'], ['/api/alerts', 'alerts'],
   ['/api/jobgroups', 'jobgroups'], ['/api/calls', 'calls'], ['/api/transcript', 'transcript'], ['/api/quality', 'quality'],
   ['/api/schedule', 'schedule'],
   ['/api/evaluation', 'evaluation'],
@@ -257,7 +258,7 @@ export interface PageResult {
  * null bei jedem anderen Pfad.
  * Anmeldung und Methode (nur GET, HEAD) hat index.ts davor geprüft.
  */
-export async function handlePage(pathname: string, request: Request, env: PageEnv, deps: PageDeps, viewer: string, source: PageSource): Promise<PageResult | null> {
+export async function handlePage(pathname: string, request: Request, env: PageEnv, deps: PageDeps, viewer: string, source: PageSource, search?: string): Promise<PageResult | null> {
   const name = PAGES.get(pathname);
   if (!name) return null;
   if (!env.AIRTABLE_TOKEN || !env.AIRTABLE_BASE_ID) {
@@ -265,7 +266,7 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
   }
   const url = new URL(request.url);
   const leadId = url.searchParams.get('id');
-  if ((name === 'lead' || name === 'transcript' || name === 'evaluationcall' || name === 'campaign') && !isRecordId(leadId)) return { status: 400, body: { error: 'bad_request' } };
+  if ((name === 'lead' || name === 'leadedit' || name === 'transcript' || name === 'evaluationcall' || name === 'campaign') && !isRecordId(leadId)) return { status: 400, body: { error: 'bad_request' } };
   const monthParam = url.searchParams.get('month');
   if ((name === 'evaluation' || name === 'evaluationdrill') && parseEvaluationMonth(monthParam, '2000-01') === null) return { status: 400, body: { error: 'bad_request' } };
   const drillQuery = name === 'evaluationdrill' ? parseEvaluationDrillQuery(url.searchParams) : null;
@@ -273,6 +274,7 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
 
   const now = (deps.now ?? (() => new Date()))();
   if (name === 'settings') return settingsPage(url, env, deps, viewer, source, now);
+  if (name === 'leadedit') return leadEditPage(leadId as string, env, deps, viewer, source);
   if (name === 'campaign') return campaignForm(leadId as string, env, deps, viewer, source, now);
   const base = await source.raw(now);
   const raw = base.raw;
@@ -290,7 +292,14 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
     ({ status: 200, body: { ...body, viewer, source: sourceOf(base.error.code ? base.error : error, true), airtable } });
 
   const scope = scopeOf(url);
-  if (name === 'leads') return done(buildLeads(raw, now, scope, parseLeadsQuery(url.searchParams)), NO_ERROR);
+  if (name === 'leads') {
+    if (search !== undefined) url.searchParams.set('q', search);
+    const query = parseLeadsQuery(url.searchParams);
+    const formula = search === undefined ? null : contactFormula(query.q);
+    if (!formula) return done(buildLeads(raw, now, scope, query), NO_ERROR);
+    const read = await readLeads(env, deps, source, (client) => findByContact(client, formula));
+    return read.error ? failed(read.error) : done({ ...buildLeads(raw, now, scope, query, read.data.ids), incomplete: read.data.incomplete }, NO_ERROR);
+  }
   // Erst prüfen, dann lesen: für einen Lead, der nicht im Grundstand steht oder nicht zum gewählten Filter
   // (Echtdaten, Testdaten) gehört, wird Airtable nicht gefragt.
   if (name === 'lead' && !raw.leads.some((l) => l.id === leadId && (scope === 'all' || l.test === (scope === 'test')))) {
@@ -436,6 +445,30 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
   }
   const detail = buildLeadDetail(raw, extra.data, leadId as string, now, scope);
   return detail ? done(detail, extra.error) : { status: 404, body: { error: 'not_found' } };
+}
+
+/** Ein Lesevorgang der Seite „Leads“ (#832) ohne Zwischenspeicher; nach einem Fehler pausiert die ganze Base wie bei refresh(). */
+async function readLeads<T>(env: PageEnv, deps: PageDeps, source: PageSource, load: (client: Client) => Promise<T>): Promise<{ data: T; error: null } | { data?: undefined; error: SourceError }> {
+  const clock = (): number => (deps.now ?? (() => new Date()))().getTime();
+  const paused = source.pausedBy(clock());
+  if (paused) return { error: paused };
+  try {
+    return { data: await load(createClient({
+      token: env.AIRTABLE_TOKEN, baseId: env.AIRTABLE_BASE_ID, apiUrl: env.AIRTABLE_API_URL, spacingMs: SPACING_MS, fetchImpl: deps.fetchImpl, sleep: deps.sleep,
+    })), error: null };
+  } catch (error) {
+    const failure = readErrorCode(error);
+    source.pause(clock() + (failure.status === 429 ? BACKOFF_429_MS : BACKOFF_ERROR_MS), failure);
+    log('error', { message: 'airtable_refresh', part: 'leads_direct', ok: false, status: failure.status });
+    return { error: failure };
+  }
+}
+
+/** Bearbeitungsstand und Herkunft eines Leads (#832): immer frisch, höchstens drei Airtable-Anfragen. */
+async function leadEditPage(id: string, env: PageEnv, deps: PageDeps, viewer: string, source: PageSource): Promise<PageResult> {
+  const read = await readLeads(env, deps, source, (client) => loadLeadEdit(client, id));
+  if (read.error) return { status: 502, body: { source: sourceOf(read.error, false), viewer } };
+  return read.data ? { status: 200, body: read.data } : { status: 404, body: { error: 'not_found' } };
 }
 
 /**

@@ -56,7 +56,7 @@ const pageData = (page) => (page === 'overview' ? state.data : view.data[page]);
 
 function pageUrl(page) {
   const params = new URLSearchParams({ scope: state.scope });
-  if (page === 'leads') for (const [key, value] of Object.entries(view.query)) if (value) params.set(key, value);
+  if (page === 'leads') for (const [key, value] of Object.entries(view.query)) if (value && key !== 'q') params.set(key, value); // q: postLeadSearch (#832)
   if (page === 'evaluation' && view.evaluationMonth) params.set('month', view.evaluationMonth);
   return `/api/${page}?${params}`;
 }
@@ -131,7 +131,8 @@ async function loadPage(page) {
   view.problem = null;
   let response = null;
   try {
-    response = await fetch(pageUrl(page), { redirect: 'manual', cache: 'no-store' });
+    if (page === 'leads' && view.query.q && typeof postLeadSearch === 'function') response = await postLeadSearch(pageUrl(page), view.query.q);
+    else response = await fetch(pageUrl(page), { redirect: 'manual', cache: 'no-store' });
   } catch {
     state.fetchError = 'banner.server'; // nur hier: der Server hat nicht geantwortet
   }
@@ -364,6 +365,7 @@ function renderLeads(d) {
   setText('leads-sub', d.matches > d.items.length
     ? t('leads.subLimited', { shown: int.format(d.items.length), n: int.format(d.matches), total: int.format(d.total) })
     : t('leads.sub', { n: int.format(d.matches), total: int.format(d.total) }));
+  if (d.incomplete) $('leads-sub').textContent += ` ${t('leads.searchIncomplete')}`; // #832
   // Während jemand tippt, bleibt das Feld, wie es ist. Auch sonst nur ersetzen, wenn der Inhalt abweicht:
   // Leerzeichen am Rand der Eingabe (gesucht wird ohne sie) bleiben stehen (#222).
   if (document.activeElement !== $('leads-q') && $('leads-q').value.trim() !== view.query.q) $('leads-q').value = view.query.q;
@@ -398,6 +400,7 @@ function renderLeads(d) {
 function renderLeadDetail() {
   const box = $('lead-detail');
   box.hidden = !view.detailId;
+  if (typeof renderLeadEdit === 'function') renderLeadEdit();
   if (!view.detailId) return;
   const d = view.detail;
   setText('history-name', d ? d.lead.firma : '');
@@ -1716,6 +1719,7 @@ function initPages() {
   $('leads-status').addEventListener('change', () => searchLeads(true));
   $('leads-campaign').addEventListener('change', () => searchLeads(true));
   $('history-close').addEventListener('click', closeLead);
+  if (typeof initLeadEdit === 'function') initLeadEdit();
   $('transcript-close').addEventListener('click', closeTranscript);
   const monthInput = $('evaluation-month');
   if (monthInput) monthInput.addEventListener('change', () => {

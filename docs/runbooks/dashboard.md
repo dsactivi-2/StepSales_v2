@@ -501,6 +501,30 @@ Kontrolle nach dem Deploy:
 
 **Zurück zum alten Wert:** Er steht im Fehler-Log unter `Meldung` → `alt`; auf der Seite oder direkt in Airtable eintragen.
 
+### Leads suchen, anlegen, bearbeiten (#832)
+
+Stand 2026-12-29: im Code, **noch nicht deployt**, nur mit lokalen Ersatzdiensten geprüft. Kein neues Secret, keine Migration; genutzt wird die vorhandene Bindung `PRICE_LOCK` mit eigener Instanz `leads`. Regeln und Ablauf: [`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Leads suchen, anlegen, bearbeiten“.
+
+Kontrolle nach dem Deploy, nur mit eigenen Testangaben:
+
+| Prüfung | Erwartet |
+| --- | --- |
+| Nach einer ganzen Nummer suchen | der passende Lead; in der Adresse und im Worker-Log steht die Nummer nicht |
+| Lead öffnen | „Herkunft“ zeigt Quelle, Titel, Ort und Daten der Anzeige; Kontaktdaten nur als „vorhanden“ |
+| Lead mit neuer Firma und eigener Testnummer anlegen, zweimal schnell klicken | ein Lead, eine Firma; `Wählbar` aus, `Eligibility Status` = `blocked` (`no_posting`); zwei Einträge im Fehler-Log ohne Firma und Nummer |
+| Dieselbe Nummer noch einmal anlegen | „Es gibt schon einen Lead“ mit Knopf zum vorhandenen, nichts geschrieben |
+| Lead mit DNC öffnen | Felder und Speichern gesperrt |
+| Nummer eines freigegebenen Testleads ändern | `Wählbar` aus, Freigabe leer, Lead steht in „Leads in Prüfung“ |
+
+| Anzeige | Vorgehen |
+| --- | --- |
+| „Unklar, ob die Änderung angekommen ist“ | Lead neu suchen und öffnen; erst dann erneut speichern. Der zweite Eintrag im Fehler-Log sagt „Ausführung unklar“ |
+| Firma angelegt, Lead nicht | `firma_angelegt` im zweiten Eintrag nennt die Record-ID; ein neuer Versuch verknüpft diese Firma |
+| „Der Lead wird gerade angerufen“ | Ende des Gesprächs abwarten, spätestens 30 Minuten nach `Letzter Versuch`; steht `Reserviert bis` länger, siehe Reservierung in Airtable |
+| „Diese Sperre kommt aus den Regeln“ | nicht umgehen; welche Sperren ein Mensch aufheben darf, ist offen (Denis) |
+
+**Zurück:** Status und Gründe stehen im Fehler-Log unter `Meldung`. Die alte Nummer, E-Mail oder Firma und der alte Anzeigentitel stehen dort absichtlich nicht, nur im Versionsverlauf des Datensatzes in Airtable.
+
 ### Kampagnen anlegen und bearbeiten (#831)
 
 Stand 2026-12-29: im Code, **noch nicht deployt**, nur mit lokalen Ersatzdiensten geprüft. Kein neues Secret, keine Migration; genutzt wird die vorhandene Bindung `PRICE_LOCK` (eigene Instanz `campaigns`). Der Schreib-Token braucht Lese- und Schreibrecht für `Kampagnen` und `Fehler-Log`, wie für die Schalter. Felder, Grenzen und Ablauf: [`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Kampagnen anlegen und bearbeiten“. Der Wortlaut in [ADR-0029](../adr/0029-verwaltung-airtable-interface-und-voice-control.md) wartet noch auf die Bestätigung durch den Owner.
