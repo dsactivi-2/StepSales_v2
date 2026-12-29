@@ -202,9 +202,10 @@ npx wrangler r2 bucket create stepsales-transkripte --jurisdiction eu
 ```
 
 - Bucket privat lassen: keine öffentliche Adresse (`r2.dev` aus), keine eigene Domain.
-- Die Löschregel (Lifecycle) kommt erst, wenn die Frist entschieden ist (#4).
+- Löschregel (Lifecycle, 90 Tage, #180): noch nicht eingerichtet, Befehle in [transkripte.md](transkripte.md), „Frist einrichten“.
+- Lesen dürfen nur Adressen aus dem Secret `TRANSKRIPT_PERSONEN` (#180). Vor dem Deploy setzen, sonst sehen auch Denis und Adel „Kein Zugriff“: [transkripte.md](transkripte.md), „Leserkreis einrichten“.
 - Kontrolle nach dem Deploy: Reiter „Gespräche“ zeigt die Anrufe; ein Anruf mit Call-ID zeigt „kein Transkript in der Ablage“, solange nichts abgelegt wird. Steht dort „nicht angeschlossen“, fehlt die Bindung.
-- Wer ein Transkript geöffnet hat: Logs des Workers, Meldung `transcript_read`.
+- Wer ein Transkript geöffnet hat: Logs des Workers, Meldung `transcript_read`; abgewiesene Versuche: `transcript_denied`.
 
 ## Stufe 2: Systeme live (Issue #67)
 
@@ -433,7 +434,7 @@ Kontrolle nach dem Deploy:
 | KV `WATCH_STATE` → `evaluation_month:<Monat>` (#838) | Summen je Monat, Agent, Richtung und Kampagne; keine Namen, Nummern, E-Mails, Zusammenfassungen oder Datensatz-IDs von Anruf/Lead/Angebot/Zahlung. Ein späterer Abruf desselben Monats mit neuer Zahlung/Erstattung überschreibt den Schlüssel; ein leerer Live-Lauf lässt ihn stehen |
 | Monatsvergleich nach Datenlöschung (#838) | Nach dem Entfernen der Live-Daten eines Monats (Anrufe/Zahlungen) zeigt die Seite für diesen Monat weiter die gespeicherten Summen; fehlt der KV-Schlüssel, bleibt die Seite mit live gerechneten Werten lesbar |
 | Klick auf eine Zahl (#837) | Die Anrufliste erscheint; ihre Zahl stimmt mit der angeklickten Zahl überein (bei Zahlungs-Metriken ggf. mit Hinweis auf Zahlungen ohne Anruf/`transactions`). Jede Zeile nennt Dauer, Einwand, Antwortzeit, Tool-Fehler, Prompt-Version, Angebote; fehlende Werte stehen als „fehlt", nie als 0 |
-| „Anruf öffnen" (#837) | Detailkarte zeigt Zusammenfassung (oder „Zusammenfassung fehlt."), Transkript (aus der R2-Ablage; sonst Zustand wie bei „Gespräche"), Langfuse-Link (nur http/https) oder „Langfuse-Link fehlt.", Angebote und Termine. Log `evaluation_call_read` mit `call`, `transcript`, `hasSummary`, ohne Inhalt |
+| „Anruf öffnen" (#837) | Detailkarte zeigt Zusammenfassung (oder „Zusammenfassung fehlt."), Transkript (aus der R2-Ablage, nur für Personen aus `TRANSKRIPT_PERSONEN`; sonst Zustand wie bei „Gespräche"), Langfuse-Link (nur http/https) oder „Langfuse-Link fehlt.", Angebote und Termine. Log `evaluation_call_read` mit `call`, `transcript`, `hasSummary`, ohne Inhalt |
 | Testdaten in Drill/Detail | Testanrufe und Testzahlungen erscheinen nie; `id` eines Testanrufs beantwortet `/api/evaluation/call` mit 404 vor jeder Detailabfrage |
 
 ### Fragen an die Auswertung (#841)
@@ -663,7 +664,7 @@ npx wrangler secret put TELEGRAM_BOT_TOKEN
 npx wrangler secret put TELEGRAM_CHAT_ID
 ```
 
-Den KV-Speicher `WATCH_STATE` legt `npx wrangler deploy` beim ersten Mal selbst an. Trägt Wrangler dabei die `id` in `wrangler.jsonc` ein, diese Zeile per PR übernehmen (kein Geheimnis). Wer über die Cloudflare-API deployt, legt Speicher und Zeitplan von Hand an. Seit #829 liegen dort zusätzlich `incidents` (Wächter-Meldungen mit Beginn, Ende, Zustand und Systemprotokoll; höchstens 30, offene nie gekürzt), `reports` (Tagesberichte, höchstens 60 Tage), `ae:<id>:…` (je menschlicher Änderung ein eindeutiges Ereignis; die neuesten 20 je Eintrag werden gebündelt gelesen, ältere räumt die Aktion auf). Sie sind bei „Fehler und Alerts“ unter „Alarmzentrale“ sichtbar und über `/api/control` (`watch_incident`) zu erledigen, zuzuweisen und zu kommentieren; Telegram-Links auf `/#alerts?entry=<id>` springen dorthin. Der Wächter schreibt nur `incidents`, `state` und `reports`, Aktionen nur `ae:*`; so überschreiben sie sich auch über Worker-Isolates nicht. Ohne KV-Bindung bleibt die Seite lesbar und zeigt keine Einträge; ein nicht lesbarer Speicher wird gemeldet. Neue KV-Schlüssel brauchen keinen Deploy-Schritt außer dem normalen `npx wrangler deploy`.
+Den KV-Speicher `WATCH_STATE` legt `npx wrangler deploy` beim ersten Mal selbst an. Trägt Wrangler dabei die `id` in `wrangler.jsonc` ein, diese Zeile per PR übernehmen (kein Geheimnis). Wer über die Cloudflare-API deployt, legt Speicher und Zeitplan von Hand an. Seit #829 liegen dort zusätzlich `incidents` (Wächter-Meldungen mit Beginn, Ende, Zustand und Systemprotokoll; höchstens 30, offene nie gekürzt), `reports` (Tagesberichte, höchstens 60 Tage), `ae:<id>:…` (je menschlicher Änderung ein eindeutiges Ereignis; die neuesten 20 je Eintrag werden gebündelt gelesen, ältere räumt die Aktion auf). Sie sind bei „Fehler und Alerts“ unter „Alarmzentrale“ sichtbar und über `/api/control` (`watch_incident`) zu erledigen, zuzuweisen und zu kommentieren; Telegram-Links auf `/#alerts?entry=<id>` springen dorthin. Aktionen schreiben nie in `incidents`, `state` oder `reports`; so überschreiben sie sich auch über Worker-Isolates nicht. Seit #895 (nur Quelltext) kommen `open_incidents` (Kennungen der nicht erledigten Einträge) und `reminder` (Zeit der letzten Erinnerung) dazu. Ohne KV-Bindung bleibt die Seite lesbar und zeigt keine Einträge; ein nicht lesbarer Speicher wird gemeldet. Neue KV-Schlüssel brauchen keinen Deploy-Schritt außer dem normalen `npx wrangler deploy`.
 
 **Kontrolle nach dem Deploy:**
 
@@ -676,6 +677,8 @@ Den KV-Speicher `WATCH_STATE` legt `npx wrangler deploy` beim ersten Mal selbst 
 | 🔴 Alarm-Workflow … Airtable antwortet nicht | [status.airtable.com](https://status.airtable.com) und Token in n8n prüfen |
 | 🔴 Alarm-Workflow, Airtable antwortet | Letzte Ausführungen von „StepSales – Alert“ in n8n ansehen |
 | 🔴 LiveKit, Stripe oder Apify „Zugriff abgelehnt“ | Schlüssel am Worker abgelaufen oder widerrufen, Abschnitt „Stufe 2“ |
+| 🔔 Erinnerung (#895, noch nicht deployt; alle 4 Stunden, 8 bis 20 Uhr) | `#alerts` öffnen und jeden Punkt abarbeiten: Wächter-Einträge dort auf „Erledigt“, Einträge im Fehler-Log in Airtable (`Erledigt`). Danach verschwindet der rote Balken und die Erinnerung hört auf |
+| 🔴 Zahlung abgebrochen (kommt über „Alert“, #895, noch nicht in n8n) | Link öffnen, in Stripe prüfen, ob die Rechnung angelegt und verschickt ist, nachholen, `Erledigt` setzen. Die Anrufe laufen weiter |
 | 🟠 Workflow abgestürzt (kommt über „Alert“) | Link in der Meldung öffnen, Ursache beheben, im Fehler-Log `Erledigt` setzen |
 
 **Abschalten:** `"crons": []` in `wrangler.jsonc` und neu deployen.

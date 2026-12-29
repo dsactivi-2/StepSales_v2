@@ -118,6 +118,7 @@ function setLang(lang, remember) {
   drawProposals();
   drawNeeds();
   drawQuality();
+  drawAlarms();
   overviewBanners(state.data, state.fetchError);
   renderAge();
   setText('viewer', state.viewer ? t('app.viewer', { email: state.viewer }) : '');
@@ -149,6 +150,41 @@ function renderBanners(data, fetchErrorKey) {
     list.push(banner('info', t('banner.testMode'), t('banner.testModeText', { reasons })));
   }
   fill('banners', list);
+}
+
+// --- Offene wichtige Fehler, auf jeder Seite (#895) ------------------------
+
+/** So oft fragt eine Seite ohne eigene Angabe nach; jede andere Antwort bringt `alarms` ohne weitere Anfrage mit. */
+const ALARMS_REFRESH_MS = 10 * 60_000;
+
+function drawAlarms() {
+  const a = state.alarms;
+  const n = a ? a.critical + a.error + a.watch : 0;
+  const link = $('open-alarms');
+  const text = n ? t('alarms.open', { n: atLeast(a.partial, int.format(n)), c: int.format(a.critical), e: int.format(a.error), w: int.format(a.watch) }) : '';
+  // Nur bei einer Änderung schreiben: Sonst läse der Screenreader den Hinweis in jedem Takt vor.
+  if (link.textContent !== text) link.textContent = text;
+  link.hidden = !n;
+}
+
+/** Übernimmt die Zahlen aus einer Antwort. Fehlen sie (Ausfall, Speicher nicht lesbar), bleibt der letzte Stand stehen. */
+function takeAlarms(data) {
+  const a = data && data.alarms;
+  if (!a) return false;
+  state.alarms = { ...a, watch: a.watch ?? (state.alarms ? state.alarms.watch : 0) };
+  state.alarmsAt = Date.now();
+  drawAlarms();
+  return true;
+}
+
+/** Für Seiten, deren Antwort die Zahlen nicht kennt (zum Beispiel „Anrufzeiten“ direkt geöffnet). */
+async function refreshAlarms() {
+  if (state.alarmsAt && Date.now() - state.alarmsAt < ALARMS_REFRESH_MS) return;
+  state.alarmsAt = Date.now(); // auch nach einem Fehler erst im nächsten Abstand wieder
+  try {
+    const response = await fetch('/api/summary', { redirect: 'manual', cache: 'no-store' });
+    if (response.ok) takeAlarms(await response.json());
+  } catch { /* letzter Stand bleibt */ }
 }
 
 function renderStartSummary(d) {
@@ -773,6 +809,7 @@ async function load(direct) {
     } catch { /* Antwort ohne JSON, zum Beispiel eine 500 als Text: unten als Fehlerantwort gemeldet */ }
     if (!data || typeof data !== 'object') data = {};
     if (data.viewer) state.viewer = data.viewer;
+    takeAlarms(data);
     if (data.lines) {
       state.data = data;
       state.dataAt = data.dataAt;

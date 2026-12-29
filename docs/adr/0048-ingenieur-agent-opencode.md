@@ -57,7 +57,7 @@ Die Werte 3 je Tag, 60 Minuten und 24 Stunden sind ein Vorschlag; der Owner kann
 - „Actions: write“ erlaubt dem GitHub-Token auch, andere Workflows zu starten. GitHub bietet dafür laut Rechteliste nichts Engeres.
 - Die Angaben aus Punkt 3 gehen an OpenRouter und den Modellanbieter.
 - Beim ersten Einschalten können alte offene Einträge im `Fehler-Log` die Tagesgrenze verbrauchen; vorher aufräumen.
-- Der Link am Eintrag sucht den PR nur: Er entsteht nach der Diagnose. Scheitert der Job „vorschlagen“, bleibt die Suche leer; Voice Control erfährt das nicht.
+- Der Link am Eintrag sucht den PR nur: Er entsteht nach der Diagnose. Scheitert der Job „vorschlagen“, bleibt die Suche leer (lässt sich nur der PR nicht anlegen, löscht der Job seinen Branch wieder); Voice Control erfährt das nicht.
 - Ein Absturz ohne Zeile im `Fehler-Log` hat auf der Seite keinen Eintrag; seine Diagnose ist dann nicht sichtbar.
 
 **Offen (Owner):** Domain des Empfängers, Werte aus Punkt 7 und 8, Einrichtung und Deploy ([Runbook](../runbooks/dashboard.md#ingenieur-agent-opencode-844)).

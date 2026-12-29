@@ -15,7 +15,7 @@ import {
 import { loadEvaluationMonths, syncEvaluationMonths } from './evaluation-store.ts';
 import { askConfigured, parseEvaluationQuestion, type AskEnv } from './evaluation-ask.ts';
 import { DEFAULT_TZ, formatter, localTime } from './summary.ts';
-import { readTranscript, type TranscriptStore } from './transcripts.ts';
+import { mayReadTranscripts, readTranscript, type TranscriptStore } from './transcripts.ts';
 import { loadWatchData } from './watch.ts';
 import { contactFormula, findByContact, loadLeadEdit, readErrorCode } from './lead-edit.ts';
 import { buildPricingPage } from './pricing.ts';
@@ -42,6 +42,8 @@ export interface PageEnv extends EngineerEnv {
   AIRTABLE_WRITE_TOKEN?: string;
   /** Transkript-Ablage (R2, #483). Fehlt die Bindung, zeigt die Seite „Gespräche“ das an; die Liste der Anrufe bleibt. */
   TRANSCRIPTS?: TranscriptStore;
+  /** Secret, weil Adressen darin stehen: wer Transkripte lesen darf, kommagetrennt (#180). Fehlt es, liest niemand. */
+  TRANSKRIPT_PERSONEN?: string;
   /** Alarmzentrale (#829): Meldungen und Tagesberichte des Wächters im vorhandenen KV-Speicher WATCH_STATE. */
   WATCH_STATE?: WatchStore;
 }
@@ -269,6 +271,10 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
   const url = new URL(request.url);
   const leadId = url.searchParams.get('id');
   if ((name === 'lead' || name === 'leadedit' || name === 'transcript' || name === 'evaluationcall' || name === 'campaign') && !isRecordId(leadId)) return { status: 400, body: { error: 'bad_request' } };
+  if (name === 'transcript' && !mayReadTranscripts(env, viewer)) {
+    log('log', { message: 'transcript_denied', viewer, call: leadId });
+    return { status: 403, body: { error: 'transcript_forbidden' } };
+  }
   const monthParam = url.searchParams.get('month');
   if ((name === 'evaluation' || name === 'evaluationdrill') && parseEvaluationMonth(monthParam, '2000-01') === null) return { status: 400, body: { error: 'bad_request' } };
   const drillQuery = name === 'evaluationdrill' ? parseEvaluationDrillQuery(url.searchParams) : null;
@@ -372,7 +378,8 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
     if (!extra.data.calls.some((call) => call.id === id && !call.test)) return { status: 404, body: { error: 'not_found' } };
     const detail = await loadEvaluationCallDetail(client, id);
     if (!detail) return { status: 404, body: { error: 'not_found' } };
-    const transcript = await readTranscript(env.TRANSCRIPTS, detail.call.callId);
+    const transcript = mayReadTranscripts(env, viewer)
+      ? await readTranscript(env.TRANSCRIPTS, detail.call.callId) : { state: 'forbidden' as const, items: [], itemCount: 0 };
     // Wie beim Transkript: nur die Kennung und der Zustand ins Log, nie der Inhalt.
     log('log', { message: 'evaluation_call_read', viewer, call: id, transcript: transcript.state, hasSummary: detail.call.summary.trim() !== '' });
     return done(buildEvaluationCallDetail(raw, extra.data, detail, transcript, now), extra.error);

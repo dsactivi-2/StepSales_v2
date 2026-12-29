@@ -55,8 +55,8 @@
     { "tag": "v1-text-lock", "new_sqlite_classes": ["TextLock"] },
     { "tag": "v1-price-lock", "new_sqlite_classes": ["PriceLock"] },
     { "tag": "v1-workflow-lock", "new_sqlite_classes": ["WorkflowLock"] },
-    { "tag": "v1-engineer-ledger", "new_sqlite_classes": ["EngineerLedger"] },
     { "tag": "v1-ask-budget", "new_sqlite_classes": ["AskBudget"] },
+    { "tag": "v1-engineer-ledger", "new_sqlite_classes": ["EngineerLedger"] },
   ],
   // MCP-Zugang (#835): höchstens 60 Anfragen je Agent und Minute, gezählt je Cloudflare-Standort. Die namespace_id ist
   // eine frei gewählte Zahl, die im Cloudflare-Konto nur einmal vorkommen darf.
