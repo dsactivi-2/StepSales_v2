@@ -58,6 +58,7 @@ Die „rund 180.000 im Monat“ aus dem Ticket („laut Doku vom 2026-12-06“) 
 | `update` ohne `id` | zusätzlich vorher die ganze Tabelle | kommt im Repo nicht vor; ein Test stellt das sicher |
 | `upsert` | eine je Eintrag | `upsert.operation.ts`: je Eintrag ein `batchUpdate` |
 | `executeOnce: true` | der Node läuft einmal, egal wie viele Einträge ankommen | Einstellung im Workflow (gezählt) |
+| `retryOnFail: true` (#890) | im Normalfall keine zusätzliche; nur nach einem Fehler bis zu zwei weitere Versuche (nicht eingerechnet) | Einstellung im Workflow |
 
 Der Node bündelt beim Schreiben also nicht: 55 Leads zu aktualisieren sind 55 Anfragen, obwohl Airtable 10 Datensätze je Anfrage annähme.
 

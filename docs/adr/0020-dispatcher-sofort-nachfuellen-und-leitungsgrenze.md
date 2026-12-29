@@ -61,6 +61,12 @@ Beide Abbrüche enden ohne Fehler, lösen also keinen Fehler-Stopp aus.
 - Verliert ein Lauf wegen der Leitungszahl (zweiter Punkt in Schritt 3), bleibt seine Reservierung bis zum Ablauf stehen und belegt so lange eine Leitung. Das passiert nur, wenn zwei Läufe innerhalb von etwa einer Sekunde starten und ein Schreibzugriff genau zwischen zwei Leseabrufe des anderen fällt. Eine Freigabe solcher Reservierungen ist möglich, aber nicht gebaut (Folgearbeit, falls es im Betrieb auffällt).
 - Timeout des Dispatchers in n8n: 90 Sekunden. Bis 10 Leitungen reicht das rechnerisch (Wartezeit 24 Sekunden). Vor mehr als 10 Leitungen messen und den Timeout anheben.
 
+**Nachtrag 2026-12-29 (#890): Wiederholung bei Airtable-Fehlern.** Lese-Nodes, „Reserve lead“ und „Dispatch failed: mark lead“ laufen bei einem Fehler bis zu dreimal (1 s Abstand), höchstens 2 s Wartezeit mehr je Node.
+
+- **Zeitgrenze (gerechnet, nicht gemessen):** Ein Lauf mit einem Anruf hat 21 Airtable-Aufrufe. Mit knapp 1 s je Aufruf und 8 s Wartezeit sind das rund 30 s; bis 90 s bleiben 60 s für Wiederholungen. Ein kurzer Ausfall trifft ein bis zwei Nodes (2 bis 4 s). Hängt Airtable länger, bricht n8n den Lauf nach 90 s ab; „Create call record“ und „Dispatch agent“ werden dabei nie wiederholt.
+- **Reservierung:** Eine Wiederholung schreibt dieselbe Kennung und dieselben Werte. Verspätet sie sich, greift das Zeitbudget oben: Wer beim Bestätigen länger als die doppelte Wartezeit unterwegs ist, wählt nicht. Zwei Anrufe an denselben Lead entstehen dadurch nicht.
+- **Rate-Limit (429):** Airtable sperrt dann 30 s. Dagegen helfen drei Versuche im Sekundenabstand nicht; der Fehler-Stopp greift weiter.
+
 ## Annahmen (nicht gemessen)
 
 | Annahme | Woran sie hängt | Prüfung |

@@ -23,6 +23,7 @@ const loadConfig = node({
   version: 2.2,
   config: {
     name: 'Load config',
+    retryOnFail: true,
     executeOnce: true,
     parameters: {
       resource: 'record', operation: 'search', authentication: 'airtableTokenApi',
@@ -39,6 +40,7 @@ const findTemplate = node({
   version: 2.2,
   config: {
     name: 'Find template',
+    retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     notes: '#231: alle aktiven Vorlagen des Zwecks. Die Auswahl (Kampagne des Leads, sonst allgemein) trifft „Render mail“. Die Formel nennt das Feld „Kampagne“ nicht, damit sie auch ohne das Feld läuft.',
@@ -57,6 +59,7 @@ const findExisting = node({
   version: 2.2,
   config: {
     name: 'Find existing follow-up',
+    retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     parameters: {
@@ -75,6 +78,7 @@ const getLead = node({
   version: 2.2,
   config: {
     name: 'Get lead',
+    retryOnFail: true,
     executeOnce: true,
     parameters: {
       resource: 'record', operation: 'get', authentication: 'airtableTokenApi',
@@ -91,6 +95,7 @@ const findOffer = node({
   version: 2.2,
   config: {
     name: 'Find offer',
+    retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     notes: '#231: Angebot der Mail (nur mit angebot_id), für die Platzhalter der Aktion.',
@@ -110,6 +115,7 @@ const findAction = node({
   version: 2.2,
   config: {
     name: 'Find action',
+    retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     notes: '#231: Aktion des Angebots (Angebote.Aktion, gesetzt von create_offer, #213). „Aktiv“ und „Gültig bis“ für die Prüfung, ob die Aktion noch läuft.',
@@ -309,6 +315,7 @@ const sendGmail = node({
   version: 4.2,
   config: {
     name: 'Send via Gmail',
+    // Keine Wiederholung (#890): Ging nur die Antwort verloren, ginge dieselbe Mail zweimal raus.
     onError: 'continueErrorOutput',
     parameters: {
       method: 'POST',
@@ -424,6 +431,7 @@ const upsertFailed = node({
   version: 2.2,
   config: {
     name: 'Store failed follow-up',
+    retryOnFail: true,
     parameters: {
       resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi',
       base: BASE, table: T_FU, columns: fuColumns,
@@ -439,6 +447,7 @@ const upsertBlocked = node({
   version: 2.2,
   config: {
     name: 'Store blocked follow-up',
+    retryOnFail: true,
     parameters: {
       resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi',
       base: BASE, table: T_FU, columns: fuColumns,

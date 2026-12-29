@@ -28,7 +28,7 @@ const every10min = trigger({
 const loadConfig = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Load config', executeOnce: true, alwaysOutputData: true, parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_CONFIG, returnAll: true, options: { fields: ['Schlüssel', 'Wert', 'Beschreibung'] } }, credentials: AT },
+  config: { name: 'Load config', retryOnFail: true, executeOnce: true, alwaysOutputData: true, parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_CONFIG, returnAll: true, options: { fields: ['Schlüssel', 'Wert', 'Beschreibung'] } }, credentials: AT },
   output: [{ json: { id: 'recCONFIG00000001', 'Schlüssel': 'dial_enabled', 'Wert': 'true' } }]
 });
 
@@ -36,7 +36,7 @@ const findLog = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Find recent log', executeOnce: true, alwaysOutputData: true,
+    name: 'Find recent log', retryOnFail: true, executeOnce: true, alwaysOutputData: true,
     parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, returnAll: true, filterByFormula: "OR(AND(NOT({Alert gesendet}), NOT({Erledigt}), OR({Stufe}='error', {Stufe}='critical')), IS_AFTER(LAST_MODIFIED_TIME(), DATEADD(NOW(), -3, 'days')), AND(FIND('Kostendeckel ', {Kurztext}) = 1, IS_AFTER({Zeit}, DATEADD(NOW(), -32, 'days'))))", options: { fields: ['Kurztext', 'Zeit', 'Stufe', 'Quelle', 'Workflow', 'Meldung', 'Lead-ID', 'Call-ID', 'Alert gesendet', 'Erledigt', 'Testdaten'] } },
     credentials: AT
   },
@@ -47,7 +47,7 @@ const findFailedMails = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Find failed mails', executeOnce: true, alwaysOutputData: true,
+    name: 'Find failed mails', retryOnFail: true, executeOnce: true, alwaysOutputData: true,
     parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FU, returnAll: true, filterByFormula: "AND({Status}='failed', FIND('mail_failed', {Fehler}), IS_AFTER(LAST_MODIFIED_TIME(), DATEADD(NOW(), -1, 'days')))", options: { fields: ['FU-ID', 'Fehler', 'Lead', 'Testdaten'] } },
     credentials: AT
   },
@@ -58,7 +58,7 @@ const findStaleCalls = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Find calls without result', executeOnce: true, alwaysOutputData: true,
+    name: 'Find calls without result', retryOnFail: true, executeOnce: true, alwaysOutputData: true,
     parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: true, filterByFormula: "AND(OR(AND({Ergebnis}='failed', OR(FIND('vom Ergebnisabgleich gesetzt', {Zusammenfassung}), FIND('von LiveKit-Ereignisse gesetzt', {Zusammenfassung}))), AND({Ergebnis}='no_answer', FIND('Agentin blieb stumm', {Zusammenfassung}) = 1)), IS_AFTER(LAST_MODIFIED_TIME(), DATEADD(NOW(), -1, 'days')))", options: { fields: ['Call-ID', 'Start', 'Lead', 'Ergebnis', 'Testdaten'] } },
     credentials: AT
   },
@@ -198,7 +198,7 @@ const hasDerived = ifElse({
 const writeDerived = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Write new log entries', parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: LOG_MATCH, options: { typecast: true } }, credentials: AT },
+  config: { name: 'Write new log entries', retryOnFail: true, parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: LOG_MATCH, options: { typecast: true } }, credentials: AT },
   output: [{ json: { id: 'recLOG00000000001' } }]
 });
 
@@ -277,7 +277,7 @@ return mark(c.mark_ids.concat(written, c.seen_ids));`
 const markSent = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Mark alerts sent', parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: ID_MATCH, options: { typecast: true } }, credentials: AT },
+  config: { name: 'Mark alerts sent', retryOnFail: true, parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: ID_MATCH, options: { typecast: true } }, credentials: AT },
   output: [{ json: { id: 'recLOG00000000001' } }]
 });
 

@@ -21,6 +21,7 @@ const loadConfig = node({
   version: 2.2,
   config: {
     name: 'Load config',
+    retryOnFail: true,
     executeOnce: true,
     parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_CONFIG, returnAll: true, filterByFormula: "{Schlüssel}='max_call_seconds'", options: { fields: ['Schlüssel', 'Wert'] } },
     credentials: AT
@@ -33,6 +34,7 @@ const findStale = node({
   version: 2.2,
   config: {
     name: 'Find calls without result',
+    retryOnFail: true,
     executeOnce: true,
     parameters: {
       resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: true,
@@ -68,6 +70,7 @@ const updateCalls = node({
   version: 2.2,
   config: {
     name: 'Mark calls failed',
+    // Keine Wiederholung (#890): Sie könnte ein Ergebnis überschreiben, das der Agent inzwischen gemeldet hat.
     parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, columns: ID_MATCH, options: { typecast: true } },
     credentials: AT
   },
@@ -102,6 +105,7 @@ const updateLeads = node({
   version: 2.2,
   config: {
     name: 'Lock leads for review',
+    retryOnFail: true,
     parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, columns: ID_MATCH, options: { typecast: true } },
     credentials: AT
   },
@@ -113,6 +117,7 @@ const findMissed = node({
   version: 2.2,
   config: {
     name: 'Find missed appointments',
+    retryOnFail: true,
     executeOnce: true,
     parameters: {
       resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_TERMINE, returnAll: true,
@@ -129,6 +134,7 @@ const findSecondCalls = node({
   version: 2.2,
   config: {
     name: 'Find second calls',
+    retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     parameters: {
@@ -167,6 +173,7 @@ const updateMissed = node({
   version: 2.2,
   config: {
     name: 'Mark appointments rescheduled',
+    retryOnFail: true,
     parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_TERMINE, columns: ID_MATCH, options: { typecast: true } },
     credentials: AT
   },
@@ -203,6 +210,7 @@ const updateMissedLeads = node({
   version: 2.2,
   config: {
     name: 'Lock leads with missed appointment',
+    retryOnFail: true,
     parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, columns: ID_MATCH, options: { typecast: true } },
     credentials: AT
   },
@@ -214,6 +222,7 @@ const loadCallbackConfig = node({
   version: 2.2,
   config: {
     name: 'Load callback config',
+    retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_CONFIG, returnAll: true, filterByFormula: "{Schlüssel}='callback_overdue_minutes'", options: { fields: ['Schlüssel', 'Wert'] } },
@@ -227,6 +236,7 @@ const findOverdueCallbacks = node({
   version: 2.2,
   config: {
     name: 'Find overdue callbacks',
+    retryOnFail: true,
     executeOnce: true,
     parameters: {
       resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true,
@@ -279,6 +289,7 @@ const logOverdueCallbacks = node({
   version: 2.2,
   config: {
     name: 'Log overdue callbacks',
+    retryOnFail: true,
     parameters: {
       resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG,
       columns: { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['Kurztext'], schema: [{ id: 'Kurztext', displayName: 'Kurztext', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] },
