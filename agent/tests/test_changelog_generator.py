@@ -23,7 +23,7 @@ def _git(cwd: Path, *args: str) -> str:
     return subprocess.run(cmd, cwd=cwd, check=True, capture_output=True, text=True).stdout  # noqa: S603
 
 
-def test_entries_of_several_merges_end_up_in_one_pull_request(tmp_path: Path) -> None:
+def test_entries_of_several_merges_end_up_in_one_pull_request(tmp_path: Path) -> None:  # noqa: PLR0915
     origin, work, bin_dir = tmp_path / "origin.git", tmp_path / "work", tmp_path / "bin"
     bin_dir.mkdir()
     (bin_dir / "gh").write_text(FAKE_GH, encoding="utf-8")
@@ -43,7 +43,7 @@ def test_entries_of_several_merges_end_up_in_one_pull_request(tmp_path: Path) ->
 
     script = textwrap.dedent(WORKFLOW.read_text(encoding="utf-8").split("run: |\n")[1])
 
-    def merged(number: str, title: str, files: str = "a.py") -> None:
+    def merged(number: str, title: str, files: str = "a.py") -> int:
         env = {
             "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
             "HOME": str(tmp_path),
@@ -53,7 +53,7 @@ def test_entries_of_several_merges_end_up_in_one_pull_request(tmp_path: Path) ->
             "FILES": files,
             "LOG": str(log),
         }
-        subprocess.run(["bash", "-c", script], cwd=work, env=env, check=True)  # noqa: S603, S607
+        return subprocess.run(["bash", "-c", script], cwd=work, env=env, check=False).returncode  # noqa: S603, S607
 
     def collected() -> str:
         return _git(origin, "show", "chore/changelog-sammlung:CHANGELOG.md")
@@ -62,6 +62,7 @@ def test_entries_of_several_merges_end_up_in_one_pull_request(tmp_path: Path) ->
     merged("1", r"fix(n8n): Pfad \\n und `$(x)` bleiben Text")
     on_main(START.replace("- alt\n", "- von Hand\n- alt\n"))  # gleiche Stelle: kein Konflikt
     merged("2", "feat: neu")
+    merged("2", "feat: neu")  # Lauf wiederholt: kein zweiter Eintrag
     merged("3", "docs: selbst eingetragen", "a.py\nCHANGELOG.md")
     text = collected()
     assert "### Added\n- feat: neu (#2)\n- von Hand\n- alt\n" in text
@@ -73,3 +74,24 @@ def test_entries_of_several_merges_end_up_in_one_pull_request(tmp_path: Path) ->
     _git(work, "fetch", "-q", "origin")
     merged("4", "chore: danach")
     assert collected().count("(#1)") == 1 and "### Changed\n- chore: danach (#4)" in collected()
+
+    # Per Squash übernommen: der alte Branch ist kein Vorfahr von main, nichts kommt doppelt.
+    # Unreleased ist danach leer: Der Abschnitt entsteht neu, ältere Versionen bleiben unberührt.
+    released = collected().replace("## [Unreleased]\n", "## [Unreleased]\n\n## [1.0.0]\n")
+    _git(work, "fetch", "-q", "origin")
+    _git(work, "checkout", "-q", "-B", "main", "origin/main")
+    on_main(released)
+    assert merged("5", "fix: neu") == 0
+    assert "## [Unreleased]\n\n### Fixed\n- fix: neu (#5)\n\n## [1.0.0]\n" in collected()
+    assert collected().count("(#4)") == 1
+
+    # Branch nicht lesbar: abbrechen statt gesammelte Einträge zu überschreiben.
+    before = collected()
+    (bin_dir / "git").write_text(
+        '#!/usr/bin/env bash\n[ "$1" = ls-remote ] && exit 128\n'
+        f'PATH="${{PATH#{bin_dir}:}}" exec git "$@"\n',
+        encoding="utf-8",
+    )
+    (bin_dir / "git").chmod(0o755)
+    assert merged("6", "fix: Netz weg") == 128
+    assert collected() == before

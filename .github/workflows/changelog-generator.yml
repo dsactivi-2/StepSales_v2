@@ -48,27 +48,42 @@ jobs:
 
           branch=chore/changelog-sammlung
           alt=""
-          if git fetch -q origin "$branch"; then
+          status=0
+          git ls-remote --exit-code --heads origin "refs/heads/$branch" > /dev/null || status=$?
+          # 2 = Branch fehlt. Jeder andere Fehler bricht ab, sonst gingen gesammelte Einträge verloren.
+          [ "$status" -eq 0 ] || [ "$status" -eq 2 ] || exit "$status"
+          if [ "$status" -eq 0 ]; then
             # Noch nicht übernommene Einträge mitnehmen; der Branch wird auf dem neuen main neu aufgebaut.
+            git fetch -q origin "$branch"
             alt=$(git diff origin/main...FETCH_HEAD -- CHANGELOG.md | sed -n 's/^+\(- .*\)/\1/p')
           fi
           git checkout -q -B "$branch" origin/main
 
           printf '%s\n' "$alt" "- $PR_TITLE (#$PR_NR)" | while IFS= read -r eintrag; do
             [ -n "$eintrag" ] || continue
+            # Schon da: Lauf wiederholt oder Sammel-PR per Squash übernommen.
+            if grep -Fqx -- "$eintrag" CHANGELOG.md; then continue; fi
             case "$eintrag" in
               '- feat'*) abschnitt='### Added' ;;
               '- fix'*) abschnitt='### Fixed' ;;
               *) abschnitt='### Changed' ;;
             esac
             EINTRAG="$eintrag" ABSCHNITT="$abschnitt" awk '
+              function neu() { print ENVIRON["ABSCHNITT"]; print ENVIRON["EINTRAG"]; fertig = 1 }
+              /^## \[/ {
+                if (offen && !fertig) { neu(); print "" }
+                offen = /^## \[Unreleased\]/
+              }
               { print }
-              /^## \[Unreleased\]/ { offen = 1 }
               offen && !fertig && $0 == ENVIRON["ABSCHNITT"] { print ENVIRON["EINTRAG"]; fertig = 1 }
-              END { if (!fertig) exit 1 }' CHANGELOG.md > CHANGELOG.neu
+              END { if (offen && !fertig) { print ""; neu() } if (!fertig) exit 1 }' CHANGELOG.md > CHANGELOG.neu
             mv CHANGELOG.neu CHANGELOG.md
           done
 
+          if git diff --quiet -- CHANGELOG.md; then
+            echo "Keine neuen Einträge."
+            exit 0
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -q -m "chore(changelog): Einträge gesammelt" -- CHANGELOG.md
