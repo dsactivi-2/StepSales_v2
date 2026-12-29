@@ -90,6 +90,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 - #696 (2026-12-22, nur Quelltext, nicht deployt; Auftrag Denis, Sprachchat, 20:36 Uhr): Wächter im Dashboard-Worker (`dashboard/src/watch.ts`), alle 5 Minuten. Meldet Ausfälle von n8n, LiveKit, Stripe, Apify und „Alert“ direkt an Telegram, abgestürzte Workflows ins Fehler-Log. Neu: Zeitplan, KV-Speicher `WATCH_STATE`, Secrets `TELEGRAM_BOT_TOKEN` und `TELEGRAM_CHAT_ID`. Nebenbei: `dispatcher-compare.test.ts` kennt die zwei Abfragen aus #687; seit `5b70810` schlugen auf `main` 34 Dashboard-Tests fehl.
 
 ### Changed
+- docs: Entscheidungen vom 29.12. in Go-Live-Liste und ADRs eintragen (#180, #238, #897) (#1006)
 - docs: Auftrag für das UX-Design von Voice Control (#997)
 - docs(dashboard): Stand und Stichprobe der Seite „Berufsgruppen“ nachtragen (#284) (#995)
 - docs(testing): Eintrag zum Nachtrag von #967 (#989)
@@ -231,6 +232,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 - #498, #494, #204 (2026-12-17, n8n; Freigabe Denis im Chat 20:00 Uhr): „Lead-Quellen (TheirStack)“, „Leads aus Firmen“ und „Lead-Quellen (Apify)“ in n8n auf `main` `14c5b25` gebracht (Branchenfilter, `lead-core` `2026-12-17.7`, 46 Suchbegriffe). Alle drei inaktiv, nichts ausgeführt; Vergleich und Versionen in `n8n/workflows/README.md`, Abschnitt „Lead-Workflows auf `main` `14c5b25`“.
 
 ### Fixed
+- fix(dashboard): abgelehnte Erneuerung löscht das Sitzungs-Cookie (#830) (#1004)
 - #976 (2026-12-29, GitHub-Workflows): Die Doku-Prüfung nach dem Merge legt ohne verwertbare Antwort des Modells kein Ticket mehr an. Der Lauf wird stattdessen rot.
 - fix(ci): Changelog-Sammler versucht es bei neuem Branch-Stand erneut (#962)
 - fix(ci): /oc run wiederholt die Läufe des geprüften Commits (#916) (#960)
