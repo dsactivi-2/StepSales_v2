@@ -17,9 +17,9 @@ Geprüft am 2026-12-29: Die aktuelle MCP-Fassung ist [2026-07-28](https://modelc
 2. **Nur die Fassung 2026-07-28.** Ältere Clients bekommen auf `initialize` einen Fehler, der die verlangte Fassung nennt. Beide Fassungen zu bedienen ist erlaubt, wäre aber zusätzlicher Code ohne belegten Bedarf.
 3. **Genau vier Werkzeuge ohne Parameter:** `status`, `open_errors`, `metrics`, `campaigns`. Sie rufen `buildSummary` und die Seite „Kampagnen“ auf, es gibt keine zweite Berechnung. Ein schreibendes Werkzeug gibt es nicht, auch nicht vorbereitet.
 4. **Anmeldung über Cloudflare Access**, ein Service-Token je Agent. `AGENT_CLIENT_IDS` ordnet jeder Client-ID einen Namen zu (`name=client-id,…`). Fehlt die Liste oder ist ein Eintrag falsch oder doppelt, ist `/mcp` für alle zu (503). Sperren heißt: Eintrag entfernen. Agent-Tokens gelten nur auf `/mcp`; Personen und das Token des Live-Status gelten dort nicht.
-5. **Feste Feldliste.** Jede Antwort nennt nur ausgewählte Felder. Freitext (Firma, Personen, Kampagnenname, Workflow, Kurztext, Meldung) fehlt, Auswahlwerte außerhalb der bekannten Liste zählen als `other`, Zeiten und Kennungen müssen ihrem Format entsprechen. Geldbeträge fehlen.
+5. **Feste Feldliste.** Jede Antwort nennt nur ausgewählte Felder. Freitext (Firma, Personen, Kampagnenname, Kampagnen-ID, Workflow, Kurztext, Meldung) fehlt, Auswahlwerte außerhalb der bekannten Liste zählen als `other`, Zeiten und Kennungen müssen ihrem Format entsprechen. Geldbeträge fehlen.
 6. **Protokoll in den Workers-Logs** (`mcp_access` mit Agent, Methode, Werkzeug), geschrieben vor dem Lesen, wie `transcript_read`. Ein Eintrag im `Fehler-Log` kostete je Zugriff eine Airtable-Anfrage und bräuchte den Schreib-Token; KV hat keine Anhänge-Funktion und verlöre gleichzeitige Einträge.
-7. **Grenzen:** 16 KB je Anfrage, 60 Anfragen je Agent und Minute (Cloudflare-Bindung `MCP_LIMIT`; fehlt sie, 503), 50 Fehler, 100 Kampagnen. Der Stand gilt 15 Minuten, damit ein Agent im Dauertakt das Airtable-Kontingent nicht verbraucht.
+7. **Grenzen:** 16 KB je Anfrage, 60 Anfragen je Agent und Minute (Cloudflare-Bindung `MCP_LIMIT`; fehlt sie, 503), 50 Fehler, 100 Kampagnen. Der Stand gilt 15 Minuten ab der Zeit der Daten, für alle Werkzeuge gemeinsam, damit ein Agent im Dauertakt das Airtable-Kontingent nicht verbraucht. Zeitabhängige Zustände in `status` und `metrics` werden für die Zeit der Daten berechnet, nicht für die der Anfrage.
 
 ## Verworfene Alternativen
 
@@ -34,12 +34,12 @@ Geprüft am 2026-12-29: Die aktuelle MCP-Fassung ist [2026-07-28](https://modelc
 - Workers-Logs bleiben höchstens 7 Tage. Ein längeres Protokoll braucht einen anderen Speicher.
 - Die Protokollzeile nennt nie eine Client-ID. Cloudflare selbst schreibt zu jedem Aufruf die Header mit und schwärzt nach eigener Doku nur Namen wie `secret` oder `jwt`; ob die Client-ID (kein Geheimnis) dort steht, ist nicht geprüft.
 - Der Begrenzer zählt je Cloudflare-Standort und ungefähr, der Zwischenspeicher gilt je Worker-Instanz.
-- Kampagnen-ID und Record-ID gehen an die Agenten. Die Kampagnen-ID vergibt ein Mensch; sie darf keinen Firmen- oder Personennamen enthalten, das kann der Worker nicht erkennen.
+- Agenten erkennen eine Kampagne nur an der Record-ID. Die Kampagnen-ID vergibt ein Mensch; ob sie einen Firmen- oder Personennamen enthält, kann der Worker nicht erkennen, deshalb fehlt sie.
 
 ## Offen (Owner)
 
 - Welche Agenten Zugang bekommen und wann `/mcp` live geht.
-- Ob Kampagnennamen, Workflow-Namen oder Geldbeträge gezeigt werden dürfen.
+- Ob Kampagnennamen, Kampagnen-IDs, Workflow-Namen oder Geldbeträge gezeigt werden dürfen.
 - Ob das Protokoll länger als 7 Tage bleiben muss.
 - Ob 15 Minuten und 60 Anfragen je Minute passen.
 - Die weiteren Stufen aus #835 (Vorschläge und Schreiben).

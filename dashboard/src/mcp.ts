@@ -5,7 +5,7 @@
 // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http
 //
 // Datenschutz: Jede Antwort entsteht aus einer festen Feldliste. Freitext aus Airtable (Namen, Kurztext, Meldung,
-// Workflow, Kampagnenname) wird nie übernommen; Auswahlwerte nur, wenn sie zur festen Liste gehören.
+// Workflow, Kampagnenname, Kampagnen-ID) wird nie übernommen; Auswahlwerte nur, wenn sie zur festen Liste gehören.
 
 import { handlePage, type PageDeps, type PageEnv, type PageSource } from './page-routes.ts';
 import { buildSummary, isIsoDate, LEAD_STATUS_ORDER, OFFER_STATUS_ORDER, OUTCOME_ORDER, PAYMENT_STATUS_ORDER } from './summary.ts';
@@ -15,7 +15,7 @@ export const MCP_VERSION = '2026-07-28';
 export const MCP_MAX_BYTES = 16_384;
 /**
  * Agenten fragen oft im Takt. Mit den 60 Sekunden der Oberfläche läse ein Agent rund um die Uhr das Airtable-Kontingent
- * leer; 15 Minuten sind höchstens 96 Abrufe am Tag.
+ * leer; 15 Minuten sind höchstens 96 Abrufe des Grundstands am Tag.
  * shortcut: gilt je Worker-Instanz, gemeinsamer Speicher erst, wenn viele Agenten das Kontingent messbar belasten.
  */
 export const MCP_TTL_MS = 15 * 60_000;
@@ -32,10 +32,14 @@ type Data = Record<string, unknown>;
 /** Fehler der Datenquelle: nur ein Code, nie ein Text aus der Quelle. */
 class SourceFailure extends Error {}
 
-let heldRaw: { raw: Raw; at: number } | null = null;
-let heldCampaigns: { data: Data; at: number } | null = null;
+let heldRaw: Raw | null = null;
+let heldCampaigns: { data: Data; dataAt: string } | null = null;
+/** Zahl der Schreibvorgänge: Ein Abruf, der davor begann, wird nicht gemerkt (wie `writes` in index.ts). */
+let writes = 0;
+const isFresh = (dataAt: string, now: Date): boolean => now.getTime() - Date.parse(dataAt) < MCP_TTL_MS;
 /** Nach einem Schreiben in Voice Control und in Tests. */
 export function resetMcpCache(): void {
+  writes += 1;
   heldRaw = null;
   heldCampaigns = null;
 }
@@ -53,8 +57,6 @@ const iso = (value: string | null): string | null => {
 };
 const day = (value: string | null): string | null => (value && isIsoDate(value) ? value : null);
 const clockTime = (value: string): string | null => (/^\d{1,2}:\d{2}$/.test(value) ? value : null);
-/** Kampagnen-ID im festen Format; eine lange Ziffernfolge könnte eine Telefonnummer sein. */
-const campaignKey = (key: string): string | null => (/^[A-Z0-9_]{3,40}$/.test(key) && !/\d{9}/.test(key) ? key : null);
 
 const callStats = (s: CallStats): Data => ({
   total: s.total, answered: s.answered, notReached: s.notReached, failed: s.failed, running: s.running, stuck: s.stuck,
@@ -103,7 +105,7 @@ const metricFields = ({ calls, queue, review, inReview, pipeline, offers, paymen
 const campaignFields = (page: CampaignsPage): Data => ({
   total: page.campaigns.length,
   campaigns: page.campaigns.slice(0, MAX_CAMPAIGNS).map((c) => ({
-    id: recordId(c.id), key: campaignKey(c.key), status: known(c.status, CAMPAIGN_STATUS), phase: c.phase, start: day(c.start), end: day(c.end),
+    id: recordId(c.id), status: known(c.status, CAMPAIGN_STATUS), phase: c.phase, start: day(c.start), end: day(c.end),
     priority: c.priority, lineShare: c.lineShare, dailyLimit: c.dailyLimit, test: c.test, leads: c.leads,
     calls: callStats(c.calls), callsToday: c.callsToday,
   })),
@@ -115,27 +117,31 @@ interface Context { env: McpEnv; deps: PageDeps; source: PageSource; origin: str
 const envelope = (now: Date, dataAt: string, stale: boolean, truncated: string[]): Data =>
   ({ scope: 'all', generatedAt: now.toISOString(), dataAt, stale, truncated: truncated.length > 0 });
 
+/** Der Grundstand für alle Werkzeuge. Gemerkt wird mit der Zeit der Daten und nur, wenn inzwischen niemand geschrieben hat. */
+async function baseRaw(source: PageSource, now: Date): Promise<Awaited<ReturnType<PageSource['raw']>>> {
+  if (heldRaw && isFresh(heldRaw.fetchedAt, now)) return { raw: heldRaw, error: { code: '', status: 0 } };
+  const seen = writes;
+  const fresh = await source.raw(now);
+  if (fresh.raw && !fresh.error.code && seen === writes) heldRaw = fresh.raw;
+  return fresh;
+}
+
 const fromSummary = (fields: (summary: Summary) => Data) => async ({ env, source, now }: Context): Promise<Data> => {
-  let raw = heldRaw && now.getTime() - heldRaw.at < MCP_TTL_MS ? heldRaw.raw : null;
-  let stale = false;
-  if (!raw) {
-    if (!env.AIRTABLE_TOKEN || !env.AIRTABLE_BASE_ID) throw new SourceFailure('not_configured');
-    const fresh = await source.raw(now);
-    if (!fresh.raw) throw new SourceFailure(fresh.error.code || 'error');
-    raw = fresh.raw;
-    stale = fresh.error.code !== '';
-    if (!stale) heldRaw = { raw, at: now.getTime() };
-  }
-  return { ...envelope(now, raw.fetchedAt, stale, raw.truncated), ...fields(buildSummary(raw, now, 'all')) };
+  if (!env.AIRTABLE_TOKEN || !env.AIRTABLE_BASE_ID) throw new SourceFailure('not_configured');
+  const { raw, error } = await baseRaw(source, now);
+  if (!raw) throw new SourceFailure(error.code || 'error');
+  // Mit der Zeit der Daten rechnen: Sonst gälte ein Anruf im gemerkten Stand allein durch Warten als hängen geblieben.
+  return { ...envelope(now, raw.fetchedAt, error.code !== '', raw.truncated), ...fields(buildSummary(raw, new Date(raw.fetchedAt), 'all')) };
 };
 
 async function readCampaigns({ env, deps, source, origin, now }: Context): Promise<Data> {
-  if (heldCampaigns && now.getTime() - heldCampaigns.at < MCP_TTL_MS) return heldCampaigns.data;
-  const result = await handlePage('/api/campaigns', new Request(`${origin}/api/campaigns`), env, deps, '', source);
+  if (heldCampaigns && isFresh(heldCampaigns.dataAt, now)) return heldCampaigns.data;
+  const seen = writes;
+  const result = await handlePage('/api/campaigns', new Request(`${origin}/api/campaigns`), env, deps, '', { ...source, raw: (at) => baseRaw(source, at) });
   const page = result?.body as CampaignsPage & { source: { stale: boolean; code: string } };
   if (result?.status !== 200) throw new SourceFailure(page?.source?.code || 'error');
   const data = { ...envelope(now, page.dataAt, page.source.stale, page.truncated), ...campaignFields(page) };
-  if (!page.source.stale) heldCampaigns = { data, at: now.getTime() };
+  if (!page.source.stale && seen === writes) heldCampaigns = { data, dataAt: page.dataAt };
   return data;
 }
 
@@ -143,7 +149,7 @@ const TOOLS: { name: string; title: string; description: string; run: (context: 
   { name: 'status', title: 'Status', description: 'Wählbetrieb laut Config (Zustand, Grund, Testbetrieb, Anrufzeiten) und Leitungen.', run: fromSummary(statusFields) },
   { name: 'open_errors', title: 'Offene Fehler', description: 'Offene Einträge im Fehler-Log: Zahl je Stufe und die neuesten 50 mit Kennung, Zeit, Stufe und Quelle. Ohne Texte.', run: fromSummary(errorFields) },
   { name: 'metrics', title: 'Kennzahlen', description: 'Zahlen zu Anrufen (heute, 7 Tage), Warteschlange, Leads, Angeboten und Zahlungen je Status. Ohne Geldbeträge.', run: fromSummary(metricFields) },
-  { name: 'campaigns', title: 'Kampagnen', description: 'Kampagnen mit Kampagnen-ID, Status, Laufzeit, Grenzen und Anrufzahlen. Ohne Namen.', run: readCampaigns },
+  { name: 'campaigns', title: 'Kampagnen', description: 'Kampagnen mit Record-ID, Status, Laufzeit, Grenzen und Anrufzahlen. Ohne Namen und Kampagnen-ID.', run: readCampaigns },
 ];
 const TOOL_LIST = TOOLS.map(({ name, title, description }) => ({
   name, title, description: `${description} Stand (dataAt) höchstens 15 Minuten alt, sonst stale = true.`,

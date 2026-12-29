@@ -257,12 +257,12 @@ Nur Quelltext, nicht deployt. Adresse `/mcp` (`src/mcp.ts`), nur lesend, nach MC
 | `status` | Wählbetrieb laut `Config` (Zustand, Grund, Testbetrieb, Anrufzeiten) und Leitungen |
 | `open_errors` | Offene Einträge im `Fehler-Log`: Zahl je Stufe, die neuesten 50 mit Record-ID, Zeit, Stufe, Quelle |
 | `metrics` | Anrufe (heute, 7 Tage), Warteschlange, Leads, Angebote, Zahlungen und Onboarding als Zahlen, ohne Geldbeträge |
-| `campaigns` | Kampagnen-ID, Status, Laufzeit, Grenzen und Anrufzahlen, höchstens 100 |
+| `campaigns` | Record-ID, Status, Laufzeit, Grenzen und Anrufzahlen, höchstens 100 |
 
 - **Zugang:** ein Service-Token je Agent, Name und Client-ID in `AGENT_CLIENT_IDS`. Fehlt die Liste oder ist sie fehlerhaft, ist `/mcp` zu (503). Agent-Tokens gelten nur auf `/mcp`, Personen und das Token des Live-Status dort nicht.
-- **Keine Personendaten:** Jede Antwort entsteht aus einer festen Feldliste. Firmen, Personen, Nummern, Mails, Transkripte, Kampagnen- und Workflow-Namen sowie Texte aus dem Fehler-Log fehlen; unbekannte Auswahlwerte zählen als `other`.
+- **Keine Personendaten:** Jede Antwort entsteht aus einer festen Feldliste. Firmen, Personen, Nummern, Mails, Transkripte, Kampagnennamen, Kampagnen-IDs (frei vergeben, könnten einen Namen enthalten) und Workflow-Namen sowie Texte aus dem Fehler-Log fehlen; unbekannte Auswahlwerte zählen als `other`.
 - **Zahlen wie in der Oberfläche:** dieselben Funktionen, immer Echt- und Testdaten zusammen (`scope: all`).
-- **Airtable:** Der Stand gilt für Agenten 15 Minuten je Worker-Instanz (`MCP_TTL_MS`) und wird nach einer Änderung in Voice Control in derselben Instanz verworfen. `dataAt` nennt die Zeit; `stale: true` heißt, dass das letzte Lesen gescheitert ist, `truncated: true`, dass eine Abfragegrenze erreicht ist.
+- **Airtable:** Der Stand gilt für Agenten 15 Minuten je Worker-Instanz (`MCP_TTL_MS`), der Grundstand für alle vier Werkzeuge gemeinsam. Nach einer Änderung in Voice Control wird er in derselben Instanz verworfen, auch wenn gerade gelesen wird. `dataAt` nennt die Zeit der Daten; Zustände wie „läuft“, „hängen geblieben“ oder „Leitung belegt“ gelten für diese Zeit, nicht für den Moment der Anfrage; `stale: true` heißt, dass das letzte Lesen gescheitert ist, `truncated: true`, dass eine Abfragegrenze erreicht ist.
 - **Grenzen:** 16 KB je Anfrage, 60 Anfragen je Agent und Minute (`MCP_LIMIT`), ungefähr und je Cloudflare-Standort.
 - **Protokoll:** Workers-Logs, `mcp_access` mit Agent, Methode und Werkzeug, bei Ablehnung mit Code; höchstens 7 Tage. Nie Client-ID oder Inhalt.
 

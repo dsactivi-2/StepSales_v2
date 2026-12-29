@@ -5,7 +5,7 @@ import { afterEach, before, beforeEach, mock, test } from 'node:test';
 import { agentClientIds } from '../src/access.ts';
 import { TABLES } from '../src/airtable.ts';
 import { handle, resetStateForTests } from '../src/index.ts';
-import { MCP_MAX_BYTES, MCP_TTL_MS } from '../src/mcp.ts';
+import { MCP_MAX_BYTES, MCP_TTL_MS, resetMcpCache } from '../src/mcp.ts';
 import { CONTENT_MARKERS, makeEnv, makeKeys, mockAirtable, SECRET_MARKERS, type Keys } from './helpers.ts';
 
 const NOW = new Date('2026-12-29T09:00:00.000Z');
@@ -89,7 +89,7 @@ test('Agent liest Status, Fehler, Kennzahlen und Kampagnen; genau vier Werkzeuge
   assert.deepEqual(data.open_errors.items, [{ id: 'recTESTERR1', time: '2026-12-29T08:55:00.000Z', level: 'error', source: 'n8n', alertSent: false }]);
   assert.equal(data.metrics.calls.today.total, 2);
   assert.deepEqual(data.metrics.payments.byStatus, { pending: 1, paid: 1 });
-  assert.deepEqual(data.campaigns.campaigns.map((c: any) => [c.key, c.status, c.phase]), [['TEST_K1', 'Aktiv', 'running'], ['TEST_K2', 'Entwurf', 'draft']]);
+  assert.deepEqual(data.campaigns.campaigns.map((c: any) => [c.status, c.phase]), [['Aktiv', 'running'], ['Entwurf', 'draft']]);
   // Dieselbe Rechnung wie die Oberfläche.
   const summary: any = await (await t.send('/api/summary', await keys.sign())).json();
   assert.deepEqual(data.metrics.calls.today, summary.calls.today);
@@ -167,7 +167,8 @@ test('Köder in jeder Quelle: keine Nummer, kein Name, keine Mail, kein Transkri
     for (const key of ['call_window_start', 'call_window_end', 'call_days', 'sperrtage']) config.push({ id: `recCFG${key}`, fields: { Schlüssel: key, Wert: poison } });
     // Gültige Zeiten, sonst zählt der Anruf nicht; der Rest bleibt Köder.
     for (const record of data[TABLES.calls][0]) record.fields.Start = NOW.toISOString();
-    data[TABLES.campaigns][0][0].fields['Kampagnen-ID'] = '4930123456789';
+    // Gültige Kampagnen-ID mit Personennamen: Der Worker kann sie nicht erkennen, also darf sie nie erscheinen.
+    data[TABLES.campaigns][0][0].fields['Kampagnen-ID'] = 'ERIKA_MUSTERFRAU';
     data[TABLES.errors][0].push({ id: 'recTESTERR3', fields: { Kurztext: poison, Meldung: poison, Workflow: poison, 'Lead-ID': poison, 'Call-ID': poison, Stufe: 'error', Quelle: 'n8n', Zeit: NOW.toISOString() } });
   });
   let all = '';
@@ -191,7 +192,7 @@ test('Auch mit unveränderten Testdaten: keine Firma, kein Kampagnenname, kein W
   const t = setup();
   let all = '';
   for (const name of TOOLS) all += (await t.call(name)).text;
-  for (const marker of [...SECRET_MARKERS, ...CONTENT_MARKERS, 'Musterbau', 'Beispiel AG', 'Gesperrt KG', 'TEST Kampagne', 'TEST Dispatch-Fehler', 'Dispatcher', 'TEST Aktion', 'recTESTLEAD', 'recTESTCALL']) {
+  for (const marker of [...SECRET_MARKERS, ...CONTENT_MARKERS, 'Musterbau', 'Beispiel AG', 'Gesperrt KG', 'TEST Kampagne', 'TEST_K1', 'TEST Dispatch-Fehler', 'Dispatcher', 'TEST Aktion', 'recTESTLEAD', 'recTESTCALL']) {
     assert.ok(!all.includes(marker), marker);
   }
 });
@@ -295,6 +296,61 @@ test('Airtable wird geschont: alle Werkzeuge teilen einen Stand, 15 Minuten lang
   await t.call('status');
   assert.ok(t.airtable.calls.length > once);
   assert.ok(once <= 48, String(once));
+});
+
+test('Auch mit Abstand zwischen den Aufrufen: Grundstand nur einmal gelesen, kein Stand älter als 15 Minuten', async () => {
+  const t = setup();
+  const leadReads = () => t.airtable.calls.filter((c) => c.table === TABLES.leads).length;
+  // Der Stand kommt aus der Oberfläche und ist beim ersten Agenten schon 50 Sekunden alt.
+  await t.send('/api/summary', await keys.sign());
+  const once = leadReads();
+  t.later(50_000);
+  await t.call('status');
+  t.later(2 * 60_000);
+  await t.call('campaigns');
+  assert.equal(leadReads(), once);
+  t.later(MCP_TTL_MS - 1);
+  const reads = t.airtable.calls.length;
+  for (const name of TOOLS) assert.equal((await t.call(name)).json.result.structuredContent.dataAt, NOW.toISOString(), name);
+  assert.equal(t.airtable.calls.length, reads);
+  t.later(MCP_TTL_MS);
+  for (const name of TOOLS) assert.equal((await t.call(name)).json.result.structuredContent.dataAt, new Date(NOW.getTime() + MCP_TTL_MS).toISOString(), name);
+  assert.equal(leadReads(), 2 * once);
+});
+
+test('Zeitabhängige Zahlen gelten für die Zeit der Daten: ein gemerkter Stand kippt nicht von selbst', async () => {
+  const at = (ms: number) => new Date(NOW.getTime() + ms).toISOString();
+  const t = setup({}, (data) => {
+    data[TABLES.calls][0].push({ id: 'recTESTCALL9', fields: { Start: at(-60_000), Testdaten: true } });
+    data[TABLES.leads][0][0].fields['Reserviert bis'] = at(5 * 60_000);
+  });
+  const read = async () => {
+    const { calls } = (await t.call('metrics')).json.result.structuredContent;
+    const { lines: l } = (await t.call('status')).json.result.structuredContent;
+    return [calls.today.running, calls.today.stuck, l.busy];
+  };
+  const first = await read();
+  assert.ok(first[0] > 0 && first[2] > 0, String(first));
+  t.later(MCP_TTL_MS - 1);
+  assert.deepEqual(await read(), first);
+});
+
+test('Schreiben während des Lesens: der alte Stand wird nicht gemerkt', async () => {
+  for (const name of ['status', 'campaigns']) {
+    resetStateForTests();
+    const t = setup();
+    const original = t.airtable.fetchImpl;
+    // Während der letzten Abfragen schreibt jemand in Voice Control (markStale ruft resetMcpCache).
+    t.airtable.fetchImpl = (async (...args: Parameters<typeof fetch>) => {
+      const response = await original(...args);
+      resetMcpCache();
+      return response;
+    }) as typeof fetch;
+    await t.call(name);
+    t.airtable.fetchImpl = original;
+    t.later(2 * 60_000);
+    assert.equal((await t.call(name)).json.result.structuredContent.dataAt, new Date(NOW.getTime() + 2 * 60_000).toISOString(), name);
+  }
 });
 
 test('Ausfall der Quelle: nur ein Code; ein älterer Stand ist als alt gekennzeichnet', async () => {
