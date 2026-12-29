@@ -1,4 +1,4 @@
-# ADR-0043: Durable Object `WORKFLOW_LOCK` verhindert doppelte Wiederholungen von n8n-Läufen
+# ADR-0044: Durable Object `WORKFLOW_LOCK` verhindert doppelte Wiederholungen von n8n-Läufen
 
 - **Status:** Vorgeschlagen (Technik zu #842; Freigabeliste und Deploy durch den Owner)
 - **Datum:** 2026-12-29
