@@ -191,6 +191,101 @@ def test_every_run_with_changes_gets_a_pull_request() -> None:
     assert 'fuss="PR konnte nicht erstellt werden · $fuss"' in PUBLISH
     assert 'fuss="[Pull Request]($pr_url) · $fuss"' in PUBLISH
     assert "pr_fehler=1" in PUBLISH and 'exit "$pr_fehler"' in PUBLISH
+    assert "OpenCode hat Issue #%s umgesetzt. %s." in PUBLISH
+    assert '"${VERKNUEPFUNG:-Teil von #$NR}"' in PUBLISH
+    assert "Closes #%s" not in PUBLISH
+
+
+def _publish_step(name: str) -> str:
+    block = PUBLISH.split(f"      - name: {name}\n")[1].split("\n      - ")[0]
+    return textwrap.dedent(block.split("run: |\n")[1])
+
+
+@pytest.mark.parametrize(
+    ("issue", "expected"),
+    [
+        (
+            {"title": "[Bug] Etwas ist kaputt", "labels": [{"name": "type:bug"}]},
+            "Closes #7",
+        ),
+        (
+            {"title": "[Epic] Großes Ziel", "labels": []},
+            "Teil von #7",
+        ),
+        (
+            {"title": "[Task] Etwas umsetzen", "labels": [{"name": "owner:denis"}]},
+            "Teil von #7",
+        ),
+        (
+            {"title": "[Bug] Etwas klären", "labels": [{"name": "type:decision"}]},
+            "Teil von #7",
+        ),
+        (
+            {"title": "[Entscheidung] Ohne Label", "labels": []},
+            "Teil von #7",
+        ),
+        (
+            {"title": "[Decision] Englischer Titel", "labels": []},
+            "Teil von #7",
+        ),
+        (
+            {"title": "[Task] Für Adel", "labels": [{"name": "owner:adel"}]},
+            "Closes #7",
+        ),
+    ],
+)
+def test_issue_verknuepfung_haelt_epic_owner_und_entscheidung_offen(
+    tmp_path: Path, issue: dict, expected: str
+) -> None:
+    fake = tmp_path / "gh"
+    fake.write_text(
+        "#!/usr/bin/env bash\n"
+        '[ "$1" = api ] || exit 2\n'
+        '[ "$2" = "repos/dsactivi-2/StepSales_v2/issues/7" ] || exit 2\n'
+        'cat "$FAKE/issue.json"\n',
+        encoding="utf-8",
+    )
+    fake.chmod(0o755)
+    (tmp_path / "issue.json").write_text(json.dumps(issue), encoding="utf-8")
+    output = tmp_path / "output"
+    output.touch()
+    env = {
+        "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+        "FAKE": str(tmp_path),
+        "GH_REPO": "dsactivi-2/StepSales_v2",
+        "GITHUB_OUTPUT": str(output),
+        "NR": "7",
+    }
+    subprocess.run(  # noqa: S603
+        ["bash", "-c", _publish_step("Issue-Verknüpfung bestimmen")],
+        env=env,
+        check=True,
+    )
+    assert output.read_text(encoding="utf-8") == f"verknuepfung={expected}\n"
+
+
+def test_issue_verknuepfung_bleibt_bei_lesefehler_offen(tmp_path: Path) -> None:
+    fake = tmp_path / "gh"
+    fake.write_text("#!/usr/bin/env bash\nexit 1\n", encoding="utf-8")
+    fake.chmod(0o755)
+    output = tmp_path / "output"
+    output.touch()
+    env = {
+        "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+        "GH_REPO": "dsactivi-2/StepSales_v2",
+        "GITHUB_OUTPUT": str(output),
+        "NR": "7",
+    }
+    result = subprocess.run(  # noqa: S603
+        ["bash", "-c", _publish_step("Issue-Verknüpfung bestimmen")],
+        env=env,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0
+    assert "PR bleibt mit Teil von verknüpft" in result.stdout + result.stderr
+    assert output.read_text(encoding="utf-8") == "verknuepfung=Teil von #7\n"
 
 
 def test_oc_comments_on_owner_prs_work_on_the_pr_branch() -> None:

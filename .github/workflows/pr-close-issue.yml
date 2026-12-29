@@ -2,6 +2,8 @@ name: Issue schließen bei gemergtem PR
 
 # Wird ein PR gemergt, werden die im PR-Text per Closes/Fixes/Resolves verknüpften Issues
 # geschlossen. Nach einem verworfenen PR bleiben sie offen, die Backlog-Stufe rückt nicht nach.
+# Bei einem „Teil von #N“ zu einem offenen Epic, Ticket mit owner:denis oder einer Entscheidung
+# bleibt das Ticket offen; das Label „Jetzt dran“ fällt weg und die Backlog-Stufe rückt nach.
 'on':
   pull_request:
     types: [closed]
@@ -15,8 +17,9 @@ jobs:
     timeout-minutes: 5
     permissions:
       issues: write
+      actions: write # backlog-stufen.yml starten
     steps:
-      - name: Verknüpfte Issues schließen
+      - name: Verknüpfte Issues schließen und Backlog entlasten
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -24,20 +27,48 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: |
           set -euo pipefail
+          geschuetzt() {
+            jq -e '
+              ((.title // "") | test("^\\[(Epic|Entscheidung|Decision)\\]"))
+              or any(.labels[]?; .name == "owner:denis" or .name == "type:decision")
+            ' <<< "$1" > /dev/null
+          }
           nums=$(printf '%s\n' "$PR_BODY" |
-            grep -oiE '(close[sd]?|fix(e[sd])?|resolve[sd]?)[[:space:]]*:?[[:space:]]*#[0-9]+' |
+            grep -oiE '(^|[^[:alnum:]_])(close[sd]?|fix(e[sd])?|resolve[sd]?)[[:space:]]*:?[[:space:]]*#[0-9]+' |
             grep -oE '[0-9]+' | sort -un || true)
-          if [ -z "$nums" ]; then
-            echo "PR #$PR_NR: kein verknüpftes Issue im Text."
-            exit 0
-          fi
+          teile=$(printf '%s\n' "$PR_BODY" |
+            grep -oiE '(^|[^[:alnum:]_])teil[[:space:]]+von[[:space:]]*:?[[:space:]]*#[0-9]+' |
+            grep -oE '[0-9]+' | sort -un || true)
           fehler=0
           for nr in $nums; do
-            state=$(gh issue view "$nr" --json state --jq .state) || { fehler=1; continue; }
-            if [ "$state" = "OPEN" ]; then
-              gh issue close "$nr" --comment "Automatisch geschlossen, weil PR #$PR_NR gemergt wurde." || fehler=1
-            else
+            info=$(gh issue view "$nr" --json state,title,labels) || { fehler=1; continue; }
+            state=$(jq -r '.state' <<< "$info")
+            if [ "$state" = "CLOSED" ]; then
               echo "Issue #$nr ist bereits geschlossen."
+              continue
             fi
+            if geschuetzt "$info"; then
+              echo "Issue #$nr bleibt offen: Epic, owner:denis oder Entscheidung."
+              continue
+            fi
+            gh issue close "$nr" --comment "Automatisch geschlossen, weil PR #$PR_NR gemergt wurde." || fehler=1
           done
+          weiter=0
+          for nr in $teile; do
+            info=$(gh issue view "$nr" --json state,title,labels) || { fehler=1; continue; }
+            state=$(jq -r '.state' <<< "$info")
+            if [ "$state" != "OPEN" ] || ! geschuetzt "$info"; then
+              continue
+            fi
+            if ! jq -e 'any(.labels[]?; .name == "Jetzt dran")' <<< "$info" > /dev/null; then
+              continue
+            fi
+            gh issue edit "$nr" --remove-label 'Jetzt dran' || { fehler=1; continue; }
+            gh issue comment "$nr" --body "Teil-PR #$PR_NR ist gemergt. Das Ticket bleibt offen; das Label \`Jetzt dran\` ist entfernt, damit die Backlog-Stufe weiterrücken kann." ||
+              fehler=1
+            weiter=1
+          done
+          if [ "$weiter" -eq 1 ]; then
+            gh workflow run backlog-stufen.yml --repo "$GH_REPO" || fehler=1
+          fi
           exit "$fehler"
