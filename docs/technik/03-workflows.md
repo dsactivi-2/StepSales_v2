@@ -35,6 +35,7 @@
 | [Ergebnisabgleich](#ergebnisabgleich) | `ergebnisabgleich.ts` | Zeitplan | Anrufen |
 | [LiveKit-Ereignisse](#livekit-ereignisse) | `livekit-ereignisse.ts` | Webhook | Anrufen |
 | [Fehler-Stopp](#fehler-stopp) | `fehler-stopp.ts` | Fehler eines anderen Workflows | Anrufen |
+| [Fehler-Meldung](#fehler-meldung) | `fehler-meldung.ts` | Fehler von „Zahlung“ | Mail und Geld |
 | [Mail senden](#mail-senden) | `mail-senden.ts` | Sub-Workflow | Mail und Geld |
 | [Follow-up-Sequenz](#follow-up-sequenz) | `follow-up-sequenz.ts` | Zeitplan | Mail und Geld |
 | [Zahlung](#zahlung) | `zahlung.ts` | Sub-Workflow, Webhook, Zeitplan | Mail und Geld |
@@ -65,6 +66,7 @@ flowchart LR
   STOP["Fehler-Stopp"] -.->|"Error-Workflow von"| DISP
   STOP -.->|"Error-Workflow von"| TOOLS
   STOP -.->|"Error-Workflow von"| ABG["Ergebnisabgleich"]
+  MELD["Fehler-Meldung"] -.->|"Error-Workflow von (in n8n offen)"| PAY
 ```
 
 n8n veröffentlicht einen Workflow nur, wenn alle aufgerufenen Sub-Workflows veröffentlicht sind und jeder Node sein Pflicht-Credential hat. Daraus folgt die Reihenfolge beim Aktivieren (README, „Aktivierung“; Chronik (`n8n/workflows/CHRONIK.md`), „Prüfungen vor der Aktivierung“).
@@ -177,6 +179,20 @@ Der Code, der die Kampagne auswählt, ist eine wörtliche Kopie aus `dispatcher.
 | **Fehlerfall** | Fehlt die Zeile `dial_enabled`, bricht er mit Fehler ab. Scheitert die Mail, bleibt das Wählen trotzdem abgeschaltet. Wieder einschalten nur von Hand: [`kill-switch.md`](../runbooks/kill-switch.md) |
 | **Config** | `dial_enabled`, `alarm_email`, `absender_adresse` |
 | **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Gmail“ |
+
+### Fehler-Meldung
+
+Nur Quelltext, noch nicht in n8n (#895).
+
+| | |
+| --- | --- |
+| **Zweck** | Meldet einen Abbruch von „Zahlung“ als starken Alarm, ohne das Wählen zu stoppen |
+| **Auslöser** | Error-Trigger; vorgesehen nur für „Zahlung“ |
+| **Eingaben** | Name des Workflows, letzter Node, Ausführungs-ID und Link |
+| **Ausgaben** | Ein Eintrag im `Fehler-Log`, Stufe `critical`, ohne Fehlertext (er kann Kundendaten enthalten). Mail und Telegram schickt „Alert“ |
+| **Fehlerfall** | Drei Schreibversuche, danach endet der Lauf rot; der Wächter in Voice Control meldet abgestürzte Workflows unabhängig davon |
+| **Config** | keine |
+| **Credentials im Quelltext** | „StepSales Airtable“ |
 
 ---
 
