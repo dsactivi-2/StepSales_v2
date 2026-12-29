@@ -1,6 +1,6 @@
 # ADR-0041: Durable Object `TEXT_LOCK` serialisiert Textänderungen in Voice Control
 
-- **Status:** Vorgeschlagen (Technik in PR #874; Deploy durch den Owner)
+- **Status:** Akzeptiert (Denis, Fragenboard 2026-12-29); Technik in PR #874
 - **Datum:** 2026-12-28
 - **Issue:** #839
 - **Verwandt:** ergänzt [ADR-0029](0029-verwaltung-airtable-interface-und-voice-control.md) nur für Texte; Entscheidung 8 dort (Steuerung: erst protokollieren, dann ändern; keine Sperre im Worker) bleibt für die Schalter unverändert.
