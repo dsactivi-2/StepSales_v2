@@ -974,20 +974,21 @@ def test_failed_invoice_workflow_is_logged_and_does_not_stop_the_run(agent_tools
         assert "onError: 'continueRegularOutput'" in block, name
     assert ".add(paymentInvoice)\n  .to(paymentErrorEntry.to(paymentErrorLog))" in agent_tools_src
 
-    def entries(sub: dict[str, Any]) -> Any:
+    def entries(sub: dict[str, Any], run: str = "4711") -> Any:
         nodes = {
             "Payment link: create invoice": [sub],
             "Payment link: check": [{"angebot_id": "x:create_offer:2", "lead_id": LEAD["id"]}],
             "Get lead": [LEAD],
         }
-        return run_node(extract_js(agent_tools_src, "Payment link: error entry"), nodes=nodes)
+        code = extract_js(agent_tools_src, "Payment link: error entry")
+        return run_node(f"const $execution = {{ id: '{run}' }};\n{code}", nodes=nodes)
 
     entry = first_json(entries({"error": "Bad request"}))
-    # Uhrzeit im Schlüssel: Ein zweiter Abbruch bekommt eine eigene Zeile und wird wieder gemeldet
-    assert re.fullmatch(
-        r"Rechnung fehlgeschlagen · x:create_offer:2 · \d{4}-\d\d-\d\d \d\d:\d\d:\d\d",
-        entry["Kurztext"],
-    )
+    # Lauf-ID im Schlüssel: Ein zweiter Abbruch bekommt eine eigene Zeile und wird wieder gemeldet
+    assert entry["Kurztext"] == "Rechnung fehlgeschlagen · x:create_offer:2 · Lauf 4711"
+    assert first_json(entries({"error": "Bad request"}, "4712"))["Kurztext"] != entry["Kurztext"]
+    assert "x_timeout" in first_json(entries({"error": {"code": "x_timeout"}}))["Meldung"]
+    assert "keine Antwort" in first_json(entries({}))["Meldung"]
     assert entry["Stufe"] == "error" and entry["Lead-ID"] == LEAD["id"]
     assert "Bad request" in entry["Meldung"]
     assert entries({"ok": True, "data": {}}) == []
