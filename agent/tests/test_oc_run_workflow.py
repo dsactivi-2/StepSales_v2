@@ -12,26 +12,30 @@ import pytest
 WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
 FAKE_GH = """#!/usr/bin/env bash
 case "$*" in
-  *pulls/7/files*) echo "$FILES" ;;
-  *pulls/7*) echo "$BRANCH" ;;
-  *$BROKEN/dispatches*) exit 1 ;;
+  *pulls/7*) echo "$SHA" ;;
+  *"actions/runs?head_sha=$SHA&event=pull_request"*) echo "$RUNS" ;;
+  *runs/$BROKEN/rerun*) exit 1 ;;
   *) echo "$*" >> "$LOG" ;;
 esac
 """
+CI = "11 .github/workflows/ci.yml completed failure"
+SECURITY = "12 .github/workflows/security.yml completed success"
 
 
 @pytest.mark.parametrize(
-    ("branch", "files", "broken", "code", "started"),
+    ("sha", "runs", "broken", "code", "rerun"),
     [
-        ("fix/1-x", "agent/a.py", "keiner", 0, 4),
-        ("fix/1-x", "agent/a.py", "website.yml", 1, 3),  # ein Fehlstart macht den Lauf rot
-        ("", "agent/a.py", "keiner", 1, 0),  # Fork: jq liefert nichts
-        # geänderte Abläufe laufen nicht mit
-        ("fix/1-x", "agent/a.py\n.github/workflows/ci.yml", "keiner", 1, 0),
+        ("abc", [CI, SECURITY], "-", 0, ["11", "12"]),
+        ("abc", [CI, SECURITY], "11", 1, ["12"]),  # ein Fehlstart macht den Lauf rot
+        ("abc", ["11 .github/workflows/ci.yml in_progress null", SECURITY], "-", 0, ["12"]),
+        # PR des Bots: Läufe warten auf Freigabe
+        ("abc", ["11 .github/workflows/ci.yml completed action_required"], "-", 1, []),
+        ("abc", [], "-", 1, []),
+        ("", [CI], "-", 1, []),  # Fork: jq liefert nichts
     ],
 )
-def test_oc_run_starts_the_checks(
-    tmp_path: Path, branch: str, files: str, broken: str, code: int, started: int
+def test_oc_run_repeats_the_checks_of_the_commit(
+    tmp_path: Path, sha: str, runs: list[str], broken: str, code: int, rerun: list[str]
 ) -> None:
     text = (WORKFLOWS / "oc-run.yml").read_text(encoding="utf-8")
     gh = tmp_path / "gh"
@@ -43,17 +47,18 @@ def test_oc_run_starts_the_checks(
         "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
         "GITHUB_REPOSITORY": "o/r",
         "PR_NUMBER": "7",
-        "BRANCH": branch,
-        "FILES": files,
+        "SHA": sha,
+        "RUNS": "\n".join(runs),
         "BROKEN": broken,
         "LOG": str(log),
     }
     script = textwrap.dedent(text.split("run: |\n")[1])
     result = subprocess.run(["bash", "-c", script], env=env, check=False)  # noqa: S603, S607
     assert result.returncode == code
-    lines = log.read_text(encoding="utf-8").splitlines()
-    assert len(lines) == started
-    assert all("ref=fix/1-x" in line for line in lines)
+    # Nur Läufe des gelesenen Commits: ein Start auf dem Branch nähme auch spätere Pushes mit.
+    assert log.read_text(encoding="utf-8").splitlines() == [
+        f"api -X POST repos/o/r/actions/runs/{nr}/rerun" for nr in rerun
+    ]
 
 
 def test_required_ci_has_no_path_filter() -> None:

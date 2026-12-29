@@ -1,7 +1,7 @@
-# /oc run – startet alle CI-Workflows manuell für den Branch eines PR.
+# /oc run – wiederholt die Prüfungen eines PR (CI, Dashboard, Security, Website) auf dessen aktuellem Commit.
 # Alias: /oc run, /ocb run, /oce run.
 # Berechtigt: dsactivi-2, adelddev.
-# Kein Modell, keine Inference-Kosten – nur workflow_dispatch an bestehende Workflows.
+# Kein Modell, keine Inference-Kosten – nur „Re-run“ bestehender Läufe.
 name: "/oc run"
 
 'on':
@@ -28,36 +28,39 @@ jobs:
       actions: write
       pull-requests: read
     steps:
-      - name: PR-Branch ermitteln und Workflows starten
+      - name: Läufe zum PR-Commit wiederholen
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.issue.number }}
         run: |
           set -euo pipefail
 
-          # Nur Branches aus diesem Repo: Bei einem Fork gäbe es den Namen hier nicht oder er zeigte auf fremden Stand.
-          BRANCH=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
-            --jq 'select(.head.repo.full_name == .base.repo.full_name) | .head.ref')
-          [ -n "$BRANCH" ] || { echo "::error::PR #$PR_NUMBER hat keinen Branch in diesem Repo (Fork oder gelöscht)"; exit 1; }
-          # GitHub nimmt die Workflow-Dateien vom Branch: Geänderte Abläufe hier nicht mit starten.
-          dateien=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[] | .filename, .previous_filename // empty')
-          if grep -q '^\.github/' <<< "$dateien"; then
-            echo "::error::PR #$PR_NUMBER ändert .github/; hier gelten nur die normalen Prüfungen des PR"
-            exit 1
-          fi
-          echo "PR #$PR_NUMBER → Branch: $BRANCH"
+          SHA=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
+            --jq 'select(.head.repo.full_name == .base.repo.full_name) | .head.sha')
+          [ -n "$SHA" ] || { echo "::error::PR #$PR_NUMBER hat keinen Branch in diesem Repo (Fork oder gelöscht)"; exit 1; }
+
+          # Wiederholen statt workflow_dispatch: Ein Dispatch nähme den Branch-Stand beim Start, also auch
+          # Workflow-Dateien aus einem Push dazwischen. Ein Re-run bleibt auf Commit und Rechten des ersten Laufs.
+          laeufe=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$SHA&event=pull_request&per_page=100" --jq '
+            [.workflow_runs[] | select(.path | IN(
+              ".github/workflows/ci.yml", ".github/workflows/dashboard.yml",
+              ".github/workflows/security.yml", ".github/workflows/website.yml"))]
+            | group_by(.path) | map(max_by(.run_number))[] | "\(.id) \(.path) \(.status) \(.conclusion)"')
+          [ -n "$laeufe" ] || { echo "::error::Keine Prüfungen zu $SHA gefunden; „Update branch“ startet sie"; exit 1; }
 
           fehler=0
-          for wf in ci.yml dashboard.yml security.yml website.yml; do
-            echo "Starte $wf auf $BRANCH …"
-            if gh api -X POST \
-              "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/dispatches" \
-              -f ref="$BRANCH"; then
-              echo "  ✓ $wf gestartet"
+          while read -r id wf status ergebnis; do
+            if [ "$ergebnis" = "action_required" ]; then
+              echo "::error::$wf wartet auf Freigabe; „Update branch“ startet die Prüfungen"
+              fehler=1
+            elif [ "$status" != "completed" ]; then
+              echo "$wf läuft schon"
+            elif gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/rerun"; then
+              echo "$wf wiederholt ($SHA)"
             else
-              echo "::error::$wf konnte nicht gestartet werden"
+              echo "::error::$wf konnte nicht wiederholt werden"
               fehler=1
             fi
-          done
+          done <<< "$laeufe"
 
           exit "$fehler"
