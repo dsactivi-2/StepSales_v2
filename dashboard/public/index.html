@@ -601,11 +601,31 @@
       <main id="page-pricing" hidden>
         <section class="card">
           <h2 data-i18n="pricing.title">Preise und Ablauf</h2>
-          <p class="card-sub" data-i18n="pricing.sub">Pakete, Einkaufspreise, Fragen nach der Zahlung und Einreichungen. Preisänderungen fragen nach, werden zuerst protokolliert und nie unter dem Einkaufspreis gespeichert.</p>
+          <p class="card-sub" data-i18n="pricing.sub">Kanäle mit Verkaufspreis, alte Pakete und Einkaufspreise, Fragen nach der Zahlung und Einreichungen. Preisänderungen fragen nach, werden zuerst protokolliert und nie unter dem Einkaufspreis gespeichert.</p>
           <p class="note" id="pricing-status" aria-live="polite"></p>
         </section>
         <section class="card">
-          <h2 data-i18n="pricing.packages">Pakete</h2>
+          <h2 data-i18n="pricing.channels">Kanäle</h2>
+          <p class="note" data-i18n="pricing.channelsNote">Zu diesen Preisen verkauft die Agentin. Gezeigt werden nur aktive Kanäle.</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr>
+                <th data-i18n="pricing.col.channel">Kanal</th>
+                <th class="num" data-i18n="pricing.col.duration">Tage</th>
+                <th class="num" data-i18n="pricing.col.cost">Einkauf</th>
+                <th class="num" data-i18n="pricing.col.marketPrice">Marktpreis</th>
+                <th class="num" data-i18n="pricing.col.price">Verkaufspreis</th>
+                <th class="num" data-i18n="pricing.col.discount">Max. Rabatt</th>
+                <th data-i18n="pricing.col.status">Status</th>
+                <th data-i18n="pricing.col.action">Aktion</th>
+              </tr></thead>
+              <tbody id="pricing-channels"></tbody>
+            </table>
+          </div>
+        </section>
+        <section class="card">
+          <h2 data-i18n="pricing.packages">Pakete (alt, nur Anzeige)</h2>
+          <p class="note" data-i18n="pricing.oldNote">Die Agentin verkauft keine Pakete mehr. Diese Preise wirken auf kein Angebot.</p>
           <div class="table-wrap">
             <table>
               <thead><tr>
@@ -615,14 +635,14 @@
                 <th class="num" data-i18n="pricing.col.price">Verkaufspreis</th>
                 <th class="num" data-i18n="pricing.col.discount">Max. Rabatt</th>
                 <th data-i18n="pricing.col.status">Status</th>
-                <th data-i18n="pricing.col.action">Aktion</th>
               </tr></thead>
               <tbody id="pricing-packages"></tbody>
             </table>
           </div>
         </section>
         <section class="card">
-          <h2 data-i18n="pricing.purchases">Einkaufspreise</h2>
+          <h2 data-i18n="pricing.purchases">Einkaufspreise der Pakete (alt, nur Anzeige)</h2>
+          <p class="note" data-i18n="pricing.oldNote">Die Agentin verkauft keine Pakete mehr. Diese Preise wirken auf kein Angebot.</p>
           <div class="table-wrap">
             <table>
               <thead><tr>
@@ -630,7 +650,6 @@
                 <th data-i18n="pricing.col.kind">Art</th>
                 <th class="num" data-i18n="pricing.col.purchasePrice">Einkaufspreis</th>
                 <th class="num" data-i18n="pricing.col.duration">Tage</th>
-                <th data-i18n="pricing.col.action">Aktion</th>
               </tr></thead>
               <tbody id="pricing-purchases"></tbody>
             </table>

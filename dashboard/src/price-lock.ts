@@ -1,4 +1,4 @@
-// Durable Object `PRICE_LOCK` (#840): eine Instanz je Preiszeile führt Preisänderungen nacheinander aus.
+// Durable Object `PRICE_LOCK` (#840): eine gemeinsame Instanz führt Preisänderungen nacheinander aus.
 // Der Anfrage-Rumpf wird vor der Warteschlange gelesen; Airtable-Aufrufe sind auf 10 Sekunden begrenzt.
 
 import { runPricingUpdateDirect, type PricingActionRequest, type PricingActionResult, type PricingEnv } from './pricing.ts';

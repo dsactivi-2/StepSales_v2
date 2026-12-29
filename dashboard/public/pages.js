@@ -1286,45 +1286,47 @@ function pricingButton(labelKey, input, action, id = '') {
 function renderPricing(d) {
   const message = view.pricingMessage;
   setText('pricing-status', message ? t(message.key, message.params || {}) : t('pricing.protectedHint'));
-  fill('pricing-packages', (d.packages || []).length ? d.packages.map((p) => {
-    const input = pricingInput(`pricing-package-${p.id}`, p.price);
+  fill('pricing-channels', (d.channels || []).length ? d.channels.map((c) => {
+    const input = pricingInput(`pricing-channel-${c.id}`, c.price);
     const button = pricingButton('pricing.save', input, (value) => {
-      const name = p.name || p.packageId || p.id;
-      if (p.cost === null) {
+      const name = c.name || c.id;
+      if (c.cost === null || c.cost <= 0) {
         showPricingMessage({ key: 'pricing.costMissing', params: { name } });
         return;
       }
-      if (value < p.cost) {
-        showPricingMessage({ key: 'pricing.belowCost', params: { name, cost: euro(p.cost) } });
+      if (value < c.cost) {
+        showPricingMessage({ key: 'pricing.belowCost' });
         return;
       }
-      sendPricingAction('package', p.id, value, p.version, t('pricing.confirmPackage', { name, old: euro(p.price), new: euro(value) }));
-    }, `pricing-save-package-${p.id}`);
-    const status = [p.active ? t('pricing.active') : t('pricing.inactive'), p.placeholder ? t('pricing.placeholder') : ''].filter(Boolean).join(' · ');
+      sendPricingAction('channel', c.id, value, c.version, t('pricing.confirmChannel', { name, old: euro(c.price), new: euro(value) }));
+    }, `pricing-save-channel-${c.id}`);
     return el('tr', {}, [
-      el('td', { text: `${p.name || '–'}${p.packageId ? ` (${p.packageId})` : ''}` }),
-      el('td', { class: 'num', text: p.durationDays === null ? '–' : int.format(p.durationDays) }),
-      el('td', { class: 'num', text: euro(p.cost) }),
+      el('td', { text: c.name || '–' }),
+      el('td', { class: 'num', text: c.durationDays === null ? '–' : int.format(c.durationDays) }),
+      el('td', { class: 'num', text: euro(c.cost) }),
+      el('td', { class: 'num', text: euro(c.marketPrice) }),
       el('td', { class: 'num' }, [input]),
-      el('td', { class: 'num', text: p.maxDiscount === null ? '–' : `${Math.round(p.maxDiscount * 1000) / 10} %` }),
-      el('td', { text: status || '–' }),
+      el('td', { class: 'num', text: c.maxDiscount === null ? '–' : `${c.maxDiscount} %` }),
+      el('td', { text: t(c.offerable ? 'pricing.offerable' : 'pricing.notOfferable') }),
       el('td', {}, [button]),
     ]);
-  }) : [emptyRow(7, t('pricing.emptyPackages'))]);
+  }) : [emptyRow(8, t('pricing.emptyChannels'))]);
 
-  fill('pricing-purchases', (d.purchasePrices || []).length ? d.purchasePrices.map((p) => {
-    const input = pricingInput(`pricing-purchase-${p.id}`, p.price);
-    const button = pricingButton('pricing.save', input, (value) => {
-      sendPricingAction('purchase', p.id, value, p.version, t('pricing.confirmPurchase', { name: p.service || p.id, old: euro(p.price), new: euro(value) }));
-    }, `pricing-save-purchase-${p.id}`);
-    return el('tr', {}, [
-      el('td', { text: p.service || '–' }),
-      el('td', { text: p.type || '–' }),
-      el('td', { class: 'num' }, [input]),
-      el('td', { class: 'num', text: p.durationDays === null ? '–' : int.format(p.durationDays) }),
-      el('td', {}, [button]),
-    ]);
-  }) : [emptyRow(5, t('pricing.emptyPurchases'))]);
+  fill('pricing-packages', (d.packages || []).length ? d.packages.map((p) => el('tr', {}, [
+    el('td', { text: `${p.name || '–'}${p.packageId ? ` (${p.packageId})` : ''}` }),
+    el('td', { class: 'num', text: p.durationDays === null ? '–' : int.format(p.durationDays) }),
+    el('td', { class: 'num', text: euro(p.cost) }),
+    el('td', { class: 'num', text: euro(p.price) }),
+    el('td', { class: 'num', text: p.maxDiscount === null ? '–' : `${Math.round(p.maxDiscount * 1000) / 10} %` }),
+    el('td', { text: [p.active ? t('pricing.active') : t('pricing.inactive'), p.placeholder ? t('pricing.placeholder') : ''].filter(Boolean).join(' · ') }),
+  ])) : [emptyRow(6, t('pricing.emptyPackages'))]);
+
+  fill('pricing-purchases', (d.purchasePrices || []).length ? d.purchasePrices.map((p) => el('tr', {}, [
+    el('td', { text: p.service || '–' }),
+    el('td', { text: p.type || '–' }),
+    el('td', { class: 'num', text: euro(p.price) }),
+    el('td', { class: 'num', text: p.durationDays === null ? '–' : int.format(p.durationDays) }),
+  ])) : [emptyRow(4, t('pricing.emptyPurchases'))]);
 
   setText('pricing-placeholder', d.placeholderBlocked ? t('pricing.placeholderBlocked') : t('pricing.placeholderFree'));
   fill('pricing-questions', (d.questions || []).length ? d.questions.map((q) => el('tr', {}, [

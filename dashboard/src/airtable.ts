@@ -9,7 +9,7 @@
 import { COST_CONFIG_KEYS } from './costs.ts';
 import type {
   Action, AlertsExtra, Appointment, Call, CallQualityExtra, Campaign, CampaignCall, CampaignExtra, CostRun, ErrorRow, EvaluationAppointment, EvaluationCall, EvaluationCallRecord, EvaluationExtra, FollowUp, JobGroupsExtra, JobReport, Lead, LeadRule, Offer, Payment,
-  PricingExtra, PricingPackage, PricingPurchase, PricingQuestion, PricingSubmission, Proposal, QualityCall, Raw, RuleTerms, ScheduleExtra, ScrapingExtra, SourceRun, Submission, TextEntry, TextsExtra,
+  PricingChannel, PricingExtra, PricingPackage, PricingPurchase, PricingQuestion, PricingSubmission, Proposal, QualityCall, Raw, RuleTerms, ScheduleExtra, ScrapingExtra, SourceRun, Submission, TextEntry, TextsExtra,
 } from './types.ts';
 
 /** Kurze, stabile Version der bearbeitbaren Felder eines Textes (für die optimistische Sperre beim Speichern, #839). */
@@ -110,8 +110,8 @@ export const MAX_PAGES = {
   appointments: 5, followups: 5,
   // Seite „Auswertung“ (#834): alle Anrufe für Quote und Zuordnung, höchstens 2000 (wie die Seite „Kampagnen“).
   evaluationCalls: 20,
-  // Seite „Preise und Ablauf“ (#840): Pakete/Einkaufspreise/Abfrageliste wenige Zeilen; Einreichungen höchstens 300.
-  packages: 1, purchasePrices: 1, questions: 1, submissions: 3,
+  // Seite „Preise und Ablauf“ (#840): aktive Kanäle höchstens 200; Pakete/Einkaufspreise/Abfrageliste wenige Zeilen; Einreichungen höchstens 300.
+  pricingChannels: 2, packages: 1, purchasePrices: 1, questions: 1, submissions: 3,
   // Seite „Texte“ (#839): Leitfäden, Mail-Vorlagen, Marketing-Aussagen, je höchstens 300 Datensätze.
   texts: 3,
 } as const;
@@ -456,6 +456,14 @@ export function priceVersion(value: number | null): string {
 
 export async function loadPricingExtra(client: Client, now: Date): Promise<PricingExtra> {
   const truncated: string[] = [];
+  // Nur aktive Kanäle: Der Preis eines inaktiven wirkt auf kein Angebot (#896).
+  const channelsRaw = await client.list(TABLES.channels, 'Kanäle', {
+    fields: ['Kanal', 'Laufzeit Tage', 'Verkaufspreis netto', 'Einkauf netto', 'Listenpreis SC', 'Max Rabatt %'],
+    filterByFormula: '{Aktiv}',
+    sort: [{ field: 'Kanal', direction: 'asc' }],
+    maxPages: MAX_PAGES.pricingChannels,
+  });
+  if (channelsRaw.truncated) truncated.push('Kanäle');
   const packagesRaw = await client.list(TABLES.packages, 'Pakete', {
     fields: ['Paket-ID', 'Name', 'Leistungen', 'Laufzeit Tage', 'Listenpreis netto', 'Max Rabatt', 'Einkauf netto', 'Marge bei Max-Rabatt', 'Aktiv', 'Platzhalter', 'Reihenfolge'],
     sort: [{ field: 'Reihenfolge', direction: 'asc' }],
@@ -480,28 +488,32 @@ export async function loadPricingExtra(client: Client, now: Date): Promise<Prici
     maxPages: MAX_PAGES.submissions,
   });
   if (submissionsRaw.truncated) truncated.push('Einreichungen');
-  const packages: PricingPackage[] = packagesRaw.records.map(({ id, fields: f }) => {
-    const price = numOrNull(f, 'Listenpreis netto');
+  const channels: PricingChannel[] = channelsRaw.records.map(({ id, fields: f }) => {
+    const price = numOrNull(f, 'Verkaufspreis netto');
+    const cost = numOrNull(f, 'Einkauf netto');
+    const marketPrice = numOrNull(f, 'Listenpreis SC');
     return {
-      id, packageId: text(f, 'Paket-ID'), name: text(f, 'Name'), durationDays: numOrNull(f, 'Laufzeit Tage'),
-      price, cost: numOrNull(f, 'Einkauf netto'), maxDiscount: numOrNull(f, 'Max Rabatt'), margin: numOrNull(f, 'Marge bei Max-Rabatt'),
-      active: flag(f, 'Aktiv'), placeholder: flag(f, 'Platzhalter'), order: numOrNull(f, 'Reihenfolge'), version: priceVersion(price),
+      id, name: text(f, 'Kanal'), durationDays: numOrNull(f, 'Laufzeit Tage'), price, cost, marketPrice, maxDiscount: numOrNull(f, 'Max Rabatt %'),
+      offerable: cost !== null && cost > 0 && marketPrice !== null && marketPrice > 0 && price !== null && price >= cost,
+      version: priceVersion(price),
     };
   });
-  const purchasePrices: PricingPurchase[] = purchaseRaw.records.map(({ id, fields: f }) => {
-    const price = numOrNull(f, 'Einkaufspreis netto');
-    return {
-      id, service: text(f, 'Leistung'), type: text(f, 'Art'), price, durationDays: numOrNull(f, 'Laufzeit Tage'),
-      note: text(f, 'Notiz').slice(0, 500), version: priceVersion(price),
-    };
-  });
+  const packages: PricingPackage[] = packagesRaw.records.map(({ id, fields: f }) => ({
+    id, packageId: text(f, 'Paket-ID'), name: text(f, 'Name'), durationDays: numOrNull(f, 'Laufzeit Tage'),
+    price: numOrNull(f, 'Listenpreis netto'), cost: numOrNull(f, 'Einkauf netto'), maxDiscount: numOrNull(f, 'Max Rabatt'), margin: numOrNull(f, 'Marge bei Max-Rabatt'),
+    active: flag(f, 'Aktiv'), placeholder: flag(f, 'Platzhalter'), order: numOrNull(f, 'Reihenfolge'),
+  }));
+  const purchasePrices: PricingPurchase[] = purchaseRaw.records.map(({ id, fields: f }) => ({
+    id, service: text(f, 'Leistung'), type: text(f, 'Art'), price: numOrNull(f, 'Einkaufspreis netto'), durationDays: numOrNull(f, 'Laufzeit Tage'),
+    note: text(f, 'Notiz').slice(0, 500),
+  }));
   const questions: PricingQuestion[] = questionsRaw.records.map(({ id, fields: f }) => ({
     id, question: text(f, 'Frage'), order: numOrNull(f, 'Reihenfolge'), type: text(f, 'Typ'), required: flag(f, 'Pflicht'),
     active: flag(f, 'Aktiv'), placeholder: flag(f, 'Platzhalter'), help: text(f, 'Hilfetext'),
     options: text(f, 'Auswahloptionen').split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
   }));
   const submissions: PricingSubmission[] = submissionsRaw.records.map(toSubmission);
-  return { fetchedAt: now.toISOString(), packages, purchasePrices, questions, submissions, truncated };
+  return { fetchedAt: now.toISOString(), channels, packages, purchasePrices, questions, submissions, truncated };
 }
 
 // ---- Seiten Kampagnen, Scraping, Fehler und Alerts (#222) ----

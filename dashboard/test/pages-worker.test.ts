@@ -1105,8 +1105,12 @@ test('Auswertung-Anrufliste und Anrufdetails: Klick-Zahlen, Zusammenfassung, Tra
 });
 
 
-test('Preise und Ablauf: Pakete, Einkaufspreise, Abfrageliste und Einreichungen; Filter wirkt auf Einreichungen', async () => {
+test('Preise und Ablauf: Kanäle, Pakete, Einkaufspreise, Abfrageliste und Einreichungen; Filter wirkt auf Einreichungen', async () => {
   const t = setup({}, (fixtures) => {
+    fixtures[TABLES.channels] = [[
+      { id: 'recKANAL000000001', fields: { Kanal: 'TEST Kanal', 'Laufzeit Tage': 30, 'Verkaufspreis netto': 990, 'Einkauf netto': 700, 'Listenpreis SC': 1200, 'Max Rabatt %': 5 } },
+      { id: 'recKANAL000000002', fields: { Kanal: 'TEST ohne Marktpreis', 'Verkaufspreis netto': 990, 'Einkauf netto': 700 } },
+    ]];
     fixtures[TABLES.packages] = [[{ id: 'recPAKET000000001', fields: { 'Paket-ID': 'TEST_S', Name: 'TEST Start', 'Laufzeit Tage': 30, 'Listenpreis netto': 490, 'Max Rabatt': 0.1, 'Einkauf netto': 300, 'Marge bei Max-Rabatt': 141, Aktiv: true, Platzhalter: false, Reihenfolge: 1 } }]];
     fixtures[TABLES.purchasePrices] = [[{ id: 'recEINKAUF0000001', fields: { Leistung: 'TEST Leistung', Art: 'Service', 'Einkaufspreis netto': 120, 'Laufzeit Tage': 30, Notiz: 'TEST Notiz' } }]];
     fixtures[TABLES.questions] = [[{ id: 'recFRAGE000000001', fields: { Frage: 'TEST Pflichtfrage', Reihenfolge: 10, Typ: 'text_kurz', Pflicht: true, Aktiv: true, Platzhalter: true } }]];
@@ -1120,7 +1124,11 @@ test('Preise und Ablauf: Pakete, Einkaufspreise, Abfrageliste und Einreichungen;
   assert.equal(all.page, 'pricing');
   assert.equal(all.placeholderBlocked, true);
   assert.deepEqual(all.packages.map((p: any) => [p.id, p.packageId, p.price, p.cost, p.maxDiscount, p.active]), [['recPAKET000000001', 'TEST_S', 490, 300, 0.1, true]]);
-  assert.deepEqual(all.packages[0].version, priceVersion(490));
+  assert.deepEqual(all.channels.map((c: any) => [c.id, c.name, c.price, c.cost, c.marketPrice, c.maxDiscount, c.offerable]), [
+    ['recKANAL000000001', 'TEST Kanal', 990, 700, 1200, 5, true],
+    ['recKANAL000000002', 'TEST ohne Marktpreis', 990, 700, null, null, false],
+  ]);
+  assert.equal(all.channels[0].version, priceVersion(990));
   assert.deepEqual(all.purchasePrices.map((p: any) => [p.id, p.service, p.price]), [['recEINKAUF0000001', 'TEST Leistung', 120]]);
   assert.deepEqual(all.questions.map((q: any) => [q.id, q.question, q.required, q.active, q.placeholder]), [['recFRAGE000000001', 'TEST Pflichtfrage', true, true, true]]);
   assert.deepEqual(all.submissions.map((s: any) => s.id).sort(), ['recEINR0000000001', 'recEINR0000000002', 'recEINR0000000003']);

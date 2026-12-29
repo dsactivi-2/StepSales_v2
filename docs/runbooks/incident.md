@@ -15,7 +15,7 @@ Ziel: Schaden stoppen, Betroffene richtig behandeln, Ursache beheben. Erst hande
 
 - Airtable **Fehler-Log**: Einträge zur Zeit des Vorfalls (Dashboard `https://vc.activi.io`).
 - Airtable **Anrufe** / **Zahlungen** / **Leads**: betroffene Datensätze, Call-ID, Lead-ID.
-- `lk agent logs` (Inbound: `--config livekit.inbound.toml`), n8n-Ausführungen, Langfuse-Trace.
+- `lk agent logs` (Inbound: `--config livekit.inbound.toml`), n8n-Ausführungen, Langfuse-Trace. Sitzung in Langfuse und Protokollfeld `call_id` tragen die Call-ID, nicht den LiveKit-Raumnamen (bei Inbound ohne Anrufernummer, #910).
 - Nur IDs notieren, keine Gesprächsinhalte oder Kontaktdaten in Issues schreiben.
 
 ## 3. Betroffene
