@@ -172,10 +172,12 @@ export async function authenticateLogin(request: Request, config: LoginConfig, d
     if (typeof next === 'string') return next;
     return next.claims.sub === decodeJwt(session.access).sub ? next.session : 'login_wrong_user';
   });
-  if (typeof renewed === 'string') return denied(renewed);
-  const cookie = await sessionCookie(config, renewed);
-  // Das alte Cookie muss weg, sonst fragt jede weitere Anfrage wieder bei WorkOS an.
-  if (!cookie) return { ok: false, status: 403, reason: 'login_cookie_too_large', cookies: [setCookie(SESSION_COOKIE, '', 0)] };
+  const cookie = typeof renewed === 'string' ? null : await sessionCookie(config, renewed);
+  if (typeof renewed === 'string' || !cookie) {
+    const reason = typeof renewed === 'string' ? renewed : 'login_cookie_too_large';
+    // Abgelehnt: Das alte Cookie muss weg, sonst fragt jede weitere Anfrage wieder bei WorkOS an. Bei einer Störung (503) bleibt es.
+    return reason === 'login_unavailable' ? denied(reason) : { ok: false, status: 403, reason, cookies: [setCookie(SESSION_COOKIE, '', 0)] };
+  }
   return { ok: true, email: renewed.email, cookies: [cookie] };
 }
 
