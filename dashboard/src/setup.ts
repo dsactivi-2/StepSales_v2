@@ -109,7 +109,8 @@ export async function loadSetup(env: SetupEnv, deps: PageDeps, source: PageSourc
         { id: 'langfuse', code: 'unverifiable' },
       ],
     };
-    held = { page, at: nowMs };
+    // Nach einem Hänger läuft neben der alten schon eine neuere Prüfung (inflight.ts): Ihr Stand bleibt stehen.
+    if (!held || held.at <= nowMs) held = { page, at: nowMs };
     return page;
   };
   return shareInflight('setup', deps.inflightWaitMs ?? INFLIGHT_WAIT_MS, job, settled);
