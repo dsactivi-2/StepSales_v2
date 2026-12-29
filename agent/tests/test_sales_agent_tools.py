@@ -103,6 +103,26 @@ async def test_negative_discount_rejected() -> None:
     assert client.calls == []
 
 
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+async def test_non_finite_discount_rejected(value: float) -> None:
+    client = FakeClient()
+    agent, _ = _agent(client, CallState(rabatte={"recK1": 100}))
+    with pytest.raises(ToolError):
+        await agent.create_offer(
+            None, kanal_ids=["recK1"], discount_percent=value, discount_reason="x"
+        )
+    assert client.calls == []
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+async def test_non_finite_budget_rejected(value: float) -> None:
+    client = FakeClient()
+    agent, _ = _agent(client)
+    with pytest.raises(ToolError, match="budget"):
+        await agent.kanaele_empfehlen(None, branche="Bau", region="Köln", budget=value)
+    assert client.calls == []
+
+
 async def test_offer_id_tracked_for_payment_link() -> None:
     client = FakeClient({"create_offer": {"offer_id": "OFF-1", "final_price": 1490}})
     agent, state = _agent(client)
