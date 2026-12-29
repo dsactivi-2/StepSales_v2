@@ -16,6 +16,7 @@ import logging
 import re
 import secrets
 import time
+from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 
@@ -33,6 +34,7 @@ from livekit.agents import (
     cli,
     room_io,
 )
+from livekit.agents.voice import SpeechHandle
 from opentelemetry.sdk.trace import TracerProvider
 
 from .auto_hangup import AutoHangup
@@ -85,6 +87,9 @@ INBOUND_JOIN_TIMEOUT_S = 30.0
 SILENT_AGENT_AFTER_S = 8.0
 # „Alert“ in n8n sucht diesen Anfang in Anrufe.Zusammenfassung (alert.ts, test_n8n_alert.py)
 SILENT_AGENT_SUMMARY = "Agentin blieb stumm"
+# #908: So lange darf das Modell noch antworten, wenn es die Eröffnung abgelehnt, die Person aber
+# inzwischen gesprochen hat. Wie die Frist des SDK für ``generate_reply``.
+ANSWER_WAIT_S = 10.0
 SILENT_AFTER_ANSWER = "Die Person hat abgenommen, sagt aber nichts."
 CONNECTED_IN_BROWSER = "Die Person ist verbunden."
 _ROOM_SAFE = re.compile(r"[^A-Za-z0-9_-]")
@@ -444,6 +449,8 @@ def _attach_events(
     @session.on("user_state_changed")
     def _on_user_state(ev: Any) -> None:
         note_user_state(state, ev.new_state, getattr(ev, "old_state", None))
+        if ev.new_state == "speaking":
+            technical["user_spoke"] = "true"
         hangup.on_user_state(ev.new_state)
 
     @session.on("conversation_item_added")
@@ -452,17 +459,68 @@ def _attach_events(
         marker.schedule(technical)
 
 
+def _ask_to_speak(
+    session: AgentSession, instructions: str, on_declined: Callable[[], None]
+) -> None:
+    """``generate_reply`` ist bei GPT-Live nur eine Bitte (#908). Fängt das Modell nicht binnen zehn
+    Sekunden an, steht der Fehler nur im SpeechHandle; ``on_declined`` läuft dann."""
+
+    def _done(handle: SpeechHandle) -> None:
+        if handle.exception() is None:
+            return
+        try:
+            on_declined()
+        except RuntimeError:  # die Session schließt gerade: niemand mehr da, der sprechen soll
+            logger.info("session closed before the agent spoke")
+
+    session.generate_reply(instructions=instructions).add_done_callback(_done)
+
+
+def _open_conversation(
+    ctx: JobContext,
+    session: AgentSession,
+    technical: dict[str, str],
+    instructions: str,
+    *,
+    outcome: str = "failed",
+) -> None:
+    """Die Agentin spricht zuerst. Lehnt das Modell ab: einmal neu bitten, dann beenden (#908)."""
+    technical.pop("user_spoke", None)
+
+    def _end() -> None:
+        if technical.get("agent_spoke"):
+            return
+        logger.error("model declined the opening")
+        technical.update(
+            outcome=outcome, reason=f"{SILENT_AGENT_SUMMARY}. Sprachmodell lehnte die Eröffnung ab"
+        )
+        ctx.shutdown("opening declined")
+
+    def _declined(*, retry: bool) -> None:
+        if technical.get("agent_spoke"):
+            return
+        if technical.get("user_spoke"):
+            # keine zweite Begrüßung: das Modell antwortet jetzt von selbst, oder der Anruf endet
+            asyncio.get_running_loop().call_later(ANSWER_WAIT_S, _end)
+        elif retry:
+            _ask_to_speak(session, instructions, lambda: _declined(retry=False))
+        else:
+            _end()
+
+    _ask_to_speak(session, instructions, lambda: _declined(retry=True))
+
+
 async def _limit_duration(
     ctx: JobContext, session: AgentSession, technical: dict[str, str], seconds: float
 ) -> None:
     await asyncio.sleep(seconds)
-    session.generate_reply(
-        instructions=(
-            "Die maximale Gesprächszeit ist erreicht. Fasse in einem Satz zusammen, "
-            "vereinbare den nächsten Schritt, lass das Ergebnis speichern "
-            "und verabschiede dich."
-        )
+    wrap_up = (
+        "Die maximale Gesprächszeit ist erreicht. Fasse in einem Satz zusammen, "
+        "vereinbare den nächsten Schritt, lass das Ergebnis speichern "
+        "und verabschiede dich."
     )
+    # #908: bei Ablehnung einmal neu bitten; das Ende nach der Frist setzt in jedem Fall der Wächter
+    _ask_to_speak(session, wrap_up, lambda: _ask_to_speak(session, wrap_up, lambda: None))
     await asyncio.sleep(WRAP_UP_GRACE_S)
     technical.update(outcome="failed", reason="Maximale Gesprächsdauer überschritten")
     ctx.shutdown("max duration")
@@ -651,7 +709,9 @@ async def _open_web_test(
         return _after_detection(ctx, session, technical, result)
     logger.info("web test participant joined")
     # im Browser gibt es kein "Hallo?" beim Abnehmen: Agent eröffnet sofort
-    session.generate_reply(instructions=OPENING_NUDGE.format(situation=CONNECTED_IN_BROWSER))
+    _open_conversation(
+        ctx, session, technical, OPENING_NUDGE.format(situation=CONNECTED_IN_BROWSER)
+    )
     return True
 
 
@@ -726,7 +786,9 @@ def _after_detection(
         return False
     if result.category == AMDCategory.UNCERTAIN and reason == "idle_timeout":
         # Person schweigt nach Annahme -> Agent eröffnet
-        session.generate_reply(instructions=OPENING_NUDGE.format(situation=SILENT_AFTER_ANSWER))
+        _open_conversation(
+            ctx, session, technical, OPENING_NUDGE.format(situation=SILENT_AFTER_ANSWER)
+        )
     return True
 
 
@@ -882,7 +944,8 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
         # Auflegen und meldet es dann nicht mehr (livekit-agents 1.8.13).
         _on_close(CloseEvent(reason=CloseReason.PARTICIPANT_DISCONNECTED))
         return
-    session.generate_reply(instructions=INBOUND_NUDGE)
+    # Inbound nie failed: das sperrte den Lead und stoppte einen vereinbarten Rückruf (#669)
+    _open_conversation(ctx, session, technical, INBOUND_NUDGE, outcome="no_answer")
 
     watchdog = asyncio.create_task(
         _limit_duration(ctx, session, technical, call.max_call_seconds or settings.max_call_seconds)

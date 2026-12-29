@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
+from typing import Any
 
 import pytest
 
@@ -29,6 +31,16 @@ def make_metadata(**overrides: object) -> str:
     }
     data.update(overrides)
     return json.dumps(data)
+
+
+class Spoken:
+    """Ersatz für den ``SpeechHandle`` aus ``generate_reply``: sofort fertig, ohne Fehler."""
+
+    def exception(self) -> None:
+        return None
+
+    def add_done_callback(self, callback: Callable[[Any], None]) -> None:
+        callback(self)
 
 
 @pytest.fixture

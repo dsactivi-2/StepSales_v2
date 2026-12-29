@@ -20,7 +20,9 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from conftest import ROOM, make_metadata, make_settings
+from conftest import ROOM, Spoken, make_metadata, make_settings
+from livekit.agents import llm
+from livekit.agents.voice import SpeechHandle
 
 from stepsales_agent import main
 from stepsales_agent.main import CALLEE_IDENTITY, AMDCategory, CloseReason
@@ -36,6 +38,7 @@ class FakeSession:
     def __init__(self, **kwargs: Any) -> None:
         self.kwargs = kwargs
         self.replies: list[str] = []
+        self.pending: list[SpeechHandle] = []
         self.handlers: dict[str, Any] = {}
         FakeSession.instances.append(self)
 
@@ -51,8 +54,19 @@ class FakeSession:
     async def start(self, **_kwargs: Any) -> None:
         return None
 
-    def generate_reply(self, instructions: str = "") -> None:
+    def user_speaks(self) -> None:
+        self.handlers["user_state_changed"](SimpleNamespace(new_state="speaking"))
+
+    def generate_reply(self, instructions: str = "") -> SpeechHandle:
         self.replies.append(instructions)
+        self.pending.append(SpeechHandle.create())
+        return self.pending[-1]
+
+    async def decline(self) -> None:
+        """Wie das SDK, wenn das Modell nach zehn Sekunden nicht angefangen hat."""
+        self.pending[-1]._mark_done(error=llm.RealtimeError("the model did not start speaking"))
+        for _ in range(3):
+            await asyncio.sleep(0)
 
 
 class FakeAMD:
@@ -105,6 +119,9 @@ class Hangup:
         return None
 
     def on_agent_state(self, _state: str) -> None:
+        return None
+
+    def on_user_state(self, _state: str) -> None:
         return None
 
 
@@ -356,8 +373,9 @@ async def test_setup_order_and_event_wiring(monkeypatch: pytest.MonkeyPatch, rol
         async def start(self, **_kwargs: Any) -> None:
             log.append("start")
 
-        def generate_reply(self, instructions: str = "") -> None:
+        def generate_reply(self, instructions: str = "") -> Any:
             log.append("limit" if "maximale Gesprächszeit" in instructions else "opening")
+            return Spoken()
 
     class LoggedHangup(Hangup):
         def start(self) -> None:
@@ -744,6 +762,98 @@ async def test_hang_up_during_the_lookup_ends_the_job_as_no_answer(
     assert (tool, args["outcome"]) == ("log_call_outcome", "no_answer")
     assert args["summary"].startswith(main.SILENT_AGENT_SUMMARY) is reported
     assert ctx.deleted == 1
+
+
+# ---------- Modell lehnt die Eröffnung ab (#908) ----------
+
+
+async def _opening(monkeypatch: pytest.MonkeyPatch, role: str) -> tuple[FakeCtx, FakeSession]:
+    async def silence(_self: FakeAMD) -> Any:
+        return SimpleNamespace(category=AMDCategory.UNCERTAIN, reason="idle_timeout")
+
+    monkeypatch.setattr(FakeAMD, "execute", silence)
+    ctx = await _run_role(monkeypatch, role)
+    [session] = FakeSession.instances
+    assert len(session.replies) == 1
+    return ctx, session
+
+
+@pytest.mark.parametrize(("role", "outcome"), [("outbound", "failed"), ("inbound", "no_answer")])
+async def test_declined_opening_is_retried_once_then_ends_the_call(
+    monkeypatch: pytest.MonkeyPatch, role: str, outcome: str
+) -> None:
+    ctx, session = await _opening(monkeypatch, role)
+    await session.decline()
+    assert session.replies == [session.replies[0]] * 2  # gleicher Wortlaut
+    assert ctx.shutdown_reasons == []
+    await session.decline()
+    assert len(session.replies) == 2
+    assert ctx.shutdown_reasons == ["opening declined"]
+    await ctx.finish()
+    tool, args = Recorder.created[0][1].sent[0]
+    # Inbound nie failed: das sperrte den Lead (#669). „Alert“ sucht diesen Anfang.
+    assert (tool, args["outcome"]) == ("log_call_outcome", outcome)
+    assert args["summary"].startswith(main.SILENT_AGENT_SUMMARY)
+    assert ctx.deleted == 1
+
+
+@pytest.mark.parametrize("role", ["outbound", "inbound"])
+async def test_accepted_retry_continues_the_call(
+    monkeypatch: pytest.MonkeyPatch, role: str
+) -> None:
+    ctx, session = await _opening(monkeypatch, role)
+    await session.decline()
+    session.pending[-1]._mark_done()
+    await asyncio.sleep(0)
+    assert len(session.replies) == 2 and ctx.shutdown_reasons == []
+
+
+async def test_no_second_greeting_once_the_agent_has_spoken(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ctx, session = await _opening(monkeypatch, "inbound")
+    session.agent_speaks()
+    await session.decline()
+    assert len(session.replies) == 1 and ctx.shutdown_reasons == []
+
+
+@pytest.mark.parametrize("answers", [True, False])
+async def test_no_second_greeting_once_the_person_has_spoken(
+    monkeypatch: pytest.MonkeyPatch, answers: bool
+) -> None:
+    """Das Modell antwortet dann von selbst. Bleibt es stumm, endet der Anruf trotzdem."""
+    monkeypatch.setattr(main, "ANSWER_WAIT_S", 0.02, raising=False)
+    ctx, session = await _opening(monkeypatch, "inbound")
+    session.user_speaks()
+    await session.decline()
+    if answers:
+        session.agent_speaks()
+    await asyncio.sleep(0.05)
+    assert len(session.replies) == 1
+    assert ctx.shutdown_reasons == ([] if answers else ["opening declined"])
+
+
+async def test_closing_session_is_not_asked_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    ctx, session = await _opening(monkeypatch, "inbound")
+
+    def closed(**_kwargs: Any) -> Any:
+        raise RuntimeError("AgentSession is closing, cannot use generate_reply()")
+
+    session.generate_reply = closed  # type: ignore[method-assign]
+    await session.decline()
+    assert ctx.shutdown_reasons == []
+
+
+async def test_declined_wrap_up_is_asked_once_more() -> None:
+    ctx = FakeCtx(make_metadata())
+    await main._run_call(ctx, _settings(max_call_seconds=0))  # type: ignore[arg-type]
+    await asyncio.sleep(0.01)
+    [session] = FakeSession.instances
+    await session.decline()
+    await session.decline()
+    assert len(session.replies) == 2 and "maximale Gesprächszeit" in session.replies[1]
+    assert ctx.shutdown_reasons == []  # das Ende setzt weiter der Wächter
+    await ctx.finish()
 
 
 def _fake_clock(

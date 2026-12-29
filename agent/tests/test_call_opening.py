@@ -13,7 +13,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from conftest import ROOM, make_metadata, make_settings
+from conftest import ROOM, Spoken, make_metadata, make_settings
 from livekit import api, rtc
 from livekit.agents import AMD, AMDCategory, AMDCompletedEvent, AMDLifecycle, AMDReason, llm
 
@@ -42,8 +42,9 @@ class FakeSession:
     def __init__(self) -> None:
         self.nudges: list[str] = []
 
-    def generate_reply(self, *, instructions: str) -> None:
+    def generate_reply(self, *, instructions: str) -> Spoken:
         self.nudges.append(instructions)
+        return Spoken()
 
 
 def completed(
@@ -451,8 +452,9 @@ class PhoneSession(rtc.EventEmitter[str]):
     def _cancel_pending(self) -> None:
         self.pending_speeches_cancelled += 1
 
-    def generate_reply(self, *, instructions: str = "") -> None:
+    def generate_reply(self, *, instructions: str = "") -> Spoken:
         self.nudges.append(instructions)
+        return Spoken()
 
     def _on_amd_prediction(self, _event: Any) -> None:
         return None
