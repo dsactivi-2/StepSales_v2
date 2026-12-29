@@ -158,7 +158,7 @@ Der Filter „Alle / Echtdaten / Testdaten“ gilt für alles außer den Leitung
 
 Stand 2026-12-17: deployt mit Version `32bc8980` vom 2026-12-16, 14:10 Uhr, von `main` `40d0dea` (siehe Runbook, „Deploy-Verlauf“). Nach der Anmeldung geprüft ist laut Runbook die Seite „Gespräche“ (2026-12-16); für die übrigen Seiten ist dort keine Kontrolle nach der Anmeldung eingetragen.
 
-Die Navigation (am Rechner links, am Handy unten; seit #826 nach Bereichen geordnet) wechselt zwischen den Seiten (`PAGES` in `public/pages.js`; „Berufsgruppen“ kam mit #284, „Auswertung“ mit #834, „Verbindungen“ mit #845 dazu). Die Adresse merkt sich die Seite (`#campaigns`, `#leads`, `#schedule`, `#calls`, `#evaluation`, `#scraping`, `#alerts`, `#jobgroups`, `#setup`; ohne Angabe die Startseite). Alle Seiten lesen nur; es gibt keine Schalter. Filter, Sprache und Design gelten auf jeder Seite (Filter nicht auf „Auswertung“).
+Die Navigation (am Rechner links, am Handy unten; seit #826 nach Bereichen geordnet) wechselt zwischen den Seiten (`PAGES` in `public/pages.js`; „Berufsgruppen“ kam mit #284, „Auswertung“ mit #834, „Verbindungen“ mit #845 dazu). Die Adresse merkt sich die Seite (`#campaigns`, `#leads`, `#schedule`, `#calls`, `#evaluation`, `#scraping`, `#alerts`, `#jobgroups`, `#setup`, `#texts`, `#pricing`, `#settings`; ohne Angabe die Startseite). Die meisten Seiten lesen nur. Ändern lassen sich Werte auf „Texte“ (#839), „Preise und Ablauf“ (#840) und „Anrufzeiten und Leitungen“ (#846), immer mit Rückfrage und Eintrag im Fehler-Log. Filter, Sprache und Design gelten auf jeder Seite (Filter nicht auf „Auswertung“).
 
 | Seite | Inhalt | Quelle in Airtable | Adresse im Worker |
 | --- | --- | --- | --- |
