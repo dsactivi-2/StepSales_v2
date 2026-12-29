@@ -28,6 +28,8 @@ PUBLIC_ENTRIES: dict[str, tuple[str, str, str]] = {
     "livekit-ereignisse.ts": ("webhook", "stepsales-livekit", "jwt_signature"),
     "zahlung.ts": ("webhook", "stepsales-stripe", "hmac_signature_and_event_lookup"),
     "nach-zahlung.ts": ("form", "stepsales-angaben", "link_token"),
+    # #180, nur Quelltext: eigenes Secret für den Worker der Website, danach das Token aus dem Link.
+    "angaben-formular.ts": ("webhook", "stepsales-angaben-eingang", "header_secret_own"),
     "lead-quellen-theirstack.ts": ("webhook", "stepsales-scraping-start", "header_secret_own"),
     # #245, nur Quelltext: eigenes Secret, nicht das der Agents.
     "kampagnen-import.ts": ("webhook", "stepsales-kampagnen-import", "header_secret_own"),

@@ -455,6 +455,7 @@ _INVOICE_DONE = (
     "Invoice: update lead",
     "Invoice: store follow-up",
 )
+_ANGABEN = ("Config lesen", "Einreichung lesen", "Fragen lesen")
 _NACH = (
     "Load config",
     "Find paid payments",
@@ -743,6 +744,36 @@ PATHS: dict[str, dict[str, Route]] = {
             "Form: release claim",
         ),
     },
+    # #180, nur Quelltext: eigenes Formular unter stepsales.net/angaben.
+    "angaben-formular.ts": {
+        "open": _p("Formular geöffnet", *_ANGABEN),
+        "submit": _p(
+            "Formular ausgefüllt, eine Datei",
+            *_ANGABEN,
+            "Einreichung vormerken",
+            "Vormerkung lesen",
+            "Angaben speichern",
+            Http("Datei hochladen", items="f"),
+        ),
+        "submit_task_failed": _p(
+            "Formular ausgefüllt, Telegram-Aufgabe scheitert",
+            *_ANGABEN,
+            "Einreichung vormerken",
+            "Vormerkung lesen",
+            "Angaben speichern",
+            Http("Datei hochladen", items="f"),
+            "Warnung schreiben",
+        ),
+        "submit_save_failed": _p(
+            "Formular ausgefüllt, Speichern endgültig gescheitert",
+            *_ANGABEN,
+            "Einreichung vormerken",
+            "Vormerkung lesen",
+            "Angaben speichern",
+            "Stand nach Fehler",
+            "Vormerkung freigeben",
+        ),
+    },
     "zahlung.ts": {
         "invoice": _p("Rechnung anlegen", *_INVOICE_DONE),
         "invoice_send_failed": _p(
@@ -1015,6 +1046,7 @@ USUAL: dict[str, str] = {
     "alert.ts": "quiet",
     "ergebnisabgleich.ts": "quiet",
     "nach-zahlung.ts": "quiet",
+    "angaben-formular.ts": "open",
     "zahlung.ts": "daily",
     "follow-up-sequenz.ts": "nothing_due",
     "tagesbericht.ts": "report",
@@ -1039,6 +1071,7 @@ LONGEST: dict[str, str] = {
     "alert.ts": "alert",
     "ergebnisabgleich.ts": "all",
     "nach-zahlung.ts": "new_customer",
+    "angaben-formular.ts": "submit_task_failed",
     "zahlung.ts": "invoice_send_failed",
     "follow-up-sequenz.ts": "one_due",
     "tagesbericht.ts": "report_notice",

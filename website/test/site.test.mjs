@@ -10,8 +10,8 @@ const pub = join(dirname(fileURLToPath(import.meta.url)), "..", "public");
 const pages = readdirSync(pub).filter((f) => f.endsWith(".html"));
 const read = (f) => readFileSync(join(pub, f), "utf8");
 
-test("alle vier Seiten und die Fehlerseite sind da", () => {
-  for (const f of ["index.html", "impressum.html", "datenschutz.html", "datenschutz-kontakte.html", "404.html"]) {
+test("alle fünf Seiten und die Fehlerseite sind da", () => {
+  for (const f of ["index.html", "impressum.html", "datenschutz.html", "datenschutz-kontakte.html", "angaben.html", "404.html"]) {
     assert.ok(pages.includes(f), f);
   }
 });
@@ -32,11 +32,13 @@ for (const f of pages) {
   });
 
   test(`${f}: nichts von fremden Servern, keine Skripte, keine Inline-Styles (CSP in _headers)`, () => {
-    assert.doesNotMatch(html, /<iframe|<form|\sstyle="|<style/i);
+    assert.doesNotMatch(html, /<iframe|\sstyle="|<style/i);
+    // Ein Formular gibt es nur nach dem Kauf (#180)
+    assert.equal((html.match(/<form/gi) ?? []).length, f === "angaben.html" ? 1 : 0);
     // Skripte nur aus eigenen Dateien, nie im HTML selbst; die Rechtstexte bleiben ganz ohne Skript
     const scripts = html.match(/<script[^>]*>/g) ?? [];
     for (const tag of scripts) assert.match(tag, /^<script src="\/[^"]+\.js"( defer)?>$/);
-    assert.equal(scripts.length, f === "index.html" ? 4 : 0);
+    assert.equal(scripts.length, { "index.html": 4, "angaben.html": 1 }[f] ?? 0);
     assert.doesNotMatch(html, /<script[^>]*>[^<]/);
     assert.match(html, /<img src="\/logo\.svg" alt=""/);
     for (const [, url] of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
