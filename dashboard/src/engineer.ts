@@ -13,8 +13,10 @@ export const ENGINEER_MAX_PER_DAY = 3;
 export const ENGINEER_TIMEOUT_MS = 60 * 60_000;
 /** Dieselbe Störung kostet höchstens einmal je 24 Stunden, auch wenn sie dazwischen kurz weg war. */
 const SAME_FAULT_MS = 24 * 60 * 60_000;
-/** Ein Absturz steht als `crash:` und als Zeile im Fehler-Log (`error:`) in den Aufträgen; die Zeiten liegen beieinander. */
+/** Ein Absturz steht als `crash:` und als Zeile im Fehler-Log (`error:`) in den Aufträgen: gleicher Workflow, fast gleiche Zeit. */
 const SAME_EVENT_MS = 60_000;
+/** So viele ausbleibende Antworten nennt eine Telegram-Meldung; der Rest folgt im nächsten Lauf. */
+const MAX_OVERDUE = 10;
 const KEEP_MS = 30 * 24 * 60 * 60_000;
 const MAX_TIMES = 20;
 export const DIAGNOSIS_MIN = 20;
@@ -29,6 +31,7 @@ interface OrderRecord {
   level: string;
   system: string;
   link: string;
+  workflow?: string;
   /** Zeiten des Ereignisses; ein weiter abstürzender Workflow bekommt neue dazu. */
   times: string[];
   openedAt: string;
@@ -71,7 +74,7 @@ const logEvent = (level: 'log' | 'error', data: Record<string, unknown>): void =
 /** Dieselbe Störung: gleicher Schlüssel, oder Absturz und seine Zeile im Fehler-Log. */
 function sameFault(a: OrderRecord, b: OrderRecord): boolean {
   if (a.key === b.key) return true;
-  if ([kindOf(a.key), kindOf(b.key)].sort().join() !== 'crash,error') return false;
+  if (!a.workflow || a.workflow !== b.workflow || [kindOf(a.key), kindOf(b.key)].sort().join() !== 'crash,error') return false;
   return a.times.some((x) => b.times.some((y) => Math.abs(ms(x) - ms(y)) <= SAME_EVENT_MS));
 }
 
@@ -89,10 +92,11 @@ export function applyLedger(orders: Orders, req: LedgerRequest, now: Date): Engi
   const no = (status: number, code: string): EngineerAnswer => ({ status, body: { ok: false, code } });
 
   if (req.op === 'sync') {
-    for (const { id, key, level, system, link, time } of req.orders) {
+    for (const { id, key, level, system, link, time, workflow, deliveredAt } of req.orders) {
       const known = Object.hasOwn(orders, id) ? orders[id] : undefined;
-      if (!known) orders[id] = { key, level, system, link, times: [time ?? at], openedAt: at };
+      if (!known) orders[id] = { key, level, system, link, workflow, times: [time ?? at], openedAt: at, deliveredAt };
       else if (time && !known.times.includes(time)) known.times = [...known.times, time].slice(-MAX_TIMES);
+      if (known) known.deliveredAt ??= deliveredAt;
     }
     const active = new Set(req.orders.map((o) => o.id));
     for (const [id, o] of Object.entries(orders)) {
@@ -106,7 +110,7 @@ export function applyLedger(orders: Orders, req: LedgerRequest, now: Date): Engi
     return ok();
   }
   if (req.op === 'overdue') {
-    return ok({ overdue: Object.entries(orders).filter(([, o]) => !o.alertedAt && isLate(o, now)).map(([id, { system, link }]) => ({ id, system, link })) });
+    return ok({ overdue: Object.entries(orders).filter(([, o]) => !o.alertedAt && isLate(o, now)).slice(0, MAX_OVERDUE).map(([id, { system, link }]) => ({ id, system, link })) });
   }
   if (req.op === 'view') {
     const entries: EngineerEntry[] = [];
@@ -203,8 +207,9 @@ export function engineerTracker(env: EngineerEnv, now: Date): WebhookTracker | u
 export async function alertOverdue(env: EngineerEnv, now: Date, notify: (text: string) => Promise<boolean>): Promise<void> {
   if (!engineerReady(env)) return;
   const { overdue } = (await ledger(env, { op: 'overdue' }, now)).body as { overdue: OverdueOrder[] };
-  for (const { id, system, link } of overdue) {
-    if (await notify(`⏳ OpenCode hat nicht geantwortet: ${system} (${id})\n${link}`)) await ledger(env, { op: 'alerted', ids: [id] }, now);
+  // Eine gemeinsame Meldung: höchstens drei Aufrufe je Lauf, auch wenn sich nach einem Telegram-Ausfall viele stauen.
+  if (overdue.length && await notify(`⏳ OpenCode hat nicht geantwortet: ${overdue.map(({ id, system, link }) => `${system} (${id})\n${link}`).join('\n\n')}`)) {
+    await ledger(env, { op: 'alerted', ids: overdue.map(({ id }) => id) }, now);
   }
 }
 
@@ -221,14 +226,23 @@ export async function engineerEntries(env: EngineerEnv, now: Date): Promise<Engi
 
 // ---- Rückweg ----
 
+/** Zeilenbereich wie 320-325: aufsteigend, ohne führende Null, höchstens 2000 Zeilen. */
+const isLineRange = (part: string): boolean => {
+  const [, from, to] = /^([1-9]\d{0,4})-([1-9]\d{0,4})$/.exec(part) ?? [];
+  return Number(to) > Number(from) && Number(to) - Number(from) <= 2000;
+};
+
 /** Nummern, Mails und Schlüssel; gemeinsam für die Diagnose (Server) und den öffentlichen Patch (scripts/engineer-run.mjs). */
 export function sensitiveContent(raw: string): 'email' | 'number' | 'key' | null {
-  const text = raw.normalize('NFKC');
+  const text = raw.normalize('NFKC').replace(/\p{Pd}|[·•∙⋅]/gu, '-');
   if (/[^\s@]+@[^\s@]+\.[a-z]{2,}/i.test(text)) return 'email';
+  if (/[\w.+-][ \t]*(?:@|[([{][ \t]*at[ \t]*[)\]}])[ \t]*[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}(?![\w/(])/i.test(text)) return 'email';
   if (/\b(?:sk|pk|rk|gh[a-z]|xox[a-z]|whsec|github_pat)[-_][A-Za-z0-9_-]{8,}|\bpat[A-Za-z0-9]{14}\b|\bAKIA[A-Z0-9]{12,}|\bAIza[\w-]{20,}|\beyJ[\w-]{10,}|\bBearer\s+[\w.-]{8,}|-----BEGIN|\b[a-f0-9]{32,}\b/i.test(text)) return 'key';
   if (/\b(?=\w*\d)(?=\w*[a-z])(?=\w*[A-Z])\w{24,}\b/.test(text)) return 'key';
-  const withoutDates = text.replace(/\b\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z?)?/g, ' ');
+  // Datum und Uhrzeit (ISO und deutsch) werden zum Umbruch, damit sie sich nicht mit Zahlen daneben zu einer Nummer verbinden.
+  const withoutDates = text.replace(/\b(?:\d{4}-\d{2}-\d{2}|(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])\.20\d{2})(?:(?:T|,?[ \t]+)\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z?)?(?!\d)/g, '\n');
   for (const [hit] of withoutDates.matchAll(/[+(]{0,2}\d(?:[ \t()/.-]{0,3}\d){6,}/g)) {
+    if (hit.split(/[ \t()/]+/).filter(Boolean).every(isLineRange)) continue;
     if (/^[+(]*[0+]/.test(hit) || hit.replace(/\D/g, '').length >= 9) return 'number';
   }
   return null;

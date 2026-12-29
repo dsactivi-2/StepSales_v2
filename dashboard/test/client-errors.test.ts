@@ -1609,7 +1609,7 @@ test('Fehler und Alerts zeigt die Diagnose an der Zeile, als Text und mit Link a
     ENGINEER_DIAGNOSIS_SECRET: 'TEST-DIAGNOSIS-SECRET', ENGINEER_LEDGER: { idFromName: (n: string) => n, get: () => ({ fetch: (i: string, init?: RequestInit) => ledger.fetch(new Request(i, init)) }) },
   } });
   await ui.settled();
-  assert.match(textOf(ui.byId('alerts-open')), /TEST Dispatch-Fehler.*Diagnose von OpenCode.*TEST Ursache <b>im Code<\/b>.*Vorgeschlagener Pull Request/);
+  assert.match(textOf(ui.byId('alerts-open')), /TEST Dispatch-Fehler.*Diagnose von OpenCode.*TEST Ursache <b>im Code<\/b>.*Vorschlag auf GitHub suchen/);
   const link = ui.byId('alerts-open').querySelectorAll('a').find((a: any) => a.attributes.href?.includes('4711'));
   assert.equal(link.attributes.href, 'https://github.com/dsactivi-2/StepSales_v2/pulls?q=is%3Apr%20head%3Adiagnose%2F4711');
 

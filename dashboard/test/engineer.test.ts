@@ -1,13 +1,13 @@
 // Ingenieur-Agent OpenCode (#844, ADR-0048). Alle Dienste, Schlüssel und Antworten sind nachgestellt und fiktiv.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, before, beforeEach, mock, test } from 'node:test';
 
 import { TABLES } from '../src/airtable.ts';
-import { diagnosisProblem, EngineerLedger, engineerTracker, ENGINEER_MAX_PER_DAY, handleEngineer, ORDER_ID } from '../src/engineer.ts';
-import { DISPATCH_URL, handleReceiver } from '../src/engineer-receiver.ts';
+import { alertOverdue, diagnosisProblem, EngineerLedger, engineerTracker, ENGINEER_MAX_PER_DAY, handleEngineer, ORDER_ID } from '../src/engineer.ts';
+import { handleReceiver } from '../src/engineer-receiver.ts';
 import { handle, resetStateForTests } from '../src/index.ts';
 import { runWatch } from '../src/watch.ts';
 import { signWebhookBody } from '../src/webhooks.ts';
@@ -18,6 +18,7 @@ import { makeEnv, makeKeys, mockAirtable, type Keys } from './helpers.ts';
 const HOOK_SECRET = 'TEST-HOOK-SECRET-0123456789';
 const BACK_SECRET = 'TEST-TEST-TEST-TEST-TEST';
 const ORIGIN = 'https://vc.example.com';
+const DISPATCH_URL = 'https://api.github.com/repos/dsactivi-2/StepSales_v2/actions/workflows/ingenieur-diagnose.yml/dispatches';
 const MIN = 60_000;
 const DIAGNOSE = 'Der Knoten „Gate“ prüft das Feld nicht; siehe n8n/workflows/src/dispatcher.ts Zeile 120. Nächster Schritt: Test ergänzen.';
 const PATCH = 'diff --git a/n8n/workflows/src/dispatcher.ts b/n8n/workflows/src/dispatcher.ts\n--- a/n8n/workflows/src/dispatcher.ts\n+++ b/n8n/workflows/src/dispatcher.ts\n@@ -1 +1 @@\n-alt\n+neu\n';
@@ -41,9 +42,12 @@ afterEach(() => {
 });
 
 function ledgerOf(stored = new Map<string, unknown>()) {
-  let object = new EngineerLedger({ storage: { get: async (k) => stored.get(k), put: async (k, v) => { stored.set(k, v); } } });
+  // Speicher mit Wartezeit: Ohne die Warteschlange im Durable Object läsen gleichzeitige Aufrufe denselben alten Stand.
+  const wait = () => new Promise((resolve) => { setTimeout(resolve, 1); });
+  const storage = { get: async (k: string) => { await wait(); return stored.get(k); }, put: async (k: string, v: unknown) => { await wait(); stored.set(k, v); } };
+  let object = new EngineerLedger({ storage });
   const orders = () => JSON.parse((stored.get('orders') as string | undefined) ?? '{}') as Record<string, any>;
-  return { orders, restart: () => { object = new EngineerLedger({ storage: { get: async (k) => stored.get(k), put: async (k, v) => { stored.set(k, v); } } }); },
+  return { orders, restart: () => { object = new EngineerLedger({ storage }); },
     binding: { idFromName: (n: string) => n, get: () => ({ fetch: (i: string, init?: RequestInit) => object.fetch(new Request(i, init)) }) } };
 }
 
@@ -116,7 +120,7 @@ function world(over: Record<string, unknown> = {}) {
   };
   return { w, env, book, watch, alerts, runner, model, post, voiceControl, base, later: (ms: number) => { clock = new Date(base.getTime() + ms); return clock; } };
 }
-const errorRow = (id: string, time: string) => ({ id, fields: { Stufe: 'error', Zeit: time, Quelle: 'n8n' } });
+const errorRow = (id: string, time: string, workflow?: string) => ({ id, fields: { Stufe: 'error', Zeit: time, Quelle: 'n8n', ...(workflow && { Workflow: workflow }) } });
 
 test('Testfehler: Webhook, Start nur mit Kennung, Diagnose am Eintrag und Freigabe für den Pull Request', async () => {
   const t = world();
@@ -172,6 +176,8 @@ test('kein Codefehler oder ein Patch mit internen Angaben: Diagnose ja, Pull Req
   assert.equal(patchErlaubt(PATCH, order, id), true);
   const line = (text: string) => PATCH.replace('+neu', `+${text}`);
   for (const bad of ['', line(id), line(t.base.toISOString()), line('kontakt@example.com'), line('+49 30 1234567'), line('recAAAAAAAAAAAAAA'), line('sk-or-TESTTESTTEST'),
+    line('++ kontakt@example.com'), line(`++ ${id}`), line('+49 30–1234567'),
+    line(`// seit ${t.base.toISOString().slice(11, 16)} Uhr`), line(`// seit ${new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' }).format(t.base)} Uhr`),
     PATCH.replaceAll('n8n/workflows/src/dispatcher.ts', '.github/workflows/ci.yml'), PATCH.replaceAll('n8n/workflows/src/dispatcher.ts', '.claude/x'), `${PATCH}Binary files a/x and b/x differ\n`]) {
     assert.equal(patchErlaubt(bad, order, id), false, bad);
   }
@@ -182,7 +188,7 @@ test('ein Absturz und seine Zeile im Fehler-Log sind eine Störung; die Diagnose
   const t = world();
   const time = new Date(t.base.getTime() - 5 * MIN).toISOString();
   t.w.failed = [{ id: '7', workflowId: 'wI', status: 'error', mode: 'webhook', startedAt: time }];
-  t.w.errors = [errorRow('recTESTERR1', time)];
+  t.w.errors = [errorRow('recTESTERR1', time, 'StepSales – Inbound')];
   await t.watch();
   const ids = t.w.dispatches.map((d) => d.body.inputs.auftrag);
   assert.equal(ids.length, 2);
@@ -192,6 +198,49 @@ test('ein Absturz und seine Zeile im Fehler-Log sind eine Störung; die Diagnose
   const claimed = ids[results.findIndex((r) => r.status === 200)];
   assert.equal((await t.post({ op: 'diagnosis', id: claimed, text: DIAGNOSE })).status, 200);
   assert.deepEqual((await t.alerts()).engineer.map((e: any) => [e.entry, e.text]), [['recTESTERR1', DIAGNOSE]]);
+});
+
+test('gleichzeitige Abstürze: jede Zeile zeigt nur die Diagnose ihres Workflows, eine fremde Zeile bleibt eine eigene Störung', async () => {
+  const t = world();
+  const time = t.base.toISOString();
+  const link = 'https://n8n.test/workflow/w';
+  const crash = (id: string, name: string) => ({ id: `wh-${id}-1-f`, key: `crash:${id}`, level: 'error' as const, system: `Workflow: ${name}`, workflow: name, link, time });
+  const row = (id: string, workflow?: string) => ({ id: `wh-z${id}-1-f`, key: `error:rec${id}`, level: 'error' as const, system: 'Fehler-Log (n8n)', link, time, ...(workflow && { workflow }) });
+  await engineerTracker(t.env, t.base)!.open([crash('a', 'A'), crash('b', 'B'), row('a', 'A'), row('b', 'B'), row('c', 'C'), row('d')]);
+  const claim = async (id: string) => (await t.post({ op: 'claim', id })).body.code ?? 'ok';
+  for (const id of ['a', 'b']) {
+    assert.equal(await claim(`wh-${id}-1-f`), 'ok');
+    assert.equal((await t.post({ op: 'diagnosis', id: `wh-${id}-1-f`, text: `${DIAGNOSE} ${id.toUpperCase()}` })).status, 200);
+  }
+  assert.deepEqual([await claim('wh-za-1-f'), await claim('wh-zb-1-f'), await claim('wh-zc-1-f'), await claim('wh-zd-1-f')], ['duplicate', 'duplicate', 'ok', 'limit']);
+  const shown = Object.fromEntries((await t.alerts()).engineer.map((e: any) => [e.entry, e.text?.at(-1) ?? e.state]));
+  assert.deepEqual(shown, { reca: 'A', recb: 'B', recc: 'open', recd: 'skipped' });
+});
+
+test('Auftragsbuch beim Senden nicht erreichbar: Der nächste Lauf trägt die Zustellung nach, Telegram meldet trotzdem einmal', async () => {
+  let down = true;
+  const book = ledgerOf();
+  const t = world({ ENGINEER_LEDGER: { ...book.binding, get: () => { if (down) throw new Error('weg'); return book.binding.get(); } } });
+  t.w.errors = [errorRow('recTESTERR1', t.base.toISOString())];
+  await t.watch();
+  assert.equal(t.w.dispatches.length, 1);
+  assert.deepEqual(book.orders(), {});
+  down = false;
+  for (const minutes of [5, 60, 65]) { t.later(minutes * MIN); await t.watch(); }
+  assert.equal(t.w.dispatches.length, 1);
+  assert.equal(t.w.telegram.filter((m) => m.includes('OpenCode hat nicht geantwortet')).length, 1);
+});
+
+test('viele überfällige Aufträge: je Lauf eine Meldung mit höchstens zehn, jeder Auftrag genau einmal', async () => {
+  const t = world();
+  const ids = Array.from({ length: 25 }, (_, i) => `wh-n${i}-1-f`);
+  const tracker = engineerTracker(t.env, t.base)!;
+  await tracker.open(ids.map((id) => ({ id, key: `service:${id}`, level: 'critical', system: 'TEST', link: 'https://vc.example.com/#alerts' })));
+  await tracker.delivered(ids);
+  const sent: string[] = [];
+  for (const ok of [false, true, true, true, true]) await alertOverdue(t.env, t.later(61 * MIN), async (text) => { if (ok) sent.push(text); return ok; });
+  assert.deepEqual(sent.map((text) => text.match(/wh-n\d+-1-f/g)!.length), [10, 10, 5]);
+  assert.deepEqual(sent.flatMap((text) => text.match(/wh-n\d+-1-f/g)!).sort(), [...ids].sort());
 });
 
 test('Tagesgrenze, dieselbe Störung nach kurzer Entwarnung und vorbei: kein weiterer bezahlter Lauf, kein Telegram', async () => {
@@ -270,13 +319,16 @@ test('Rückweg: nur OpenCode, nur gültig signiert, nur Buchung und Diagnose', a
 
 test('Inhalt der Diagnose: keine Nummern, Mails, Schlüssel, Links; Codeverweise und Zeiten sind erlaubt', () => {
   const pad = (text: string) => `Ursache siehe hier im Text: ${text}`;
-  for (const good of ['dashboard/src/watch.ts Zeile 504 bis 533', 'um 2026-12-29T09:00:00.000Z und am 2026-12-28', 'Version 1.19.6, Fassung 2026-07-28', 'actions/checkout@v7 und\nzweite Zeile', 'HTTP 502 nach 8000 ms (Zeilen 12, 340, 1200)']) {
+  for (const good of ['dashboard/src/watch.ts Zeile 504 bis 533', 'um 2026-12-29T09:00:00.000Z und am 2026-12-28', 'Version 1.19.6, Fassung 2026-07-28', 'actions/checkout@v7 und\nzweite Zeile', 'HTTP 502 nach 8000 ms (Zeilen 12, 340, 1200)',
+    'am 29.12.2026 10:05 auf', 'Seit 01.12.2026 fehlt es', '29.12.2026, 10:05:30 Uhr in Zeile 1200', 'watch.ts:320-325 (518-530)', 'Zeilen 100-150 / 200–250', '2026-12-29 10:05 Zeilen 320-325', 'Paket @types/node.js und @app.route(x)', 'Frist 86400000 ms']) {
     assert.equal(diagnosisProblem(pad(good)), null, good);
   }
   const bad: [unknown, string][] = [
     [7, 'bad_text'], ['kurz', 'bad_length'], ['x'.repeat(2001), 'bad_length'], [pad('a\u202eb'), 'bad_text'], [pad('a\u0000b'), 'bad_text'],
     [pad('https://example.com'), 'link'], [pad('www.example.com'), 'link'], [pad('test@example.com'), 'email'], [pad('test＠example.com'), 'email'],
     [pad('+49 30 1234567'), 'number'], [pad('030/1234567'), 'number'], [pad('(030) 123-45-67'), 'number'], [pad('４９３０１２３４５６７'), 'number'],
+    [pad('030–123–4567'), 'number'], [pad('030·123·4567'), 'number'], [pad('+49-30-1234567'), 'number'], [pad('0176-1234 5678'), 'number'], [pad('176-1234 5678'), 'number'], [pad('29.12.2026 030 1234567'), 'number'],
+    [pad('kontakt (at) example.com'), 'email'], [pad('kontakt @ example.com'), 'email'],
     [pad('sk-or-v1-TESTTEST'), 'key'], [pad('ghp_TESTTESTTEST'), 'key'], [pad('Bearer TESTTESTTEST'), 'key'], [pad('0123456789abcdef0123456789abcdef'), 'key'], [pad('Abcdefgh1234Abcdefgh1234X'), 'key'],
   ];
   for (const [text, code] of bad) assert.equal(diagnosisProblem(text), code, String(text));
@@ -333,4 +385,14 @@ test('Bindung und Migration stehen in wrangler.jsonc; der Empfänger hat keine z
   assert.match(read('wrangler.jsonc'), /"name": "ENGINEER_LEDGER", "class_name": "EngineerLedger"/);
   assert.match(read('wrangler.jsonc'), /"new_sqlite_classes": \["EngineerLedger"\]/);
   assert.match(read('wrangler.engineer.jsonc'), /"workers_dev": false,\n {2}"preview_urls": false/);
+});
+
+test('Workers-Laufzeit: Hauptmodule exportieren nur Handler und Klassen, kein Aufruf nutzt redirect "error"', async () => {
+  // workerd startet sonst nicht („Incorrect type for map entry“).
+  for (const main of [await import('../src/index.ts'), await import('../src/engineer-receiver.ts')]) {
+    for (const [name, value] of Object.entries(main)) assert.ok(typeof value === 'function' || typeof (value as { fetch?: unknown }).fetch === 'function', name);
+  }
+  // Vor compatibility_date 2026-12-22 lehnt workerd „error“ ab, bevor etwas hinausgeht (Cloudflare-Doku, Compatibility flags, geprüft 2026-12-29).
+  const src = new URL('../src/', import.meta.url);
+  for (const name of readdirSync(src).filter((n) => n.endsWith('.ts'))) assert.doesNotMatch(readFileSync(new URL(name, src), 'utf8'), /redirect: 'error'/, name);
 });

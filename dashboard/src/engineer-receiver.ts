@@ -10,7 +10,8 @@
 import { ORDER_ID } from './engineer.ts';
 import { ENGINEER_WEBHOOK_SIGNATURE_HEADER, verifyWebhookSignature } from './webhooks.ts';
 
-export const DISPATCH_URL = 'https://api.github.com/repos/dsactivi-2/StepSales_v2/actions/workflows/ingenieur-diagnose.yml/dispatches';
+// Nicht exportieren: workerd startet ein Hauptmodul nur, wenn es bloß Handler, Funktionen und Klassen exportiert.
+const DISPATCH_URL = 'https://api.github.com/repos/dsactivi-2/StepSales_v2/actions/workflows/ingenieur-diagnose.yml/dispatches';
 const MAX_BODY = 4_000;
 
 export interface ReceiverEnv { ENGINEER_WEBHOOK_SECRET?: string; GITHUB_DISPATCH_TOKEN?: string }
@@ -41,7 +42,7 @@ export async function handleReceiver(request: Request, env: ReceiverEnv, doFetch
   try {
     const response = await doFetch(DISPATCH_URL, {
       method: 'POST',
-      redirect: 'error',
+      redirect: 'manual', // nie folgen: Der Token bleibt bei GitHub, 3xx gilt als Fehler
       headers: {
         Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'Content-Type': 'application/json',
         'User-Agent': 'stepsales-engineer-receiver', 'X-GitHub-Api-Version': '2022-11-28',

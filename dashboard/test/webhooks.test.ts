@@ -135,7 +135,7 @@ test('Testausfall erzeugt nach Bestätigung genau einen signierten Auftrag; Entw
   await s.run(); // zweiter Lauf: bestätigt, genau ein Auftrag
   assert.equal(s.received.requests.length, 1);
   const first = s.received.requests[0];
-  assert.equal(first.redirect, 'error'); // Weiterleitungen würden die Signatur an fremde Hosts tragen
+  assert.equal(first.redirect, 'manual'); // Weiterleitungen würden die Signatur an fremde Hosts tragen
   const header = first.headers.get(ENGINEER_WEBHOOK_SIGNATURE_HEADER);
   assert.ok(header && header.startsWith('t='));
   const signedAt = signatureTime(header);
@@ -173,8 +173,8 @@ test('Fehler-Log error und critical, Entwarnung und kein Fehlertext im Auftrag o
   ];
   await s.run();
   assert.equal(s.received.requests.length, 2);
-  // Die Abfrage verlangt nur Stufe, Zeit und Quelle – keinen Fehlertext.
-  assert.deepEqual(s.world.errorQueries[0].fields, ['Stufe', 'Zeit', 'Quelle']);
+  // Die Abfrage verlangt nur Stufe, Zeit, Quelle und Workflow – keinen Fehlertext.
+  assert.deepEqual(s.world.errorQueries[0].fields, ['Stufe', 'Zeit', 'Quelle', 'Workflow']);
   assert.match(String(s.world.errorQueries[0].filterByFormula), /Stufe.*error.*critical/);
   const orders = s.received.requests.map((r) => payloadOf(r.body));
   assert.deepEqual(orders.map((o) => [o.kind, o.level, o.system, o.time]), [

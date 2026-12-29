@@ -47,10 +47,12 @@ export interface WebhookFault {
   link: string;
   /** Zeitpunkt des Auslösers; fehlt er, zählt der Laufzeitpunkt. */
   time?: string;
+  /** Workflow eines Absturzes oder einer Zeile im Fehler-Log; nur für das Auftragsbuch (#844), nie im Auftrag. */
+  workflow?: string;
 }
 
 /** Aktiver Auftrag für das Auftragsbuch des Ingenieur-Agenten (#844). */
-export interface TrackedOrder extends WebhookFault { id: string }
+export interface TrackedOrder extends WebhookFault { id: string; deliveredAt?: string }
 /** Optionales Auftragsbuch (src/engineer.ts); seine Funktionen werfen nie. */
 export interface WebhookTracker {
   /** Alle aktiven Störungen, vor der Zustellung: Der Empfänger kann sofort nach einem Auftrag fragen. */
@@ -78,6 +80,8 @@ interface ActiveFault {
   level: WebhookLevel;
   system: string;
   link: string;
+  /** Zustellung, falls ein Auftragsbuch läuft: Es bekommt sie so auch nach einem eigenen Ausfall noch (#844). */
+  deliveredAt?: string;
 }
 
 interface PendingDelivery {
@@ -122,7 +126,7 @@ function stateOf(raw: string | null, hour: string): WebhookState {
         if (!item || typeof item !== 'object') continue;
         const a = item as Partial<ActiveFault>;
         if (typeof a.orderId !== 'string' || typeof a.system !== 'string' || typeof a.link !== 'string') continue;
-        active[key] = { orderId: a.orderId, level: levelOf(a.level), system: a.system, link: a.link };
+        active[key] = { orderId: a.orderId, level: levelOf(a.level), system: a.system, link: a.link, ...(typeof a.deliveredAt === 'string' && { deliveredAt: a.deliveredAt }) };
       }
     }
     const pending: PendingDelivery[] = [];
@@ -242,7 +246,7 @@ export async function verifyWebhookSignature(
 // ---- Störungen aus dem Fehler-Log -----------------------------------------------------------------------------
 
 /**
- * Offene Fehler-Einträge der Stufen `error` und `critical` als Störungen. Gelesen werden nur Stufe, Zeit und Quelle;
+ * Offene Fehler-Einträge der Stufen `error` und `critical` als Störungen. Gelesen werden nur Stufe, Zeit, Quelle und Workflow;
  * `Kurztext` und `Meldung` (Fehlertext) werden weder angefragt noch weitergegeben. null = nicht lesbar (dann werden
  * bestehende Fehler-Störungen in diesem Lauf nicht fälschlich als Entwarnung behandelt).
  */
@@ -254,7 +258,7 @@ export async function loadOpenErrorFaults(env: WebhookEnv, doFetch: typeof fetch
       token, baseId: env.AIRTABLE_BASE_ID, apiUrl: env.AIRTABLE_API_URL, spacingMs: 350, fetchImpl: doFetch,
     });
     const result = await client.list(TABLES.errors, 'Fehler-Log (Webhooks)', {
-      fields: ['Stufe', 'Zeit', 'Quelle'],
+      fields: ['Stufe', 'Zeit', 'Quelle', 'Workflow'],
       filterByFormula: "AND(NOT({Erledigt}), OR({Stufe}='error', {Stufe}='critical'))",
       maxPages: 2,
     });
@@ -275,6 +279,7 @@ export async function loadOpenErrorFaults(env: WebhookEnv, doFetch: typeof fetch
         system: quelle ? `Fehler-Log (${quelle})` : 'Fehler-Log',
         link: `https://airtable.com/${env.AIRTABLE_BASE_ID}/${TABLES.errors}/${id}`,
         ...(zeit ? { time: zeit } : {}),
+        ...(typeof fields.Workflow === 'string' && fields.Workflow ? { workflow: fields.Workflow } : {}),
       }];
     });
   } catch (error) {
@@ -416,7 +421,10 @@ async function runEngineerWebhooksUnlocked(
     delete state.active[key];
   }
 
-  await tracker?.open([...current.values()].flatMap((fault) => (state.active[fault.key] ? [{ ...fault, id: state.active[fault.key].orderId }] : [])));
+  await tracker?.open([...current.values()].flatMap((fault) => {
+    const active = state.active[fault.key];
+    return active ? [{ ...fault, id: active.orderId, deliveredAt: active.deliveredAt }] : [];
+  }));
   const deliveredIds: string[] = [];
 
   // Jeden offenen Auftrag in diesem Lauf höchstens einmal versuchen.
@@ -438,7 +446,7 @@ async function runEngineerWebhooksUnlocked(
       const signature = await signWebhookBody(config.secret, body, timestampSec);
       const response = await doFetch(config.url, {
         method: 'POST',
-        redirect: 'error',
+        redirect: 'manual', // nie folgen: Die Signatur bleibt beim Ziel, 3xx gilt als nicht zugestellt
         headers: { 'Content-Type': 'application/json', [ENGINEER_WEBHOOK_SIGNATURE_HEADER]: signature },
         body,
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -466,7 +474,10 @@ async function runEngineerWebhooksUnlocked(
       logEvent('error', { ok: false, id: item.order.id, kind: item.order.kind, system: item.order.system, status, attempt: item.attempts });
     }
   }
-  if (deliveredIds.length) await tracker?.delivered(deliveredIds);
+  if (tracker && deliveredIds.length) {
+    for (const active of Object.values(state.active)) if (deliveredIds.includes(active.orderId)) active.deliveredAt = at;
+    await tracker.delivered(deliveredIds);
+  }
   state.pending = remaining;
   result.pending = state.pending.length;
   // Hinweise auf gescheiterte Zustellungen bleiben begrenzt (höchstens MAX_NOTICES, älteste fallen weg).

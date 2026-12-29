@@ -356,6 +356,7 @@ export async function runWatch(env: WatchEnv, doFetch: typeof fetch, now: Date):
           key: `crash:${w.id}`,
           level: 'error',
           system: `Workflow: ${w.name}`,
+          workflow: w.name,
           time: failedAt,
           link: w.lastFailed && n8nBase
             ? `${n8nBase}/workflow/${w.id}/executions/${w.lastFailed.id}`

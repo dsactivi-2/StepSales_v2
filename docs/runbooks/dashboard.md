@@ -440,7 +440,7 @@ Kontrolle nach dem Deploy:
 
 ### Webhooks bei Störungen (#836)
 
-Der Wächterlauf (alle 5 Minuten) schickt bei Dienstausfällen, Abstürzen, `Fehler-Log`-Einträgen der Stufen `error`/`critical`, Alarm-Workflow-Ausfall und Entwarnung signierte Aufträge an den Ingenieur-Agenten (#844). Vertrag und Inhalt: [`docs/contracts/engineer-webhook.md`](../../docs/contracts/engineer-webhook.md). Ohne die beiden Secrets ist die Zustellung aus (kein KV-, kein Airtable-Zugriff). Sind beide gesetzt, liest der Wächterlauf zusätzlich offene `error`/`critical`-Einträge im `Fehler-Log` (nur `Stufe`, `Zeit`, `Quelle`, höchstens 2 Seiten à 100) und legt den Zustand im KV `WATCH_STATE` unter `engineer_webhooks` ab.
+Der Wächterlauf (alle 5 Minuten) schickt bei Dienstausfällen, Abstürzen, `Fehler-Log`-Einträgen der Stufen `error`/`critical`, Alarm-Workflow-Ausfall und Entwarnung signierte Aufträge an den Ingenieur-Agenten (#844). Vertrag und Inhalt: [`docs/contracts/engineer-webhook.md`](../../docs/contracts/engineer-webhook.md). Ohne die beiden Secrets ist die Zustellung aus (kein KV-, kein Airtable-Zugriff). Sind beide gesetzt, liest der Wächterlauf zusätzlich offene `error`/`critical`-Einträge im `Fehler-Log` (nur `Stufe`, `Zeit`, `Quelle`, `Workflow`, höchstens 2 Seiten à 100) und legt den Zustand im KV `WATCH_STATE` unter `engineer_webhooks` ab.
 
 Einrichten (Owner, einmalig; derselbe Secret-Wert steht beim Empfänger):
 
@@ -500,6 +500,7 @@ Stand 2026-12-29: nur Quelltext, **nicht deployt und nicht eingerichtet**. Ablau
 | Telegram „Webhook-Auftrag nicht zugestellt“ | Workers-Logs des Empfängers, `engineer_receiver`: `signature` = Secrets verschieden, `github_401`/`github_403` = Token abgelaufen oder ohne Recht, `github_404` = Workflow nicht auf `main` |
 | Lauf rot, „Buchung nicht angenommen“ oder „Diagnose nicht angenommen“ | Workers-Logs des Dashboards, `engineer`: `code` nennt den Grund (zum Beispiel `forbidden`, `signature`, `number`) |
 | Lauf grün, aber „nicht eingerichtet“ | ein GitHub-Secret aus Schritt 5 fehlt |
+| Link am Eintrag findet keinen PR | Job „vorschlagen“ im Lauf ansehen: noch nicht fertig, `OPENCODE_PUSH_TOKEN` abgelaufen oder „Keine erlaubte Änderung“ |
 | Modelllauf gescheitert | Guthaben und Limit bei OpenRouter prüfen; der Grund steht absichtlich nicht im Protokoll |
 
 **Abschalten:** `npx wrangler secret delete ENGINEER_DIAGNOSIS_SECRET` (keine Buchung, also kein Modelllauf mehr) und die beiden Webhook-Secrets löschen. Für ganz aus auch GitHub-Token und Service-Token widerrufen. Die Bindung `ENGINEER_LEDGER` bleibt.

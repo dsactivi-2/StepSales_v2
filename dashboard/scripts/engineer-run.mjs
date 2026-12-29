@@ -73,7 +73,7 @@ Regeln:
 
 Deine letzte Nachricht ist genau ein JSON-Objekt ohne weiteren Text:
 {"diagnose": "Ursache, Beleg mit Datei und Zeile, nächster Schritt; Deutsch, höchstens 1500 Zeichen", "codefehler": true oder false}
-Die Diagnose enthält keine Links, Telefonnummern, E-Mail-Adressen, Schlüssel oder Commit-Hashes; sonst wird sie abgelehnt.
+Die Diagnose enthält keine Links, Telefonnummern, E-Mail-Adressen, Schlüssel oder Commit-Hashes und keine langen Zahlen; sonst wird sie abgelehnt. Mehrere Zeilennummern mit Komma trennen.
 
 # Daten
 
@@ -104,11 +104,15 @@ export function antwort(jsonl) {
 export function patchErlaubt(patch, auftrag, id) {
   if (!patch.trim() || patch.length > MAX_PATCH || /^(?:GIT binary patch|Binary files )/m.test(patch)) return false;
   if (/^(?:diff --git|---|\+\+\+|rename to|copy to).*\s(?:"?[ab]\/)?"?\.(?:github|claude|git)\//m.test(patch)) return false;
-  // Alles prüfen, was neu öffentlich wird: neue Zeilen und Dateinamen.
-  const added = patch.split('\n').filter((line) => /^(?:\+|diff --git|rename to|copy to)/.test(line) && !/^\+\+\+ /.test(line)).map((line) => line.replace(/^\+/, '')).join('\n');
+  // Alles prüfen, was neu öffentlich wird: neue Zeilen und Dateinamen, auch Zeilen, die wie ein Dateikopf („+++ “) aussehen.
+  const added = patch.split('\n').filter((line) => /^(?:\+|diff --git|rename to|copy to)/.test(line)).map((line) => line.replace(/^\+/, '')).join('\n');
   if (sensitiveContent(added) || added.includes(id) || /\b(?:rec|app|tbl|fld|usr)[A-Za-z0-9]{14}\b/.test(added)) return false;
   const times = auftrag.slice(auftrag.lastIndexOf('# Daten')).match(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/g) ?? [];
-  return !times.some((time) => added.includes(time) || added.includes(time.replace('T', ' ')));
+  // Auch als bloße Uhrzeit, in UTC und in Berliner Zeit („seit 11:05 Uhr“); ISO-Zeiten anderer Tage bleiben erlaubt.
+  const berlin = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' });
+  const clocks = new Set(times.flatMap((time) => [time.slice(11), berlin.format(new Date(`${time}Z`))]));
+  return !times.some((time) => added.includes(time) || added.includes(time.replace('T', ' ')))
+    && ![...added.matchAll(/(?<![T\d:])\d{2}:\d{2}(?!:?\d)/g)].some(([clock]) => clocks.has(clock));
 }
 
 export async function senden(env, doFetch = fetch) {
