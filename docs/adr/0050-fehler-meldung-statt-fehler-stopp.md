@@ -1,4 +1,4 @@
-# ADR-0049: Fehler-Meldung für „Zahlung“ statt Fehler-Stopp
+# ADR-0050: Fehler-Meldung für „Zahlung“ statt Fehler-Stopp
 
 - **Status:** Akzeptiert für die Entscheidung von Denis (2026-12-29, #895); Quelltext im Repo (#1009), Umstellung in n8n offen
 - **Datum:** 2026-12-29

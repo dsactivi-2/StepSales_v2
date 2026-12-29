@@ -111,6 +111,7 @@ Wichtig am Bild:
 | n8n „Zahlung“ | Stripe | HTTP auf die Stripe-API | Kunde, Rechnung, Positionen, Versand | [`zahlung.md`](../contracts/zahlung.md) |
 | Stripe | n8n „Zahlung“ | `POST /webhook/stepsales-stripe` | Ereignis `invoice.paid` | [`zahlung.md`](../contracts/zahlung.md) |
 | Kunde | n8n „Nach Zahlung“ | Formular `/form/stepsales-angaben?token=…` | Angaben für die Veröffentlichung | [03 Workflows](03-workflows.md#nach-zahlung) |
+| Kunde über den Worker der Website | n8n „Angaben-Formular“ (#180, nur Quelltext, aus) | `POST /webhook/stepsales-angaben-eingang` mit eigenem Secret | Angaben für die Veröffentlichung, eigenes Formular | [`angaben-formular.md`](../runbooks/angaben-formular.md) |
 | n8n Lead-Workflows | TheirStack, Apify | HTTP bzw. Apify-Node | Stellenanzeigen abrufen | [03 Workflows](03-workflows.md#lead-beschaffung) |
 | Dashboard | Airtable, LiveKit, n8n, Apify, Stripe | HTTP, lesend; schreibend nur nach Airtable über `POST /api/control` | Zahlen und Live-Zustand anzeigen, Schalter der Karte „Steuerung“ | [`dashboard/README.md`](../../dashboard/README.md), [`dashboard.md`](../runbooks/dashboard.md) |
 

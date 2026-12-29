@@ -170,6 +170,35 @@ a:hover .arrow { transform: translateX(4px); }
 .legal address { font-style: normal; }
 .legal .stand { margin-top: 3rem; color: var(--muted); font-size: 0.92rem; }
 
+/* Formular nach dem Kauf (/angaben) */
+[hidden] { display: none !important; }
+.form { margin-top: 2.5rem; }
+.feld { border: 0; margin: 0 0 1.9rem; padding: 0; min-width: 0; }
+.feld .frage { display: block; padding: 0; margin-bottom: 0.4rem; font-weight: 600; }
+.feld .frei { font-weight: 400; color: var(--muted); }
+.feld .hilfe { margin-bottom: 0.5rem; color: var(--muted); font-size: 0.95rem; }
+.feld input[type="text"], .feld input[type="email"], .feld input[type="tel"], .feld input[type="url"], .feld select, .feld textarea {
+  display: block; width: 100%; min-height: 3rem; padding: 0.7rem 0.85rem;
+  border: 1px solid #76809a; border-radius: 0.4rem; background: var(--paper); color: var(--ink); font: inherit;
+}
+.feld textarea { min-height: 11rem; resize: vertical; }
+.feld [aria-invalid="true"], .feld input[aria-invalid="true"], .feld input[type="file"][aria-invalid="true"] + .btn-datei { border-color: #b3261e; box-shadow: 0 0 0 1px #b3261e; }
+.wahl { display: flex; align-items: flex-start; gap: 0.7rem; padding: 0.6rem 0; cursor: pointer; }
+.wahl input { flex: none; width: 1.35rem; height: 1.35rem; margin: 0.15rem 0 0; accent-color: var(--link); }
+.datei { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.datei input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.btn-datei { padding: 0.7rem 1rem; border: 1px solid #76809a; border-radius: 0.4rem; font-weight: 600; cursor: pointer; }
+.datei input:focus-visible + .btn-datei { outline: 3px solid var(--accent); outline-offset: 3px; }
+.datei button { border: 0; padding: 0.7rem 0; background: none; color: var(--link); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.dateiname { overflow-wrap: anywhere; color: var(--muted); }
+.fehler { color: #b3261e; font-weight: 600; }
+.feld .fehler { margin-top: 0.4rem; }
+.uebersicht { margin-bottom: 2rem; padding: 1rem 1.25rem; border: 2px solid #b3261e; border-radius: 0.4rem; }
+.uebersicht a { color: #b3261e; }
+button.btn { cursor: pointer; font-family: inherit; }
+button.btn:disabled { background: var(--muted); box-shadow: none; cursor: default; }
+#meldung { margin-top: 1rem; }
+
 /* Fuß */
 .foot { border-top: 1px solid var(--line); padding-block: 2.5rem; color: var(--muted); }
 .foot .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 2rem; justify-content: space-between; }

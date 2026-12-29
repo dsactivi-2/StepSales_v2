@@ -50,6 +50,7 @@
 | [Vorschlag umsetzen](#vorschlag-umsetzen) | `vorschlag-umsetzen.ts` (seit #205) | Zeitplan, von Hand | Lead-Beschaffung |
 | [Leads aus Firmen](#leads-aus-firmen) | `leads-aus-firmen.ts` | von Hand | Lead-Beschaffung |
 | [Kampagnen-Import](#kampagnen-import) | `kampagnen-import.ts` (seit #245, aktiv seit 2026-12-25) | Webhook | Kampagnen anlegen |
+| Angaben-Formular ([Runbook](../runbooks/angaben-formular.md)) | `angaben-formular.ts` (seit #180, nur Quelltext) | Webhook | Nach der Zahlung: Eingang des eigenen Formulars |
 | Transkript ablegen ([Runbook](../runbooks/transkripte.md)) | `transkript-ablegen.ts` (seit #483, in n8n seit 2026-12-16, inaktiv) | Webhook | Gesprächsende: Transkript nach R2 |
 
 Wer wen als Sub-Workflow aufruft:
@@ -246,8 +247,10 @@ Die Echtheit des Webhooks prüft der Workflow zweifach: zuerst die Signatur von 
 | **Eingaben** | Zeitplan: bezahlte `Zahlungen`, `Einreichungen`, Leads im Status `paid` oder `onboarding_pending`, Follow-ups des Rechnungsversands (für die Mail-Adresse), aktive Fragen der `Abfrageliste`. Formular: der Token aus dem Link und die Antworten |
 | **Ausgaben** | Zeitplan: neue `Einreichungen` mit Token, Lead auf `onboarding_pending`, Mail `post_sale_request` mit dem Formular-Link, eine Erinnerung nach `onboarding_reminder_days`, eine Warnung im `Fehler-Log` nach `onboarding_warn_days`. Seit #523 auch im `Fehler-Log`: Mail blockiert oder gescheitert, Lead zur Einreichung fehlt, „eingereicht“ seit `onboarding_publish_warn_days` Tagen ohne Veröffentlichung, Telegram-Aufgabe gescheitert. Steht eine Einreichung auf „veröffentlicht“ (setzt das Team von Hand), geht die Mail `published_confirmation` raus und der Lead wird `fulfilled`. Formular: Antworten und Dateien in `Einreichungen`, Aufgabe per Telegram ans Team |
 | **Fehlerfall** | Ungültiger oder unbekannter Token: eine Hinweisseite statt des Formulars, nichts geschrieben. Ist die Einreichung beim Absenden nicht mehr „offen“ (zweiter Tab), kommt ebenfalls ein Hinweis, und nichts wird überschrieben. Solange eine aktive Frage `Platzhalter` ist, gibt es kein Onboarding für echte Leads (Regel 15 in `schema.md`). Vor dem Speichern merkt der Lauf die Einreichung in `Antworten` fünf Sekunden lang vor (`Wird gespeichert · <Zeit> · <Ausführung>`); nur die Vormerkung, die danach noch steht, speichert ihre Antworten. Eine Vormerkung gilt zwei Minuten, danach gilt ihr Lauf als abgebrochen. Scheitert „Save answers“ endgültig, wird die eigene Vormerkung freigegeben und der Kunde kann sofort erneut absenden. Airtable kennt kein bedingtes Update/Compare-and-Swap; bei stark verzögerten parallelen Absendungen bleibt ein theoretisches Restfenster. Das ist bewusst hingenommen (Graphify P1, Owner-Ausnahme nach AGENTS.md §4 in PR #848). Praktisch kann das so aussehen: Antworten wirken unvollständig, vermischt oder weichen von der Absendung des Kunden ab, der Kunde sah trotzdem die Dankesseite, oder die Telegram-Aufgabe kam doppelt bzw. mit anderem Stand. Für die Einordnung und den Umgang: [`docs/handbuch/05-fehlerfaelle.md`](../handbuch/05-fehlerfaelle.md), Abschnitt „Formular nach der Zahlung“. Fehler bei Mail, Datei-Upload oder Telegram brechen den Lauf nicht ab; Mail- und Telegram-Fehler stehen seit #523 im `Fehler-Log`, seit #639 auch Dateien, die nicht in Airtable ankommen (größer als 5 MB oder Upload gescheitert; Anzahl und Grund, kein Dateiname) |
-| **Config** | `angaben_form_url`, `onboarding_reminder_days`, `onboarding_warn_days`, `onboarding_publish_warn_days`, `telegram_chat_id` |
+| **Config** | `angaben_formular_neu` (bis #180 `angaben_form_url`), `onboarding_reminder_days`, `onboarding_warn_days`, `onboarding_publish_warn_days`, `telegram_chat_id` |
 | **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Alerts (Telegram)“ |
+
+Mit `Config.angaben_formular_neu` = `true` führt der Link in der Mail auf das eigene Formular `https://stepsales.net/angaben`, und das n8n-Formular zeigt nur noch die neue Adresse (#180, nur Quelltext, aus): [Runbook](../runbooks/angaben-formular.md), [ADR-0049](../adr/0049-eigenes-formular-nach-dem-kauf.md).
 
 Entscheidung: [ADR-0018](../adr/0018-rechnung-zahlung-und-onboarding.md).
 
@@ -420,8 +423,9 @@ Ermittelt mit derselben Suche wie in [`agent/tests/test_config_keys.py`](../../a
 | Alert | 12 | `alert_max_items`, `alarm_email`, `absender_adresse`, `telegram_chat_id`, `dashboard_url`, `dial_enabled`; seit #536 `dispatcher_last_run`, `timezone`, `call_days`, `sperrtage`, `call_window_start`, `call_window_end` |
 | Inbound | 7 | `timezone`, `inbound_hold_minutes`, `test_mode`, `agent_persona`, `firma_name`; seit #360 `hormones_enabled`; seit #640 `max_call_seconds` |
 | Lead-Quellen (TheirStack) | 6 | `scraping_enabled`, `scraping_schreiben`, `scraping_zeitplan_stunde`, `scraping_zeitplan_wochentag`, `theirstack_usd_je_credit` (seit #217), `theirstack_original_url` (#306) |
-| Nach Zahlung | 5 | `angaben_form_url`, `onboarding_reminder_days`, `onboarding_warn_days`, `onboarding_publish_warn_days`, `telegram_chat_id` |
+| Nach Zahlung | 5 | `angaben_formular_neu` (bis #180 `angaben_form_url`), `onboarding_reminder_days`, `onboarding_warn_days`, `onboarding_publish_warn_days`, `telegram_chat_id` |
 | TheirStack-Import | 5 | `theirstack_min_credits`, `theirstack_max_tage_ohne_ereignis`, `theirstack_puffer_tage`, `theirstack_webhook_id` (seit #258), `theirstack_original_url` (#306) |
+| Angaben-Formular | 2 | `angaben_formular_neu`, `telegram_chat_id` (seit #180) |
 | Fehler-Stopp | 3 | `dial_enabled`, `alarm_email`, `absender_adresse` |
 | Löschfrist Leads | 3 | `loeschfrist_nicht_kunde_monate`, `loeschfrist_nicht_kunde_ab`, `loeschung_aktiv` |
 | Vorschlag umsetzen | 3 | `suchbegriffe_automatik_aktiv`, `suchbegriffe_max_aenderungen_monat`, `suchbegriffe_max_je_regel` (seit #205) |
