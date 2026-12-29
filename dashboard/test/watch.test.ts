@@ -555,6 +555,30 @@ test('Erinnerung: Wächter-Eintrag zählt auch nach der Erholung, erledigt nicht
   assert.equal(world.messages.length, 1);
 });
 
+test('Erinnerung: kurz vor dem Senden erledigt, also keine Meldung mehr', async () => {
+  const { world, env, run, advance, watchData } = setup();
+  world.n8n = 502;
+  await run();
+  await run(); // gemeldet, Eintrag offen
+  const [incident] = await watchData();
+  world.messages.length = 0;
+  advance(4 * HOUR);
+  const store = env.WATCH_STATE;
+  let resolved = false;
+  env.WATCH_STATE = {
+    ...store,
+    get: async (key) => {
+      if (key === 'reminder' && !resolved) {
+        resolved = true;
+        await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'resolve' }, store, 'denis@example.com', new Date(START + 5 * HOUR));
+      }
+      return store.get(key);
+    },
+  };
+  await run();
+  assert.deepEqual([resolved, world.messages], [true, []]);
+});
+
 for (const nth of [1, 2]) test(`Erledigen mitten im Wächterlauf, beim ${nth}. Lesen der Liste: der Eintrag kommt nicht zurück (#895)`, async () => {
   const { world, env, run, watchData } = setup();
   world.n8n = 502;

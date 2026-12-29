@@ -316,7 +316,7 @@ async function saveOpenIds(store: WatchStore, ids: string[]): Promise<void> {
  * error und critical aus dem Fehler-Log. Die Zeit wird erst nach der Zustellung gemerkt: Fällt Telegram aus, versucht
  * es der nächste Lauf erneut. Airtable wird nur gelesen, und nur wenn eine Erinnerung fällig ist.
  */
-async function remind(env: WatchEnv, doFetch: typeof fetch, now: Date, open: WatchIncident[]): Promise<void> {
+async function remind(env: WatchEnv, doFetch: typeof fetch, now: Date, incidents: WatchIncident[]): Promise<void> {
   if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) return;
   const at = now.toISOString();
   const hour = Number.parseInt(berlin(at, { hour: '2-digit', hourCycle: 'h23' }), 10);
@@ -325,6 +325,8 @@ async function remind(env: WatchEnv, doFetch: typeof fetch, now: Date, open: Wat
   if (last && now.getTime() - Date.parse(last) < REMINDER_HOURS * 3_600_000) return;
   const log = await readOpenErrors(env as unknown as WebhookEnv, doFetch);
   const faults = log?.faults ?? [];
+  // Webhooks und Abfrage davor dauern: Wer inzwischen einen Eintrag erledigt hat, wird nicht mehr erinnert.
+  const open = (await mergeIncidentActions(env.WATCH_STATE, incidents)).filter((i) => !i.resolvedAt);
   // Nicht lesbar und sonst nichts offen: nichts merken, der nächste Lauf fragt erneut.
   if (!log && !open.length) return;
   const total = open.length + faults.length;
