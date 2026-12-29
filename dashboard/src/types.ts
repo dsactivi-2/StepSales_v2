@@ -403,6 +403,16 @@ export interface AlertsExtra {
   truncated: string[];
 }
 
+/** Offene wichtige Fehler für den Hinweis auf jeder Seite (#895). */
+export interface OpenAlarms {
+  critical: number;
+  error: number;
+  /** Nicht erledigte Wächter-Einträge; null = Speicher nicht lesbar. */
+  watch: number | null;
+  /** Das Fehler-Log ist abgeschnitten: Es sind mindestens so viele. */
+  partial: boolean;
+}
+
 /** Minimaler KV-Speicher wie WATCH_STATE (Cloudflare KV); Tests setzen einen eigenen ein. */
 export interface WatchStore {
   get(key: string): Promise<string | null>;

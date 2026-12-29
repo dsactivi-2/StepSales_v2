@@ -130,6 +130,7 @@ async function loadPage(page) {
   state.fetchError = '';
   view.problem = null;
   let response = null;
+  let alarmsMissing = false;
   try {
     if (page === 'leads' && view.query.q && typeof postLeadSearch === 'function') response = await postLeadSearch(pageUrl(page), view.query.q);
     else response = await fetch(pageUrl(page), { redirect: 'manual', cache: 'no-store' });
@@ -147,6 +148,7 @@ async function loadPage(page) {
     if (!data || typeof data !== 'object') data = {};
     if (data.viewer) state.viewer = data.viewer;
     const complete = data.page === page;
+    alarmsMissing = !takeAlarms(data) && complete;
     if (complete) view.data[page] = data;
     // Wurde inzwischen die Seite gewechselt, bleibt die Antwort gespeichert; die neue Seite lädt selbst.
     if (view.page === page) {
@@ -167,6 +169,7 @@ async function loadPage(page) {
   setText('viewer', state.viewer ? t('app.viewer', { email: state.viewer }) : '');
   box.classList.remove('loading');
   $('refresh').disabled = false;
+  if (alarmsMissing) await refreshAlarms();
 }
 
 // --- Helfer ----------------------------------------------------------------
