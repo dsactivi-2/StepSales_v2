@@ -370,3 +370,17 @@ test('Ausfall der Quelle: nur ein Code; ein älterer Stand ist als alt gekennzei
   resetStateForTests();
   assert.deepEqual((await setup({ AIRTABLE_TOKEN: '' }).call('campaigns')).json.result.structuredContent, { error: 'not_configured' });
 });
+
+test('Mehr als 100 Kampagnen: die Liste ist als gekürzt gekennzeichnet; aus dem Zwischenspeicher stimmt generatedAt', async () => {
+  const t = setup({}, (data) => {
+    const [first] = data[TABLES.campaigns][0];
+    data[TABLES.campaigns] = [0, 1].map((page) => Array.from({ length: page ? 1 : 100 }, (_, i) => ({ ...first, id: `recK${page}${String(i).padStart(12, '0')}` })));
+  });
+  const read = async () => (await t.call('campaigns')).json.result.structuredContent;
+  const first = await read();
+  assert.deepEqual([first.total, first.campaigns.length, first.truncated], [101, 100, true]);
+  t.later(60_000);
+  const second = await read();
+  assert.equal(second.dataAt, first.dataAt);
+  assert.equal(second.generatedAt, new Date(NOW.getTime() + 60_000).toISOString());
+});
