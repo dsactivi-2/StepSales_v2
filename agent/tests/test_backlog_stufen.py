@@ -47,6 +47,12 @@ def test_issue_returns_to_its_stage_when_opencode_cannot_be_started(tmp_path: Pa
     assert "run opencode.yml --field issue=16" in lines
 
 
+def test_workflow_dispatch_rueckt_nach_wenn_ein_teil_pr_jetzt_dran_entfernt_hat() -> None:
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert "  workflow_dispatch:\n" in text
+    assert "github.event_name == 'workflow_dispatch'" in text
+
+
 @pytest.mark.parametrize(
     ("open_issues", "edited"),
     [
