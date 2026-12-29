@@ -41,6 +41,15 @@ lk sip inbound list; lk sip dispatch list
 - `allowed_numbers` lässt bis zum Pilot nur Testnummern durch. Zusätzlich lehnt der Agent jede Nummer außerhalb von `STEPSALES_INBOUND_TEST_NUMBERS` ab (`main.py`, `inbound_allowed`). Für den Pilot `allowed_numbers` entfernen.
 - `agent_name` muss `stepsales-inbound` sein (geprüft in `agent/tests/test_sip_templates.py`).
 
+**Höchstdauer eingehender Anrufe (#911, nicht ausgeführt, nur nach „bestätige“).** Ausgehend gibt der Agent LiveKit bei jedem Anruf eine Grenze mit. Eingehend geht das nur am Trunk: Feld `max_call_duration` ([SIP-API](https://docs.livekit.io/reference/telephony/sip-api/), gelesen am 2026-12-29). Ohne Wert gilt die Obergrenze des SIP-Dienstes. Der eigene Wächter des Agents (`_limit_duration`) bleibt und muss zuerst greifen.
+
+1. Wert festlegen: größte erlaubte Gesprächsgrenze + 90 Sekunden Abschluss + 180 Sekunden Reserve. Bei `Config.max_call_seconds` = 600 sind das 870 Sekunden. Wer `Config.max_call_seconds` erhöht, muss den Trunk mitziehen; mit 2070 Sekunden passt jeder erlaubte Wert (höchstens 1800).
+2. `lk sip inbound update` (CLI 3.0.2) hat dafür keinen eigenen Schalter, nur den Weg über eine JSON-Datei. Die Datei **ersetzt den ganzen Trunk**. Deshalb zuerst mit `lk sip inbound list --json` den heutigen Stand sichern und alle Felder übernehmen, auch `allowed_numbers`, sonst fällt die Sperre auf Testnummern weg.
+3. In der Datei `"max_call_duration": "870s"` ergänzen, `lk sip inbound update --id <INBOUND_TRUNK_ID> <Datei>`, danach mit `lk sip inbound list --json` alle Felder vergleichen.
+4. Testanruf von einer Testnummer: Das Gespräch endet weiter über die Verabschiedung der Agentin, nicht durch LiveKit.
+
+Rücknahme: die gesicherte Fassung mit demselben Befehl zurückspielen.
+
 ## 3. Deployments umstellen (nur nach „bestätige“)
 
 **Outbound `stepsales-gptlive`** (`agent/livekit.toml`): Secret `STEPSALES_WEB_TEST` entfernen, `LIVEKIT_SIP_OUTBOUND_TRUNK_ID=ST_…` setzen. Beide zusammen sind verboten (`config.py`), der Agent startet sonst nicht.
@@ -68,14 +77,22 @@ Danach `dial_enabled` wieder `false`.
 
 ## 6. Eigene Nummer je Kampagne (#243)
 
-Stand 2026-12-25: nur Quelltext. **Nicht geprüft:** ob sipgate und FusionPBX mehrere Nummern auf einem Trunk tragen. Jeder Schritt am Live-System braucht ein eigenes „bestätige“.
+Stand 2026-12-28: Quelltext und Doku auf `main` (PR #822), nichts live; die Airtable-Felder `Rufnummer` und `SIP-Trunk` sind noch nicht angelegt. Jeder Schritt am Live-System braucht ein eigenes „bestätige“.
+
+**Mehrere Nummern über einen Trunk (offizielle Doku, gelesen 2026-12-28):**
+
+- **sipgate:** Ein SIP-Trunk kann mehrere Rufnummern führen; die Nummern werden dem Trunk zugewiesen. Ausgehend muss die Absenderrufnummer eine der Nummern am sipgate-Trunking-Konto sein und im E.164-Format als `P-Preferred-Identity` (alternativ als Displayname des `FROM`-Headers) übergeben werden. Eingehend signalisiert sipgate die volle gewählte E.164-Nummer in der Request-URI. Quellen: [Was ist sipgate trunking?](https://help.sipgate.de/trunking), [Absenderrufnummer](https://help.sipgate.de/trunking/wie-setze-ich-bei-sipgate-trunking-die-absenderrufnummer), [Asterisk-Konfiguration](https://help.sipgate.de/trunking/wie-konfiguriere-ich-asterisk-fuer-sipgate-trunking), [FreePBX-Anleitung](https://teamhelp.sipgate.co.uk/integrations-and-connections/hardware-and-software/freepbx-configuration-sipgate-sip-trunking) („More than one phone number can be used with a single SIP Trunk.“).
+- **FusionPBX:** Ein Gateway verbindet zu einem Anbieter. Eingehende Rufe werden je Zielrufnummer (DID/DDI/DNIS) über eine eigene Inbound-Route geführt; mehrere Nummern brauchen daher kein eigenes Gateway je Nummer. Ausgehende Rufe gehen über Outbound-Routen an das Gateway; die Doku nennt `effective_caller_id_number` in der Route sowie `Caller ID In From` und `Sip CID Type` (`none`, `pid`, `rpid`) am Gateway. Quellen: [Gateways](https://docs.fusionpbx.com/en/latest/accounts/gateways.html), [Destinations](https://docs.fusionpbx.com/en/latest/dialplan/destinations.html), [Inbound Routes](https://docs.fusionpbx.com/en/latest/dialplan/inbound_routes.html), [Outbound Routes](https://docs.fusionpbx.com/en/latest/dialplan/outbound_routes.html), [Dialplan Details](https://docs.fusionpbx.com/en/latest/dialplan/dialplan_details.html).
+- **LiveKit:** Outbound- und Inbound-Trunk führen je eine Liste `numbers`; der Agent setzt ausgehend `sip_number` und liest eingehend `sip.trunkPhoneNumber` (die angerufene Nummer). Quellen: [SIP outbound trunk](https://docs.livekit.io/telephony/making-calls/outbound-trunk/), [SIP inbound trunk](https://docs.livekit.io/telephony/accepting-calls/inbound-trunk/), [SIP participant attributes](https://docs.livekit.io/reference/telephony/sip-participant/).
+
+Beim Live-Test zu prüfen bleibt, ob die bestehende FusionPBX-Outbound-Route die von LiveKit gesetzte Nummer tatsächlich als sipgate-taugliche Absenderkennung weiterreicht; die Doku nennt die Einstellmöglichkeiten, nicht die bestehende Konfiguration. Mehrere Kampagnen dürfen dieselbe `SIP-Trunk`-ID tragen, wenn der Trunk mehrere Nummern führt; eingehend entscheidet `Rufnummer`.
 
 Reihenfolge beim ersten Mal (eine spätere Nummer beginnt bei 4):
 
 1. Airtable: in `Kampagnen` die Textfelder `Rufnummer` und `SIP-Trunk` anlegen, echte Feld-IDs in `airtable/schema.json` eintragen. Vorher keinen Schritt danach: Airtable lehnt eine Abfrage mit unbekanntem Feld ab, der Dispatcher und die Kampagnen in Voice Control fielen aus.
 2. Beide Agents deployen ([`deploy.md`](deploy.md)). Ein älterer Outbound-Agent würde die eigene Nummer übergehen und mit der gemeinsamen wählen.
 3. „Dispatcher“, „Inbound“ und „Tagesbericht“ nach n8n übernehmen, dann das Dashboard deployen.
-4. sipgate: Nummer als Absendernummer freischalten. FusionPBX: Die Outbound-Route muss die Nummer durchreichen, die LiveKit schickt, statt fest die Berliner Nummer zu setzen; die Inbound-Route der neuen Nummer geht an dieselbe SIP-URI von LiveKit.
+4. sipgate: die neue Nummer im Konto dem vorhandenen Trunk zuweisen (Trunking → Trunk → Rufnummer zuweisen). FusionPBX: Das Gateway zu sipgate bleibt; für die neue Nummer eine eigene Inbound-Route anlegen (Zielnummer = DID, Ziel = dieselbe SIP-URI von LiveKit). Die Outbound-Route muss die Nummer durchreichen, die LiveKit schickt, statt fest die Berliner Nummer zu setzen; dafür `Caller ID In From` und `Sip CID Type` prüfen.
 5. LiveKit: Outbound-Trunk mit der neuen Nummer in `numbers` anlegen (Abschnitt 1) oder sie beim vorhandenen Trunk ergänzen; beides trägt der Agent. Die Nummer zusätzlich in `numbers` des Inbound-Trunks aufnehmen (`lk sip inbound update`).
 6. Airtable: `Rufnummer` (`+49…`, ohne Leerzeichen) und `SIP-Trunk` (`ST_…`) an der Kampagne eintragen. Nur eines davon: Die Kampagne wählt nicht, und der Tagesbericht meldet „Kampagne ungültig“.
 

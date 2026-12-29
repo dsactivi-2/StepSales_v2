@@ -46,6 +46,39 @@
       "groupName": "Python dependencies"
     },
     {
+      "description": "Python runtime updates (requires-python) require approval in the Dependency Dashboard and stay out of the grouped Python dependencies PR.",
+      "matchManagers": [
+        "pep621"
+      ],
+      "matchDepTypes": [
+        "requires-python"
+      ],
+      "dependencyDashboardApproval": true,
+      "groupName": "Python runtime"
+    },
+    {
+      "description": "Non-major LiveKit Agent SDK updates require approval in the Dependency Dashboard and get their own PR instead of the grouped Python dependencies PR.",
+      "matchManagers": [
+        "pep621"
+      ],
+      "matchDepNames": [
+        "livekit-agents",
+        "livekit-plugins-openai",
+        "livekit-api"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "pinDigest",
+        "digest",
+        "bump",
+        "lockfileUpdate"
+      ],
+      "dependencyDashboardApproval": true,
+      "groupName": "LiveKit Agent SDK"
+    },
+    {
       "description": "Group related non-major npm updates of dashboard and n8n workflow tests in one pull request.",
       "matchManagers": [
         "npm"

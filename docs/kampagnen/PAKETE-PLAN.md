@@ -69,7 +69,7 @@ Das Paket hat den Aufbau, den die Claude-Doku heute beschreibt: Manifest unter `
 | [`docs/adr/`](../adr/README.md) | Entscheidungen, darunter ADR-0028 (Kampagnen), ADR-0029 (Verwaltung), ADR-0030 (TheirStack) | Begründungen; ersetzt den Verweis auf das Projekt-Dokument |
 | [`AGENTS.md`](../../AGENTS.md) | Arbeitsregeln, Freigaben, fachliche Leitplanken | gilt vor jedem Skill |
 
-Wichtig für die Ehrlichkeit der Pakete: Laut [`docs/technik/06-kampagnen.md`](../technik/06-kampagnen.md) ist der Kampagnen-Teil am 2026-12-10 **nur Quelltext**. Er ist nicht nach n8n übernommen und nicht deployt (Tickets #281, #283). Ein Paket darf einem Kollegen deshalb nicht den Eindruck geben, eine neue Kampagne würde heute schon gewählt.
+Wichtig für die Ehrlichkeit der Pakete: Laut [`docs/technik/06-kampagnen.md`](../technik/06-kampagnen.md) ist der Kampagnen-Teil seit dem 2026-12-24 in n8n übernommen und deployt, gewählt wird aber nicht (`Config.dial_enabled` = `false`). Ein Paket darf einem Kollegen deshalb nicht den Eindruck geben, eine neue Kampagne würde heute schon gewählt.
 
 ### 1.4 Was für das Ziel fehlt
 

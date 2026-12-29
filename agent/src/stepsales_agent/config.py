@@ -225,16 +225,14 @@ def load_settings() -> Settings:
     else:
         if not url or not secret:
             raise ConfigError("N8N_TOOLS_WEBHOOK_URL und N8N_TOOLS_WEBHOOK_SECRET sind Pflicht")
-        if not url.startswith("https://") and not url.startswith("http://localhost"):
+        if not _is_safe_webhook_url(url):
             raise ConfigError("N8N_TOOLS_WEBHOOK_URL muss https verwenden")
 
     inbound_url = _env("N8N_INBOUND_WEBHOOK_URL") or ""
     if role == "inbound" and not web_test:
         if not inbound_url and url and url.endswith("/stepsales-tools"):
             inbound_url = url[: -len("stepsales-tools")] + "stepsales-inbound"
-        if not inbound_url.startswith("https://") and not inbound_url.startswith(
-            "http://localhost"
-        ):
+        if not _is_safe_webhook_url(inbound_url):
             raise ConfigError("Inbound braucht N8N_INBOUND_WEBHOOK_URL (https)")
     # Im Web-Test wird nie gesendet: die Adresse zählt dort nicht und wird nicht geprüft.
     transcript_url = "" if web_test else _env("N8N_TRANSCRIPT_WEBHOOK_URL") or ""
