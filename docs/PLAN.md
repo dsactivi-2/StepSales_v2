@@ -43,7 +43,7 @@ Ursprünglicher Plan vom 2026-11-25: zwei Outbound-Agents (`stepsales-gptlive`, 
 | 12 | Zweittermin | Kalender und Durchführung (Mensch/Agent) konfigurierbar ([ADR-0010](adr/0010-mail-und-kalender-konfigurierbar.md)) |
 | 13 | Rechtsgrundlage Kaltanrufe (UWG §7) | Vom Owner geklärt (2026-11-25) |
 | 14 | Langfuse | Cloud EU (`cloud.langfuse.com`, AWS eu-west-1), Projekt „stepsales“ |
-| 15 | Modellzugang | LiveKit Inference |
+| 15 | Modellzugang | LiveKit Inference. **Ersetzt:** GPT-Live läuft direkt über OpenAI ([ADR-0036](adr/0036-gpt-live-1-1-direkt-ueber-openai.md), [ADR-0039](adr/0039-gpt-live-1-2-und-gpt-6-luna.md)); LiveKit Inference bleibt Rückfall |
 | 16 | Persona | „Lena Berger, StepSales“ für beide Agents |
 | 17 | LiveKit | Projekt `p_5dj6vv0ce47`, `wss://stepsalesv2-walghbs5.livekit.cloud` |
 
@@ -157,13 +157,13 @@ Abgleich Soll gegen Ist am 2026-12-01. Es gelten die Entscheidungen; Tickets und
 | 27 | Zweitfreigabe (2026-12-02) | Keine; jeder mergt seinen PR selbst. Copilot prüft je PR einmal automatisch, ohne zu blockieren (#100) |
 | 28 | Sichtbarkeit des Repos (2026-12-02) | Bleibt öffentlich (#100). Am selben Tag ersetzt durch Entscheidung 30 |
 | 29 | Tester und Coach (2026-12-02) | Tester ist ein Projekt in Codex bzw. ChatGPT, Coach ist Claude anhand des LiveKit-Transkripts, Prompting bei Denis, Technik kann an Adel gehen; zwei Phasen (Basis, dann Verkauf); Änderungen nach festen Regeln (#104, [ADR-0022](adr/0022-tester-coach-und-aenderungsregeln.md), [`docs/testing/`](testing/README.md)) |
-| 30 | Sichtbarkeit des Repos (2026-12-02, nachmittags) | Privat; das Konto läuft laut Owner auf GitHub Pro, damit der Schutz von `main` weiter gilt (#108, [`SECURITY.md`](../SECURITY.md)) |
+| 30 | Sichtbarkeit des Repos (2026-12-02, nachmittags) | Privat; das Konto läuft laut Owner auf GitHub Pro, damit der Schutz von `main` weiter gilt (#108, [`SECURITY.md`](../SECURITY.md)). **Ersetzt am 2026-12-15 (#467):** öffentlich bis nach dem Pilot (#21), danach privat |
 | 31 | Rechnungsangaben (2026-12-04) | Steuernummer statt USt-IdNr., in der Fußzeile der Rechnung; eigener Nummernkreis „SA“ in Stripe (`SA-0001`); keine Bankverbindung der GmbH auf der Rechnung; Stripe-Layout mit Logo der Step2Job GmbH, PDF in A4 (#134, #70, [ADR-0018](adr/0018-rechnung-zahlung-und-onboarding.md), Ergänzung) |
 | 32 | Zahlungsarten und Kundenmails (2026-12-05) | Karte und Banküberweisung, SEPA-Lastschrift bleibt aus; Mail `payment_link_v1` benennt die Rechnung („Ihre Rechnung für …“); Zahlungsbeleg von Stripe an; Auszahlung vorerst manuell; Icon übersprungen (#138, #122, [ADR-0018](adr/0018-rechnung-zahlung-und-onboarding.md), Ergänzung 2026-12-05) |
 | 33 | Rechnungsversand (2026-12-05, Denis) | Stripe verschickt die Rechnung (Versand-Aufruf nach dem Finalisieren), keine eigene Gmail-Mail mit Link; Sperren DNC und Testmodus vor der Rechnung; Eintrag in Follow-ups nach dem Versand; Absender vorerst Standard von Stripe; Erinnerung später über Stripe (#141, #142, [ADR-0024](adr/0024-rechnungsversand-durch-stripe.md)) |
 | 34 | Rechnungsanschrift (2026-12-05, Denis; Tool-Weg 2026-12-07) | Die Anschrift wird im Gespräch bestätigt oder abgefragt und zurückgelesen; eigenes Tool `save_billing_address`, Felder am Lead; keine Rechnung ohne Anschrift; keine Wählsperre (#143, #144, [ADR-0025](adr/0025-rechnungsanschrift-im-gespraech.md)) |
 
-Entscheidung 23 präzisiert Entscheidung 6. Entscheidung 30 ersetzt Entscheidung 28.
+Entscheidung 23 präzisiert Entscheidung 6. Entscheidung 30 ersetzt Entscheidung 28 und ist selbst seit dem 2026-12-15 ersetzt (#467, [`SECURITY.md`](../SECURITY.md), „Sichtbarkeit des Repos“).
 
 ## Kampagnen-System (2026-12-09 und 2026-12-10)
 

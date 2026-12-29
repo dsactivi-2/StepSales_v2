@@ -142,7 +142,7 @@ Die Klicks stehen in [`kampagnen-verwaltung.md`](kampagnen-verwaltung.md), Absch
 
 ### 3.1 Kampagne anlegen
 
-1. Fragen der Aufnahme beantworten: [`docs/kampagnen/AUFNAHME.md`](../kampagnen/AUFNAHME.md), am einfachsten mit dem Skill `stepsales-neue-kampagne`. Den Import der Datei gibt es seit dem 2026-12-10 als Quelltext (#245); in n8n ist er nicht angelegt. Bis zur Übernahme wird von Hand angelegt. Was der Import danach tut: Abschnitt 3.1a.
+1. Fragen der Aufnahme beantworten: [`docs/kampagnen/AUFNAHME.md`](../kampagnen/AUFNAHME.md), am einfachsten mit dem Skill `stepsales-neue-kampagne`. Der Import der Datei (#245) ist in n8n aktiv seit 2026-12-25, bisher nur mit Testdaten gelaufen. Jeder Schreiblauf braucht ein eigenes „bestätige“; ohne ihn wird von Hand angelegt. Was der Import danach tut: Abschnitt 3.1a.
 2. Im Interface die Kampagne im Status `Entwurf` anlegen, dann Leitfaden und Lead-Regel verknüpfen ([`kampagnen-verwaltung.md`](kampagnen-verwaltung.md)).
 3. Eine Kampagne mit offenen Punkten bleibt `Entwurf` (`AUFNAHME.md`, Abschnitt 12).
 
@@ -152,7 +152,7 @@ Die Klicks stehen in [`kampagnen-verwaltung.md`](kampagnen-verwaltung.md), Absch
 
 ### 3.1a Kampagne aus der Aufnahme-Datei importieren (#245)
 
-**In n8n angelegt (2026-12-24), inaktiv, bisher nur mit Testdaten gelaufen** ([`n8n/workflows/CHRONIK.md`](../../n8n/workflows/CHRONIK.md), „Kampagnen-Import“). Dieser Abschnitt beschreibt, was der Quelltext kann. Vertrag: [`docs/contracts/kampagnen-import.md`](../contracts/kampagnen-import.md).
+**In n8n angelegt (2026-12-24), aktiv seit 2026-12-25, bisher nur mit Testdaten gelaufen** ([`n8n/workflows/CHRONIK.md`](../../n8n/workflows/CHRONIK.md), „Kampagnen-Import“). Dieser Abschnitt beschreibt, was der Quelltext kann. Vertrag: [`docs/contracts/kampagnen-import.md`](../contracts/kampagnen-import.md).
 
 | Frage | Antwort aus dem Quelltext | Beleg |
 | --- | --- | --- |

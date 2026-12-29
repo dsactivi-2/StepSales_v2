@@ -48,7 +48,7 @@ Der Plan für die Pakete (ein Inhalt, drei Verpackungen) steht in [`PAKETE-PLAN.
 
 In einer Session sagen, dass eine neue Kampagne angelegt oder vorbereitet werden soll, zum Beispiel: „Neue Kampagne für StepSales aufnehmen“. Der Skill stellt die Fragen. Am Ende steht die Datei.
 
-Ablegen der fertigen Datei: als Anhang an der Kampagne in Airtable (Entscheidung Denis, 2026-12-22, #245). Das macht der Import; das Feld `Kampagnen.Aufnahme-Datei` ist seit dem 2026-12-22 angelegt, der Workflow noch nicht in n8n. Die Datei enthält keine Secrets, kann aber Geschäftsdaten enthalten (Preise, Rabatte): nicht ins Repo legen.
+Ablegen der fertigen Datei: als Anhang an der Kampagne in Airtable (Entscheidung Denis, 2026-12-22, #245). Das macht der Import; das Feld `Kampagnen.Aufnahme-Datei` ist seit dem 2026-12-22 angelegt. Die Datei enthält keine Secrets, kann aber Geschäftsdaten enthalten (Preise, Rabatte): nicht ins Repo legen.
 
 ## Vom Ergebnis zur Kampagne
 
@@ -56,7 +56,7 @@ Ablegen der fertigen Datei: als Anhang an der Kampagne in Airtable (Entscheidung
 | --- | --- |
 | Aufnahme-Datei erzeugen | geht (dieser Skill) |
 | Datei gegen das Schema prüfen | Regeln im Skill; der Test im Repo prüft die Vorlage. Der Import prüft jede Datei selbst, mit demselben Schema |
-| Kampagne automatisch in Airtable anlegen | **In n8n angelegt, inaktiv, bisher nur mit Testdaten gelaufen** (#245): Workflow „StepSales – Kampagnen-Import“, `n8n/workflows/src/kampagnen-import.ts`. Jeder Schreiblauf braucht ein eigenes „bestätige“. Bis dahin wird von Hand angelegt |
+| Kampagne automatisch in Airtable anlegen | **In n8n aktiv seit 2026-12-25, bisher nur mit Testdaten gelaufen** (#245): Workflow „StepSales – Kampagnen-Import“, `n8n/workflows/src/kampagnen-import.ts`. Jeder Schreiblauf braucht ein eigenes „bestätige“; sonst wird von Hand angelegt |
 | Import aus Voice Control auslösen | deployt und eingerichtet am 2026-12-25: Seite „Kampagnen“, Karte „Kampagne aus Datei anlegen“ (#245) |
 | Leitfaden freigeben (Version, Status), Aktion und Lead-Regel einschalten, Rechtsgrundlage setzen | von Hand im Airtable-Interface; der Import setzt nichts davon |
 | Kampagne testen und auf „Aktiv“ stellen | von Hand, nach [`STATUS-REGELN.md`](STATUS-REGELN.md) und `docs/testing/CHANGE-RULES.md`; Szenarien KA01 bis KA08 in `docs/testing/SCENARIOS.md` (#224). Kein Szenario ist gelaufen |
