@@ -250,8 +250,8 @@ export function livekitToken(env: LiveEnv, grants: Record<string, unknown>): Pro
     .sign(new TextEncoder().encode(env.LIVEKIT_API_SECRET ?? ''));
 }
 
-/** Die Projekt-Adresse ist wss://, die Server-API braucht https://. Auch ws:// wird https://: Das Token geht nie unverschlüsselt raus. */
-export const livekitHost = (env: { LIVEKIT_URL?: string }): string => (env.LIVEKIT_URL ?? '').replace(/^wss?:/, 'https:').replace(/\/+$/, '');
+/** Die Projekt-Adresse ist wss://, die Server-API braucht https://. Auch ws:// und http:// werden https://: Das Token geht nie unverschlüsselt raus. */
+export const livekitHost = (env: { LIVEKIT_URL?: string }): string => (env.LIVEKIT_URL ?? '').replace(/^(?:wss?|http):/i, 'https:').replace(/\/+$/, '');
 
 /**
  * Laufende Gespräche = aktive Räume (RoomService.ListRooms). Das Token ist 60 s gültig und darf
