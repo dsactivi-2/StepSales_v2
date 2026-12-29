@@ -484,7 +484,7 @@ Kontrolle nach dem Deploy:
 
 ### Webhooks bei Störungen (#836)
 
-Der Wächterlauf (alle 5 Minuten) schickt bei Dienstausfällen, Abstürzen, `Fehler-Log`-Einträgen der Stufen `error`/`critical`, Alarm-Workflow-Ausfall und Entwarnung signierte Aufträge an den Ingenieur-Agenten (#844). Vertrag und Inhalt: [`docs/contracts/engineer-webhook.md`](../../docs/contracts/engineer-webhook.md). Ohne die beiden Secrets ist die Zustellung aus (kein KV-, kein Airtable-Zugriff). Sind beide gesetzt, liest der Wächterlauf zusätzlich offene `error`/`critical`-Einträge im `Fehler-Log` (nur `Stufe`, `Zeit`, `Quelle`, höchstens 2 Seiten à 100) und legt den Zustand im KV `WATCH_STATE` unter `engineer_webhooks` ab.
+Der Wächterlauf (alle 5 Minuten) schickt bei Dienstausfällen, Abstürzen, `Fehler-Log`-Einträgen der Stufen `error`/`critical`, Alarm-Workflow-Ausfall und Entwarnung signierte Aufträge an den Ingenieur-Agenten (#844). Vertrag und Inhalt: [`docs/contracts/engineer-webhook.md`](../../docs/contracts/engineer-webhook.md). Ohne die beiden Secrets ist die Zustellung aus (kein KV-, kein Airtable-Zugriff). Sind beide gesetzt, liest der Wächterlauf zusätzlich offene `error`/`critical`-Einträge im `Fehler-Log` (nur `Stufe`, `Zeit`, `Quelle`, `Workflow`, höchstens 2 Seiten à 100) und legt den Zustand im KV `WATCH_STATE` unter `engineer_webhooks` ab.
 
 Einrichten (Owner, einmalig; derselbe Secret-Wert steht beim Empfänger):
 
@@ -507,6 +507,47 @@ Kontrolle nach dem Deploy und Einrichten:
 | Mehr als 10 neue Störungen in einer Stunde | höchstens 10 Zustellversuche in dieser Kalenderstunde (UTC); der Rest `pending`/`deferred`, in der nächsten Stunde |
 | KV `WATCH_STATE` → `engineer_webhooks` | `active`, `pending`, `hour`, `attemptsThisHour`, `notices` (höchstens 20); zum Zurücksetzen Schlüssel löschen |
 | Secret `ENGINEER_WEBHOOK_SECRET` | steht nie in Logs, Aufträgen oder Fehlermeldungen |
+
+### Ingenieur-Agent OpenCode (#844)
+
+Stand 2026-12-29: nur Quelltext, **nicht deployt und nicht eingerichtet**. Ablauf und Restrisiken: [ADR-0048](../adr/0048-ingenieur-agent-opencode.md).
+
+**Einrichten (macht nur der Owner, nach „bestätige“; Reihenfolge einhalten):**
+
+1. **Vorbereiten:** „Webhooks bei Störungen“ noch nicht einschalten. MCP-Zugang (#835) ist deployt. Erledigte Zeilen im `Fehler-Log` abhaken, sonst verbrauchen alte Fehler die ersten Tage.
+2. **Service-Token** in Zero Trust anlegen (Weg wie unter „MCP-Zugang für Agenten“, Schritt 1 und 2) und in `AGENT_CLIENT_IDS` mit genau dem Namen `opencode` eintragen.
+3. **Dashboard deployen** wie unter „Neue Version“. Der Deploy legt `ENGINEER_LEDGER` an (Migration `v1-engineer-ledger`, nicht rücknehmbar).
+4. **Zwei eigene Zufallswerte** erzeugen (je mindestens 16 Zeichen, nicht denselben): einen für den Webhook, einen für den Rückweg. `npx wrangler secret put ENGINEER_DIAGNOSIS_SECRET`.
+5. **GitHub-Secrets** des Repos: `VC_ACCESS_CLIENT_ID`, `VC_ACCESS_CLIENT_SECRET` (aus Schritt 2), `ENGINEER_DIAGNOSIS_SECRET` (aus Schritt 4). `OPEN_ROUTER_API_KEY` gibt es schon.
+6. **GitHub-Token** (fine-grained, nur dieses Repo, nur „Actions: Read and write“, mit Ablaufdatum) im Konto `dsactivi-2` oder `adelddev`; andere Konten startet der Workflow nicht.
+7. **Empfänger deployen**, Domain wählen (offen, eigene Subdomain **ohne** Access davor; der Wächter meldet sich dort nur mit der Signatur an):
+
+   ```bash
+   npx wrangler deploy -c wrangler.engineer.jsonc --domain <DOMAIN>
+   npx wrangler secret put ENGINEER_WEBHOOK_SECRET -c wrangler.engineer.jsonc
+   npx wrangler secret put GITHUB_DISPATCH_TOKEN -c wrangler.engineer.jsonc
+   ```
+
+   Verlangt Wrangler die beiden Pflicht-Secrets schon beim ersten Deploy, sie mit `--secrets-file` aus einer Datei außerhalb des Repos mitgeben und die Datei danach löschen. Der Ablauf ist hier nicht ausprobiert.
+8. **Webhook einschalten** (Abschnitt oben): `ENGINEER_WEBHOOK_URL` = `https://<DOMAIN>/`, `ENGINEER_WEBHOOK_SECRET` = derselbe Wert wie in Schritt 7.
+
+| Prüfung | Erwartet |
+| --- | --- |
+| Testzeile im `Fehler-Log` (Stufe `error`, `Testdaten`) | nach höchstens 5 Minuten ein Lauf „Ingenieur-Agent“ auf GitHub; an der Zeile steht „OpenCode sucht die Ursache“, danach die Diagnose |
+| Protokoll des Laufs | keine Kennung, kein System, keine Diagnose, kein Ablehnungsgrund; kein Artefakt außer `vorschlag` |
+| Codefehler gefunden | Entwurfs-PR vom Branch `diagnose/<Lauf>-<Versuch>` mit festem Text; gemergt wird von Hand |
+| Vierte Störung am selben UTC-Tag | Lauf endet vor dem Modell; an der Zeile steht „Keine Diagnose“ |
+| Lauf abgebrochen | 60 Minuten später eine Telegram-Meldung „OpenCode hat nicht geantwortet“ |
+
+| Beobachtung | Vorgehen |
+| --- | --- |
+| Telegram „Webhook-Auftrag nicht zugestellt“ | Workers-Logs des Empfängers, `engineer_receiver`: `signature` = Secrets verschieden, `github_401`/`github_403` = Token abgelaufen oder ohne Recht, `github_404` = Workflow nicht auf `main` |
+| Lauf rot, „Buchung nicht angenommen“ oder „Diagnose nicht angenommen“ | Workers-Logs des Dashboards, `engineer`: `code` nennt den Grund (zum Beispiel `forbidden`, `signature`, `number`) |
+| Lauf grün, aber „nicht eingerichtet“ | ein GitHub-Secret aus Schritt 5 fehlt |
+| Link am Eintrag findet keinen PR | Job „vorschlagen“ im Lauf ansehen: noch nicht fertig, `OPENCODE_PUSH_TOKEN` abgelaufen oder „Keine erlaubte Änderung“ |
+| Modelllauf gescheitert | Guthaben und Limit bei OpenRouter prüfen; der Grund steht absichtlich nicht im Protokoll |
+
+**Abschalten:** `npx wrangler secret delete ENGINEER_DIAGNOSIS_SECRET` (keine Buchung, also kein Modelllauf mehr) und die beiden Webhook-Secrets löschen. Für ganz aus auch GitHub-Token und Service-Token widerrufen. Die Bindung `ENGINEER_LEDGER` bleibt.
 
 ### Seite „Texte“ (#839)
 
