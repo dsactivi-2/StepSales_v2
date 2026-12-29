@@ -1,0 +1,142 @@
+name: n8n-Quelltext-Drift
+
+# Täglich um 06:00 UTC: Vergleicht den Quelltext in n8n/workflows/src/
+# mit dem Live-Stand in n8n und meldet Abweichungen.
+# Braucht: Secret N8N_API_KEY und Variable N8N_BASE_URL.
+
+'on':
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch: {}
+
+permissions: {}
+
+jobs:
+  drift-pruefen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      - name: Workflow-IDs aus README lesen
+        run: |
+          set -euo pipefail
+          # Extrahiert Workflow-IDs und Namen aus n8n/workflows/README.md
+          # Erwartet Tabellenzeilen mit | ID | Name | ...
+          grep -E '^\|[[:space:]]*[0-9]+' n8n/workflows/README.md \
+            | awk -F'|' '{gsub(/[[:space:]]/, "", $2); gsub(/^[[:space:]]+|[[:space:]]+$/, "", $3); if ($2 ~ /^[0-9]+$/) print $2 "\t" $3}' \
+            > "$RUNNER_TEMP/workflow-ids.txt" || true
+          echo "Gefundene Workflow-IDs: $(wc -l < "$RUNNER_TEMP/workflow-ids.txt")"
+          cat "$RUNNER_TEMP/workflow-ids.txt"
+
+      - name: Live-Stand abrufen und vergleichen
+        env:
+          N8N_API_KEY: ${{ secrets.N8N_API_KEY }}
+          N8N_BASE_URL: ${{ vars.N8N_BASE_URL }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${N8N_API_KEY:-}" ] || [ -z "${N8N_BASE_URL:-}" ]; then
+            echo "SKIP=true" >> "$GITHUB_ENV"
+            echo "N8N_API_KEY oder N8N_BASE_URL nicht gesetzt. Drift-Check übersprungen."
+            exit 0
+          fi
+
+          abweichungen=""
+          fehler=""
+
+          while IFS=$'\t' read -r wf_id wf_name; do
+            echo "Prüfe Workflow $wf_id ($wf_name)..."
+
+            # Live-Version aus n8n holen
+            response=$(curl -sf --max-time 10 \
+              -H "X-N8N-API-KEY: $N8N_API_KEY" \
+              "$N8N_BASE_URL/api/v1/workflows/$wf_id" 2>/dev/null) || {
+              fehler="${fehler}\n| $wf_id | $wf_name | API-Fehler oder nicht erreichbar |"
+              continue
+            }
+
+            # updatedAt und active aus der API
+            live_updated=$(echo "$response" | jq -r '.updatedAt // "unbekannt"')
+            live_active=$(echo "$response" | jq -r '.active // false')
+
+            # Lokalen Quelltext suchen
+            # Konvention: Dateiname enthält die Workflow-ID oder den Namen
+            lokal=$(find n8n/workflows/src/ -name "*.ts" -exec grep -l "workflowId.*$wf_id\|ID.*$wf_id" {} \; 2>/dev/null | head -1)
+
+            if [ -z "$lokal" ]; then
+              # Kein lokaler Quelltext gefunden – melden wenn aktiv
+              if [ "$live_active" = "true" ]; then
+                abweichungen="${abweichungen}\n| $wf_id | $wf_name | Aktiv in n8n, aber **kein Quelltext** in src/ | $live_updated |"
+              fi
+              continue
+            fi
+
+            # Letztes Commit-Datum der lokalen Datei
+            lokal_datum=$(git log -1 --format=%aI -- "$lokal" 2>/dev/null || echo "unbekannt")
+
+            # Vergleich: Wenn n8n neuer als der letzte Commit → Drift
+            if [ "$live_updated" \> "$lokal_datum" ]; then
+              abweichungen="${abweichungen}\n| $wf_id | $wf_name | n8n neuer als Quelltext | n8n: $live_updated, Code: $lokal_datum |"
+            fi
+
+          done < "$RUNNER_TEMP/workflow-ids.txt"
+
+          # Ergebnis zusammenstellen
+          {
+            echo "## n8n-Quelltext-Drift ($(date -u +%Y-%m-%d))"
+            echo ""
+            if [ -n "$abweichungen" ]; then
+              echo "### Abweichungen"
+              echo ""
+              echo "| ID | Name | Problem | Zeitstempel |"
+              echo "|---|---|---|---|"
+              echo -e "$abweichungen"
+              echo ""
+            fi
+            if [ -n "$fehler" ]; then
+              echo "### Fehler"
+              echo ""
+              echo "| ID | Name | Fehler |"
+              echo "|---|---|---|"
+              echo -e "$fehler"
+              echo ""
+            fi
+            if [ -z "$abweichungen" ] && [ -z "$fehler" ]; then
+              echo "✅ **Kein Drift erkannt.** Quelltext und n8n sind synchron."
+            fi
+          } > "$RUNNER_TEMP/bericht.md"
+
+          if [ -n "$abweichungen" ]; then
+            echo "DRIFT=true" >> "$GITHUB_ENV"
+          fi
+
+          cat "$RUNNER_TEMP/bericht.md"
+
+      - name: Issue erstellen bei Drift
+        if: env.SKIP != 'true' && env.DRIFT == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LAUF: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          {
+            cat "$RUNNER_TEMP/bericht.md"
+            echo ""
+            echo "---"
+            echo "Bitte den Quelltext in \`n8n/workflows/src/\` abgleichen: [\`docs/runbooks/n8n-abgleich.md\`](docs/runbooks/n8n-abgleich.md)"
+            echo "[Lauf ansehen]($LAUF)"
+          } > "$RUNNER_TEMP/issue.md"
+          gh issue create \
+            --title "chore: n8n-Quelltext-Drift erkannt ($(date -u +%Y-%m-%d))" \
+            --body-file "$RUNNER_TEMP/issue.md" \
+            --label "type:chore,area:n8n,prio:p2"
