@@ -22,7 +22,7 @@ Es bleiben dieselben Agents. Ein Lead gehört zu genau einer Kampagne.
 
 | Tabelle | Ein Datensatz ist | Wichtigste Felder |
 | --- | --- | --- |
-| `Kampagnen` | eine Kampagne | `Kampagnen-ID`, `Status`, `Produkt`, `Ziel`, `Start`, `Ende`, `Priorität`, `Anteil Leitungen %`, `Tageslimit Anrufe`, `Rechtsgrundlage`, `Inbound-Bezug`, `Inbound-Hinweise`, `Rufnummer` und `SIP-Trunk` (#243, noch nicht angelegt) |
+| `Kampagnen` | eine Kampagne | `Kampagnen-ID`, `Status`, `Produkt`, `Ziel`, `Start`, `Ende`, `Priorität`, `Anteil Leitungen %`, `Tageslimit Anrufe`, `Rechtsgrundlage`, `Inbound-Bezug`, `Inbound-Hinweise`, `Rufnummer` und `SIP-Trunk` (#243, angelegt am 2026-12-29) |
 | `Leitfäden` | das Vorgehen der Agentin für einen Fall (`Einsatz`) | `Einsatz`, `Ziel`, `Einstieg`, `Fragen`, `Positionierung`, `Einwände`, `Verboten`, `Rabatt-Modus`, `Version`, `Status` |
 | `Lead-Regeln` | eine Regel, welche Firmen in die Kampagne kommen und wie gesucht wird | `Quellen`, Alter der Anzeige von und bis, Firmengröße von und bis, `Max Anzeigen je Firma`, `Zusätzliche Ausschlüsse`, `Lieferant`, `Limit Anzeigen je Lauf`, `Scraping aktiv` |
 | `Aktionen` | ein benannter Rabatt mit Zeitraum | `Prozent`, `Art`, `Gültig von`, `Gültig bis`, `Gilt für`, `Priorität`, `Info für die Agentin` |

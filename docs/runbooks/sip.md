@@ -77,7 +77,7 @@ Danach `dial_enabled` wieder `false`.
 
 ## 6. Eigene Nummer je Kampagne (#243)
 
-Stand 2026-12-28: Quelltext und Doku auf `main` (PR #822), nichts live; die Airtable-Felder `Rufnummer` und `SIP-Trunk` sind noch nicht angelegt. Jeder Schritt am Live-System braucht ein eigenes „bestätige“.
+Stand 2026-12-29: Schritte 1 und 2 sind erledigt, von Schritt 3 auch „Dispatcher“, „Inbound“ und „Tagesbericht“ in n8n. Beide Airtable-Felder sind leer, also gilt weiter die gemeinsame Nummer. Offen sind das Dashboard-Deploy und die Schritte ab 4. Jeder Schritt am Live-System braucht ein eigenes „bestätige“.
 
 **Mehrere Nummern über einen Trunk (offizielle Doku, gelesen 2026-12-28):**
 

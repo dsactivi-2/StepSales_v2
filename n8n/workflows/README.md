@@ -8,35 +8,34 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 
 **Was gerade aktiv ist und mit welcher Version, steht im [Live-Status (#806)](https://github.com/dsactivi-2/StepSales_v2/issues/806)** (alle 8 Stunden neu gelesen). Die Tabelle hier ist der letzte Vergleich mit dem Quelltext; die Version sagt, wofür er gilt.
 
-**Gelesen am 2026-12-25 (Europe/Sarajevo), nur lesend.** Alle 21 Workflows verglichen mit `scripts/compare_export.mjs` gegen `main` `aa41123` ([Runbook](../../docs/runbooks/n8n-abgleich.md)). Die Tabelle gilt vor jeder älteren Angabe, auch vor den Versionen in der Übersicht unten. Vor einer Aussage zum Live-Stand in n8n nachsehen.
+**Gelesen am 2026-12-29 (Europe/Berlin), nach der Übernahme an diesem Tag.** Alle 21 Workflows verglichen mit `scripts/compare_export.mjs` gegen `main` `4106d0f` ([Runbook](../../docs/runbooks/n8n-abgleich.md)). Die Tabelle gilt vor jeder älteren Angabe, auch vor den Versionen in der Übersicht unten. Vor einer Aussage zum Live-Stand in n8n nachsehen.
 
 | Workflow | Version in n8n | Code-Nodes gleich `main` |
 | --- | --- | --- |
-| Agent-Tools | `08c483fd-f84a-482b-b2b7-72f8a1d46643` | 30 von 30 |
-| Alert | `b7a749e2-61c9-44c3-83ce-85159c1639e5` | 3 von 3 |
-| Dispatcher | `1de0ab9f-c4ad-43f4-8cb2-b6f424fa8fcc` | 9 von 9 |
+| Agent-Tools | `dcc89461-dc38-4394-9264-a2b3a6e26bc9` | 24 von 31; in den übrigen 7 fehlt nur die dort ungenutzte Hilfsfunktion `holdsLead` |
+| Alert | `8d454330-b401-4d28-98cc-3ea5038dc1bd` | 3 von 3 |
+| Dispatcher | `9736964c-e5ae-4f18-be87-83ba20380f9a` | 10 von 10 |
 | Fehler-Stopp | `c778afaa-32fd-4b40-9068-6e7abe2c1e91` | 2 von 2 |
-| Inbound | `3f8b489a-2240-4db8-83a4-6c84fe626c4e` | 12 von 12 |
-| Löschfrist Leads | `f46c8e60-cf13-4b91-9ee2-9f2d2a812fc0` | 5 von 5 |
-| Mail senden | `1381dbe6-20e6-4910-b265-76b78b1d10a8` | 9 von 9 |
-| Tagesbericht | `94cf277c-9f49-4ee2-9674-5b99f7dfef7c` | 5 von 5 |
-| TheirStack-Eingang | `3bc2ef74-55a2-48cc-bb87-8a92427a1d57` | 3 von 3 |
-| Zahlung | `16cfde6f-54a2-4b19-a54c-4119580a23f5` | 24 von 24 |
-| Ergebnisabgleich | `62abf53d-08ef-4cb3-bdb8-cb25c7fd2a76` | 5 von 5 |
-| Follow-up-Sequenz | `49c77719-ee78-42f4-b610-79645af960d4` | 1 von 1 |
+| Inbound | `375e42c1-0a30-40be-9072-c01792cdd2d4` | 12 von 12 |
+| Löschfrist Leads | `531dfbd3-d939-4c4b-8b09-90ad6f5bc808` | 5 von 5 |
+| Mail senden | `38ac1a70-6945-4e22-868b-69e6b43776b6` | 12 von 12 |
+| Tagesbericht | `6eedcf91-c464-4791-85eb-2c515a068cdf` | 5 von 5 |
+| TheirStack-Eingang | `2720ba1f-5c09-4e9d-b252-27e4cd43c9c8` | 3 von 3 |
+| Zahlung | `f5ca1249-22f1-4a82-b8c4-e006878b8290` | 27 von 27 |
+| Ergebnisabgleich | `bed3c565-e2ff-4e75-a6fd-b94fe6925e44` | 5 von 5 |
+| Follow-up-Sequenz | `ebd78746-5e86-4aa6-811b-b1005e6f6a8d` | 1 von 1 |
 | Kampagnen-Import | `f19e952b-e35c-4450-8a2b-b01fa7b6da14` | 10 von 10 |
 | Lead-Quellen (Apify) | `7133c0db-8b61-4d07-ac4a-ebd69af589a6` | 2 von 5 – **Quelltext ist weiter als n8n** |
-| Lead-Quellen (TheirStack) | `a3c65203-e818-4599-b856-46368de0c565` | 16 von 16 |
+| Lead-Quellen (TheirStack) | `6951a1e0-b776-454d-beae-33c64a851c1f` | 18 von 18 |
 | Leads aus Firmen | `337a936c-1998-40ad-92fb-688473f9a1ed` | 3 von 3 |
 | LiveKit-Ereignisse | `956a1bea-238f-4e1f-9618-baa8ea321c08` | 12 von 12 |
-| Nach Zahlung | `020000ab-0115-4193-965c-057f10e087c3` | 13 von 13 |
-| TheirStack-Import | `f290e499-bebc-486c-ae28-b47487be4171` | 12 von 12 |
+| Nach Zahlung | `f5039341-cebd-4bee-856c-800112f60277` | 15 von 15 |
+| TheirStack-Import | `f290e499-bebc-486c-ae28-b47487be4171` | 8 von 12 – **Quelltext ist weiter als n8n** |
 | Transkript ablegen | `95a32724-5945-47fd-b236-5605788112f5` | 2 von 2 |
 | Vorschlag umsetzen | `2a79f75b-22ba-4b15-907c-4b93e17fb2d2` | 7 von 7 |
 
-- **Quelltext weiter als n8n (Stand des Abgleichs):** nur „Lead-Quellen (Apify)“ (inaktiv). In n8n steht `lead-core` `2026-12-22.11`, im Repo `2026-12-22.12`; betroffen sind „Aufbereiten“ und „Läufe vorbereiten“. Dazu ist „Quellen planen“ im Repo weiter (`test_modus.suchbegriffe`). Übernahme nur nach „bestätige“ von Denis oder Adel.
-- **Quelltext weiter als n8n (2026-12-29, #890, #891, #892, #909):** „Dispatcher“, „Agent-Tools“ und „Zahlung“ (Wiederholung bei Airtable-Fehlern; „Agent-Tools“ auch neuer Versuch nach Leitungsstörung), „Ergebnisabgleich“, „Mail senden“, „Nach Zahlung“ (nur der Hinweistext bei unklarem Versand) und „Alert“. Übernahme nur nach „bestätige“; dabei prüfen, ob `retryOnFail` an den Nodes ankommt (Regeln: [03 Workflows](../../docs/technik/03-workflows.md)). „Mail senden“ und „Alert“ zusammen übernehmen: Den neuen Zustand „Versand unklar“ meldet nur der neue „Alert“.
-- **Außerhalb des Codes** weichen 16 der übrigen 20 Workflows noch bei Parametern, Hinweisen (`notes`), Notizen oder Gruppen ab. Das Skript nennt sie; hier sind sie nicht einzeln bewertet.
+- **Quelltext weiter als n8n (Stand des Abgleichs):** nur „Lead-Quellen (Apify)“ (auch die Nodes „Bekannte Firmen“ und „Neue Firmen“ mit ihren Prüfungen fehlen) und „TheirStack-Import“, beide inaktiv. Ihr Code-Node „Aufbereiten“ ist je 150 bis 185 KB groß und ließ sich über das n8n-MCP nicht übertragen. Vor dem Einschalten nachholen; Übernahme nur nach „bestätige“ von Denis oder Adel.
+- **Außerhalb des Codes** bleiben Abweichungen ohne Wirkung auf den Ablauf: Hinweise (`notes`) an bestehenden Nodes, die das n8n-MCP nicht ändern kann, vom Editor ergänzte leere `options` und `conditions.options.version`, ausgeschriebene Standardwerte bei „Nach Zahlung“ und Gruppen bei „Inbound“, „Leads aus Firmen“ und „LiveKit-Ereignisse“ (dort lehnt n8n die drei Gruppen ab).
 - **Bleiben aktiv bis zum Go-Live:** „Dispatcher“, „Agent-Tools“, „Zahlung“ und „Mail senden“ (Entscheidung Adel, Chat, 2026-12-24, #281). Schutz bis dahin: `Config.dial_enabled` und `payment_enabled` = `false`, `test_mode` = `true` (Stand: [Live-Status (#806)](https://github.com/dsactivi-2/StepSales_v2/issues/806)).
 - **Übernahme nach n8n:** Zeile hier ändern (Version, Vergleich, Datum) und das Protokoll mit Freigabe und Rückweg oben in [`CHRONIK.md`](CHRONIK.md) eintragen.
 

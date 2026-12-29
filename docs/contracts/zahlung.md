@@ -4,7 +4,7 @@ Workflow „StepSales – Zahlung“, Quelle [`n8n/workflows/src/zahlung.ts`](..
 
 Dieser Vertrag beschreibt den Quelltext auf `main`. Ob der Workflow (`w3giwJuK4l2xNV4D`) in n8n aktiv ist und welche Version dort läuft, steht im [Live-Status (#806)](https://github.com/dsactivi-2/StepSales_v2/issues/806); den Vergleich mit dem Quelltext führt die Tabelle „Stand in n8n“ in [`n8n/workflows/README.md`](../../n8n/workflows/README.md).
 
-Laut #893 (n8n gelesen am 2026-12-29), Version `16cfde6f`: Versand durch Stripe, Sperren und Rechnungsanschrift (#144) sind übernommen, „Agent-Tools“ ist als Aufrufer zugelassen. **Noch nicht in n8n:** die letzte Änderung an „Invoice: prepare“ (nur das neueste Angebot, `offer_superseded`) und die Änderungen aus #887, #888 und #889. Test-Ablauf: [Runbook](../runbooks/stripe-test.md).
+In n8n seit 2026-12-29, Version `f5ca1249`, gleich mit `main` `4106d0f` bis auf Hinweise (`notes`): Versand durch Stripe, Sperren und Rechnungsanschrift (#144) sowie #887, #888 und #889 sind übernommen, „Agent-Tools“ ist als Aufrufer zugelassen. Enthalten ist auch die letzte Änderung an „Invoice: prepare“ (nur das neueste Angebot, `offer_superseded`). Test-Ablauf: [Runbook](../runbooks/stripe-test.md).
 
 ## Ein Baustein für beide Wünsche
 
