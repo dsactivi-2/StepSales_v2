@@ -269,11 +269,13 @@ export async function loadLivekit(env: LiveEnv, fetchImpl: typeof fetch): Promis
 
 let cache: { live: Live; at: number } | null = null;
 export function resetLiveForTests(): void { cache = null; }
-/** Nach einer Änderung in n8n: beim nächsten Abruf frisch lesen (#842). */
-export function invalidateLive(): void { cache = null; }
+let writes = 0;
+/** Nach einer Änderung in n8n: beim nächsten Abruf frisch lesen (#842). Ein schon laufender Abruf wird nicht mehr gemerkt. */
+export function invalidateLive(): void { cache = null; writes += 1; }
 
 export async function loadLive(env: LiveEnv, fetchImpl: typeof fetch, now: Date, ttlMs: number): Promise<Live> {
   if (cache && now.getTime() - cache.at < ttlMs) return cache.live;
+  const seen = writes;
   const [livekit, n8n, apify, stripe] = await Promise.all([
     run(!!(env.LIVEKIT_URL && env.LIVEKIT_API_KEY && env.LIVEKIT_API_SECRET), now, () => loadLivekit(env, fetchImpl)),
     run(!!(env.N8N_API_URL && env.N8N_API_KEY), now, () => loadN8n(env, fetchImpl, now)),
@@ -281,6 +283,6 @@ export async function loadLive(env: LiveEnv, fetchImpl: typeof fetch, now: Date,
     run(!!env.STRIPE_API_KEY, now, () => loadStripe(env, fetchImpl, now)),
   ]);
   const live = { livekit, n8n, apify, stripe };
-  cache = { live, at: now.getTime() };
+  if (seen === writes) cache = { live, at: now.getTime() };
   return live;
 }
