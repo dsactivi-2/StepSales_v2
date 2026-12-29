@@ -2,7 +2,9 @@
 
 Workflow „StepSales – Zahlung“, Quelle [`n8n/workflows/src/zahlung.ts`](../../n8n/workflows/src/zahlung.ts). Entscheidungen: [ADR-0006](../adr/0006-zahlungsstatus-nur-per-stripe-webhook.md), [ADR-0017](../adr/0017-marke-stepsales-vertragspartner-step2job.md), [ADR-0018](../adr/0018-rechnung-zahlung-und-onboarding.md), [ADR-0024](../adr/0024-rechnungsversand-durch-stripe.md) (Versand durch Stripe), [ADR-0025](../adr/0025-rechnungsanschrift-im-gespraech.md) (Rechnungsanschrift).
 
-Stand 2026-12-07: Der Workflow ist in n8n angelegt (`w3giwJuK4l2xNV4D`, inaktiv). Versand durch Stripe, die Sperren und die Rechnungsanschrift (#144) stehen nur im Quelltext und sind in n8n noch nicht übernommen (#145). Test-Ablauf: [Runbook](../runbooks/stripe-test.md).
+Dieser Vertrag beschreibt den Quelltext auf `main`. Ob der Workflow (`w3giwJuK4l2xNV4D`) in n8n aktiv ist und welche Version dort läuft, steht im [Live-Status (#806)](https://github.com/dsactivi-2/StepSales_v2/issues/806); den Vergleich mit dem Quelltext führt die Tabelle „Stand in n8n“ in [`n8n/workflows/README.md`](../../n8n/workflows/README.md).
+
+Laut #893 (n8n gelesen am 2026-12-29), Version `16cfde6f`: Versand durch Stripe, Sperren und Rechnungsanschrift (#144) sind übernommen, „Agent-Tools“ ist als Aufrufer zugelassen. **Noch nicht in n8n:** die letzte Änderung an „Invoice: prepare“ (nur das neueste Angebot, `offer_superseded`) und die Änderungen aus #887, #888 und #889. Test-Ablauf: [Runbook](../runbooks/stripe-test.md).
 
 ## Ein Baustein für beide Wünsche
 
@@ -31,30 +33,49 @@ Eingabe: `{"angebot_id": "<Angebot-ID>", "email": "<E-Mail für die Rechnung>", 
 | `Endpreis` fehlt | `price_missing` |
 | `Config.stripe_tax_rate_id` fehlt | `tax_rate_missing` |
 | `Rechnung Straße`, `Rechnung PLZ` (fünf Ziffern) oder `Rechnung Ort` am Lead fehlt (ADR-0025) | `billing_address_missing` |
+| In Stripe gibt es zum Angebot schon eine offene Rechnung mit anderer E-Mail oder Anschrift (#889); Eintrag im Fehler-Log (`error`) | `invoice_recipient_differs` |
+| In Stripe gibt es zum Angebot eine uneinbringliche oder mehrere Rechnungen, oder die Rechnungsliste ist nicht vollständig lesbar (#889); Eintrag im Fehler-Log (`error`) | `invoice_needs_review` |
 
 Die Sperren `lead_dnc` und `test_mode` kommen vor allen anderen fachlichen Prüfungen und vor jedem Stripe-Aufruf. Offene oder bezahlte Zahlungen zählen nur, wenn sie mit genau diesem Angebot verknüpft sind (exakte Suche über `ARRAYJOIN({Angebot}, ',')`, #522; vorher passte „…:2“ auch auf „…:20“). Gibt es schon eine offene Zahlung mit Link, kommt dieser zurück (`existing: true`), keine zweite Rechnung und kein zweiter Versand. Die Antwort trägt dann `sent`: `true` nur, wenn es in `Follow-ups` den Eintrag `<Zahlungs-Ref>:payment_link` mit `Status=sent` gibt („Invoice: find follow-up“); sonst `false`.
 
-Stripe-Aufrufe (HTTP, Credential „StepSales Stripe Test“, Idempotency-Key je Schritt aus der Angebot-ID): Kunde → **Modus-Prüfung** („Stripe: check mode“, #522: `livemode` des Kunden muss zu `Testdaten` passen, sonst Abbruch vor der Rechnung) → Kunde (`name` = `Rechnungsempfänger`, sonst `Firma`; `address[line1]`, `address[postal_code]`, `address[city]`, `address[country]=DE`; Sprache `de`) → Rechnung (`send_invoice`, `days_until_due` = `Config.zahlungsziel_tage` (14, 1–60), EUR, `default_tax_rates[]`, Fußzeile `Config.rechnung_fusszeile` oder „StepSales, eine Marke der Step2Job GmbH“, PDF im Format A4 (`rendering[pdf][page_size]=a4`, #134), Vermerk (`description`) „StepSales, eine Marke der Step2Job GmbH · Angebot <Angebot-ID>“, Metadaten `stepsales=1`, `angebot_id`, `lead_id`) → Position (Endpreis netto in Cent) → Finalisieren. Rechnung muss `open` sein und einen Link haben; Stripe-Modus muss zu `Testdaten` passen (live nur für echte Leads, Test nur für Testdaten), sonst Abbruch.
+Stripe-Aufrufe (HTTP, Credential „StepSales Stripe Test“, Idempotency-Key je Schritt aus der Angebot-ID, siehe „Wiederholung nach einem Abbruch“): vorhandene Rechnung suchen → Kunde → **Modus-Prüfung** („Stripe: check mode“, #522: `livemode` des Kunden muss zu `Testdaten` passen, sonst Abbruch vor der Rechnung) → Kunde (`name` = `Rechnungsempfänger`, sonst `Firma`; `address[line1]`, `address[postal_code]`, `address[city]`, `address[country]=DE`; Sprache `de`) → Rechnung (`send_invoice`, `days_until_due` = `Config.zahlungsziel_tage` (14, 1–60), EUR, `default_tax_rates[]`, Fußzeile `Config.rechnung_fusszeile` oder „StepSales, eine Marke der Step2Job GmbH“, PDF im Format A4 (`rendering[pdf][page_size]=a4`, #134), Vermerk (`description`) „StepSales, eine Marke der Step2Job GmbH · Angebot <Angebot-ID>“, Metadaten `stepsales=1`, `angebot_id`, `lead_id`) → Position (Endpreis netto in Cent) → Finalisieren. Rechnung muss `open` sein und einen Link haben; Stripe-Modus muss zu `Testdaten` passen (live nur für echte Leads, Test nur für Testdaten), sonst Abbruch.
 
-Danach: Stand der Zahlung frisch lesen („Invoice: recheck payment“). Gibt es zur Rechnung schon eine Zeile, schreibt der Lauf keinen Status mehr, weder an Zahlung noch an Angebot noch an Lead (#543): Ab da ändert nur der Webhook den Status, auch wenn er genau während eines zweiten Laufs bucht. Sonst `Zahlungen` per Upsert über `Zahlungs-Ref` (#522; zwei parallele Läufe bekommen von Stripe dieselbe Rechnung und schreiben dieselbe Zeile) (`Zahlungs-Ref` = Stripe-Rechnungs-ID, `Betrag erwartet` = Brutto laut Stripe, `pending`, `Zahlungslink`), Angebot → `payment_pending`, Lead → `payment_pending` (nicht bei `paid`, `onboarding_pending`, `fulfilled`, `dnc`, `closed_lost`, `no_fit`).
+Danach: Stand der Zahlung frisch lesen („Invoice: recheck payment“). Gibt es zur Rechnung schon eine Zeile, schreibt der Lauf keinen Status mehr, weder an Zahlung noch an Angebot noch an Lead (#543): Ab da ändert nur der Webhook den Status, auch wenn er genau während eines zweiten Laufs bucht. Sonst `Zahlungen` per Upsert über `Zahlungs-Ref` (#522; zwei parallele Läufe mit gleichen Angaben bekommen von Stripe dieselbe Rechnung und schreiben dieselbe Zeile) (`Zahlungs-Ref` = Stripe-Rechnungs-ID, `Betrag erwartet` = Brutto laut Stripe, `pending`, `Zahlungslink`), Angebot → `payment_pending`, Lead → `payment_pending` (nicht bei `paid`, `onboarding_pending`, `fulfilled`, `dnc`, `closed_lost`, `no_fit`).
 
 Antwort nach dem Versand: `{"ok": true, "data": {"payment_ref", "invoice_number", "link", "amount", "due_date", "existing": false, "sent": true, "sent_to"}}`. Bei `existing: true` fehlt `sent_to`, und `sent` sagt, ob der Versand belegt ist.
 
-### Versand durch Stripe (ADR-0024, gebaut in #144, in n8n noch nicht übernommen)
+### Wiederholung nach einem Abbruch (#889)
+
+Bricht ein Lauf ab, bevor die Zahlung in Airtable steht, kennt nur Stripe den Zwischenstand. Vor dem Anlegen liest „Stripe: find invoices“ deshalb alle Rechnungen seit dem Anlegen des Angebots und sucht `metadata[zahlungs_ref]` dieses Angebots. Genommen wird die Liste, nicht die Suche: Neue Daten erscheinen in der Suche verzögert ([Stripe-Doku](https://docs.stripe.com/search), gelesen 2026-12-29).
+
+| In Stripe gefunden | Folge |
+| --- | --- |
+| nichts oder nur stornierte (`void`) | neue Rechnung |
+| Entwurf | wird weitergeführt: Kunde und Rechnung mit den aktuellen Angaben aktualisieren, nur fehlende Positionen anlegen, finalisieren. Bis zum Finalisieren übernimmt die Rechnung E-Mail und Anschrift vom Kunden ([Stripe-Doku](https://docs.stripe.com/api/invoices/object), gelesen 2026-12-29) |
+| offen, gleiche E-Mail und Anschrift | wird übernommen: Zahlung in Airtable schreiben, verschicken |
+| offen, andere E-Mail oder Anschrift | `invoice_recipient_differs`. Nach dem Finalisieren sind diese Angaben fest; storniert wird nur von Hand in Stripe, danach klappt ein neuer Aufruf |
+| bezahlt | `already_paid` und Eintrag im Fehler-Log |
+| uneinbringlich, mehrere, Liste unvollständig (mehr als 20 Seiten zu 100) | `invoice_needs_review` |
+
+Stripe lehnt einen Idempotency-Key ab, wenn sich der Inhalt geändert hat, und merkt ihn sich mindestens 24 Stunden ([Stripe-Doku](https://docs.stripe.com/api/idempotent_requests), gelesen 2026-12-29). Der Schlüssel des Kunden enthält deshalb eine Prüfsumme des Inhalts. Der Schlüssel der Rechnung hängt nur am Angebot: Zwei gleichzeitige Läufe mit verschiedenen Angaben bekommen einen Fehler statt zweier Rechnungen.
+
+Bricht „Zahlung“ mit einem Fehler ab (zum Beispiel lehnt Stripe ab), antwortet `send_payment_link` mit `ok:false`, Code `payment_failed`, und schreibt „Rechnung fehlgeschlagen · <Angebot-ID> · Lauf <Lauf-ID>“ ins Fehler-Log (`error`). Der Lauf von „Agent-Tools“ gilt nicht als Fehler, ein einzelner Rechnungsfehler löst also keinen Fehler-Stopp aus.
+
+### Versand durch Stripe (ADR-0024, #144)
 
 1. Die beiden Sperren `lead_dnc` und `test_mode` (Tabelle oben) greifen **vor** dem Anlegen der Rechnung.
-2. Reihenfolge nach dem Finalisieren: erst `Zahlungen`, Angebot und Lead in Airtable schreiben, dann `POST /v1/invoices/{id}/send` (Idempotency-Key `<Zahlungs-Ref>-send`). So findet der Webhook die Zahlung auch dann, wenn der Versand scheitert. Stripe schickt die Rechnung mit PDF und Bezahllink an die E-Mail des Stripe-Kunden.
+2. Reihenfolge nach dem Finalisieren: erst `Zahlungen`, Angebot und Lead in Airtable schreiben, dann `POST /v1/invoices/{id}/send` (eigener Idempotency-Key je Angebot, Endung `-send`). So findet der Webhook die Zahlung auch dann, wenn der Versand scheitert. Stripe schickt die Rechnung mit PDF und Bezahllink an die E-Mail des Stripe-Kunden.
 3. Danach ein Eintrag in `Follow-ups` (Upsert über `FU-ID` = `<Zahlungs-Ref>:payment_link`, also je Stripe-Rechnung eindeutig): `Stufe=payment_link`, `Status=sent`, `Empfänger` = E-Mail der Rechnung, `Gesendet am`, Lead, Angebot. „Nach Zahlung“ liest die Adresse von dort. Als gesendet gilt nur HTTP 200 mit der ID dieser Rechnung. Sonst: `Status=failed` mit `Fehler`, Eintrag im Fehler-Log (`error`, „Rechnungsversand fehlgeschlagen · <Rechnungs-ID>“, den liest der Alert) und Antwort `ok:false`, Code `invoice_send_failed`. Die Rechnung bleibt offen und wird nicht doppelt angelegt (`existing: true` beim nächsten Aufruf); verschickt wird sie dann von Hand in Stripe.
 4. Bei `existing: true` wird nicht erneut versendet. Ist der Versand nicht belegt (`sent: false`, zum Beispiel nach einem gescheiterten Versand), meldet `send_payment_link` `invoice_send_failed` und nicht „verschickt“.
 5. Absender: Standard von Stripe, Anzeigename „Step2Job GmbH“, Antworten an `info@stepsales.net`.
 
-Die Vorlage `payment_link_v1` wird nicht mehr verschickt (Wortlaut und Deaktivierung: #180, Abschnitt 2). Im Testmodus verschickt Stripe laut API-Referenz keine Mail; wie getestet wird, entscheidet #145.
+Die Vorlage `payment_link_v1` wird nicht mehr verschickt (Wortlaut und Deaktivierung: #180, Abschnitt 2). Im Testmodus verschickt Stripe keine Rechnungsmail, auch nicht an Adressen aus dem Stripe-Team (zweimal geprüft am 2026-12-07, #145). Der Mailtest folgt im Live-Modus (#180).
 
 ## B) Webhook `POST /webhook/stepsales-stripe`
 
 | Schritt | Regel |
 | --- | --- |
-| Echtheit 1: Signatur (#232, seit 2026-12-22 in n8n und im Quelltext; Workflow seit 2026-12-23 aktiv) | Header `Stripe-Signature`: genau ein `t`, mindestens ein `v1`; andere Einträge (`v0`, `secret`, `destination`, `payload`) zählen nicht. Erwartet wird HMAC-SHA256(Signing Secret, `t` + `.` + Rohtext) als Hex. Ein passendes `v1` genügt, weil Stripe beim Wechsel des Secrets je Secret eine Signatur schickt. Vergleich in fester Laufzeit. `t` darf höchstens 300 Sekunden von der Uhr abweichen, in beide Richtungen ([Stripe-Doku](https://docs.stripe.com/webhooks?verify=verify-manually#verify-manually), gelesen 2026-12-22). Ohne gültige Signatur: 400, keine Anfrage an Stripe, keine Buchung |
+| Echtheit 1: Signatur (#232) | Header `Stripe-Signature`: genau ein `t`, mindestens ein `v1`; andere Einträge (`v0`, `secret`, `destination`, `payload`) zählen nicht. Erwartet wird HMAC-SHA256(Signing Secret, `t` + `.` + Rohtext) als Hex. Ein passendes `v1` genügt, weil Stripe beim Wechsel des Secrets je Secret eine Signatur schickt. Vergleich in fester Laufzeit. `t` darf höchstens 300 Sekunden von der Uhr abweichen, in beide Richtungen ([Stripe-Doku](https://docs.stripe.com/webhooks?verify=verify-manually#verify-manually), gelesen 2026-12-22). Ohne gültige Signatur: 400, keine Anfrage an Stripe, keine Buchung |
 | Echtheit 2: Abfrage | Aus dem signierten Rohtext wird nur `id` (`evt_…`) genommen; das Event wird mit dem eigenen API-Schlüssel bei Stripe abgefragt (`GET /v1/events/{id}`) und nur dessen Inhalt verwendet. Unbekannte ID oder Abweichung → 400 |
 | Ereignis | nur `invoice.paid`; alles andere 200 `ignored` |
 | Zuordnung | genau eine Zahlung mit `Zahlungs-Ref` = Rechnungs-ID, sonst Fehler-Log (error). Mehrere Zeilen derselben Rechnung mit gleichem Betrag und Angebot (alter Stand vor dem Upsert) gelten als eine; gebucht wird die erste (#522) |
@@ -80,10 +101,12 @@ Nur dieser Weg setzt `paid` (ADR-0006). Antwort erst nach dem Schreiben, damit S
 
 ## C) Täglicher Abgleich (Mo–Fr 08:30)
 
-Liest offene und in den letzten 45 Tagen bezahlte Stripe-Rechnungen mit `metadata[stepsales]=1`:
+Liest die offenen Stripe-Rechnungen mit `metadata[stepsales]=1` und fragt jede Zahlung, die in Airtable auf `pending` steht, einzeln bei Stripe ab (`GET /v1/invoices/{Zahlungs-Ref}`, #887). Wann die Rechnung erstellt oder bezahlt wurde, spielt keine Rolle; nach dem Bezahldatum kann die Liste von Stripe nicht filtern ([Stripe-Doku](https://docs.stripe.com/api/invoices/list), gelesen 2026-12-29).
 
 - offen und fällig → Fehler-Log `warn` „Rechnung überfällig“
+- mehr als 20 Seiten zu 100 offenen Rechnungen im Stripe-Konto (#888; Rechnungen anderer Marken zählen mit) → Fehler-Log `warn` „Abgleich unvollständig“; die gelesenen werden trotzdem ausgewertet
 - bei Stripe bezahlt, in Airtable noch `pending` → Fehler-Log `error` „Zahlung ohne Webhook“
+- `pending`, aber Stripe liefert die Rechnung nicht (unbekannt, Fehler, keine Rechnungs-ID) → Fehler-Log `warn` „Zahlung nicht abgeglichen“
 
 Bucht nie. Einträge per Upsert über `Kurztext`, also einmal je Rechnung.
 
@@ -95,9 +118,8 @@ Bucht nie. Einträge per Upsert über `Kurztext`, also einmal je Rechnung.
 
 - Zahlungserinnerung an den Kunden: Stripe kann selbst erinnern (Einstellung im Stripe-Konto). Ob wir die nutzen oder eigene Mails, entscheidet #73 (Mahnstufen).
 - Nach `paid` die Abfrageliste schicken: #62.
-- Agent-Tool `send_payment_link` ruft diesen Sub-Workflow im Quelltext auf (#144), in n8n noch nicht (#145). „Zahlung“ muss vor „Agent-Tools“ veröffentlicht sein und „Agent-Tools“ als Aufrufer zulassen.
+- Übernahme von #887, #888 und #889 nach n8n, nur nach „bestätige“: „Zahlung“ vor „Agent-Tools“ veröffentlichen; „Agent-Tools“ bleibt als Aufrufer zugelassen.
 - Eine fehlgeschlagene Rechnung nach dem Speichern der Zahlung wird nicht automatisch erneut verschickt.
-- Ob Stripe im Testmodus eine Rechnungsmail verschickt, klärt #145.
 - Pflichtangaben der Step2Job GmbH auf der Rechnung (Entscheidung des Owners 2026-12-04, #134, #70): Name und Anschrift kommen aus dem Stripe-Konto (Public business information). Die **Steuernummer** steht in der Fußzeile (`Config.rechnung_fusszeile`); eine USt-IdNr. wird nicht eingetragen (§ 14 Abs. 4 Nr. 2 UStG: Steuernummer oder USt-IdNr.).
 - Rechnungsnummer: eigener Nummernkreis „SA“ im Stripe-Konto (Präfix `SA`, Zählung über das ganze Konto, Format `SA-0001`). n8n vergibt keine Nummern.
 - Keine Bankverbindung der GmbH auf der Rechnung: der Kunde zahlt an Stripe. Eine Direktüberweisung müsste von Hand als „paid out of band“ gebucht werden (siehe oben).

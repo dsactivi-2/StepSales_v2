@@ -607,6 +607,12 @@ PATHS: dict[str, dict[str, Route]] = {
             *_TOOLS,
             Sub("zahlung.ts", "invoice_send_failed"),
         ),
+        "send_payment_link_error": _p(
+            "send_payment_link, „Zahlung“ bricht vor der Rechnung ab",
+            *_TOOLS,
+            Sub("zahlung.ts", "invoice_aborted"),
+            "Payment link: write error log",
+        ),
         "save_billing_address": _p("save_billing_address", *_TOOLS, "Billing address: update lead"),
         "log_call_outcome": _p(
             "log_call_outcome (der Sofort-Lauf des Dispatchers danach zählt eigens)",
@@ -744,6 +750,7 @@ PATHS: dict[str, dict[str, Route]] = {
             *_INVOICE_DONE,
             "Invoice: write send log",
         ),
+        "invoice_aborted": _p("Rechnung anlegen, Stripe lehnt ab", *_INVOICE),
         "invoice_blocked": _p("Rechnung gesperrt", *_INVOICE, "Invoice: write block log"),
         "webhook_paid": _p(
             "Stripe meldet bezahlt",
