@@ -64,7 +64,7 @@ Der Code besitzt Zustand und Wirkung. Das Modell führt nur das Gespräch.
 4. Session starten, dann über SIP wählen (`CreateSIPParticipant`, wartet auf Annahme).
 5. Besetzt oder abgelehnt zählt als `no_answer`, nicht als Fehler. Mailbox: auflegen, Ergebnis `voicemail`.
 6. Gespräch. Tool-Aufrufe gehen an n8n.
-7. Ende über `end_call`, über das automatische Auflegen oder über das Zeitlimit. Beim Beenden: Ergebnis-Rückfall, Clients schließen, Raum löschen.
+7. Ende über `end_call`, über das automatische Auflegen oder über das Zeitlimit. Beim Beenden: Merkmal `dnc_pending` am noch offenen Raum, Ergebnis-Rückfall an n8n, Raum löschen, danach Clients schließen. Antwortet n8n nicht, wartet das Auflegen je Meldung höchstens 2 Sekunden (`HANGUP_WAIT_S`: Qualitätsmeldung, dann Ergebnis; für das Merkmal höchstens 3 Sekunden); die Meldungen laufen nach dem Auflegen weiter (#907).
 
 Ergebnis-Rückfall (`fallback_outcome`, #639), wenn die Agentin kein Ergebnis gespeichert hat; der erste Treffer gilt:
 

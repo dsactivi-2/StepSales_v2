@@ -60,6 +60,9 @@ logger = logging.getLogger("stepsales")
 CALLEE_IDENTITY = "callee"
 WRAP_UP_GRACE_S = 90.0
 WEB_TEST_JOIN_TIMEOUT_S = 120.0
+# #907: So lange hält eine Meldung an n8n am Gesprächsende das Auflegen höchstens auf. Danach läuft
+# sie nach dem Auflegen weiter.
+HANGUP_WAIT_S = 2.0
 # Anstoß, wenn der Agent zuerst sprechen muss. GPT-Live hat einen knappen Anstoß wie
 # „Eröffne das Gespräch“ als Aufgabe angekündigt („Einen Moment, ich starte kurz“) und dabei die
 # KI-Offenlegung ausgelassen (Simulation #28). Daher: genau sagen, was der erste Satz enthält.
@@ -346,10 +349,22 @@ def build_server(settings: Settings) -> AgentServer:
     # on_session_end läuft vor dem Hochladen des Session-Berichts (Tags am Ende, #327)
     server.rtc_session(
         agent_name=settings.agent_name,
-        on_session_end=on_session_end,
+        on_session_end=_session_end,
         on_simulation_end=on_simulation_end,
     )(entrypoint)
     return server
+
+
+# Meldungen aus ``_session_end``, die beim Auflegen noch laufen (ein Prozess je Gespräch)
+_late_reports: list[asyncio.Task[None]] = []
+
+
+async def _session_end(ctx: JobContext) -> None:
+    """Hook des SDK, läuft vor ``on_shutdown`` und damit vor dem Auflegen: Tags sofort, auf die
+    Qualitätsmeldung an n8n nur kurz warten (#907)."""
+    task = asyncio.create_task(on_session_end(ctx))
+    _, pending = await asyncio.wait({task}, timeout=HANGUP_WAIT_S)
+    _late_reports.extend(pending)
 
 
 def _start_tracing(
@@ -380,6 +395,26 @@ async def _hang_up(ctx: JobContext) -> None:
         await ctx.delete_room()
     except Exception:  # noqa: BLE001 - Raum kann schon weg sein
         logger.debug("delete_room failed", exc_info=True)
+
+
+async def _report_and_hang_up(
+    ctx: JobContext,
+    marker: DncMarker,
+    technical: dict[str, str],
+    client: ToolsClient | FakeToolsClient,
+    state: CallState,
+) -> None:
+    """Jede Exit-Route legt hier auf (auch Mailbox/Abbruch). Ein gestörtes n8n hält die Leitung
+    nicht offen (#907): Das Merkmal braucht den offenen Raum (#532), die Meldung nicht."""
+    report = asyncio.create_task(
+        _report_technical_outcome(client, state, *fallback_outcome(technical, state))
+    )
+    # #532: Merkmal am Raum parallel zur Meldung, damit n8n ein gescheitertes Hochstufen sieht
+    await asyncio.gather(marker.ensure(technical), asyncio.wait({report}, timeout=HANGUP_WAIT_S))
+    await _hang_up(ctx)
+    while _late_reports:
+        await _late_reports.pop()
+    await report
 
 
 def _build_session(settings: Settings, backend: Any, state: CallState) -> AgentSession:
@@ -510,13 +545,7 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
         if watchdog is not None:
             watchdog.cancel()
         hangup.cancel()
-        # #532: Merkmal am Raum parallel zur Meldung, damit n8n ein gescheitertes Hochstufen sieht
-        await asyncio.gather(
-            marker.ensure(technical),
-            _report_technical_outcome(client, state, *fallback_outcome(technical, state)),
-        )
-        # jede Exit-Route legt auf (auch Mailbox/Abbruch)
-        await _hang_up(ctx)
+        await _report_and_hang_up(ctx, marker, technical, client, state)
         # #483: erst nach dem Auflegen, damit niemand in der Leitung wartet
         await _store_and_close(
             transcripts, recorder, test=call.test, test_only=settings.transcript_test_only
@@ -758,11 +787,7 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
         if watchdog is not None:
             watchdog.cancel()
         hangup.cancel()
-        await asyncio.gather(
-            marker.ensure(technical),
-            _report_technical_outcome(tools_client, state, *fallback_outcome(technical, state)),
-        )
-        await _hang_up(ctx)
+        await _report_and_hang_up(ctx, marker, technical, tools_client, state)
         await _store_and_close(
             transcripts,
             recorder,

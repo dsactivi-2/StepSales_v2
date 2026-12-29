@@ -550,6 +550,66 @@ async def test_errors_while_hanging_up_are_reported_too(
     assert reported == ["stepsales: could not report technical outcome (ToolsUnavailable)"]
 
 
+@pytest.mark.parametrize("role", ["outbound", "inbound"])
+async def test_broken_n8n_does_not_hold_the_line(
+    monkeypatch: pytest.MonkeyPatch, role: str
+) -> None:
+    """#907: Merkmal (#532) vor dem Auflegen, die Meldung an n8n läuft danach weiter."""
+    monkeypatch.setattr(main, "HANGUP_WAIT_S", 0.05, raising=False)
+    steps: list[tuple[str, int]] = []
+
+    class SlowN8n(Recorder):
+        async def call(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
+            await asyncio.sleep(0.3)
+            steps.append((args.get("outcome", tool), ctx.deleted))
+            return {"stored": True}
+
+        async def aclose(self) -> None:
+            steps.append(("aclose", ctx.deleted))
+
+    async def mark(_request: Any) -> None:
+        await asyncio.sleep(0.1)  # länger als die Wartezeit auf n8n
+        steps.append(("marker", ctx.deleted))
+
+    monkeypatch.setattr(main, "ToolsClient", lambda **k: SlowN8n("real", **k))
+    ctx = await _run_role(monkeypatch, role)
+    ctx.api.room = SimpleNamespace(update_room_metadata=mark)
+    ctx.room.metadata = ""
+    item = SimpleNamespace(role="user", text_content="Bitte rufen Sie mich nie wieder an.")
+    FakeSession.instances[0].handlers["conversation_item_added"](SimpleNamespace(item=item))
+    await ctx.finish()
+    # Zahl = Raum schon gelöscht
+    assert steps == [("marker", 0), ("dnc_requested", 1), ("aclose", 1)]
+
+
+async def test_quality_report_does_not_hold_the_line(monkeypatch: pytest.MonkeyPatch) -> None:
+    """#907: Der Hook läuft im SDK vor dem Auflegen; seine Meldung an n8n darf es nicht aufhalten,
+    muss aber vor dem Schließen des Clients fertig sein."""
+    monkeypatch.setattr(main, "HANGUP_WAIT_S", 0.05, raising=False)
+    monkeypatch.setenv("STEPSALES_VARIANT", "gemini")
+    monkeypatch.setenv("STEPSALES_WEB_TEST", "true")
+    monkeypatch.delenv("LIVEKIT_SIP_OUTBOUND_TRUNK_ID", raising=False)
+    steps: list[tuple[str, int]] = []
+
+    async def slow_hook(_ctx: Any) -> None:
+        steps.append(("tags", ctx.deleted))
+        await asyncio.sleep(0.3)
+        steps.append(("quality", ctx.deleted))
+
+    class Client(Recorder):
+        async def aclose(self) -> None:
+            steps.append(("aclose", ctx.deleted))
+
+    monkeypatch.setattr(main, "on_session_end", slow_hook)
+    monkeypatch.setattr(main, "ToolsClient", lambda **k: Client("real", **k))
+    ctx = await _run_role(monkeypatch, "outbound")
+    hook = main.build_server(main.load_settings())._session_end_fnc
+    assert hook is not None
+    await hook(ctx)  # type: ignore[arg-type]
+    await ctx.finish()
+    assert steps == [("tags", 0), ("quality", 1), ("aclose", 1)]
+
+
 @pytest.mark.parametrize(
     ("role", "known", "lead_id", "call_type"),
     [
