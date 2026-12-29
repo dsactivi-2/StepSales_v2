@@ -143,7 +143,7 @@ jobs:
           # Ohne Tabelle hat das Modell nicht geantwortet: Lauf rot statt Fehlalarm als Ticket (#976).
           if ! grep -q '^[[:space:]]*|' "$RUNNER_TEMP/ergebnis.md"; then
             sed 's/^/> /' "$RUNNER_TEMP/ergebnis.md"
-            echo "::error::Post-Merge-Doku-Prüfung ohne Tabelle, kein Issue angelegt. Antwort des Modells steht darüber."
+            echo "::error::Post-Merge-Doku-Prüfung ohne Tabelle, kein Issue angelegt. Ausgabe steht darüber."
             exit 1
           fi
           # Doku-Lücke gefunden: Issue erstellen
