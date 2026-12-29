@@ -536,7 +536,7 @@ Stand 2026-12-29: nur Quelltext, **nicht deployt und nicht eingerichtet**. Ablau
 | --- | --- |
 | Testzeile im `Fehler-Log` (Stufe `error`, `Testdaten`) | nach höchstens 5 Minuten ein Lauf „Ingenieur-Agent“ auf GitHub; an der Zeile steht „OpenCode sucht die Ursache“, danach die Diagnose |
 | Protokoll des Laufs | keine Kennung, kein System, keine Diagnose, kein Ablehnungsgrund; kein Artefakt außer `vorschlag` |
-| Codefehler gefunden | Entwurfs-PR vom Branch `diagnose/<Lauf>` mit festem Text; gemergt wird von Hand |
+| Codefehler gefunden | Entwurfs-PR vom Branch `diagnose/<Lauf>-<Versuch>` mit festem Text; gemergt wird von Hand |
 | Vierte Störung am selben UTC-Tag | Lauf endet vor dem Modell; an der Zeile steht „Keine Diagnose“ |
 | Lauf abgebrochen | 60 Minuten später eine Telegram-Meldung „OpenCode hat nicht geantwortet“ |
 

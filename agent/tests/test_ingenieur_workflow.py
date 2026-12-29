@@ -167,10 +167,14 @@ def test_pull_request_is_a_neutral_draft_without_github_files(tmp_path: Path) ->
     body = (tmp_path / "pr-body.md").read_text(encoding="utf-8")
     assert "Gemergt wird nur von Hand." in body
     assert not re.search(r"wh-|https?://|\d{4}-\d{2}", body)
-    # Neustart nach gescheitertem Pull Request: Der Branch steht schon, der zweite Versuch gelingt.
+    # Neustart mit neuem Patch: eigener Branch, der erste bleibt unverändert.
+    assert "BRANCH: diagnose/${{ github.run_id }}-${{ github.run_attempt }}\n" in TEXT
     before = _git(remote, "rev-parse", "diagnose/4711")
     _git(repo, "checkout", "--quiet", "main")
-    _git(repo, "branch", "--quiet", "-D", "diagnose/4711")
-    again = _bash(script, tmp_path, GIT_COMMITTER_DATE="2001-01-01T00:00:00Z", **env)
+    (repo / "code.ts").write_text("anders\n", encoding="utf-8")
+    (tmp_path / "aus/aenderung.patch").write_text(_git(repo, "diff"), encoding="utf-8")
+    _git(repo, "checkout", "--quiet", "--", "code.ts")
+    again = _bash(script, tmp_path, **{**env, "BRANCH": "diagnose/4711-2"})
     assert again.returncode == 0, again.stderr
+    assert _git(remote, "show", "diagnose/4711-2:code.ts") == "anders\n"
     assert _git(remote, "rev-parse", "diagnose/4711") == before
