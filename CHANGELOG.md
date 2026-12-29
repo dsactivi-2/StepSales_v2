@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-29
+
+- **fix:** fix(ci): Tickets bei Teil-PRs offen lassen und Wortgrenze prüfen (#894) (#920) – @dsactivi-2
+
 Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung: [SemVer](https://semver.org/lang/de/).
 
 ## [Unreleased]
