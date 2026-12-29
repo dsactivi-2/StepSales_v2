@@ -50,7 +50,9 @@ def test_issue_returns_to_its_stage_when_opencode_cannot_be_started(tmp_path: Pa
 def test_workflow_dispatch_rueckt_nach_wenn_ein_teil_pr_jetzt_dran_entfernt_hat() -> None:
     text = WORKFLOW.read_text(encoding="utf-8")
     assert "  workflow_dispatch:\n" in text
-    assert "github.event_name == 'workflow_dispatch'" in text
+    # von Hand nur der Owner, wie in opencode.yml: Der Lauf startet OpenCode (Kosten)
+    assert "(github.event_name == 'workflow_dispatch' &&" in text
+    assert """contains(fromJSON('["github-actions[bot]","dsactivi-2"]'), github.actor)) ||""" in text
 
 
 @pytest.mark.parametrize(
