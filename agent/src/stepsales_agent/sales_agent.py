@@ -7,6 +7,7 @@ Status entscheidet n8n; der Agent schickt nur, was im Gespräch gesagt wurde.
 from __future__ import annotations
 
 import logging
+import math
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -391,6 +392,8 @@ class SalesAgent(Agent):
         dringlichkeit = (dringlichkeit or "mittel").strip().lower()
         if dringlichkeit not in ("niedrig", "mittel", "hoch"):
             raise ToolError("dringlichkeit muss niedrig, mittel oder hoch sein")
+        if budget is not None and not math.isfinite(budget):
+            raise ToolError("budget muss eine endliche Zahl sein")
         if budget is not None and budget <= 0:
             raise ToolError("budget muss positiv sein")
         args: dict[str, Any] = {
@@ -500,6 +503,8 @@ class SalesAgent(Agent):
         """
         if not 1 <= len(kanal_ids or []) <= 3 or len(set(kanal_ids)) != len(kanal_ids):
             raise ToolError("kanal_ids: ein bis drei verschiedene Kanäle")
+        if not math.isfinite(discount_percent):
+            raise ToolError("discount_percent muss eine endliche Zahl sein")
         if discount_percent < 0:
             raise ToolError("discount_percent darf nicht negativ sein")
         if discount_percent > 0 and not discount_reason:

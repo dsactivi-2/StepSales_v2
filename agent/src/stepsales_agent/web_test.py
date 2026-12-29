@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -169,6 +170,8 @@ class FakeToolsClient:
 
     def _kanaele_empfehlen(self, args: dict[str, Any]) -> dict[str, Any]:
         budget = args.get("budget")
+        if budget is not None and (not math.isfinite(budget) or budget <= 0):
+            raise ToolRejected("invalid_budget", "budget muss eine positive Zahl (EUR netto) sein")
         fits = [k for k in TEST_KANAELE if budget is None or k["preis_netto"] <= budget]
         if not fits:
             cheapest = min(TEST_KANAELE, key=lambda k: k["preis_netto"])
@@ -209,7 +212,7 @@ class FakeToolsClient:
         if not chosen or any(k is None for k in chosen):
             raise ToolRejected("kanal_not_found", "Kanal unbekannt oder nicht anbietbar")
         discount = float(args.get("discount_percent") or 0)
-        if discount < 0:
+        if not math.isfinite(discount) or discount < 0:
             raise ToolRejected("discount_invalid", "Rabatt ungültig")
         cap = min(k["max_rabatt_prozent"] for k in chosen if k)
         if discount > 0 and cap == 0:
