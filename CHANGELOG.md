@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Added
+- #895 (2026-12-29, live, „bestätige“ von Adel): Dashboard von `main` `6b82e75d` deployt, Version `83732e19-3415-49f3-9f77-bb10f257f40f`. Damit sind die Voice-Control-Teile aus #826, #829, #833, #834, #836 bis #840 und #896 live (Webhooks ohne Secrets aus). `wrangler rollback` auf ältere Versionen ist wegen der neuen Durable Objects nicht mehr möglich; Ersatzweg in `docs/runbooks/dashboard.md`. In n8n gelesen: „Agent-Tools“ und „Zahlung“ haben Error-Workflow und Zeitgrenze.
 - #243 (2026-12-29, live): Airtable-Felder `Kampagnen.Rufnummer` und `Kampagnen.SIP-Trunk` angelegt (leer) und ihre echten IDs in `airtable/schema.json` eingetragen. Beide Agents von `main` `4106d0f` deployt, weiter im Web-Test. In n8n neun aktive Workflows veröffentlicht und vier inaktive als Entwurf aktualisiert; „Lead-Quellen (Apify)“ und „TheirStack-Import“ (inaktiv) fehlen noch. Schalter in `Config` unverändert. Protokoll mit Rückwegen: `n8n/workflows/CHRONIK.md`.
 - #180 (2026-12-29, nur Doku; nichts umgeschaltet): `docs/abnahme/go-live.md` um die beiden inaktiven Workflows ergänzt: „Ergebnisabgleich“ vor `dial_enabled` = `true` veröffentlichen, „Follow-up-Sequenz“ veröffentlichen oder für den Pilot bewusst aus lassen (je eigenes „bestätige“). Übersicht „Technik“ offen von 1 auf 3.
 - #878 (2026-12-29, GitHub-Workflows): 19 Workflows aus `my_workflows` übernommen, darunter Review, Doku-Prüfung, Issue-Triage, Changelog und Abgleiche für n8n und Airtable.
