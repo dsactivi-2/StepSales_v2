@@ -18,6 +18,7 @@ import secrets
 import time
 from collections.abc import Callable
 from dataclasses import replace
+from datetime import timedelta
 from typing import Any
 
 from dotenv import load_dotenv
@@ -61,6 +62,9 @@ logger = logging.getLogger("stepsales")
 
 CALLEE_IDENTITY = "callee"
 WRAP_UP_GRACE_S = 90.0
+# #911: Zuschlag für die Grenze bei LiveKit. Sie zählt ab dem Wählen, der eigene Wächter erst nach
+# Klingeln (bis 60 s) und Mailbox-Erkennung (bis 60 s); der Rest ist Zeit zum Auflegen.
+SIP_LIMIT_RESERVE_S = 180.0
 WEB_TEST_JOIN_TIMEOUT_S = 120.0
 # #907: So lange hält eine Meldung an n8n am Gesprächsende das Auflegen höchstens auf. Danach läuft
 # sie nach dem Auflegen weiter.
@@ -735,6 +739,12 @@ async def _dial_and_detect(
                     participant_identity=CALLEE_IDENTITY,
                     participant_name=call.lead.firma,
                     wait_until_answered=True,
+                    # #911: greift nur, wenn dieser Prozess abstürzt oder hängt
+                    max_call_duration=timedelta(
+                        seconds=(call.max_call_seconds or settings.max_call_seconds)
+                        + WRAP_UP_GRACE_S
+                        + SIP_LIMIT_RESERVE_S
+                    ),
                 ),
                 timeout=60,
             )

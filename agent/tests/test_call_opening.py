@@ -7,6 +7,7 @@ steht, was der eigene Code mit dem Ergebnis macht und wann er die Erkennung übe
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import time
 from types import SimpleNamespace
@@ -276,6 +277,21 @@ async def test_phone_call_dials_the_lead_with_detection_already_running(
     assert session.nudges == []
     assert ctx.shutdown_reasons == []
     assert technical == {"outcome": "failed", "reason": "x"}
+
+
+@pytest.mark.parametrize(("metadata", "limit"), [({}, 600), ({"max_call_seconds": 300}, 300)])
+async def test_livekit_ends_the_call_after_our_own_watchdog(
+    monkeypatch: pytest.MonkeyPatch, metadata: dict[str, Any], limit: int
+) -> None:
+    """#911: Stürzt der Agent ab, beendet LiveKit den Anruf. LiveKit zählt ab dem Wählen, der eigene
+    Wächter erst nach der Mailbox-Erkennung; er muss trotzdem zuerst greifen."""
+    ctx = DialCtx()
+    await dial(monkeypatch, ctx, HUMAN, **metadata)
+    [(request, options)] = ctx.requests
+    own_end = limit + main.WRAP_UP_GRACE_S
+    detection = inspect.signature(AMD.__init__).parameters["timeout"].default
+    reserve = request.max_call_duration.ToSeconds() - own_end
+    assert options["timeout"] + detection < reserve <= 180
 
 
 async def test_phone_call_opens_after_silence(monkeypatch: pytest.MonkeyPatch) -> None:
