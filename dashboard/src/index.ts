@@ -4,7 +4,8 @@
 
 import { allowedEmails, authenticate, type AccessEnv, type AuthResult } from './access.ts';
 import { AirtableError, createClient, INTERFACE_PAGES, loadRaw, TABLES } from './airtable.ts';
-import { loadAgentVersions, resetAgentVersionsForTests } from './agent-versions.ts';
+import { invalidateAgentVersions, loadAgentVersions, resetAgentVersionsForTests } from './agent-versions.ts';
+import { parseAgentRollback, previewRollback, runAgentRollback, withRollback, type AgentRollbackEnv } from './agent-rollback.ts';
 import { invalidateLive, loadLive, resetLiveForTests, type LiveEnv } from './live.ts';
 import { hardLimitOf, LEAD_RULES_TABLE, parseControl, runControl } from './control.ts';
 import { isStaleReview, runReview } from './review.ts';
@@ -395,6 +396,16 @@ async function control(request: Request, env: Env, deps: Deps, viewer: string): 
     invalidateLive();
     return json(result, result.ok ? 200 : result.status);
   }
+  // #843: LiveKit-Agent auf die vorige Version zurücksetzen; feste Liste und eigenes Zugangspaar in agent-rollback.ts.
+  if (actionName === 'agent_rollback') {
+    const action = parseAgentRollback(body);
+    if (typeof action === 'string') return json({ ok: false, code: action }, 400);
+    const result = await runAgentRollback(action, env as unknown as AgentRollbackEnv, viewer, now);
+    log(result.ok ? 'log' : 'error', { message: 'agent_rollback', viewer, id: action.id, ...action.seen, ...(result.ok ? { changed: result.changed } : { code: result.code }) });
+    // Auch nach einem Fehler: Bei conflict oder unklarem Ausgang ist der gemerkte Stand alt.
+    invalidateAgentVersions();
+    return json(result, result.ok ? 200 : result.status);
+  }
   const parsed = parseControl(body);
   if (typeof parsed === 'string') return json({ ok: false, code: parsed }, 400);
   const writeEnv = env as unknown as Parameters<typeof runControl>[1];
@@ -524,7 +535,12 @@ async function route(request: Request, env: Env, deps: Deps, path: string, auth:
     const args = [env as unknown as LiveEnv, deps.fetchImpl ?? fetch, now, ttlMs] as const;
     // Versionen der Agents (#843) neben den Quellen, die der Wächter prüft: ein Subrequest mehr, höchstens 36 von 50.
     const [live, agents] = await Promise.all([loadLive(...args), loadAgentVersions(...args)]);
-    return json({ ...withWorkflowControls(live, env as unknown as WorkflowEnv, deps.releasedWorkflows), agents });
+    return json({ ...withWorkflowControls(live, env as unknown as WorkflowEnv, deps.releasedWorkflows), agents: withRollback(agents, env as unknown as AgentRollbackEnv) });
+  }
+  // #843: frischer Stand für die Rückfrage vor dem Zurücksetzen, nur lesend.
+  if (pathname === '/api/agent-rollback') {
+    const preview = await previewRollback(new URL(request.url).searchParams.get('id') ?? '', env as unknown as AgentRollbackEnv, deps.fetchImpl ?? fetch);
+    return json(preview, preview.ok ? 200 : preview.status);
   }
   // #845: Seite „Verbindungen“; antwortet auch, wenn Airtable fehlt oder ausfällt.
   if (pathname === '/api/setup') return json({ ...(await loadSetup(env as unknown as SetupEnv, deps, pageSource(env, deps))), viewer: auth.email });

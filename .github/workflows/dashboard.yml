@@ -9,6 +9,8 @@ on:
     paths:
       - "dashboard/**"
       - ".github/workflows/dashboard.yml"
+      - "agent/livekit.inbound.toml"
+      - "agent/livekit.toml"
       - "airtable/schema.json"
       - "airtable/schema.md"
       - "n8n/workflows/config/sperrliste.json"
@@ -21,6 +23,8 @@ on:
     paths:
       - "dashboard/**"
       - ".github/workflows/dashboard.yml"
+      - "agent/livekit.inbound.toml"
+      - "agent/livekit.toml"
       - "airtable/schema.json"
       - "airtable/schema.md"
       - "n8n/workflows/config/sperrliste.json"
