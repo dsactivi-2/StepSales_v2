@@ -555,6 +555,30 @@ test('Erinnerung: Wächter-Eintrag zählt auch nach der Erholung, erledigt nicht
   assert.equal(world.messages.length, 1);
 });
 
+test('Erledigen mitten im Wächterlauf: die Hinweis-Liste nimmt den Eintrag nicht wieder auf (#895)', async () => {
+  const { world, env, run, watchData } = setup();
+  world.n8n = 502;
+  await run();
+  await run(); // gemeldet, Eintrag offen
+  const [incident] = await watchData();
+  // Der Lauf hat die Aktionen schon gelesen und schaut nun in die Liste: genau jetzt erledigt jemand den Eintrag.
+  const store = env.WATCH_STATE;
+  let resolved = false;
+  env.WATCH_STATE = {
+    ...store,
+    get: async (key) => {
+      if (key === 'open_incidents' && !resolved) {
+        resolved = true;
+        await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'resolve' }, store, 'denis@example.com', new Date(START + 11 * 60_000));
+      }
+      return store.get(key);
+    },
+  };
+  await run();
+  assert.equal(resolved, true);
+  assert.deepEqual(await openIncidentIds(store), []);
+});
+
 test('Erinnerung: nicht lesbares oder abgeschnittenes Fehler-Log verschluckt sie nicht', async () => {
   const { world, run } = setup();
   world.open = [openError()];

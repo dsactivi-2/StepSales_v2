@@ -141,6 +141,22 @@ test('jede Seite nennt die offenen wichtigen Fehler, ohne Airtable zusätzlich z
   assert.equal((await read('/api/alerts')).alarms.watch, 0);
 });
 
+test('nach einem Schreiben fällt Airtable aus: der Hinweis bleibt mit dem letzten Stand, höchstens 10 Minuten (#895)', async () => {
+  const t = setup();
+  const read = async () => ((await (await t.get('/api/summary')).json()) as any);
+  const { alarms } = await read();
+  assert.ok(alarms.critical + alarms.error > 0);
+  // Auch ein gescheitertes Schreiben verlangt danach frische Daten; jeder Aufruf stellt die Uhr eine Minute weiter.
+  const write = () => t.post({ action: 'lead_unlock', id: 'recTESTLEAD000001', seen: '0123456789abcdef', reason: 'mistake', confirm: true });
+  t.airtable.failWith = 503;
+  await write();
+  const stale = await read();
+  assert.deepEqual([stale.source.ok, stale.source.stale], [false, true]);
+  assert.deepEqual(stale.alarms, alarms);
+  for (let minute = 1; minute < 10; minute += 1) await write();
+  assert.equal((await read()).alarms, undefined);
+});
+
 test('nicht lesbarer Speicher: die Zahl des Wächters ist unbekannt und nicht 0 (#895)', async () => {
   const body = (await (await setup('throwing').get('/api/summary')).json()) as any;
   assert.equal(body.alarms.watch, null);

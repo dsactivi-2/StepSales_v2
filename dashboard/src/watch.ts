@@ -553,12 +553,16 @@ export async function runWatch(env: WatchEnv, doFetch: typeof fetch, now: Date):
     // Lauf wiedergefunden, statt einen Alert als gesendet zu merken, dessen Eintrag fehlt.
     if ((rawIncidents ?? '[]') !== incidentText) await env.WATCH_STATE.put(INCIDENTS_KEY, incidentText);
     if (after !== before) await env.WATCH_STATE.put('state', after);
-    const merged = await mergeIncidentActions(env.WATCH_STATE, capped);
-    const unresolved = merged.filter((incident) => !incident.resolvedAt);
-    await saveOpenIds(env.WATCH_STATE, unresolved.map((incident) => incident.id));
+    const openIds = (list: WatchIncident[]): string[] => list.filter((incident) => !incident.resolvedAt).map((incident) => incident.id);
+    let merged = await mergeIncidentActions(env.WATCH_STATE, capped);
+    // Weicht die Liste ab, kann seit dem Lesen eine Aktion gelaufen sein: Aktionen vor dem Schreiben neu lesen, sonst
+    // käme ein gerade erledigter Eintrag zurück. Die Sperre hilft nicht: Aktionen laufen in anderen Isolates.
+    // shortcut: ändert der Lauf die Liste selbst und trifft eine Aktion genau dieses Schreiben, berichtigt es der nächste Lauf.
+    if (JSON.stringify(openIds(merged)) !== ((await env.WATCH_STATE.get(OPEN_KEY)) ?? '[]')) merged = await mergeIncidentActions(env.WATCH_STATE, capped);
+    await saveOpenIds(env.WATCH_STATE, openIds(merged));
     await updateReport(env.WATCH_STATE, merged, now, at);
     console.log(JSON.stringify({ message: 'watch', down: Object.keys(state.down), crashes: state.crashes.length, incidents: incidentsChanged ? capped.length : 0 }));
-    return unresolved;
+    return merged.filter((incident) => !incident.resolvedAt);
   });
 
   // Webhooks bei Störungen (#836): nach den Einträgen, damit die Links auf denselben Kennungen beruhen.

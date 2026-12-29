@@ -71,7 +71,8 @@ const ALARMS_MAX_AGE_MS = 10 * 60_000;
 
 // Zwischenspeicher je Worker-Instanz. Enthält nur die bereits reduzierten Daten und ist für
 // alle angemeldeten Personen gleich; ohne Anmeldung kommt niemand an diese Stelle.
-let cache: { raw: Raw; at: number } | null = null;
+// at: frisch gelesen um, 0 = beim nächsten Abruf neu lesen; readAt: wirklich zuletzt gelesen, bleibt nach einem Schreiben stehen.
+let cache: { raw: Raw; at: number; readAt: number } | null = null;
 /** Zahl der Schreibvorgänge dieser Instanz (markStale). */
 let writes = 0;
 let retryNotBefore = 0;
@@ -175,8 +176,8 @@ async function currentRaw(env: Env, deps: Deps, now: Date): Promise<{ raw: Raw |
     try {
       const raw = await loadRaw(client, now);
       // Hat inzwischen jemand geschrieben, kann dieser Stand alt sein: nie als frisch merken, Neueres nicht ersetzen.
-      if (seen === writes) cache = { raw, at: nowMs };
-      else cache ??= { raw, at: 0 };
+      if (seen === writes) cache = { raw, at: nowMs, readAt: nowMs };
+      else cache ??= { raw, at: 0, readAt: nowMs };
       // Läuft inzwischen eine Pause aus einer anderen Anfrage (zum Beispiel ein 429 der Auswahl), bleibt ihr Grund stehen.
       if (clock(deps) >= retryNotBefore) lastError = NO_ERROR;
       log('log', { message: 'airtable_refresh', ok: true, requests: client.requests, truncated: raw.truncated });
@@ -207,7 +208,7 @@ async function currentRaw(env: Env, deps: Deps, now: Date): Promise<{ raw: Raw |
  * Airtable: Es zählt der schon geladene Grundstand dieser Instanz. Ohne ihn fehlt die Angabe, die Oberfläche behält ihren Stand.
  */
 async function openAlarms(env: Env, deps: Deps, watch?: WatchData): Promise<{ alarms?: OpenAlarms }> {
-  if (!cache || clock(deps) - cache.at >= ALARMS_MAX_AGE_MS) return {};
+  if (!cache || clock(deps) - cache.readAt >= ALARMS_MAX_AGE_MS) return {};
   const { errors, truncated } = cache.raw;
   const count = (level: string): number => errors.filter((e) => e.level === level).length;
   let watcher: number | null = null;
