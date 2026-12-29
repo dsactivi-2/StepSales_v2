@@ -16,7 +16,9 @@ import logging
 import re
 import secrets
 import time
+from collections.abc import Callable
 from dataclasses import replace
+from datetime import timedelta
 from typing import Any
 
 from dotenv import load_dotenv
@@ -33,6 +35,7 @@ from livekit.agents import (
     cli,
     room_io,
 )
+from livekit.agents.voice import SpeechHandle
 from opentelemetry.sdk.trace import TracerProvider
 
 from .auto_hangup import AutoHangup
@@ -59,7 +62,13 @@ logger = logging.getLogger("stepsales")
 
 CALLEE_IDENTITY = "callee"
 WRAP_UP_GRACE_S = 90.0
+# #911: Zuschlag für die Grenze bei LiveKit. Sie zählt ab dem Wählen, der eigene Wächter erst nach
+# Klingeln (bis 60 s) und Mailbox-Erkennung (bis 60 s); der Rest ist Zeit zum Auflegen.
+SIP_LIMIT_RESERVE_S = 180.0
 WEB_TEST_JOIN_TIMEOUT_S = 120.0
+# #907: So lange hält eine Meldung an n8n am Gesprächsende das Auflegen höchstens auf. Danach läuft
+# sie nach dem Auflegen weiter.
+HANGUP_WAIT_S = 2.0
 # Anstoß, wenn der Agent zuerst sprechen muss. GPT-Live hat einen knappen Anstoß wie
 # „Eröffne das Gespräch“ als Aufgabe angekündigt („Einen Moment, ich starte kurz“) und dabei die
 # KI-Offenlegung ausgelassen (Simulation #28). Daher: genau sagen, was der erste Satz enthält.
@@ -77,11 +86,18 @@ INBOUND_NUDGE = (
     "Frage, was du für die Person tun kannst. Nichts ankündigen, nichts delegieren."
 )
 INBOUND_JOIN_TIMEOUT_S = 30.0
+# #912: Der Anrufer hört bis zum Ende der ersten Suche nichts. Grenze über alle Versuche, danach
+# geht es als unbekannter Anrufer weiter. Annahme, nicht an echten Anrufen gemessen.
+LOOKUP_TIMEOUT_S = 5.0
 # #669: So lange darf ein Anrufer ab dem Verbinden nichts hören (Zuordnung und Start der Session
 # zählen mit), bevor sein Auflegen als „Agentin stumm“ gilt. Annahme, nicht gemessen.
 SILENT_AGENT_AFTER_S = 8.0
 # „Alert“ in n8n sucht diesen Anfang in Anrufe.Zusammenfassung (alert.ts, test_n8n_alert.py)
 SILENT_AGENT_SUMMARY = "Agentin blieb stumm"
+# #908: So lange darf das Modell noch antworten, wenn es die Eröffnung abgelehnt, die Person aber
+# inzwischen gesprochen hat. Zählt nicht, solange sie spricht. Wie die Frist des SDK für
+# ``generate_reply``.
+ANSWER_WAIT_S = 10.0
 SILENT_AFTER_ANSWER = "Die Person hat abgenommen, sagt aber nichts."
 CONNECTED_IN_BROWSER = "Die Person ist verbunden."
 _ROOM_SAFE = re.compile(r"[^A-Za-z0-9_-]")
@@ -346,10 +362,22 @@ def build_server(settings: Settings) -> AgentServer:
     # on_session_end läuft vor dem Hochladen des Session-Berichts (Tags am Ende, #327)
     server.rtc_session(
         agent_name=settings.agent_name,
-        on_session_end=on_session_end,
+        on_session_end=_session_end,
         on_simulation_end=on_simulation_end,
     )(entrypoint)
     return server
+
+
+# Meldungen aus ``_session_end``, die beim Auflegen noch laufen (ein Prozess je Gespräch)
+_late_reports: list[asyncio.Task[None]] = []
+
+
+async def _session_end(ctx: JobContext) -> None:
+    """Hook des SDK, läuft vor ``on_shutdown`` und damit vor dem Auflegen: Tags sofort, auf die
+    Qualitätsmeldung an n8n nur kurz warten (#907)."""
+    task = asyncio.create_task(on_session_end(ctx))
+    _, pending = await asyncio.wait({task}, timeout=HANGUP_WAIT_S)
+    _late_reports.extend(pending)
 
 
 def _start_tracing(
@@ -359,7 +387,8 @@ def _start_tracing(
     if not settings.langfuse_enabled:
         return None
     metadata: dict[str, Any] = {
-        "langfuse.session.id": ctx.room.name,
+        # #910: Call-ID statt Raumname; bei Inbound enthält der Raumname die Anrufernummer
+        "langfuse.session.id": call.call_id,
         "stepsales.agent": settings.label,
         "stepsales.model": settings.model,
         "stepsales.lead_id": call.lead_id,
@@ -379,6 +408,29 @@ async def _hang_up(ctx: JobContext) -> None:
         await ctx.delete_room()
     except Exception:  # noqa: BLE001 - Raum kann schon weg sein
         logger.debug("delete_room failed", exc_info=True)
+
+
+async def _report_and_hang_up(
+    ctx: JobContext,
+    marker: DncMarker,
+    technical: dict[str, str],
+    client: ToolsClient | FakeToolsClient,
+    state: CallState,
+) -> None:
+    """Jede Exit-Route legt hier auf (auch Mailbox/Abbruch). Ein gestörtes n8n hält die Leitung
+    nicht offen (#907): Das Merkmal braucht den offenen Raum (#532), die Meldung nicht."""
+    report = asyncio.create_task(
+        _report_technical_outcome(client, state, *fallback_outcome(technical, state))
+    )
+    # #532: Merkmal am Raum parallel zur Meldung, damit n8n ein gescheitertes Hochstufen sieht
+    await asyncio.gather(marker.ensure(technical), asyncio.wait({report}, timeout=HANGUP_WAIT_S))
+    await _hang_up(ctx)
+    while _late_reports:
+        await _late_reports.pop()
+    try:
+        await report
+    except Exception:  # Transkript und Fehlermeldung danach müssen trotzdem laufen
+        logger.exception("could not report technical outcome")
 
 
 def _build_session(settings: Settings, backend: Any, state: CallState) -> AgentSession:
@@ -408,6 +460,8 @@ def _attach_events(
     @session.on("user_state_changed")
     def _on_user_state(ev: Any) -> None:
         note_user_state(state, ev.new_state, getattr(ev, "old_state", None))
+        if ev.new_state == "speaking":
+            technical["user_spoke"] = "true"
         hangup.on_user_state(ev.new_state)
 
     @session.on("conversation_item_added")
@@ -416,25 +470,91 @@ def _attach_events(
         marker.schedule(technical)
 
 
+def _ask_to_speak(
+    session: AgentSession, instructions: str, on_declined: Callable[[], None]
+) -> None:
+    """``generate_reply`` ist bei GPT-Live nur eine Bitte (#908). Fängt das Modell nicht binnen zehn
+    Sekunden an, steht der Fehler nur im SpeechHandle; ``on_declined`` läuft dann."""
+
+    def _done(handle: SpeechHandle) -> None:
+        if handle.exception() is None:
+            return
+        try:
+            on_declined()
+        except RuntimeError:  # die Session schließt gerade: niemand mehr da, der sprechen soll
+            logger.info("session closed before the agent spoke")
+
+    session.generate_reply(instructions=instructions).add_done_callback(_done)
+
+
+def _open_conversation(
+    ctx: JobContext,
+    session: AgentSession,
+    technical: dict[str, str],
+    instructions: str,
+    *,
+    outcome: str = "failed",
+) -> None:
+    """Die Agentin spricht zuerst. Lehnt das Modell ab: einmal neu bitten, dann beenden (#908)."""
+    if session.user_state != "speaking":  # wer gerade spricht, wird nicht noch einmal begrüßt
+        technical.pop("user_spoke", None)
+
+    def _end() -> None:
+        if technical.get("agent_spoke"):
+            return
+        logger.error("model declined the opening")
+        technical.update(
+            outcome=outcome, reason=f"{SILENT_AGENT_SUMMARY}. Sprachmodell lehnte die Eröffnung ab"
+        )
+        ctx.shutdown("opening declined")
+
+    def _end_unless_answered() -> None:
+        """Frist ab dem Ende der letzten Äußerung: niemandem mitten im Satz auflegen."""
+        loop = asyncio.get_running_loop()
+        timer = loop.call_later(ANSWER_WAIT_S, _end)
+        if session.user_state == "speaking":
+            timer.cancel()
+
+        @session.on("user_state_changed")
+        def _restart(ev: Any) -> None:
+            nonlocal timer
+            if ev.new_state == "away":  # nur längeres Schweigen, keine neue Äußerung
+                return
+            timer.cancel()
+            if ev.new_state == "listening":
+                timer = loop.call_later(ANSWER_WAIT_S, _end)
+
+    def _declined(*, retry: bool) -> None:
+        if technical.get("agent_spoke"):
+            return
+        if technical.get("user_spoke"):
+            # keine zweite Begrüßung: das Modell antwortet jetzt von selbst, oder der Anruf endet
+            _end_unless_answered()
+        elif retry:
+            _ask_to_speak(session, instructions, lambda: _declined(retry=False))
+        else:
+            _end()
+
+    _ask_to_speak(session, instructions, lambda: _declined(retry=True))
+
+
 async def _limit_duration(
     ctx: JobContext, session: AgentSession, technical: dict[str, str], seconds: float
 ) -> None:
     await asyncio.sleep(seconds)
-    session.generate_reply(
-        instructions=(
-            "Die maximale Gesprächszeit ist erreicht. Fasse in einem Satz zusammen, "
-            "vereinbare den nächsten Schritt, lass das Ergebnis speichern "
-            "und verabschiede dich."
-        )
+    wrap_up = (
+        "Die maximale Gesprächszeit ist erreicht. Fasse in einem Satz zusammen, "
+        "vereinbare den nächsten Schritt, lass das Ergebnis speichern "
+        "und verabschiede dich."
     )
+    # #908: bei Ablehnung einmal neu bitten; das Ende nach der Frist setzt in jedem Fall der Wächter
+    _ask_to_speak(session, wrap_up, lambda: _ask_to_speak(session, wrap_up, lambda: None))
     await asyncio.sleep(WRAP_UP_GRACE_S)
     technical.update(outcome="failed", reason="Maximale Gesprächsdauer überschritten")
     ctx.shutdown("max duration")
 
 
 async def _run_call(ctx: JobContext, settings: Settings) -> None:
-    ctx.log_context_fields = {"room": ctx.room.name, "agent": settings.label}
-
     raw_metadata = ctx.job.metadata
     if settings.web_test and not raw_metadata:
         sim = ctx.simulation_context()
@@ -451,6 +571,7 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
         logger.error("invalid dispatch metadata: %s", exc)
         ctx.shutdown("invalid metadata")
         return
+    ctx.log_context_fields = {"call_id": call.call_id, "agent": settings.label}
     strategie, leitfaden_version = call_labels(call.campaign) if call.campaign else ("", "")
     logger.info(
         "call campaign",
@@ -510,13 +631,7 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
         if watchdog is not None:
             watchdog.cancel()
         hangup.cancel()
-        # #532: Merkmal am Raum parallel zur Meldung, damit n8n ein gescheitertes Hochstufen sieht
-        await asyncio.gather(
-            marker.ensure(technical),
-            _report_technical_outcome(client, state, *fallback_outcome(technical, state)),
-        )
-        # jede Exit-Route legt auf (auch Mailbox/Abbruch)
-        await _hang_up(ctx)
+        await _report_and_hang_up(ctx, marker, technical, client, state)
         # #483: erst nach dem Auflegen, damit niemand in der Leitung wartet
         await _store_and_close(
             transcripts, recorder, test=call.test, test_only=settings.transcript_test_only
@@ -622,7 +737,9 @@ async def _open_web_test(
         return _after_detection(ctx, session, technical, result)
     logger.info("web test participant joined")
     # im Browser gibt es kein "Hallo?" beim Abnehmen: Agent eröffnet sofort
-    session.generate_reply(instructions=OPENING_NUDGE.format(situation=CONNECTED_IN_BROWSER))
+    _open_conversation(
+        ctx, session, technical, OPENING_NUDGE.format(situation=CONNECTED_IN_BROWSER)
+    )
     return True
 
 
@@ -646,6 +763,12 @@ async def _dial_and_detect(
                     participant_identity=CALLEE_IDENTITY,
                     participant_name=call.lead.firma,
                     wait_until_answered=True,
+                    # #911: greift nur, wenn dieser Prozess abstürzt oder hängt
+                    max_call_duration=timedelta(
+                        seconds=(call.max_call_seconds or settings.max_call_seconds)
+                        + WRAP_UP_GRACE_S
+                        + SIP_LIMIT_RESERVE_S
+                    ),
                 ),
                 timeout=60,
             )
@@ -697,14 +820,16 @@ def _after_detection(
         return False
     if result.category == AMDCategory.UNCERTAIN and reason == "idle_timeout":
         # Person schweigt nach Annahme -> Agent eröffnet
-        session.generate_reply(instructions=OPENING_NUDGE.format(situation=SILENT_AFTER_ANSWER))
+        _open_conversation(
+            ctx, session, technical, OPENING_NUDGE.format(situation=SILENT_AFTER_ANSWER)
+        )
     return True
 
 
 async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
     """Eingehender Anruf (ADR-0021): Anrufer zuordnen, dann wie Outbound verkaufen."""
-    ctx.log_context_fields = {"room": ctx.room.name, "agent": settings.label}
     call_id = inbound_call_id(ctx.room.name)
+    ctx.log_context_fields = {"call_id": call_id, "agent": settings.label}
     try:
         participant = await asyncio.wait_for(ctx.wait_for_participant(), INBOUND_JOIN_TIMEOUT_S)
     except (TimeoutError, RuntimeError):
@@ -758,11 +883,7 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
         if watchdog is not None:
             watchdog.cancel()
         hangup.cancel()
-        await asyncio.gather(
-            marker.ensure(technical),
-            _report_technical_outcome(tools_client, state, *fallback_outcome(technical, state)),
-        )
-        await _hang_up(ctx)
+        await _report_and_hang_up(ctx, marker, technical, tools_client, state)
         await _store_and_close(
             transcripts,
             recorder,
@@ -783,11 +904,14 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
     lookup: dict[str, Any] = {}
     if caller_number or settings.web_test:
         try:
-            lookup = await inbound_client.call(
-                "lookup_caller",
-                {"caller_number": caller_number, "called_number": called_number or None},
+            lookup = await asyncio.wait_for(
+                inbound_client.call(
+                    "lookup_caller",
+                    {"caller_number": caller_number, "called_number": called_number or None},
+                ),
+                LOOKUP_TIMEOUT_S,
             )
-        except (ToolRejected, ToolsUnavailable):
+        except (TimeoutError, ToolRejected, ToolsUnavailable):
             logger.exception("inbound lookup failed – continue as unknown caller")
     # #360: Schalter des Hormon-Moduls aus der ersten Suche (Config.hormones_enabled über n8n)
     hormones_on, hormone_warnings = hormones_flag(lookup.get("hormones_enabled"))
@@ -857,7 +981,8 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
         # Auflegen und meldet es dann nicht mehr (livekit-agents 1.8.13).
         _on_close(CloseEvent(reason=CloseReason.PARTICIPANT_DISCONNECTED))
         return
-    session.generate_reply(instructions=INBOUND_NUDGE)
+    # Inbound nie failed: das sperrte den Lead und stoppte einen vereinbarten Rückruf (#669)
+    _open_conversation(ctx, session, technical, INBOUND_NUDGE, outcome="no_answer")
 
     watchdog = asyncio.create_task(
         _limit_duration(ctx, session, technical, call.max_call_seconds or settings.max_call_seconds)
