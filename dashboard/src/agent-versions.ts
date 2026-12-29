@@ -1,4 +1,4 @@
-// Laufende Version und Deploy-Zeitpunkt je LiveKit-Agent (#843), nur lesend. Zurückwechseln gibt es hier nicht.
+// Laufende Version und Deploy-Zeitpunkt je LiveKit-Agent (#843), nur lesend. Zurücksetzen steht in agent-rollback.ts.
 //
 // Quellen, gelesen am 2026-12-29:
 // - Methode und Felder (CloudAgent.ListAgents, AgentInfo): github.com/livekit/protocol, protobufs/livekit_cloud_agent.proto
@@ -22,14 +22,15 @@ export interface AgentVersion {
   deployedAt: string | null;
 }
 
-const LIST_AGENTS = 'https://agents.livekit.cloud/twirp/livekit.CloudAgent/ListAgents';
+export const CLOUD_AGENT = 'https://agents.livekit.cloud/twirp/livekit.CloudAgent';
+export const LIST_AGENTS = `${CLOUD_AGENT}/ListAgents`;
 // shortcut: fester Stand (server-sdk-go, version.go). LiveKit lehnt zu alte Stände als „malformed“ ab; dann hier anheben.
-const CLIENT_VERSION = '2.20.1';
+export const CLIENT_VERSION = '2.20.1';
 
 // So nennt LiveKit unbekannte Angaben, statt sie leer zu lassen.
 const PLACEHOLDERS = ['---', '<Pending>', '<Unavailable>'];
-const known = (value: unknown): string => (value && !PLACEHOLDERS.includes(String(value)) ? String(value) : '');
-const joined = (values: unknown[]): string => [...new Set(values.map(known).filter(Boolean))].join(', ');
+export const known = (value: unknown): string => (value && !PLACEHOLDERS.includes(String(value)) ? String(value) : '');
+export const joined = (values: unknown[]): string => [...new Set(values.map(known).filter(Boolean))].join(', ');
 
 /** Nur die vier angezeigten Angaben; die Antwort kann auch Secret-Einträge der Agents enthalten. */
 async function listAgents(env: LiveEnv, fetchImpl: typeof fetch): Promise<AgentVersion[]> {
@@ -51,11 +52,16 @@ async function listAgents(env: LiveEnv, fetchImpl: typeof fetch): Promise<AgentV
 }
 
 let cache: { state: SourceState<AgentVersion[]>; at: number } | null = null;
-export function resetAgentVersionsForTests(): void { cache = null; }
+let resets = 0;
+export function resetAgentVersionsForTests(): void { cache = null; resets += 1; }
+/** Nach einem Zurücksetzen: beim nächsten Abruf frisch lesen. */
+export const invalidateAgentVersions = resetAgentVersionsForTests;
 
 export async function loadAgentVersions(env: LiveEnv, fetchImpl: typeof fetch, now: Date, ttlMs: number): Promise<SourceState<AgentVersion[]>> {
   if (cache && now.getTime() - cache.at < ttlMs) return cache.state;
+  const before = resets;
   const state = await run(!!(env.LIVEKIT_URL && env.LIVEKIT_API_KEY && env.LIVEKIT_API_SECRET), now, () => listAgents(env, fetchImpl));
-  cache = { state, at: now.getTime() };
+  // Während des Lesens verworfen (Zurücksetzen): Dieser Stand kann schon veraltet sein, also nicht merken.
+  if (before === resets) cache = { state, at: now.getTime() };
   return state;
 }

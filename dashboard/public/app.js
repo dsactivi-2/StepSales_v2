@@ -546,6 +546,7 @@ function agentVersions(src) {
     el('ul', { class: 'live-list' }, src.data.map((a) => el('li', {}, [
       document.createTextNode(`${a.name}: ${a.version || t('livekit.agentNoVersion')}`),
       el('span', { class: 'muted', text: ` · ${a.deployedAt ? t('livekit.agentDeployed', { time: dateTime(a.deployedAt) }) : t('livekit.agentNoTime')}${a.status ? ` · ${a.status}` : ''}` }),
+      a.rollback ? rollbackButton(a) : null, // nur mit freigegebenem Schreib-Zugang (#843)
     ]))),
   ];
 }
@@ -567,7 +568,7 @@ function renderLive(live) {
         ])))
         : el('p', { class: 'note', text: t('livekit.none') }),
     ]);
-  livekit.append(...agentVersions(live.agents));
+  livekit.append(...agentVersions(live.agents), rollbackNote());
   const n8n = liveCard('n8n', live.n8n, (d) => [
       el('p', { class: 'note', text: t('n8n.summary', { a: int.format(d.active), i: int.format(d.inactive), e: atLeast(d.errorsPartial, int.format(d.errors24h)) }) }),
       // Alle Workflows des Projekts (Filter im Worker), inaktive mit eigenem Badge am Ende.
@@ -654,6 +655,61 @@ async function sendWorkflowAction(body, question) {
   await loadLive();
   // Der gedrückte Knopf ist neu gezeichnet: Der Fokus geht auf die Meldung.
   const status = $('n8n-status');
+  if (status) status.focus();
+}
+
+// --- LiveKit-Agent zurücksetzen (#843) --------------------------------------
+
+/** Fehlercodes des Workers mit eigenem Text (livekit.fail.*); alle anderen zeigen den Code. */
+const ROLLBACK_FAILS = ['conflict', 'already_requested', 'already_rolled_back', 'rollout_running', 'previous_unclear', 'no_previous', 'calls_running', 'calls_unreadable', 'change_unclear', 'rollback_pending', 'not_configured', 'agent_not_allowed', 'agent_read_failed', 'livekit_auth', 'livekit_rejected', 'log_failed_not_changed', 'not_changed_log_stale', 'lock_failed'];
+
+function rollbackButton(agent) {
+  const text = t('livekit.rollback');
+  const node = el('button', { type: 'button', class: 'button button-small', text, 'aria-label': `${text}: ${agent.name}` });
+  node.disabled = !!state.rollbackBusy;
+  node.addEventListener('click', () => sendRollback(agent.rollback));
+  return node;
+}
+
+function rollbackNote() {
+  const message = state.rollbackMessage;
+  return el('p', { class: 'note', id: 'livekit-status', role: 'status', tabindex: '-1', text: message ? t(message.key, message.params || {}) : '' });
+}
+
+/** Liest den frischen Stand, fragt nach und schickt die Änderung genau einmal; null = abgebrochen. */
+async function askAndRollback(id) {
+  let now = null;
+  try {
+    const response = await fetch(`/api/agent-rollback?id=${encodeURIComponent(id)}`, { redirect: 'manual', cache: 'no-store' });
+    now = await response.json();
+  } catch { /* unten: nicht lesbar, nichts geändert */ }
+  if (!now || now.ok !== true) return { key: 'control.failed', params: { code: now && ROLLBACK_FAILS.includes(now.code) ? now.code : 'agent_read_failed' } };
+  const calls = now.calls === null ? 'livekit.callsUnreadable' : now.calls ? 'livekit.callsRunning' : 'livekit.callsNone';
+  const callsText = t(calls, { n: String(now.calls) });
+  const question = t('livekit.confirmRollback', {
+    name: now.name, current: now.current, previous: now.previous, time: dateTime(now.previousCreatedAt), commit: now.previousCommit || '–',
+  });
+  if (!window.confirm(`${question}\n\n${callsText}`)) return null;
+  const confirmCalls = now.calls === null ? 'unreadable' : now.calls ? 'running' : undefined;
+  if (confirmCalls && !window.confirm(`${callsText}\n\n${t('livekit.confirmCalls')}`)) return null;
+  return postControl({ action: 'agent_rollback', id, seen: { current: now.current, previous: now.previous }, confirmCalls });
+}
+
+async function sendRollback(id) {
+  if (state.rollbackBusy) return;
+  state.rollbackBusy = true;
+  state.rollbackMessage = { key: 'livekit.rollbackBusy' };
+  renderLive(state.live);
+  const message = await askAndRollback(id);
+  const code = message && message.key === 'control.failed' ? message.params.code : '';
+  if (ROLLBACK_FAILS.includes(code)) state.rollbackMessage = { key: `livekit.fail.${code}` };
+  // Die Antwort ging verloren: Die Aktion kann trotzdem gelaufen sein.
+  else if (code === 'network' || code === 'bad_response' || /^5\d\d$/.test(code)) state.rollbackMessage = { key: 'livekit.fail.change_unclear' };
+  else state.rollbackMessage = message && message.key === 'control.done' ? { key: 'livekit.rolledBack' } : message;
+  state.rollbackBusy = false;
+  await loadLive();
+  // Der gedrückte Knopf ist neu gezeichnet: Der Fokus geht auf die Meldung.
+  const status = $('livekit-status');
   if (status) status.focus();
 }
 
