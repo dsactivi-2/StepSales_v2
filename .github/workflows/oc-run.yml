@@ -38,7 +38,13 @@ jobs:
           # Nur Branches aus diesem Repo: Bei einem Fork gäbe es den Namen hier nicht oder er zeigte auf fremden Stand.
           BRANCH=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
             --jq 'select(.head.repo.full_name == .base.repo.full_name) | .head.ref')
-          [ -n "$BRANCH" ] || { echo "::error::PR #$PR_NUMBER kommt aus einem Fork"; exit 1; }
+          [ -n "$BRANCH" ] || { echo "::error::PR #$PR_NUMBER hat keinen Branch in diesem Repo (Fork oder gelöscht)"; exit 1; }
+          # GitHub nimmt die Workflow-Dateien vom Branch: Geänderte Abläufe hier nicht mit starten.
+          dateien=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[] | .filename, .previous_filename // empty')
+          if grep -q '^\.github/' <<< "$dateien"; then
+            echo "::error::PR #$PR_NUMBER ändert .github/; hier gelten nur die normalen Prüfungen des PR"
+            exit 1
+          fi
           echo "PR #$PR_NUMBER → Branch: $BRANCH"
 
           fehler=0

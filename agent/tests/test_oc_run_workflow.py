@@ -12,6 +12,7 @@ import pytest
 WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
 FAKE_GH = """#!/usr/bin/env bash
 case "$*" in
+  *pulls/7/files*) echo "$FILES" ;;
   *pulls/7*) echo "$BRANCH" ;;
   *$BROKEN/dispatches*) exit 1 ;;
   *) echo "$*" >> "$LOG" ;;
@@ -20,15 +21,17 @@ esac
 
 
 @pytest.mark.parametrize(
-    ("branch", "broken", "code", "started"),
+    ("branch", "files", "broken", "code", "started"),
     [
-        ("fix/1-x", "keiner", 0, 4),
-        ("fix/1-x", "website.yml", 1, 3),  # ein Fehlstart macht den Lauf rot
-        ("", "keiner", 1, 0),  # Fork: jq liefert nichts
+        ("fix/1-x", "agent/a.py", "keiner", 0, 4),
+        ("fix/1-x", "agent/a.py", "website.yml", 1, 3),  # ein Fehlstart macht den Lauf rot
+        ("", "agent/a.py", "keiner", 1, 0),  # Fork: jq liefert nichts
+        # geänderte Abläufe laufen nicht mit
+        ("fix/1-x", "agent/a.py\n.github/workflows/ci.yml", "keiner", 1, 0),
     ],
 )
 def test_oc_run_starts_the_checks(
-    tmp_path: Path, branch: str, broken: str, code: int, started: int
+    tmp_path: Path, branch: str, files: str, broken: str, code: int, started: int
 ) -> None:
     text = (WORKFLOWS / "oc-run.yml").read_text(encoding="utf-8")
     gh = tmp_path / "gh"
@@ -41,6 +44,7 @@ def test_oc_run_starts_the_checks(
         "GITHUB_REPOSITORY": "o/r",
         "PR_NUMBER": "7",
         "BRANCH": branch,
+        "FILES": files,
         "BROKEN": broken,
         "LOG": str(log),
     }
