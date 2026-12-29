@@ -879,6 +879,30 @@ async function sendTextAction(body, question) {
   if (view.data.texts) renderTexts(view.data.texts);
 }
 
+// --- Anrufzeiten und Leitungen (#846) ---------------------------------------
+
+/** Schickt bestätigte Werte über /api/control; die Leitungen gehen an den vorhandenen Schalter max_parallel_calls. */
+async function sendSettings(keys, values, seen, question) {
+  if (view.settingsBusy) return;
+  const lines = keys[0] === 'max_parallel_calls';
+  if (lines && !/^\d+$/.test(values.max_parallel_calls)) { showSettingsMessage({ key: 'settings.fail.bad_value' }); return; }
+  if (!window.confirm(question)) return;
+  view.settingsBusy = true;
+  renderSettings(view.data.settings);
+  const message = await postControl(lines
+    ? { action: 'max_parallel_calls', value: Number(values.max_parallel_calls), seen: seen.max_parallel_calls }
+    : { action: 'settings_save', values, seen });
+  view.settingsBusy = false;
+  const code = message.key === 'control.failed' ? message.params.code : '';
+  const saved = message.key === 'control.done' || message.key === 'control.unchanged';
+  // Gespeichert oder von jemand anderem geändert: den Stand aus Airtable zeigen. Sonst bleibt das Getippte stehen.
+  if (saved || code === 'conflict') for (const key of keys) delete view.settingsDraft[key];
+  view.settingsMessage = SETTINGS_FAILS.includes(code) ? { key: `settings.fail.${code}` } : message;
+  view.settingsDrawn = '';
+  renderSettings(view.data.settings);
+  if (view.page === 'settings') await load();
+}
+
 // --- „Braucht dich“ auf der Startseite (#826) ---------------------------------
 
 function needItem(item) {

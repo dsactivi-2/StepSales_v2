@@ -18,12 +18,12 @@ test('Navigation ist nach Bereichen geordnet; Bereiche ohne fertige Funktion ble
   }
   // Am Handy: fünf Bereiche unten, Unterpunkte für Verkauf und Technik darüber.
   for (const area of ['start', 'sales', 'talks', 'reports', 'settings', 'tech']) assert.ok(html.includes(`data-area="${area}"`), area);
-  for (const page of ['campaigns', 'leads', 'schedule', 'pricing', 'scraping', 'alerts', 'jobgroups']) assert.ok(html.includes(`data-subpage="${page}"`), page);
+  for (const page of ['campaigns', 'leads', 'schedule', 'pricing', 'texts', 'settings', 'scraping', 'alerts', 'jobgroups']) assert.ok(html.includes(`data-subpage="${page}"`), page);
   for (const key of ['nav.start', 'nav.sales', 'nav.talks', 'nav.reports', 'nav.pricing', 'nav.texts', 'nav.tech', 'nav.areas', 'nav.skip']) {
     for (const lang of ['de', 'en', 'bs']) assert.ok(I18N[lang][key], `${lang}:${key}`);
   }
   const pages = read('pages.js');
-  assert.ok(pages.includes("const PAGE_AREA = { overview: 'start', campaigns: 'sales', leads: 'sales', schedule: 'sales', pricing: 'sales', calls: 'talks', evaluation: 'reports', texts: 'settings', scraping: 'tech', alerts: 'tech', jobgroups: 'tech' };"));
+  assert.ok(pages.includes("const PAGE_AREA = { overview: 'start', campaigns: 'sales', leads: 'sales', schedule: 'sales', pricing: 'sales', calls: 'talks', evaluation: 'reports', texts: 'settings', settings: 'settings', scraping: 'tech', alerts: 'tech', jobgroups: 'tech' };"));
   assert.ok(pages.includes('bottom-nav a') && pages.includes('subnav-sales') && pages.includes('subnav-tech'));
 });
 

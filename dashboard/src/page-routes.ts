@@ -18,6 +18,7 @@ import { readTranscript, type TranscriptStore } from './transcripts.ts';
 import { loadWatchData } from './watch.ts';
 import { buildPricingPage } from './pricing.ts';
 import { buildTextsPage } from './texts.ts';
+import { loadSettingsExtra, type SettingsExtra } from './settings.ts';
 import type { AlertsExtra, CallQualityExtra, CampaignExtra, EvaluationExtra, EvaluationMonthSnapshot, JobGroupsExtra, PageName, PricingExtra, Raw, ScheduleExtra, Scope, ScrapingExtra, TextsExtra, WatchStore } from './types.ts';
 
 /** Fehler als Code, gleich aufgebaut wie in index.ts; die Oberfläche übersetzt ihn (Schlüssel source.*). */
@@ -33,6 +34,8 @@ export interface PageEnv {
   AIRTABLE_BASE_ID: string;
   AIRTABLE_API_URL: string;
   CACHE_TTL_SECONDS: string;
+  /** Nur, ob er gesetzt ist: Ohne ihn zeigt die Seite „Anrufzeiten und Leitungen“ nur an (#846). */
+  AIRTABLE_WRITE_TOKEN?: string;
   /** Transkript-Ablage (R2, #483). Fehlt die Bindung, zeigt die Seite „Gespräche“ das an; die Liste der Anrufe bleibt. */
   TRANSCRIPTS?: TranscriptStore;
   /** Alarmzentrale (#829): Meldungen und Tagesberichte des Wächters im vorhandenen KV-Speicher WATCH_STATE. */
@@ -63,6 +66,7 @@ const PAGES = new Map<string, PageName>([
   ['/api/evaluation/call', 'evaluationcall'],
   ['/api/pricing', 'pricing'],
   ['/api/texts', 'texts'],
+  ['/api/settings', 'settings'],
 ]);
 
 /** Wie in index.ts: höchstens 3 Anfragen pro Sekunde (der Takt selbst gilt für alle Clients, airtable.ts); nach einem 429 sperrt Airtable die Base 30 Sekunden. */
@@ -82,8 +86,8 @@ interface Slot<T> {
 // Zwischenspeicher je Worker-Instanz, wie der Grundstand: bereits reduzierte Daten, für alle Angemeldeten gleich.
 const held: {
   campaigns: Held<CampaignExtra> | null; scraping: Held<ScrapingExtra> | null; alerts: Held<AlertsExtra> | null; jobgroups: Held<JobGroupsExtra> | null;
-  quality: Held<CallQualityExtra> | null; schedule: Held<ScheduleExtra> | null; evaluation: Held<EvaluationExtra> | null; pricing: Held<PricingExtra> | null; texts: Held<TextsExtra> | null;
-} = { campaigns: null, scraping: null, alerts: null, jobgroups: null, quality: null, schedule: null, evaluation: null, pricing: null, texts: null };
+  quality: Held<CallQualityExtra> | null; schedule: Held<ScheduleExtra> | null; evaluation: Held<EvaluationExtra> | null; pricing: Held<PricingExtra> | null; texts: Held<TextsExtra> | null; settings: Held<SettingsExtra> | null;
+} = { campaigns: null, scraping: null, alerts: null, jobgroups: null, quality: null, schedule: null, evaluation: null, pricing: null, texts: null, settings: null };
 
 /**
  * Zahl der offenen Vorschläge zu den Suchbegriffen für die Übersicht (#284). Die Vorschläge entstehen einmal im
@@ -110,6 +114,7 @@ export function resetPagesForTests(): void {
   pricingVersion = 0;
   held.texts = null;
   textsVersion = 0;
+  invalidateSettingsCache();
   resetInflightForTests();
   resetPacingForTests();
 }
@@ -120,6 +125,13 @@ export function invalidateTextsCache(): void {
   held.texts = null;
 }
 let textsVersion = 0;
+
+/** Nach einer Schreibaktion auf Config: den Zwischenspeicher der Seite „Anrufzeiten und Leitungen“ leeren (#846). */
+export function invalidateSettingsCache(): void {
+  settingsVersion += 1;
+  held.settings = null;
+}
+let settingsVersion = 0;
 
 /** Nach einer Schreibaktion auf Termine/Follow-ups: den Zwischenspeicher der Seite leeren. */
 export function invalidateScheduleCache(): void {
@@ -258,6 +270,7 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
   if (name === 'evaluationdrill' && drillQuery === null) return { status: 400, body: { error: 'bad_request' } };
 
   const now = (deps.now ?? (() => new Date()))();
+  if (name === 'settings') return settingsPage(url, env, deps, viewer, source, now);
   const base = await source.raw(now);
   const raw = base.raw;
   const failed = (error: SourceError): PageResult => ({ status: 502, body: { source: sourceOf(error, false), viewer } });
@@ -420,4 +433,32 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
   }
   const detail = buildLeadDetail(raw, extra.data, leadId as string, now, scope);
   return detail ? done(detail, extra.error) : { status: 404, body: { error: 'not_found' } };
+}
+
+/**
+ * Seite „Anrufzeiten und Leitungen“ (#846): eine einzige Airtable-Anfrage, ohne den Grundstand. Die Antwort enthält
+ * keine anderen Config-Werte, auch nicht die Zeitzone, die andere Seiten mitliefern.
+ */
+async function settingsPage(url: URL, env: PageEnv, deps: PageDeps, viewer: string, source: PageSource, now: Date): Promise<PageResult> {
+  const client = createClient({
+    token: env.AIRTABLE_TOKEN, baseId: env.AIRTABLE_BASE_ID, apiUrl: env.AIRTABLE_API_URL,
+    spacingMs: SPACING_MS, fetchImpl: deps.fetchImpl, sleep: deps.sleep,
+  });
+  for (;;) {
+    const version = settingsVersion;
+    const slot: Slot<SettingsExtra> = { get: () => held.settings, set: (next) => { if (version === settingsVersion) held.settings = next; } };
+    const { data, error } = await refresh(
+      `settings:${version}`, slot, env, now, client, source, deps.inflightWaitMs ?? INFLIGHT_WAIT_MS,
+      () => (deps.now ?? (() => new Date()))().getTime(), () => loadSettingsExtra(client, now),
+    );
+    if (version !== settingsVersion) continue; // Inzwischen wurde geschrieben: frisch lesen.
+    if (!data) return { status: 502, body: { source: sourceOf(error, false), viewer } };
+    return {
+      status: 200,
+      body: {
+        page: 'settings', scope: scopeOf(url), generatedAt: now.toISOString(), dataAt: data.fetchedAt, truncated: data.truncated,
+        writable: !!env.AIRTABLE_WRITE_TOKEN, settings: data.settings, viewer, source: sourceOf(error, true),
+      },
+    };
+  }
 }

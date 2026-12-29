@@ -533,3 +533,12 @@ tr.watch-target { outline: 2px solid var(--warning); outline-offset: -2px; }
 #texts-fields label { display: grid; gap: 4px; font-size: 13px; }
 #texts-fields textarea { width: 100%; min-height: 90px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: inherit; font: inherit; }
 #texts-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: 8px 0; }
+
+.settings-row { padding: 12px 0; border-top: 1px solid var(--border); }
+.settings-row h3 { margin: 0 0 4px; }
+.settings-fields, .settings-days { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.settings-fields { margin-top: 8px; }
+.settings-fields > label { display: grid; gap: 4px; font-size: 13px; }
+.settings-days label { display: flex; gap: 5px; align-items: center; min-height: 32px; }
+.settings-fields input:not([type="checkbox"]), .settings-fields textarea { max-width: 100%; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: inherit; font: inherit; }
+.settings-fields textarea { width: min(26rem, 80vw); }
