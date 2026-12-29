@@ -38,39 +38,52 @@ jq -r "$jq_filter" "$FAKE/$file"
 """
 
 
-def test_new_owner_issues_and_oc_comments_start_a_run() -> None:
+def test_owner_and_adel_issues_and_oc_comments_start_a_run() -> None:
     assert "issues:\n    types: [opened, unlabeled]" in TEXT
     assert "needs: pruefen\n    if: needs.pruefen.outputs.start == 'true'\n" in WORK
     assert "issue_comment:\n    types: [created]" in TEXT
     for part in (
-        "github.actor == 'dsactivi-2' &&",
         "github.triggering_actor == github.actor &&",
         "github.event_name == 'issues' &&",
         "github.event.issue.user.login == github.actor &&",
         "github.event.issue.user.type == 'User' &&",
-        "github.event.issue.author_association == 'OWNER'",
+        'contains(fromJSON(\'["dsactivi-2","adelddev"]\'), github.actor) &&',
+        'contains(fromJSON(\'["OWNER","COLLABORATOR"]\'), github.event.issue.author_association)',
+        "(github.actor == 'github-actions[bot]' &&",
+        "github.event.issue.user.type == 'Bot'",
         "github.event_name == 'issue_comment' &&",
         "github.event.comment.user.login == github.actor &&",
         "github.event.comment.user.type == 'User' &&",
-        "github.event.comment.author_association == 'OWNER' &&",
+        'contains(fromJSON(\'["OWNER","COLLABORATOR"]\'), '
+        "github.event.comment.author_association) &&",
         "(startsWith(github.event.comment.body, '/oc ') || github.event.comment.body == '/oc' ||",
         "startsWith(github.event.comment.body, '/ocb ') || github.event.comment.body == '/ocb' ||",
         "startsWith(github.event.comment.body, '/oce ') || github.event.comment.body == '/oce' ||",
         "startsWith(github.event.comment.body, 'bestätige Empfehlung') ||",
         "startsWith(github.event.comment.body, 'Bestätige Empfehlung')) &&",
-        # PR-Kommentare nur bei eigenen PRs des Owners, nicht bei fremden PRs.
+        # Kommentare nur bei Issues/PRs von Berechtigten, bei Bot-PRs nur auf opencode/…
+        'contains(fromJSON(\'["OWNER","COLLABORATOR"]\'), '
+        "github.event.issue.author_association) ||",
+        "(github.event.issue.pull_request && "
+        "github.event.issue.user.login == 'github-actions[bot]')) &&",
+        # PR-Kommentare nur bei eigenen PRs des Owners/Adels, nicht bei fremden PRs.
         "(!github.event.issue.pull_request ||",
         "github.event.issue.user.login == github.actor &&",
-        "github.event.issue.author_association == 'OWNER') ||",
+        'contains(fromJSON(\'["OWNER","COLLABORATOR"]\'), '
+        "github.event.issue.author_association)) ||",
         # PRs, die OpenCode selbst geöffnet hat
         "(github.event.issue.user.login == 'github-actions[bot]' &&",
         "github.event.issue.user.type == 'Bot')))",
     ):
         assert part in CONDITION
     assert "!github.event.issue.pull_request &&" not in CONDITION
-    assert CONDITION.count("||") == 13
-    assert CONDITION.count("github.actor == 'dsactivi-2' &&") == 2
-    assert """'["github-actions[bot]","dsactivi-2"]'), github.actor)""" in CONDITION
+    # „/oc run“ startet nur Prüfungen (oc-run.yml), kein Modell
+    assert """!contains(fromJSON('["/oc run","/ocb run","/oce run"]'), github.event""" in CONDITION
+    assert CONDITION.count("||") == 14
+    assert CONDITION.count('contains(fromJSON(\'["dsactivi-2","adelddev"]\'), github.actor)') == 2
+    assert CONDITION.count('contains(fromJSON(\'["OWNER","COLLABORATOR"]\'),') == 4
+    assert "author_association == 'OWNER'" not in CONDITION
+    assert """'["github-actions[bot]","dsactivi-2","adelddev"]'), github.actor)""" in CONDITION
 
 
 def test_waiting_runs_queue_up_instead_of_being_replaced() -> None:
