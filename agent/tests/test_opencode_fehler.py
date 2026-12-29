@@ -101,3 +101,5 @@ def test_post_merge_check_opens_an_issue_only_for_a_table(
     )
     assert result.returncode == code, result.stderr
     assert (tmp_path / "angelegt").exists() is issue
+    # Rot ohne Ticket: Die Antwort muss im Protokoll stehen, sonst ginge ein Hinweis verloren.
+    assert code == 0 or f"> {answer}" in result.stdout
