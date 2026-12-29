@@ -291,7 +291,7 @@ async function control(request: Request, env: Env, deps: Deps, viewer: string): 
     log(result.ok ? 'log' : 'error', { message: 'watch_action', viewer, id: action.id, op: action.op, ...(result.ok ? { changed: result.changed } : { code: result.code }) });
     return json(result, result.ok ? 200 : result.status);
   }
-  // #840: Preise (Paket-Verkaufspreis und Einkaufspreise) nur mit Rückfrage und Protokoll.
+  // #840: Verkaufspreis eines Kanals (`Kanäle.Verkaufspreis netto`) nur mit Rückfrage und Protokoll.
   if (actionName === 'pricing_update') {
     const action = parsePricingAction(body);
     if (typeof action === 'string') return json({ ok: false, code: action }, 400);

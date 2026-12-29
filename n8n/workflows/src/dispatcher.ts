@@ -37,6 +37,7 @@ const loadConfig = node({
   version: 2.2,
   config: {
     name: 'Load config',
+    retryOnFail: true,
     executeOnce: true,
     parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_CONFIG, returnAll: true, options: { fields: ['Schlüssel', 'Wert'] } },
     credentials: AT
@@ -70,6 +71,7 @@ const writeHeartbeat = node({
   version: 2.2,
   config: {
     name: 'Write heartbeat',
+    // Keine Wiederholung (#890): Der nächste Lauf schreibt das Lebenszeichen neu.
     // Ein Fehler beim Schreiben stoppt das Wählen nicht (kein Fehler-Stopp); das Lebenszeichen wird dann alt, und „Alert“ meldet es.
     onError: 'continueRegularOutput',
     notes: 'Schreibt nur Wert am vorhandenen Eintrag dispatcher_last_run (Abgleich über id). Ein Fehler hier bricht den Lauf nicht ab.',
@@ -87,6 +89,7 @@ const findOfferable = node({
   version: 2.2,
   config: {
     name: 'Find offerable channels',
+    retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KANAELE, returnAll: false, limit: 1, filterByFormula: 'AND({Aktiv}, {Einkauf netto} > 0, {Listenpreis SC} > 0, {Verkaufspreis netto} >= {Einkauf netto})', options: { fields: ['Kanal'] } },
@@ -174,6 +177,7 @@ const findActive = node({
   version: 2.2,
   config: {
     name: 'Find active calls',
+    retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, filterByFormula: "OR(IS_AFTER({Reserviert bis}, NOW()), IS_AFTER({Letzter Versuch}, DATEADD(NOW(), -20, 'hours')))", options: { fields: ['Telefon normalisiert', 'Reserviert bis', 'Letzter Versuch', 'Kampagne'] } },
@@ -209,6 +213,7 @@ const findEligible = node({
   version: 2.2,
   config: {
     name: 'Find eligible leads',
+    retryOnFail: true,
     executeOnce: true,
     notes: 'Bis zu 50 wählbare Leads aus laufenden Kampagnen, neueste Anzeige zuerst (#519, M6). Ohne Treffer endet der Lauf hier.',
     parameters: {
@@ -274,6 +279,7 @@ const findMore = node({
   version: 2.2,
   config: {
     name: 'Find more leads',
+    retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     notes: 'Läuft nur, wenn „Refill filter“ es verlangt: gleiche Abfrage wie „Find eligible leads“, nur nach Kampagnen, die heute noch wählen dürfen; bei gleichnamigen Kampagnen alle passenden, „Select calls“ filtert über die Datensatz-ID.',
@@ -292,6 +298,7 @@ const findPriority = node({
   version: 2.2,
   config: {
     name: 'Find priority leads',
+    retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     notes: 'Fällige Rückrufe und Zweittermine (#519, M6), damit sie nicht hinter 50 anderen Leads aus „Find eligible leads“ verschwinden. Gleiche Bedingungen wie dort, dazu Rückruf vereinbart oder Zweittermin.',
@@ -310,6 +317,7 @@ const findAppointments = node({
   version: 2.2,
   config: {
     name: 'Find due appointments',
+    retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_TERMINE, returnAll: true, filterByFormula: "AND({Status}='scheduled', {Durchführung}='agent', IS_AFTER({Start}, DATEADD(NOW(), -30, 'minutes')), IS_BEFORE({Start}, DATEADD(NOW(), 5, 'minutes')))" },
@@ -323,6 +331,7 @@ const findCampaigns = node({
   version: 2.2,
   config: {
     name: 'Find campaigns',
+    retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     notes: 'Kampagnen, die laufen könnten (#212). Ob eine Kampagne heute läuft, rechnet „Select calls“ in Config.timezone; die Formel „Läuft gerade“ in Airtable ist nur Anzeige.',
@@ -337,6 +346,7 @@ const findGuides = node({
   version: 2.2,
   config: {
     name: 'Find guides',
+    retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     notes: 'Leitfäden im Status Aktiv oder Test (#212). Test gilt nur für Leads mit Testdaten.',
@@ -351,6 +361,7 @@ const findActions = node({
   version: 2.2,
   config: {
     name: 'Find actions',
+    retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     notes: 'Aktive Aktionen (#212). Gültig von/bis prüft „Select calls“ in Config.timezone. Für den Hinweis an die Agentin zählen nur die Ebenen kampagne und portal; für den Rabatt je Kanal auch kanal und kanal_art (#460).',
@@ -365,6 +376,7 @@ const findChannels = node({
   version: 2.2,
   config: {
     name: 'Find channels',
+    retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     notes: 'Aktive Kanäle für das Angebot im JSON (#460). Der Einkauf dient nur der Prüfung in „Select calls“ und geht nicht an den Agent.',
@@ -379,6 +391,7 @@ const findCallsToday = node({
   version: 2.2,
   config: {
     name: 'Find calls today',
+    retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     notes: 'Anrufe der letzten zwei Tage mit Kampagne, für das Tageslimit je Kampagne (Tagesgrenze in Config.timezone) und für den Stopp nach drei Fehlschlägen in Folge (#520).',
@@ -393,6 +406,7 @@ const findBlockedLeads = node({
   version: 2.2,
   config: {
     name: 'Find blocked leads',
+    retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     notes: 'Leads mit Sperrwunsch: Er gilt sofort für die ganze Firma (#687), nicht erst nach dem nächsten Lauf von „Leads aus Firmen“.',
@@ -407,6 +421,7 @@ const findBlockedFirms = node({
   version: 2.2,
   config: {
     name: 'Find blocked companies',
+    retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     notes: 'Firmen, die von Hand auf DNC stehen (#687).',
@@ -703,6 +718,7 @@ const reread = node({
   version: 2.2,
   config: {
     name: 'Re-read lead',
+    retryOnFail: true,
     parameters: { resource: 'record', operation: 'get', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, id: expr('{{ $json.lead_id }}') },
     credentials: AT
   },
@@ -768,6 +784,9 @@ const reserve = node({
   version: 2.2,
   config: {
     name: 'Reserve lead',
+    // Gefahrlos wiederholbar (#890): gleiche Kennung, gleiche Werte. Schreibt die Wiederholung so spät, dass ein anderer Lauf
+    // schon bestätigt haben könnte, wählt dieser Lauf nicht: „Confirm reservation“ prüft das Zeitbudget (ADR-0020).
+    retryOnFail: true,
     parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, columns: ID_MATCH, options: { typecast: true } },
     credentials: AT
   },
@@ -790,6 +809,7 @@ const recheckSwitch = node({
   version: 2.2,
   config: {
     name: 'Re-check kill switch',
+    retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     notes: 'Liest dial_enabled nach der Wartezeit noch einmal: Wer inzwischen gestoppt hat, bekommt keinen Anruf mehr aus einem laufenden Lauf.',
@@ -804,6 +824,7 @@ const readReservations = node({
   version: 2.2,
   config: {
     name: 'Read reservations',
+    retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     notes: 'Alle Leads mit laufender Reservierung: die eigenen und die anderer Läufe und laufender Anrufe.',
@@ -866,6 +887,7 @@ const findFirstCall = node({
   version: 2.2,
   config: {
     name: 'Find first calls',
+    retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: true, filterByFormula: expr("OR(RECORD_ID()='none'{{ $('Select calls').all().map(i => String(i.json.first_call_id || '').replace(/[^A-Za-z0-9]/g, '')).filter(Boolean).map(id => \", RECORD_ID()='\" + id + \"'\").join('') }})"), options: { fields: ['Zusammenfassung'] } },
@@ -879,6 +901,7 @@ const findPostings = node({
   version: 2.2,
   config: {
     name: 'Find postings',
+    retryOnFail: true,
     executeOnce: true,
     alwaysOutputData: true,
     notes: 'Text, Link und TheirStack-Zahlen der Stellenanzeige, mit der ein bestätigter Lead verknüpft ist (Leads.Anzeige, #152, #499). Ohne Verknüpfung kommt nichts zurück; der Anruf läuft dann wie bisher ohne Anzeigentext und ohne Zahlen.',
@@ -985,6 +1008,7 @@ const createCall = node({
   version: 2.2,
   config: {
     name: 'Create call record',
+    // Keine Wiederholung (#890): Ging nur die Antwort verloren, entstünde ein zweiter Anruf-Datensatz.
     parameters: { resource: 'record', operation: 'create', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, columns: { mappingMode: 'autoMapInputData', value: {} }, options: { typecast: true, ignoreFields: '_metadata' } },
     credentials: AT
   },
@@ -1013,6 +1037,7 @@ const dispatch = node({
   version: 4.5,
   config: {
     name: 'Dispatch agent',
+    // Keine Wiederholung (#890): Ging nur die Antwort verloren, ginge ein zweiter Anruf raus.
     onError: 'continueErrorOutput',
     notes: 'AgentDispatchService/CreateDispatch legt den Raum an und schickt den Agenten hinein. Der Agent wählt selbst (CreateSIPParticipant, AMD).',
     parameters: {
@@ -1059,6 +1084,7 @@ const markFailed = node({
   version: 2.2,
   config: {
     name: 'Dispatch failed: mark lead',
+    retryOnFail: true,
     parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, columns: ID_MATCH, options: { typecast: true, ignoreFields: '_msg' } },
     credentials: AT
   },

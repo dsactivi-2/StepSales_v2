@@ -2,7 +2,7 @@
 
 - **Stand:** 2026-12-14, Issue #224. Gelesen gegen `main` bei `c9deebe`. Ergänzt am 2026-12-22: Entscheidungen von Denis und Textversion (Abschnitt 6).
 - **Ziel:** Ein Leitfaden geht erst an echte Kunden, wenn er getestet ist.
-- **Geprüft ist nur der Quelltext.** Von den Workflows ist nur der „Tagesbericht“ nach n8n übernommen (2026-12-14); Dispatcher, Inbound und Lead-Zuordnung sind es nicht (#281). In n8n wirkt `Kampagnen.Status` bis dahin nicht auf das Wählen. Der Hinweis aus Abschnitt 5 läuft dort seit dem 2026-12-14 für den Leitfaden und rechnet schon nach den Regeln des Quelltexts ([`n8n/workflows/README.md`](../../n8n/workflows/README.md)).
+- **Geprüft ist nur der Quelltext.** In n8n übernommen sind „Tagesbericht“ (2026-12-14), Dispatcher und Inbound (Stand 2026-12-24, #281), alle drei aktiv; die Lead-Zuordnung („Leads aus Firmen“) ist übernommen, aber inaktiv. `Kampagnen.Status` wirkt auf das Wählen, sobald `Config.dial_enabled` = `true` ist ([`n8n/workflows/README.md`](../../n8n/workflows/README.md)).
 - **Abgrenzung:** Wer einen Schritt auslösen darf und woran man die Wirkung erkennt, steht in [`docs/runbooks/kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md). Die Regeln für jede Änderung am Prompt stehen in [`docs/testing/CHANGE-RULES.md`](../testing/CHANGE-RULES.md). Diese Datei sagt, was in welchem Status gilt und was vor dem Wechsel auf „Aktiv“ erledigt sein muss.
 
 ## 1. Was ein Status bewirkt
@@ -100,7 +100,7 @@ Die Kampagne wechselt erst auf `Aktiv`, wenn jeder Punkt erfüllt ist. Für das 
 | Import legt nur Entwürfe an | ja, im Quelltext | „Kampagnen-Import“ |
 | `Aktiv` erst nach Testlauf | **nein,** so entschieden (Abschnitt 6, Punkt 4). Den Status setzt ein Mensch in Airtable; kein Workflow verhindert es | – |
 | Kampagne ohne Testlauf aktiv | nur gemeldet, einmal je Werktag | Tagesbericht, Hinweis „Aktiv ohne Testlauf“ |
-| Text der Kampagne, der Aktion oder für Rückrufe ohne Testlauf | nur gemeldet, einmal je Werktag; im Quelltext, noch nicht in n8n | Tagesbericht, Hinweise „Kampagnentext ohne Testlauf“, „Aktionstext ohne Testlauf“, „Rückruf-Text ohne Testlauf“ |
+| Text der Kampagne, der Aktion oder für Rückrufe ohne Testlauf | nur gemeldet, einmal je Werktag | Tagesbericht, Hinweise „Kampagnentext ohne Testlauf“, „Aktionstext ohne Testlauf“, „Rückruf-Text ohne Testlauf“ |
 
 **Der Hinweis „Aktiv ohne Testlauf“** (Quelltext seit #224, [`tagesbericht.ts`](../../n8n/workflows/src/tagesbericht.ts)): Für jede Kampagne, die für echte Leads läuft, nimmt der Bericht die Leitfäden, die echte Leads heute bekämen (je `Einsatz` die höchste aktive Version). Zu jedem sucht er einen Anruf mit `Testdaten`, derselben Kampagne, demselben Einsatz (`Anrufe.Strategie`) und derselben Version (`Anrufe.Prompt-Version`, Teil vor dem „+“), der ein Gespräch war. Fehlt er, steht je Leitfaden ein Hinweis im Bericht und einmal je Kampagne, Einsatz und Version im `Fehler-Log` (Stufe `warn`).
 

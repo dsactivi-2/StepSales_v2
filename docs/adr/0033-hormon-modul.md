@@ -1,6 +1,6 @@
 # ADR-0033: Hormon-Modul – optionale Gesprächslage, gesteuert vom Backend-Modell
 
-- **Status:** Akzeptiert für die Owner-Entscheidungen (Denis, Chat 2026-12-13, 02:41 bis 02:50 Uhr, #360). Werte, Schwellen und Wortlaut der Hinweise sind ein Entwurf von Claude; den Wortlaut gibt Denis frei. Standardmäßig aus, nicht deployt.
+- **Status:** Akzeptiert für die Owner-Entscheidungen (Denis, Chat 2026-12-13, 02:41 bis 02:50 Uhr, #360). Werte, Schwellen und Wortlaut der Hinweise sind ein Entwurf von Claude; den Wortlaut gibt Denis frei. Ohne Schalter aus. Bau-Stand 2026-12-29: deployt, in n8n übernommen, `Config.hormones_enabled` = `true` ([08 Hormon-Modul](../technik/08-hormone.md)).
 - **Datum:** 2026-12-13
 - **Issue:** #360
 
