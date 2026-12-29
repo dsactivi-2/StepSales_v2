@@ -76,7 +76,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 
 ### Changed
 - docs(webhook): Airtable-Wiederholung und Doppelversand-Schutz beschreiben (#953) (#974)
-- OpenCode: Umsetzung zu #951 (#972)
+- PR #973 (2026-12-29, GitHub-Workflows): Ändert ein PR nach `main` ausschließlich `CHANGELOG.md`, überspringen CI (Tests und ruff), Security (Abhängigkeiten, Code-Prüfung), Commit-Lint und die OpenCode-Prüfungen (Review, Doku, Zusammenfassung) ihre Jobs per `if`; der Secret-Scan läuft immer, Läufe auf `main` bleiben unverändert. Die geänderten Dateien des PRs werden vollständig über die GitHub-API gelesen; bei Fehler oder Zweifel laufen die Prüfungen. Test: `agent/tests/test_changelog_skip_workflows.py`.
 - #951 (2026-12-29, nur Doku): Verhalten von „Zahlung“ bei vorhandener Rechnung, Abbruch und Tagesabgleich (#887, #888, #889) in Tool-Vertrag, Workflow-Übersicht und Stripe-Runbook ergänzt.
 - docs(security): Rechte für /oc run und Adel nachziehen (#916) (#961)
 - #904 (2026-12-29, nur Doku; Entscheidung Denis): ADR-0005, ADR-0006, ADR-0012 und ADR-0020 stehen auf „Akzeptiert“.
