@@ -4,9 +4,12 @@ name: OpenCode – Issues und Pull Requests umsetzen
 # Mit „Backlog N“ wartet es und startet, sobald das Label weg ist: von Hand (unlabeled) oder durch
 #   backlog-stufen.yml (workflow_dispatch; Label-Änderungen mit GITHUB_TOKEN lösen keinen Workflow aus).
 # /oc (Deutsch), /ocb (Bosnisch) und /oce (Englisch) unter einem Issue: wie neues Issue, nur mit Auftrag im Kommentar.
-# /oc, /ocb oder /oce unter einem eigenen PR des Owners: OpenCode arbeitet auf dem PR-Branch; der Workflow committet und pusht dorthin.
+# /oc start und /oc go sind Aliase für /oc.
+# /oc fix: Diagnose-Modus – Agent analysiert selbst, was kaputt ist (CI-Fehler, Konflikte, Bugs), und repariert es.
+# /oc, /ocb oder /oce unter einem eigenen PR des Owners oder von Adel: OpenCode arbeitet auf dem PR-Branch.
 #   Konflikte mit main führt der Workflow vorher ohne Commit zusammen; OpenCode löst die Marker auf.
 # /oc ask, /ocb ask, /oce ask und /oc pitaj sind read-only Frage-Modi (Deutsch, Bosnisch, Englisch).
+# Berechtigt: dsactivi-2 (Owner) und adelddev (Collaborator).
 # Automatischer Autofix: opencode-autofix.yml startet diesen Workflow per workflow_dispatch mit pr, autofix und sha.
 # Standardmodell: DeepSeek V4.1 Flash 1214. „/oc opus“, „/ocb opus“ und „/oce opus“ wählen Opus 5.6. Text dahinter ist der Auftrag.
 # Modell und Schlüssel liegen bei OpenRouter.
@@ -368,7 +371,7 @@ jobs:
               fi
               printf 'Wenn der Fehler bereits behoben ist, außerhalb des Repos liegt, eine Produkt-/Rechtsentscheidung braucht oder du unsicher bist, ändere nichts und beschreibe es im Kommentar.\n'
             fi
-            if [ "$MODUS" = "normal" ] || [ "$MODUS" = "confirm" ]; then
+            if [ "$MODUS" = "normal" ] || [ "$MODUS" = "confirm" ] || [ "$MODUS" = "fix" ]; then
               if [ "$SPRACHE" = "bs" ]; then
                 printf '\nSprachregel: Antworte vollständig auf Bosnisch (latinica), auch bei Rückfragen, Zwischenmeldungen und im Abschlussbericht. Die Regel oben „Auf Deutsch berichten“ gilt dann nicht; alle anderen Regeln gelten weiter.\n'
               elif [ "$SPRACHE" = "en" ]; then
@@ -382,7 +385,7 @@ jobs:
               gh api "repos/$GH_REPO/issues/$NR" --jq '"\n# Issue #\(.number): \(.title)\n\n\(.body // "")"'
             fi
             gh api --paginate "repos/$GH_REPO/issues/$NR/comments" \
-              --jq '.[] | select(.user.login == "dsactivi-2") | "\n## Kommentar \(.created_at)\n\n\(.body)"'
+              --jq '.[] | select(.user.login == "dsactivi-2" or .user.login == "adelddev") | "\n## Kommentar \(.created_at)\n\n\(.body)"'
             if [ "$MODUS" = "confirm" ]; then
               gh api --paginate "repos/$GH_REPO/issues/$NR/comments" \
                 --jq '[.[] | select(.user.login == "github-actions[bot]")] | .[-3:][] | "\n## Letzte Bot-Antwort \(.created_at)\n\n\(.body)"'
@@ -397,7 +400,7 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.OPEN_ROUTER_API_KEY }}
           OPENCODE_CONFIG: ${{ runner.temp }}/opencode.json
           OPENCODE_EXPERIMENTAL_BASH_DEFAULT_TIMEOUT_MS: "600000" # pytest braucht rund 5 Minuten
-          MODELL: ${{ github.event_name == 'issue_comment' && (startsWith(github.event.comment.body, '/oc opus') || startsWith(github.event.comment.body, '/ocb opus') || startsWith(github.event.comment.body, '/oce opus')) && 'anthropic/claude-opus-5.6' || 'deepseek/deepseek-v4.1-flash-1214' }}
+          MODELL: ${{ github.event_name == 'issue_comment' && (startsWith(github.event.comment.body, '/oc opus') || startsWith(github.event.comment.body, '/oc fix opus') || startsWith(github.event.comment.body, '/oc start opus') || startsWith(github.event.comment.body, '/oc go opus') || startsWith(github.event.comment.body, '/ocb opus') || startsWith(github.event.comment.body, '/ocb fix opus') || startsWith(github.event.comment.body, '/oce opus') || startsWith(github.event.comment.body, '/oce fix opus')) && 'anthropic/claude-opus-5.6' || 'deepseek/deepseek-v4.1-flash-1214' }}
           MODUS: ${{ steps.modus.outputs.modus }}
         run: |
           set -uo pipefail
@@ -407,7 +410,7 @@ jobs:
           jq -rs '(map(select(.type == "error") | "**Fehler:** " + (.error.data.message // .error.name)) | unique | .[]),
             (map(select(.type == "text")) | last | .part.text // empty)' "$RUNNER_TEMP/lauf.jsonl" > "$aus/antwort.md"
           [ -s "$aus/antwort.md" ] || { echo "**Fehler:** keine Antwort (Code $code)." > "$aus/antwort.md"; code=1; }
-          if [ "$MODUS" = "normal" ] || [ "$MODUS" = "confirm" ]; then
+          if [ "$MODUS" = "normal" ] || [ "$MODUS" = "confirm" ] || [ "$MODUS" = "fix" ]; then
             # Konfliktdateien wurden vor dem Stagen gesichert; sonst die unmerged Pfade aus dem Index nehmen.
             konflikt_dateien="$(cat "$RUNNER_TEMP/konflikt_dateien" 2>/dev/null || git diff --name-only --diff-filter=U || true)"
             if [ "$code" -eq 0 ]; then
@@ -524,7 +527,7 @@ jobs:
           aus="$RUNNER_TEMP/aus"
           mkdir -p "$aus"
           [ -s "$aus/antwort.md" ] || echo "**Fehler:** Der Lauf endete ohne Ergebnis." > "$aus/antwort.md"
-          if [ "$MODUS" != "normal" ] && [ "$MODUS" != "confirm" ]; then rm -f "$aus/aenderung.patch"; fi
+          if [ "$MODUS" != "normal" ] && [ "$MODUS" != "confirm" ] && [ "$MODUS" != "fix" ]; then rm -f "$aus/aenderung.patch"; fi
           fuss="[Lauf ansehen]($LAUF)"
           pr_fehler=0
           # GITHUB_TOKEN-Pushes lösen normalerweise keine neuen pull_request-Workflows aus.
