@@ -1,6 +1,6 @@
 # Website stepsales.net (#761)
 
-Kurze Visitenkarte für StepSales, eine Marke der Step2Job GmbH. Nur statische Dateien in `public/`: kein Build, keine Cookies, nichts von fremden Servern. Skripte gibt es nur auf der Startseite, für die Bewegung.
+Kurze Visitenkarte für StepSales, eine Marke der Step2Job GmbH. Statische Dateien in `public/`: kein Build, keine Cookies, nichts von fremden Servern. Skripte gibt es nur auf der Startseite (Bewegung) und auf `/angaben` (Formular). `worker.js` läuft nur für `/angaben/api` und für Adressen ohne Datei (404).
 
 **Stand 2026-12-25: veröffentlicht** unter `https://stepsales.net` und `https://www.stepsales.net`. Die Rechtstexte sind Entwürfe von Claude, keine Rechtsberatung; die Freigabe durch Denis und die fachliche Prüfung stehen aus. Jeder weitere Deploy braucht ein „bestätige“.
 
@@ -25,6 +25,7 @@ Nach dem Deploy vom 2026-12-28 geprüft: alle vier Seiten, Logo, Skripte, Bild u
 | `/` | `index.html` | Startseite mit Ablauf, Hinweis für Angerufene, Kontakt |
 | `/impressum` | `impressum.html` | Angaben nach § 5 DDG |
 | `/datenschutz` | `datenschutz.html` | Datenschutzerklärung für Besucher der Website |
+| `/angaben` | `angaben.html`, `angaben.js` | Formular nach dem Kauf (#180, [ADR-0049](../docs/adr/0049-eigenes-formular-nach-dem-kauf.md)), nicht verlinkt, `noindex`. **Aus**, bis das Secret `ANGABEN_SECRET` gesetzt ist: [Runbook](../docs/runbooks/angaben-formular.md) |
 | `/datenschutz-kontakte` | `datenschutz-kontakte.html` | Information nach Art. 14 DSGVO (ADR-0027); Text aus [`docs/compliance/art14-seite-stepsales-net.md`](../docs/compliance/art14-seite-stepsales-net.md) |
 
 Entscheidungen Denis (Seite „StepSales odluke“, 2026-12-25): Visitenkarte mit diesen Seiten, Code in `website/`, Hosting bei Cloudflare, Datenschutzhinweis vor dem ersten echten Anruf online, Firmenangaben von step2job.com.
@@ -46,11 +47,11 @@ Entscheidungen Denis (Seite „StepSales odluke“, 2026-12-25): Visitenkarte mi
 ## Prüfen und ansehen
 
 ```
-node --test website/test/site.test.mjs
+node --test website/test/*.test.mjs
 npx wrangler dev --config website/wrangler.jsonc
 ```
 
-Der Test prüft: keine Platzhalter, TheirStack nur einmal und nur auf der Art.-14-Seite, alle internen Links haben ein Ziel, nichts von fremden Servern, Skripte nur als eigene Dateien und nur auf der Startseite, Frist gleich wie im Entwurf.
+Der Test prüft: keine Platzhalter, TheirStack nur einmal und nur auf der Art.-14-Seite, alle internen Links haben ein Ziel, nichts von fremden Servern, Skripte nur als eigene Dateien und nur auf der Startseite und `/angaben`, Frist gleich wie im Entwurf. `angaben.test.mjs` prüft den Eingang `worker.js` mit ersetztem `fetch`.
 
 ## Veröffentlichen (nur nach „bestätige“)
 
