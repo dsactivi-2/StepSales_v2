@@ -263,6 +263,14 @@ async def test_hang_up_is_a_new_attempt_not_a_failure() -> None:
     assert (await _hang_up_after())["outcome"] == "no_answer"
 
 
+@pytest.mark.parametrize("refusal", ["no_interest", "no_fit", "wrong_person"])
+async def test_refusal_survives_hang_up_after_failed_save(refusal: str) -> None:
+    # #906: Absage vor dem Speichern gemerkt, Speichern gestört, Person legt auf
+    args = await _hang_up_after(refusal_outcome=refusal)
+    assert args["outcome"] == refusal
+    assert "Absage" in args["summary"]
+
+
 async def test_hang_up_on_a_silent_agent_stays_a_failure() -> None:
     # sonst wählte der Dispatcher mit einem stummen Agenten endlos weiter (#520)
     assert (await _hang_up_after(speaks=False))["outcome"] == "failed"
@@ -314,6 +322,18 @@ def test_close_during_voicemail_detection_and_other_reasons() -> None:
     assert main.fallback_outcome(error, CallState())[0] == "failed"
     dnc = {**early, "dnc_detected": "true"}
     assert main.fallback_outcome(dnc, CallState(second_call_booked=True))[0] == "dnc_requested"
+    # #906: Reihenfolge Sperrwunsch, Zusagen, Absagen, Technik
+    refusal = CallState(refusal_outcome="no_interest")
+    assert main.fallback_outcome(dnc, refusal)[0] == "dnc_requested"
+    assert main.fallback_outcome({**early, "hung_up": "true"}, refusal)[0] == "no_interest"
+    assert (
+        main.fallback_outcome(early, CallState(refusal_outcome="no_fit", offer_sent=True))[0]
+        == "offer_promised"
+    )
+    assert (
+        main.fallback_outcome(early, CallState(refusal_outcome="no_fit", human_requested=True))[0]
+        == "callback_agreed"
+    )
 
 
 # ---------- Web-Test ----------

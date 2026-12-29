@@ -309,6 +309,28 @@ async def test_outcome_marked_only_after_successful_write() -> None:
     assert state.outcome_logged is True and state.outcome == "no_interest"
 
 
+@pytest.mark.parametrize("outcome", ["no_interest", "no_fit", "wrong_person"])
+async def test_refusal_is_remembered_before_saving(outcome: str) -> None:
+    """#906: Scheitert das Speichern, darf die Absage nicht als no_answer verloren gehen."""
+    client = FakeClient({"log_call_outcome": ToolsUnavailable("down")})
+    agent, state = _agent(client)
+    with pytest.raises(ToolError):
+        await agent.log_call_outcome(None, outcome=outcome, summary="kein Bedarf")
+    assert state.outcome_logged is False
+    assert state.refusal_outcome == outcome
+
+
+@pytest.mark.parametrize("outcome", ["no_interest", "no_fit", "wrong_person"])
+async def test_rejected_refusal_is_not_a_technical_fallback(outcome: str) -> None:
+    """#906: Eine bewusste Ablehnung von n8n ist keine Störung."""
+    client = FakeClient({"log_call_outcome": ToolRejected("outcome_invalid", "ungültig")})
+    agent, state = _agent(client)
+    with pytest.raises(ToolError, match="abgelehnt"):
+        await agent.log_call_outcome(None, outcome=outcome, summary="kein Bedarf")
+    assert state.outcome_logged is False
+    assert state.refusal_outcome is None
+
+
 async def test_a_second_different_outcome_is_not_reported_as_saved() -> None:
     """n8n behält das erste Ergebnis; die Agentin darf den Rückruf nicht zusagen."""
     kept = {"stored": False, "already_logged": True, "outcome": "no_interest"}
