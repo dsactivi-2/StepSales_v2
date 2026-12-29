@@ -1,10 +1,12 @@
 name: Backlog-Stufen
 
 # Ist das letzte Issue mit „Jetzt dran“ zu, rückt die niedrigste offene Stufe „Backlog N“ nach
-# und OpenCode startet für jedes ihrer Issues.
+# und OpenCode startet für jedes ihrer Issues. workflow_dispatch kommt von pr-close-issue.yml,
+# wenn ein Teil-PR ein offenes Epic, Ticket mit owner:denis oder eine Entscheidung entlastet hat.
 'on':
   issues:
     types: [closed]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -14,7 +16,10 @@ concurrency:
 
 jobs:
   nachruecken:
-    if: contains(github.event.issue.labels.*.name, 'Jetzt dran')
+    if: >-
+      github.repository == 'dsactivi-2/StepSales_v2' &&
+      (github.event_name == 'workflow_dispatch' ||
+       contains(github.event.issue.labels.*.name, 'Jetzt dran'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

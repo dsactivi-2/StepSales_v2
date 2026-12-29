@@ -478,6 +478,30 @@ jobs:
         with:
           name: ergebnis
           path: ${{ runner.temp }}/aus
+      - name: Issue-Verknüpfung bestimmen
+        id: issue
+        env:
+          GH_TOKEN: ${{ secrets.OPENCODE_PUSH_TOKEN || github.token }}
+          GH_REPO: ${{ github.repository }}
+          NR: ${{ github.event.issue.number || inputs.pr || inputs.issue }}
+        run: |
+          set -euo pipefail
+          # Epics, Tickets für Denis und Entscheidungen bleiben offen: nur „Teil von“ statt „Closes“.
+          verknuepfung="Teil von #$NR"
+          if issue=$(gh api "repos/$GH_REPO/issues/$NR"); then
+            if jq -e '
+              ((.title // "") | test("^\\[(Epic|Entscheidung|Decision)\\]"))
+              or any(.labels[]?; .name == "owner:denis" or .name == "type:decision")
+            ' <<< "$issue" > /dev/null; then
+              verknuepfung="Teil von #$NR"
+            else
+              verknuepfung="Closes #$NR"
+            fi
+          else
+            echo "::warning::Issue #$NR nicht lesbar; PR bleibt mit Teil von verknüpft."
+          fi
+          echo "verknuepfung=$verknuepfung" >> "$GITHUB_OUTPUT"
+
       - name: Branch, PR und Kommentar
         env:
           GH_TOKEN: ${{ secrets.OPENCODE_PUSH_TOKEN || github.token }}
@@ -491,6 +515,7 @@ jobs:
           HEAD_REF: ${{ needs.arbeiten.outputs.head_ref }}
           HEAD_SHA: ${{ needs.arbeiten.outputs.head_sha }}
           MODUS: ${{ needs.arbeiten.outputs.modus }}
+          VERKNUEPFUNG: ${{ steps.issue.outputs.verknuepfung }}
         run: |
           set -euo pipefail
           aus="$RUNNER_TEMP/aus"
@@ -590,7 +615,7 @@ jobs:
               if git -c core.hooksPath=/dev/null commit --quiet --message "OpenCode: Umsetzung zu #$NR"; then
                 if git push --quiet origin "$BRANCH"; then
                   {
-                    printf '## Was\n\nOpenCode hat Issue #%s umgesetzt. Closes #%s.\n\n## Umsetzung und Prüfung\n\n' "$NR" "$NR"
+                    printf '## Was\n\nOpenCode hat Issue #%s umgesetzt. %s.\n\n## Umsetzung und Prüfung\n\n' "$NR" "${VERKNUEPFUNG:-Teil von #$NR}"
                     jq -Rrs '.[0:50000]' "$aus/antwort.md"
                     printf '\n\n---\n[Lauf ansehen](%s)\n' "$LAUF"
                   } > "$RUNNER_TEMP/pr-body.md"
