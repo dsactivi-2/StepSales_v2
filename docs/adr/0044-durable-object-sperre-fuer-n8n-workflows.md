@@ -1,6 +1,6 @@
 # ADR-0044: Durable Object `WORKFLOW_LOCK` verhindert doppelte Wiederholungen von n8n-Läufen
 
-- **Status:** Vorgeschlagen (Technik zu #842; Freigabeliste und Deploy durch den Owner)
+- **Status:** Akzeptiert (Denis, Fragenboard 2026-12-29); Freigabeliste bleibt im Pilot leer, „Starten“ entfällt; Deploy braucht eine eigene Freigabe
 - **Datum:** 2026-12-29
 - **Issue:** #842
 - **Verwandt:** ergänzt [ADR-0029](0029-verwaltung-airtable-interface-und-voice-control.md); gleiches Muster wie [ADR-0041](0041-durable-object-sperre-fuer-texte.md) und [ADR-0042](0042-durable-object-sperre-fuer-preise.md).
