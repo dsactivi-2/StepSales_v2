@@ -1,0 +1,89 @@
+name: Commit-Message-Lint
+
+# Prüft bei jedem PR, ob alle Commits Conventional Commits folgen.
+# Erlaubte Prefixe: feat, fix, docs, chore, refactor, test (AGENTS.md §4).
+# Kein OpenCode nötig, reine Shell-Logik.
+
+'on':
+  pull_request:
+    types: [opened, synchronize]
+
+permissions: {}
+
+jobs:
+  lint:
+    if: >-
+      github.event.pull_request.draft != true &&
+      !github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Commit-Messages prüfen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NR: ${{ github.event.pull_request.number }}
+          LAUF: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+
+          commits=$(git log --format="%h %s" "${{ github.event.pull_request.base.sha }}..HEAD")
+
+          if [ -z "$commits" ]; then
+            echo "Keine Commits gefunden."
+            exit 0
+          fi
+
+          # Erlaubte Prefixe (AGENTS.md §4: Conventional Commits)
+          pattern='^[0-9a-f]+ (feat|fix|docs|chore|refactor|test)(\(.+\))?!?: .+'
+
+          fehler=""
+          ok=0
+          total=0
+
+          while IFS= read -r zeile; do
+            total=$((total + 1))
+            if echo "$zeile" | grep -qE "$pattern"; then
+              ok=$((ok + 1))
+            else
+              # Merge-Commits erlauben
+              if echo "$zeile" | grep -qE '^[0-9a-f]+ Merge '; then
+                ok=$((ok + 1))
+              else
+                fehler="${fehler}\n| \`$(echo "$zeile" | cut -c1-7)\` | $(echo "$zeile" | cut -c9-) | ❌ Kein Conventional Commit |"
+              fi
+            fi
+          done <<< "$commits"
+
+          {
+            echo "## Commit-Message-Lint"
+            echo ""
+
+            if [ -z "$fehler" ]; then
+              echo "✅ **Alle $total Commits folgen Conventional Commits.**"
+              echo ""
+              echo "Erlaubte Prefixe: \`feat:\`, \`fix:\`, \`docs:\`, \`chore:\`, \`refactor:\`, \`test:\`"
+            else
+              echo "⚠️ **$(echo -e "$fehler" | grep -c "❌") von $total Commits folgen nicht Conventional Commits.**"
+              echo ""
+              echo "| Commit | Nachricht | Status |"
+              echo "|---|---|---|"
+              echo -e "$fehler"
+              echo ""
+              echo "Erlaubte Prefixe: \`feat:\`, \`fix:\`, \`docs:\`, \`chore:\`, \`refactor:\`, \`test:\`"
+              echo ""
+              echo "Beispiel: \`feat(agent): KI-Offenlegung im Einstieg anpassen\`"
+            fi
+            echo ""
+            echo "---"
+            echo "[Lauf ansehen]($LAUF)"
+          } > "$RUNNER_TEMP/kommentar.md"
+
+          gh pr comment "$PR_NR" --body-file "$RUNNER_TEMP/kommentar.md"

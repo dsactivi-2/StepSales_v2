@@ -1,0 +1,150 @@
+name: OpenCode – PR-Zusammenfassung
+
+# Fasst jeden neuen PR in verständlichem Deutsch zusammen:
+# Was ändert sich, welche Dateien, welche Risiken, was muss der Owner wissen.
+# Einrichten: Secret OPEN_ROUTER_API_KEY im Repo hinterlegen.
+
+'on':
+  pull_request:
+    types: [opened]
+    paths-ignore:
+      - '.github/**'
+
+permissions: {}
+
+concurrency:
+  group: opencode-summary-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  zusammenfassen:
+    if: >-
+      github.event.pull_request.draft != true &&
+      !github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Diff erstellen
+        run: |
+          set -euo pipefail
+          git diff --stat "${{ github.event.pull_request.base.sha }}...HEAD" > "$RUNNER_TEMP/stat.txt"
+          git diff "${{ github.event.pull_request.base.sha }}...HEAD" > "$RUNNER_TEMP/diff.patch"
+          if [ ! -s "$RUNNER_TEMP/diff.patch" ]; then
+            echo "SKIP=true" >> "$GITHUB_ENV"
+          fi
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: env.SKIP != 'true'
+        with:
+          node-version: "22"
+
+      - name: OpenCode installieren
+        if: env.SKIP != 'true'
+        run: npm install --global opencode-ai@1.19.6
+
+      - name: Auftrag zusammenstellen
+        if: env.SKIP != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          {
+            cat <<'REGELN'
+          Fasse diesen Pull Request in verständlichem Deutsch zusammen. Zielgruppe: der
+          Repo-Owner, der schnell entscheiden will, ob er den PR reviewen und mergen kann.
+
+          Schreibe genau diese Abschnitte:
+
+          ### Was ändert sich?
+          1–3 Sätze: Was ist das Ziel der Änderung?
+
+          ### Betroffene Bereiche
+          Tabelle mit den geänderten Ordnern/Dateien und einer Kurzbeschreibung je Bereich
+          (z. B. „Agent-Prompt", „n8n-Workflow", „Dashboard", „Doku", „Tests", „CI").
+
+          ### Risiken und Hinweise
+          Was könnte schiefgehen? Was sollte der Owner vor dem Merge prüfen?
+          Wenn nichts riskant ist, schreib „Keine besonderen Risiken."
+
+          ### Nächster Schritt
+          Was muss der Owner nach dem Merge noch tun? (Deploy, Freigabe, n8n aktivieren, nichts?)
+
+          Sei kurz. Keine Code-Blöcke. Keine Wiederholung des Diffs.
+          REGELN
+
+            echo ""
+            echo "# Pull Request #$PR_NR"
+            gh api "repos/$GH_REPO/pulls/$PR_NR" --jq '"\(.title)\n\n\(.body // "")"'
+            echo ""
+            echo "# Dateistatistik"
+            cat "$RUNNER_TEMP/stat.txt"
+            echo ""
+            echo "# Diff"
+            fence=$(printf '%100001s' '' | tr ' ' $'\x60')
+            printf '%sdiff\n' "$fence"
+            head -c 80000 "$RUNNER_TEMP/diff.patch" | { iconv -f UTF-8 -t UTF-8 -c || true; }
+            if [ "$(wc -c < "$RUNNER_TEMP/diff.patch")" -gt 80000 ]; then
+              printf '\n[Diff gekuerzt: weitere Aenderungen ausgelassen]\n'
+            fi
+            printf '\n%s\n' "$fence"
+          } > "$RUNNER_TEMP/auftrag.md"
+
+      - name: Read-only-Konfiguration bereitstellen
+        if: env.SKIP != 'true'
+        run: |
+          cat <<'EOF' > "$RUNNER_TEMP/opencode.json"
+          {"$schema":"https://opencode.ai/config.json","autoupdate":false,
+           "enabled_providers":["openrouter"],
+           "small_model":"openrouter/deepseek/deepseek-v4.1-flash-1214",
+           "provider":{"openrouter":{"models":{"deepseek/deepseek-v4.1-flash-1214":{"name":"DeepSeek V4.1 Flash 1214","tool_call":true,"limit":{"context":200000,"output":32000}}}}},
+           "agent":{"build":{"steps":30}},
+           "permission":{"*":"deny","read":{"*":"allow",".git/**":"deny"},"glob":"allow","grep":"allow","edit":"deny","write":"deny","bash":"deny","todowrite":"deny"}}
+          EOF
+
+      - name: OpenCode Zusammenfassung
+        if: env.SKIP != 'true'
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPEN_ROUTER_API_KEY }}
+          OPENCODE_CONFIG: ${{ runner.temp }}/opencode.json
+        run: |
+          set -uo pipefail
+          opencode run --format json \
+            --model "openrouter/deepseek/deepseek-v4.1-flash-1214" \
+            --variant high \
+            < "$RUNNER_TEMP/auftrag.md" > "$RUNNER_TEMP/lauf.jsonl"
+          code=$?
+          jq -rs '(map(select(.type == "error") | "**Fehler:** " + (.error.data.message // .error.name)) | unique | .[]),
+            (map(select(.type == "text")) | last | .part.text // empty)' \
+            "$RUNNER_TEMP/lauf.jsonl" > "$RUNNER_TEMP/zusammenfassung.md"
+          [ -s "$RUNNER_TEMP/zusammenfassung.md" ] || echo "**Fehler:** Keine Zusammenfassung (Code $code)." > "$RUNNER_TEMP/zusammenfassung.md"
+          if [ -n "$OPENROUTER_API_KEY" ] && grep -qF -- "$OPENROUTER_API_KEY" "$RUNNER_TEMP/zusammenfassung.md"; then
+            echo "**Fehler:** API-Schlüssel in der Ausgabe." > "$RUNNER_TEMP/zusammenfassung.md"
+          fi
+
+      - name: Zusammenfassung posten
+        if: env.SKIP != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NR: ${{ github.event.pull_request.number }}
+          LAUF: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## Zusammenfassung"
+            echo ""
+            jq -Rrs '.[0:60000]' "$RUNNER_TEMP/zusammenfassung.md"
+            echo ""
+            echo "---"
+            echo "[Lauf ansehen]($LAUF)"
+          } > "$RUNNER_TEMP/kommentar.md"
+          gh pr comment "$PR_NR" --body-file "$RUNNER_TEMP/kommentar.md"

@@ -1,0 +1,56 @@
+name: Stale-PR-Reminder
+
+# Täglich um 08:00 UTC: PRs, die >3 Tage ohne Aktivität offen sind,
+# bekommen einen Erinnerungskommentar. Kein OpenCode nötig.
+
+'on':
+  schedule:
+    - cron: '0 8 * * *'
+  workflow_dispatch: {}
+
+permissions: {}
+
+jobs:
+  erinnern:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Stale PRs finden und kommentieren
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          grenze=$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null \
+            || date -u -v-3d +%Y-%m-%dT%H:%M:%SZ)
+
+          gh pr list --state open --json number,title,updatedAt,isDraft \
+            --jq ".[] | select(.isDraft == false and .updatedAt < \"$grenze\") | .number" \
+            | while read -r nr; do
+
+            letzte=$(gh api "repos/$GH_REPO/issues/$nr/comments" \
+              --jq '[.[] | select(.body | contains("Stale-PR-Reminder")) | .createdAt] | max // ""')
+            if [ -n "$letzte" ] && [ "$letzte" \> "$grenze" ]; then
+              echo "PR #$nr: schon erinnert, ueberspringe."
+              continue
+            fi
+
+            {
+              echo "## Stale-PR-Reminder"
+              echo ""
+              echo "Dieser PR ist seit mehr als **3 Tagen** ohne Aktivitaet."
+              echo ""
+              echo "Bitte pruefen:"
+              echo "- Kann er gemergt werden?"
+              echo "- Wartet er auf ein Review oder eine Entscheidung?"
+              echo "- Soll er geschlossen werden?"
+              echo ""
+              echo "---"
+              echo "*Automatischer Reminder.*"
+            } > "$RUNNER_TEMP/stale-body.md"
+
+            echo "PR #$nr ist seit >3 Tagen ohne Aktivitaet."
+            gh pr comment "$nr" --body-file "$RUNNER_TEMP/stale-body.md"
+          done
