@@ -266,7 +266,7 @@ test('Erneuerung liefert andere Person, fremde Adresse oder Impersonation: abgew
   for (const body of bodies) {
     const w = await agedSession({ refresh: async () => Response.json({ ...body, refresh_token: 'r' }) });
     const response = await w.later(() => w.get('/api/me'));
-    assert.equal(response.status, 403);
+    assert.deepEqual([response.status, response.headers.getSetCookie()], [403, [`${SESSION_COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0`]]);
     assert.equal(w.jar.has(SESSION_COOKIE), false);
   }
 });
