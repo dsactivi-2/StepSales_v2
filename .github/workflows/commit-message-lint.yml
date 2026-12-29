@@ -34,8 +34,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          git fetch --quiet origin "${{ github.event.pull_request.base.ref }}"
-          commits=$(git log --format="%h %s" "origin/${{ github.event.pull_request.base.ref }}..HEAD")
+          commits=$(git log --format="%h %s" "${{ github.event.pull_request.base.sha }}..HEAD")
 
           if [ -z "$commits" ]; then
             echo "Keine Commits gefunden."

@@ -35,8 +35,7 @@ jobs:
       - name: Diff gegen main erstellen
         run: |
           set -euo pipefail
-          git fetch --quiet origin "${{ github.event.pull_request.base.ref }}"
-          git diff "origin/${{ github.event.pull_request.base.ref }}...HEAD" > "$RUNNER_TEMP/diff.patch"
+          git diff "${{ github.event.pull_request.base.sha }}...HEAD" > "$RUNNER_TEMP/diff.patch"
           echo "Diff-Größe: $(wc -c < "$RUNNER_TEMP/diff.patch") Bytes"
           if [ ! -s "$RUNNER_TEMP/diff.patch" ]; then
             echo "Leerer Diff, kein Review nötig."
@@ -90,9 +89,13 @@ jobs:
             gh api "repos/$GH_REPO/pulls/$PR_NR" --jq '"\(.title)\n\n\(.body // "")"'
             echo ""
             echo "# Diff"
-            echo '```diff'
-            head -c 100000 "$RUNNER_TEMP/diff.patch"
-            echo '```'
+            fence=$(printf '%100001s' '' | tr ' ' $'\x60')
+            printf '%sdiff\n' "$fence"
+            head -c 100000 "$RUNNER_TEMP/diff.patch" | iconv -f UTF-8 -t UTF-8 -c
+            if [ "$(wc -c < "$RUNNER_TEMP/diff.patch")" -gt 100000 ]; then
+              printf '\n[Diff gekuerzt: weitere Aenderungen ausgelassen]\n'
+            fi
+            printf '\n%s\n' "$fence"
           } > "$RUNNER_TEMP/review-auftrag.md"
 
       - name: Read-only-Konfiguration bereitstellen

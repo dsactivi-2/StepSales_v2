@@ -1,8 +1,8 @@
 name: OpenCode – Post-Merge-Doku-Prüfung
 
 # Nach jedem Merge auf main: Prüft, ob Doku-Lücken geblieben sind,
-# die der PR-Review übersehen hat. Wenn ja, öffnet einen Follow-up-PR
-# mit den fehlenden Doku-Einträgen.
+# die der PR-Review übersehen hat. Wenn ja, öffnet ein Follow-up-Issue
+# für die fehlenden Doku-Einträge.
 # Sicherheit: OpenCode hat nur Lesezugriff und erzeugt nur Vorschläge.
 
 'on':
@@ -24,8 +24,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
-      contents: write
-      pull-requests: write
+      contents: read
+      issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -81,9 +81,13 @@ jobs:
             cat "$RUNNER_TEMP/changed-files.txt"
             echo ""
             echo "# Diff"
-            echo '```diff'
-            head -c 100000 "$RUNNER_TEMP/diff.patch"
-            echo '```'
+            fence=$(printf '%100001s' '' | tr ' ' $'\x60')
+            printf '%sdiff\n' "$fence"
+            head -c 100000 "$RUNNER_TEMP/diff.patch" | iconv -f UTF-8 -t UTF-8 -c
+            if [ "$(wc -c < "$RUNNER_TEMP/diff.patch")" -gt 100000 ]; then
+              printf '\n[Diff gekuerzt: weitere Aenderungen ausgelassen]\n'
+            fi
+            printf '\n%s\n' "$fence"
           } > "$RUNNER_TEMP/auftrag.md"
 
       - name: Read-only-Konfiguration bereitstellen
@@ -125,8 +129,8 @@ jobs:
           LAUF: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          ergebnis=$(cat "$RUNNER_TEMP/ergebnis.md")
-          if echo "$ergebnis" | grep -qi "VOLLSTAENDIG"; then
+          ergebnis=$(tr -d '\r' < "$RUNNER_TEMP/ergebnis.md" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+          if [ "$ergebnis" = "VOLLSTAENDIG" ]; then
             echo "Doku vollständig. Kein Issue nötig."
             exit 0
           fi

@@ -35,9 +35,8 @@ jobs:
       - name: Diff erstellen
         run: |
           set -euo pipefail
-          git fetch --quiet origin "${{ github.event.pull_request.base.ref }}"
-          git diff --stat "origin/${{ github.event.pull_request.base.ref }}...HEAD" > "$RUNNER_TEMP/stat.txt"
-          git diff "origin/${{ github.event.pull_request.base.ref }}...HEAD" > "$RUNNER_TEMP/diff.patch"
+          git diff --stat "${{ github.event.pull_request.base.sha }}...HEAD" > "$RUNNER_TEMP/stat.txt"
+          git diff "${{ github.event.pull_request.base.sha }}...HEAD" > "$RUNNER_TEMP/diff.patch"
           if [ ! -s "$RUNNER_TEMP/diff.patch" ]; then
             echo "SKIP=true" >> "$GITHUB_ENV"
           fi
@@ -91,9 +90,13 @@ jobs:
             cat "$RUNNER_TEMP/stat.txt"
             echo ""
             echo "# Diff"
-            echo '```diff'
-            head -c 80000 "$RUNNER_TEMP/diff.patch"
-            echo '```'
+            fence=$(printf '%100001s' '' | tr ' ' $'\x60')
+            printf '%sdiff\n' "$fence"
+            head -c 80000 "$RUNNER_TEMP/diff.patch" | iconv -f UTF-8 -t UTF-8 -c
+            if [ "$(wc -c < "$RUNNER_TEMP/diff.patch")" -gt 80000 ]; then
+              printf '\n[Diff gekuerzt: weitere Aenderungen ausgelassen]\n'
+            fi
+            printf '\n%s\n' "$fence"
           } > "$RUNNER_TEMP/auftrag.md"
 
       - name: Read-only-Konfiguration bereitstellen

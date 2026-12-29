@@ -38,8 +38,7 @@ jobs:
       - name: Prompt-Diff erstellen
         run: |
           set -euo pipefail
-          git fetch --quiet origin "${{ github.event.pull_request.base.ref }}"
-          git diff "origin/${{ github.event.pull_request.base.ref }}...HEAD" \
+          git diff "${{ github.event.pull_request.base.sha }}...HEAD" \
             -- 'agent/src/**/prompts.py' 'agent/src/**/prompts/**' 'docs/agent-pack/**' 'docs/testing/**' \
             > "$RUNNER_TEMP/prompt-diff.patch"
           echo "Prompt-Diff: $(wc -c < "$RUNNER_TEMP/prompt-diff.patch") Bytes"
@@ -97,9 +96,13 @@ jobs:
             gh api "repos/$GH_REPO/pulls/$PR_NR" --jq '"\(.title)\n\n\(.body // "")"'
             echo ""
             echo "# Prompt-Diff"
-            echo '```diff'
-            head -c 100000 "$RUNNER_TEMP/prompt-diff.patch"
-            echo '```'
+            fence=$(printf '%100001s' '' | tr ' ' $'\x60')
+            printf '%sdiff\n' "$fence"
+            head -c 100000 "$RUNNER_TEMP/prompt-diff.patch" | iconv -f UTF-8 -t UTF-8 -c
+            if [ "$(wc -c < "$RUNNER_TEMP/prompt-diff.patch")" -gt 100000 ]; then
+              printf '\n[Diff gekuerzt: weitere Aenderungen ausgelassen]\n'
+            fi
+            printf '\n%s\n' "$fence"
           } > "$RUNNER_TEMP/auftrag.md"
 
       - name: Read-only-Konfiguration bereitstellen

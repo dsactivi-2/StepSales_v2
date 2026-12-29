@@ -40,10 +40,12 @@ jobs:
           gh label list --repo "$GH_REPO" --limit 200 --json name --jq '.[].name' | sort > "$RUNNER_TEMP/labels.txt"
           echo "Vorhandene Labels: $(wc -l < "$RUNNER_TEMP/labels.txt")"
 
-          # Höchste belegte Backlog-Stufe ermitteln
-          max_backlog=$(gh issue list --state open --limit 200 --json labels \
-            --jq '[.[].labels[].name | select(startswith("Backlog ")) | ltrimstr("Backlog ") | tonumber] | max // 0')
-          echo "max_backlog=$max_backlog" >> "$GITHUB_OUTPUT"
+          # Höchste belegte Backlog-Stufe über alle Seiten ermitteln
+          max_backlog=$(gh api --paginate "repos/$GH_REPO/issues?state=open&per_page=100" \
+            --jq '.[].labels[].name' \
+            | sed -n 's/^Backlog \([0-9][0-9]*\)$/\1/p' \
+            | sort -n | tail -n 1)
+          echo "max_backlog=${max_backlog:-0}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

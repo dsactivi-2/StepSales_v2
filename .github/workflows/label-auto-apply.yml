@@ -62,13 +62,14 @@ jobs:
           # Vorhandene Labels lesen
           bestehend=$(gh api "repos/$GH_REPO/issues/$ISSUE_NR" --jq '[.labels[].name] | join(",")')
 
-          # Alle vorgeschlagenen Labels auf einmal setzen
-          label_args=""
-          while IFS= read -r label; do
-            label_args="$label_args --add-label \"$label\""
-          done <<< "$labels"
+          # Alle vorgeschlagenen Labels ohne eval setzen
+          mapfile -t label_list <<< "$labels"
+          label_args=()
+          for label in "${label_list[@]}"; do
+            label_args+=(--add-label "$label")
+          done
 
-          eval gh issue edit "$ISSUE_NR" $label_args
+          gh issue edit "$ISSUE_NR" "${label_args[@]}"
 
           # Bestätigung posten
           anzahl=$(echo "$labels" | wc -l | tr -d ' ')
