@@ -43,7 +43,7 @@ Für Denis oder Adel. Die Schritte 3 bis 5 ändern n8n und brauchen je ein eigen
 
 ## 5. Testfälle
 
-Mit einem **Testdaten-Lead** und einem Angebot im Status `sent`. Seit #144 (Stand 2026-12-07 nur im Quelltext, in n8n nach #145) braucht der Lead dazu eine Rechnungsanschrift (`Rechnung Straße`, `Rechnung PLZ`, `Rechnung Ort`, optional `Rechnungsempfänger`), und Stripe verschickt die Rechnung nach dem Anlegen selbst:
+Mit einem **Testdaten-Lead** und einem Angebot im Status `sent`. Seit #144 braucht der Lead dazu eine Rechnungsanschrift (`Rechnung Straße`, `Rechnung PLZ`, `Rechnung Ort`, optional `Rechnungsempfänger`), und Stripe verschickt die Rechnung nach dem Anlegen selbst:
 
 | # | Schritt | Erwartung |
 | --- | --- | --- |
