@@ -105,32 +105,46 @@ def test_overview_rows_without_source_are_marked_archived() -> None:
     )
 
 
+def _source_only() -> set[str]:
+    """Workflows, die es nur im Quelltext gibt: „noch nicht in n8n“ statt einer ID (#180)."""
+    rows = _overview_rows().items()
+    return {
+        name
+        for name, cells in rows
+        if cells[1].startswith("noch nicht in n8n") and not ID_RE.search(cells[1])
+    }
+
+
 def test_stand_table_and_overview_list_the_same_active_workflows() -> None:
-    titles = set(_source_titles())
+    titles = set(_source_titles()) - _source_only()
     overview_names = set(_overview_rows())
     stand_names = set(_stand_rows())
     assert stand_names == titles, f"Stand-Tabelle weicht von den Quellen ab: {stand_names ^ titles}"
     non_archived = {
         name for name in overview_names if not _is_archived_marked(_overview_rows()[name])
     }
-    assert non_archived == stand_names
+    assert non_archived - _source_only() == stand_names
 
 
 def test_overview_ids_are_unique_and_well_formed() -> None:
     ids: dict[str, str] = {}
     for name, cells in _overview_rows().items():
+        if name in _source_only():
+            continue
         match = ID_RE.search(cells[1])
         assert match, f"Keine Workflow-ID in der Übersicht bei {name}"
         workflow_id = match.group(1)
         assert workflow_id not in ids, f"ID {workflow_id} doppelt: {ids[workflow_id]} und {name}"
         ids[workflow_id] = name
     titles = set(_source_titles())
-    assert set(ids.values()) >= titles
+    assert set(ids.values()) >= titles - _source_only()
 
 
 def test_workflow_references_use_the_id_from_overview() -> None:
     overview_ids = {}
     for name, cells in _overview_rows().items():
+        if name in _source_only():
+            continue
         match = ID_RE.search(cells[1])
         assert match, name
         overview_ids[name] = match.group(1)

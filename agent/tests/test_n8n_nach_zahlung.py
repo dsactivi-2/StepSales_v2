@@ -89,6 +89,30 @@ def test_existing_submission_is_not_created_again_and_gets_invite(src: str) -> N
     assert "Eingeladen am" in m["_set"]
 
 
+def test_form_address_is_fixed_and_only_the_switch_selects_it(src: str) -> None:
+    """#180, SECURITY.md N8: Wer Config ändern darf, lenkt den Link nicht um."""
+
+    def link(**cfg: str) -> str:
+        out = _plan(src, Find_submissions=[_sub()], Load_config=config_rows(**cfg))
+        return out["mails"][0]["vars"]["link"]
+
+    old = "https://n8n.activi.io/form/stepsales-angaben?token=" + "a" * 32
+    assert link(angaben_form_url="https://example.com/x") == old
+    assert link(angaben_formular_neu="https://example.com/x") == old
+    assert link(angaben_formular_neu="true") == "https://stepsales.net/angaben#" + "a" * 32
+
+
+def test_old_form_closes_when_the_new_one_is_on(src: str) -> None:
+    nodes = {
+        "Form start": [{"token": "a" * 32}],
+        "Form: load config": config_rows(angaben_formular_neu="true"),
+        "Form: find submission": [_sub()],
+        "Form: find questions": QUESTIONS,
+    }
+    out = first_json(run_node(extract_js(src, "Build form"), nodes=nodes))
+    assert out["ok"] is False and "https://stepsales.net/angaben#" + "a" * 32 in out["message"]
+
+
 def test_placeholder_questions_block_real_customers_only(src: str) -> None:
     real = dict(LEAD, Testdaten=False)
     out = _plan(

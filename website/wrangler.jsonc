@@ -1,8 +1,10 @@
 {
-  // stepsales.net (#761): nur statische Dateien, kein Worker-Code, keine Secrets.
+  // stepsales.net (#761): statische Dateien. Worker-Code läuft nur für /angaben/api (Formular nach dem Kauf, #180,
+  // ADR-0049) und für Adressen ohne Datei (404). Secret ANGABEN_SECRET (wrangler secret put): fehlt es, ist das Formular aus.
   // Deploy nur nach „bestätige“ (AGENTS.md §4). custom_domain legt beim Deploy DNS-Einträge für
   // stepsales.net und www an; die Zone muss dafür in Cloudflare liegen. MX-Einträge bleiben unberührt.
   "name": "stepsales-website",
+  "main": "worker.js",
   "compatibility_date": "2026-11-20",
   "workers_dev": false,
   "preview_urls": false,
@@ -12,8 +14,14 @@
   ],
   "assets": {
     "directory": "./public/",
+    "binding": "ASSETS",
+    "run_worker_first": ["/angaben/api"],
     // /impressum liefert impressum.html
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page"
-  }
+  },
+  // Höchstens 30 Anfragen je Adresse und Minute. Die namespace_id ist frei gewählt und im Konto nur einmal erlaubt.
+  "ratelimits": [{ "name": "ANGABEN_LIMIT", "namespace_id": "180", "simple": { "limit": 30, "period": 60 } }],
+  // Nur eigene Fehlerzeilen (HTTP-Status von n8n), keine Aufruf-Logs mit Adresse und Kopfzeilen der Besucher.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } }
 }

@@ -86,6 +86,8 @@ Das Formular „Angaben für Ihre Stellenanzeige“ (`/form/stepsales-angaben?to
 | Kunde sieht „Ihre Angaben konnten gerade nicht gespeichert werden …“ | Speichern endgültig gescheitert; die Vormerkung wurde freigegeben | Kunden bitten, den Link neu zu öffnen und einmal abzusenden. Scheitert es wieder: Technik informieren und den n8n-Lauf prüfen |
 | Antworten wirken unvollständig oder vermischt, oder die Telegram-Aufgabe kam doppelt bzw. mit anderem Stand | Sehr selten: zwei gleichzeitige Absendungen desselben Kunden (z. B. zwei Tabs) haben sich überschnitten. Airtable kennt kein bedingtes Schreiben; das Restfenster zwischen Prüfen und Speichern ist bewusst hingenommen ([Technik](../technik/03-workflows.md), „Nach Zahlung“) | In `Einreichungen` und Telegram die geltende Fassung klären; Kunden um Bestätigung bitten; doppelte Aufgabe nicht doppelt veröffentlichen. Vor erneutem Speichern klären, welche Antworten gelten sollen. Technik informieren und im Issue festhalten |
 
+Ist das eigene Formular `stepsales.net/angaben` eingeschaltet (#180, heute aus), gelten Meldungen und Schritte im [Runbook](../runbooks/angaben-formular.md), zum Beispiel für „Dieser Link ist abgelaufen“.
+
 Verschiedene Kunden haben verschiedene Formular-Links und stören sich nicht; das Restrisiko betrifft nur denselben Link.
 
 ## Wer hilft

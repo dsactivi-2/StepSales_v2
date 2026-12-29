@@ -80,6 +80,7 @@ Die Tabellen A bis G erzeugt `agent/tests/airtable_calls.py` aus dem Quelltext. 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Agent-Tools | Webhook | nach Bedarf | 30 (16 / 14) | 0 | Dispatcher, Mail senden, Zahlung | 5 (log_call_outcome (der Sofort-Lauf des Dispatchers danach zählt eigens)) | 15 (send_payment_link, Versand durch Stripe scheitert) |
 | Alert | Zeitplan `*/10 * * * *` | 144 / 144 | 6 (4 / 2) | 0 | – | 4 (nichts zu melden) | 6 (ein neuer Eintrag, eine Meldung) |
+| Angaben-Formular | Webhook | nach Bedarf | 9 (5 / 4) | 1 | – | 3 (Formular geöffnet) | 8 (Formular ausgefüllt, Telegram-Aufgabe scheitert) |
 | Dispatcher | Zeitplan `*/2 8-17 * * 1-5`, Sub-Workflow | 300 / 0, sonst nach Bedarf | 23 (19 / 4) | 0 | – | 14 (Anrufzeit, alle Leitungen belegt) | 22 (wählt, LiveKit lehnt ab (danach Fehler-Stopp)) |
 | Ergebnisabgleich | Zeitplan `*/10 8-19 * * 1-5` | 72 / 0 | 12 (7 / 5) | 0 | – | 5 (nichts zu tun) | 12 (je ein hängender Anruf, verpasster Zweittermin, überfälliger Rückruf) |
 | Fehler-Stopp | Fehler | nach Bedarf | 2 (1 / 1) | 0 | – | 2 (Wählen abschalten) | 2 (Wählen abschalten) |
@@ -127,6 +128,10 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Agent-Tools | log_call_outcome mit offenen Fragen (#611) (`log_call_outcome_questions`) | 6 | Load config (1) + Get lead (1) + Find call (1) + Outcome: store call (1) + Outcome: update lead (1) + Outcome: store open questions (1) |
 | Alert | nichts zu melden (`quiet`) | 4 | Load config (1) + Find recent log (1) + Find failed mails (1) + Find calls without result (1) |
 | Alert | ein neuer Eintrag, eine Meldung (`alert`) | 6 | Load config (1) + Find recent log (1) + Find failed mails (1) + Find calls without result (1) + Write new log entries (1, je d) + Mark alerts sent (1, je a) |
+| Angaben-Formular | Formular geöffnet (`open`) | 3 | Config lesen (1) + Einreichung lesen (1) + Fragen lesen (1) |
+| Angaben-Formular | Formular ausgefüllt, eine Datei (`submit`) | 7 | Config lesen (1) + Einreichung lesen (1) + Fragen lesen (1) + Einreichung vormerken (1) + Vormerkung lesen (1) + Angaben speichern (1) + Datei hochladen (1, HTTP) |
+| Angaben-Formular | Formular ausgefüllt, Telegram-Aufgabe scheitert (`submit_task_failed`) | 8 | Config lesen (1) + Einreichung lesen (1) + Fragen lesen (1) + Einreichung vormerken (1) + Vormerkung lesen (1) + Angaben speichern (1) + Datei hochladen (1, HTTP) + Warnung schreiben (1) |
+| Angaben-Formular | Formular ausgefüllt, Speichern endgültig gescheitert (`submit_save_failed`) | 8 | Config lesen (1) + Einreichung lesen (1) + Fragen lesen (1) + Einreichung vormerken (1) + Vormerkung lesen (1) + Angaben speichern (1) + Stand nach Fehler (1) + Vormerkung freigeben (1) |
 | Dispatcher | Kill-Switch aus, außerhalb der Anrufzeit oder Sperrtag (`gate_closed`) | 3 | Load config (1) + Write heartbeat (1) + Find offerable channels (1) |
 | Dispatcher | Anrufzeit, kein wählbarer Lead (`no_lead`) | 6 | Load config (1) + Write heartbeat (1) + Find offerable channels (1) + Find active calls (1, je pa) + Find campaigns (1) + Find eligible leads (1) |
 | Dispatcher | Anrufzeit, alle Leitungen belegt (`lines_full`) | 14 | Load config (1) + Write heartbeat (1) + Find offerable channels (1) + Find active calls (1, je pa) + Find campaigns (1) + Find eligible leads (1) + Find calls today (1, je pc) + Find priority leads (1) + Find due appointments (1) + Find guides (1) + Find actions (1) + Find channels (1) + Find blocked leads (1) + Find blocked companies (1) |

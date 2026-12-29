@@ -52,6 +52,8 @@ Eingetragen nach „bestätige“ von Adel: sechs Zeilen angepasst, vier neu, da
 
 **Aufgefallen:** Hinweise von n8n im Formular sind englisch („This field is required“, „Select an option ...“).
 
+Dieselben Fragen zeigt auch das eigene Formular, wortgleich und mit derselben Sperre (#180, heute aus): [`angaben-formular.md`](angaben-formular.md).
+
 ## Freischalten (Go-Live, #180, erst nach „bestätige“)
 
 1. Wortlaut von Frage 100 von einer Fachperson prüfen lassen.
