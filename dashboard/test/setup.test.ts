@@ -5,6 +5,7 @@ import { before, beforeEach, test } from 'node:test';
 import vm from 'node:vm';
 
 import { handle, resetStateForTests } from '../src/index.ts';
+import { loadSetup, type SetupEnv } from '../src/setup.ts';
 import { makeEnv, makeKeys, type Keys } from './helpers.ts';
 
 const NOW = new Date('2026-12-29T10:00:00.000Z');
@@ -218,4 +219,22 @@ test('Oberfläche: je System und Zustand ein Zustand und ein nächster Schritt i
       assert.equal(state === `✓ ${I18N[lang]['setup.state.ok']}`, systems[i].code === 'ok');
     });
   }
+});
+
+test('eine ältere, langsame Prüfung überschreibt die neuere im Zwischenspeicher nicht', async () => {
+  const { env } = makeEnv({ N8N_API_URL: 'https://n8n.test', LIVEKIT_URL: 'wss://lk.test', ...BAITS });
+  const source = { pausedBy: () => null, pause: () => {} } as unknown as Parameters<typeof loadSetup>[2];
+  let release = (_: null): void => {};
+  const slow = new Promise<null>((resolve) => { release = resolve; });
+  const load = (ms: number, get: () => Promise<null>) => loadSetup({ ...env, TRANSCRIPTS: { get } } as unknown as SetupEnv, {
+    now: () => new Date(NOW.getTime() + ms), sleep: async () => {}, inflightWaitMs: 10,
+    fetchImpl: (async (input: RequestInfo | URL) => Response.json(OK[new URL(String(input)).host])) as typeof fetch,
+  } as Parameters<typeof loadSetup>[1], source);
+  const old = load(0, () => slow);
+  const newer = await load(65_000, async () => { throw new Error('Ablage gestört'); });
+  release(null);
+  await old;
+  // Innerhalb der Frist kommt der neuere Stand aus dem Zwischenspeicher, nicht der später fertig gewordene alte.
+  assert.deepEqual(await load(66_000, async () => null), newer);
+  assert.equal(newer.systems.find((s) => s.id === 'r2')?.code, 'error');
 });
