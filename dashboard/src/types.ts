@@ -246,7 +246,7 @@ export interface Summary {
 // ---- Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222) ----
 
 /** Jede Antwort einer Seite nennt sich im Feld page; „lead“ ist die Historie eines Leads. */
-export type PageName = 'campaigns' | 'leads' | 'lead' | 'scraping' | 'alerts' | 'jobgroups' | 'calls' | 'transcript' | 'quality' | 'schedule' | 'evaluation' | 'evaluationdrill' | 'evaluationcall' | 'pricing' | 'texts' | 'settings';
+export type PageName = 'campaigns' | 'leads' | 'lead' | 'leadedit' | 'scraping' | 'alerts' | 'jobgroups' | 'calls' | 'transcript' | 'quality' | 'schedule' | 'evaluation' | 'evaluationdrill' | 'evaluationcall' | 'pricing' | 'texts' | 'settings' | 'campaign';
 
 /**
  * Ein Anruf für die Zahlen je Kampagne und die Historie eines Leads: alle Anrufe bis zur Seitengrenze,
@@ -544,6 +544,8 @@ export interface LeadsPage extends PageBase {
   /** Leads im gewählten Filter (Alle / Echtdaten / Testdaten), vor Suche und Status. */
   total: number;
   matches: number;
+  /** Suche nach Nummer oder E-Mail (#832): Airtable hatte mehr Treffer, als gelesen wurden. */
+  incomplete?: boolean;
   limit: number;
   items: LeadItem[];
   statuses: { status: string; count: number }[];

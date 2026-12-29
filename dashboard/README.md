@@ -89,6 +89,43 @@ Stand: im Code, **noch nicht deployt**. Unter **Einstellungen → Anrufzeiten un
 - **Kein Durable Object:** Beginn und Ende des Fensters gehen immer beide in einem Airtable-Aufruf (ganz oder gar nicht), jeder andere Wert ist für sich gültig. Kein Zwischenstand kann das Wählen stoppen. Innerhalb einer Worker-Instanz laufen die Änderungen dieser Seite nacheinander, auch die der Leitungen; auf eine hängende oder abgebrochene Speicherung wartet die nächste höchstens 20 Sekunden (`INFLIGHT_WAIT_MS`). Das zweite Lesen vor dem Schreiben gibt es nur bei `settings_save`, nicht bei den Leitungen. Grenze: Speichern zwei Personen über verschiedene Instanzen im selben Augenblick, gilt der letzte Wert; er ist gültig, und beide Einträge stehen im Fehler-Log. Eine Sperre im Worker würde Änderungen direkt in Airtable ohnehin nicht abhalten.
 - Tests: `test/settings.test.ts` (führt auch das „Gate“ aus dem Quelltext des Dispatchers mit den angenommenen Werten aus), Oberfläche in `test/client-errors.test.ts`.
 
+## Leads suchen, anlegen, bearbeiten (#832)
+
+Stand 2026-12-29: im Code, **nicht deployt**. Auf der Seite „Leads“ (`src/lead-edit.ts`, `public/lead-edit.js`), ohne Airtable zu öffnen. Rahmen: [ADR-0029](../docs/adr/0029-verwaltung-airtable-interface-und-voice-control.md); Airtable bleibt die Datenbank.
+
+- **Suche:** Firma, Nummer (ab fünf Ziffern) oder E-Mail. Mit Suchbegriff fragt die Seite per `POST /api/leads` (JSON `{q}`, nur vom eigenen Ursprung); der Begriff steht nie in Adresse oder Log. Nummer und E-Mail sucht Airtable selbst, je Suche eine Anfrage; die Antwort enthält nur die Leads, nicht die Kontaktdaten. Gelesen werden höchstens 100 Treffer; gibt es mehr, steht `incomplete` in der Antwort und ein Hinweis auf der Seite.
+- **Herkunft:** `GET /api/lead/edit?id=…` liest Lead, Firma und die Stellenanzeigen frisch (höchstens drei Anfragen, höchstens 20 Anzeigen). Gezeigt wird `Leads.Anzeige`, sonst die Anzeigen der Firma. Telefon, E-Mail und Ansprechpartner kommen nur als „vorhanden“ oder „fehlt“.
+- **Schreiben:** nur `POST /api/control` mit `confirm: true` und `lead_create`, `lead_update` oder `lead_unlock`. Änderbar sind nur `Firma`, `Telefon`, `E-Mail`, `Ansprechpartner` und `Rolle`; jedes andere Feld antwortet 400 `unknown_field`. Leere Felder heißen „unverändert“, leeren lässt sich ein Feld hier nicht. Ohne `AIRTABLE_WRITE_TOKEN` oder `PRICE_LOCK`: 503 `not_configured`.
+- **Reihenfolge:** frisch lesen, Stand mit `seen` vergleichen (409 `conflict`), DNC und Doppelte prüfen, Eintrag im `Fehler-Log`, alles erneut prüfen, in einem Aufruf schreiben. Im Protokoll stehen Person, Record-ID, Feldnamen sowie Status und Gründe alt/neu, aber keine Firma, Nummer, E-Mail oder Person. Scheitert das Protokoll, wird nichts geschrieben. Bei einer Zeitüberschreitung wird nachgelesen und nie ein zweites Mal geschrieben; bleibt es offen, heißt es `change_unclear`.
+- **DNC geht vor:** Geprüft werden der Lead (`DNC`, Status `dnc`), seine Firma, deren andere Leads und jeder Lead und jede Firma mit der alten oder neuen Nummer, E-Mail oder Firma. Ein Treffer lehnt alles ab (409 `lead_dnc`). Leads und Firmen ohne gespeicherten `Firmen-Schlüssel` (so legt „Inbound“ sie an) findet dieselbe Abfrage über den Namen. `Wählbar` wird auf diesem Weg nie eingeschaltet und `DNC` nie geschrieben.
+- **Neue Nummer oder Firma:** `Wählbar` aus, `Rechtsgrundlage` leer, eine Freigabe verfällt, der Lead geht nach `needs_review` (Grund `changed_by_hand`). Eine Sperre bleibt Sperre, eine Ablehnung bleibt Ablehnung. Ohne bekannte Anzeige gilt wie in `lead-core.js` `blocked` mit `no_posting`, bei einer ausgeschlossenen Firma (`Firmen.Ausschlüsse`, Namensmuster und `sperrliste.json`) `blocked` mit `excluded_…`; beides gibt die Prüfung nicht frei. Bei einer neuen Firma werden `Anzeige`, `Anzeigen-Titel` und `Anzeigen-Datum` geleert, weil sie zur alten gehören. Alter der Anzeige, Größe und Lead-Regel rechnet erst der nächste Lauf von „Leads aus Firmen“. Eine andere Schreibweise derselben Firma (gleicher Schlüssel) ändert nur den Namen.
+- **Laufender Anruf:** Solange `Reserviert bis` in der Zukunft oder `Letzter Versuch` keine 30 Minuten zurückliegt (längster erlaubter Anruf), bleiben Nummer, E-Mail und Firma gesperrt (409 `lead_in_call`), sonst träfe ein Sperrwunsch die neue Nummer.
+- **Anlegen:** Firma und wählbare Nummer sind Pflicht. Gibt es schon einen Lead mit Nummer, E-Mail oder Firma, auch einen gesperrten: 409 `lead_duplicate` mit dessen ID. Eine bekannte Firma ohne Lead wird verknüpft, eine unbekannte angelegt; passt es zu mehreren Firmen oder die Nummer zu einer anderen: 409 `lead_company_unclear`. Normalisierung wie `lead-core.js` (Test vergleicht beide).
+- **Entsperren:** nur eine Ablehnung aus der Prüfung (`review_rejected`), mit einem von drei Gründen, und nur zurück nach `needs_review`; nicht bei ausgeschlossener Firma oder ohne Anzeige. Alle anderen Sperren kommen aus den Regeln: 409 `lead_lock_fixed`. **Offen (Denis):** ob ein Mensch weitere Sperren aufheben darf und welche.
+- **Nacheinander:** Alle Lead-Aktionen laufen über eine eigene Instanz (`leads`) der vorhandenen Klasse `PriceLock` ([ADR-0042](../docs/adr/0042-durable-object-sperre-fuer-preise.md)); keine neue Bindung, keine Migration. Ohne sie könnte ein Doppelklick zwei Leads ergeben.
+
+Grenzen: Ein Import in n8n oder eine Handänderung in Airtable im selben Augenblick läuft nicht durch diese Sperre. Bei einem Firmenwechsel wird die Verknüpfung zur bisherigen Anzeige gelöst; ihre IDs stehen im Fehler-Log. **Offen (Denis):** ob ein Lead ohne Stellenanzeige überhaupt freigegeben werden darf; heute bleibt er gesperrt. Tests: `test/lead-edit.test.ts`, `client-errors.test.ts`.
+
+## Kampagnen anlegen und bearbeiten (#831)
+
+Stand: im Code, **noch nicht deployt**. Karte „Kampagne anlegen oder bearbeiten“ und Knöpfe je Kampagnenkarte auf der Seite **Verkauf → Kampagnen** (`public/campaign-edit.js`, `src/campaign-edit.ts`). Leitfäden (#839) und Preise (#840) haben eigene Seiten; das Formular verlinkt dorthin.
+
+| Vorgang | Weg |
+| --- | --- |
+| Anlegen | `campaign_create`: `Status` ist immer `Entwurf`. Kampagnen-ID und das Häkchen `Testdaten` gibt es nur hier |
+| Bearbeiten | `campaign_update`: nur geänderte Felder, dazu der gesehene Stand (`seen`, alle Felder und `Status`) |
+| Pausieren, Fortsetzen | der vorhandene Schalter `campaign_status` aus `src/control.ts`, nur `Aktiv` ↔ `Pausiert` |
+
+- **Feste Liste** (`FIELDS`): `Kampagne`, `Kampagnen-ID`, `Produkt`, `Ziel`, `Verantwortlich`, `Start`, `Ende`, `Priorität`, `Anteil Leitungen %`, `Tageslimit Anrufe`, `Inbound-Bezug`, `Inbound-Hinweise`, `Notiz`. Jedes andere Feld lehnt der Server mit 400 `unknown_field` ab, auch `Status`. Test, Start, Beenden und `Rechtsgrundlage` bleiben in Airtable, eigene Rufnummern sind #243. Eine hier angelegte Kampagne ruft deshalb niemanden an, bis jemand sie in Airtable freigibt.
+- **Grenzen** wie `campaignOk` im Dispatcher und `agent/src/stepsales_agent/campaign.py`: Name 120, Produkt, Ziel und Inbound-Bezug je 600 Zeichen, höchstens 8 Inbound-Hinweise mit je 300; Priorität 1 bis 99, Anteil 0 bis 100, Tageslimit ganze Zahl ab 0; Ende nicht vor Start. Pflicht sind Name, Kampagnen-ID und Produkt.
+- **Reihenfolge:** frisch lesen, Stand vergleichen (409 `conflict`), Eintrag im Fehler-Log, erneut lesen, in einem Aufruf schreiben. Bleibt die Änderung danach aus, stellt ein zweiter Eintrag das richtig. Der Schalter `campaign_status` liest seit #831 ebenfalls vor dem Schreiben noch einmal: „Fortsetzen“ überschreibt kein inzwischen gesetztes „Beendet“.
+- **Personendaten:** Zu `Verantwortlich` und `Notiz` steht im Fehler-Log nur, dass sich das Feld geändert hat, ebenso bei jedem Text, der wie eine E-Mail-Adresse oder Telefonnummer aussieht. Als Telefonnummer gilt jede Folge ab 7 Ziffern, auch mit Trennzeichen (also auch eine Spanne wie `1500-2000`); reine Datumsangaben (`31.01.2027`, `2027-01-31`) bleiben lesbar. Eine Kampagnen-ID mit so einer Folge lehnt der Server mit `id_invalid` ab; steht sie schon in Airtable, nennt das Fehler-Log die Record-ID. Einen Namen in einem anderen Freitext erkennt der Worker nicht. Das Workers-Log nennt nur Feldnamen.
+- **Kein doppelter Datensatz:** Airtable kennt keine eindeutigen Felder. Alle Aktionen laufen darum nacheinander durch das vorhandene Durable Object `PRICE_LOCK`, in der eigenen Instanz `campaigns`: keine neue Klasse, keine Migration. Derselbe Entwurf noch einmal ergibt „gibt es schon“, eine vergebene Kampagnen-ID 409 `campaign_exists`. Ohne Bindung oder `AIRTABLE_WRITE_TOKEN` 503 `not_configured`.
+- **Formular:** Beim Speichern sind die Felder gesperrt; danach getippte Werte gingen sonst verloren. Der Fokus auf einem Knopf der Kampagnenkarten übersteht das Neuzeichnen.
+- **Restfenster:** Eine Änderung direkt in Airtable oder durch den Kampagnen-Import genau zwischen dem zweiten Lesen und dem Schreiben sieht der Worker nicht.
+- **Aufwand:** `GET /api/campaign?id=…` liest beim Öffnen des Formulars einen Datensatz (eine Anfrage, kein Zwischenspeicher). Speichern braucht 4 Anfragen, im Fehlerfall höchstens 6.
+- Tests: `test/campaign-edit.test.ts`.
+
 ## Seite „Verbindungen“ (#845)
 
 **Noch nicht deployt.** Unter **Technik → Verbindungen** (`#setup`, Daten von `/api/setup`, `src/setup.ts`) steht je System „Verbunden“ oder der nächste Schritt in einfachen Worten. „Verbunden“ heißt nur: Ein lesender Abruf hat gerade geklappt. Schreiben, Anrufe und Zahlungen prüft die Seite nicht.
@@ -158,13 +195,13 @@ Der Filter „Alle / Echtdaten / Testdaten“ gilt für alles außer den Leitung
 
 Stand 2026-12-17: deployt mit Version `32bc8980` vom 2026-12-16, 14:10 Uhr, von `main` `40d0dea` (siehe Runbook, „Deploy-Verlauf“). Nach der Anmeldung geprüft ist laut Runbook die Seite „Gespräche“ (2026-12-16); für die übrigen Seiten ist dort keine Kontrolle nach der Anmeldung eingetragen.
 
-Die Navigation (am Rechner links, am Handy unten; seit #826 nach Bereichen geordnet) wechselt zwischen den Seiten (`PAGES` in `public/pages.js`; „Berufsgruppen“ kam mit #284, „Auswertung“ mit #834, „Verbindungen“ mit #845 dazu). Die Adresse merkt sich die Seite (`#campaigns`, `#leads`, `#schedule`, `#calls`, `#evaluation`, `#scraping`, `#alerts`, `#jobgroups`, `#setup`, `#texts`, `#pricing`, `#settings`; ohne Angabe die Startseite). Die meisten Seiten lesen nur. Ändern lassen sich Werte auf „Texte“ (#839), „Preise und Ablauf“ (#840) und „Anrufzeiten und Leitungen“ (#846), immer mit Rückfrage und Eintrag im Fehler-Log. Filter, Sprache und Design gelten auf jeder Seite (Filter nicht auf „Auswertung“).
+Die Navigation (am Rechner links, am Handy unten; seit #826 nach Bereichen geordnet) wechselt zwischen den Seiten (`PAGES` in `public/pages.js`; „Berufsgruppen“ kam mit #284, „Auswertung“ mit #834, „Verbindungen“ mit #845 dazu). Die Adresse merkt sich die Seite (`#campaigns`, `#leads`, `#schedule`, `#calls`, `#evaluation`, `#scraping`, `#alerts`, `#jobgroups`, `#setup`, `#texts`, `#pricing`, `#settings`; ohne Angabe die Startseite). Die meisten Seiten lesen nur. Ändern lassen sich Werte auf „Texte“ (#839), „Preise und Ablauf“ (#840), „Anrufzeiten und Leitungen“ (#846) und „Leads“ (#832), immer mit Rückfrage und Eintrag im Fehler-Log. Filter, Sprache und Design gelten auf jeder Seite (Filter nicht auf „Auswertung“).
 
 | Seite | Inhalt | Quelle in Airtable | Adresse im Worker |
 | --- | --- | --- | --- |
 | Übersicht | wie bisher (Tabelle oben) | wie bisher | `/api/summary`, `/api/live` |
 | Kampagnen | je Kampagne: Zustand, Zeitraum, Leads, Anrufe, Abgehoben, Angebote, Zahlungen; dazu Anrufe heute gegen das Tageslimit, Anteil Leitungen, offene Angebote und Zahlungen mit Summen, Aktionen. Eine Zeile „Ohne Kampagne“ zeigt den Rest | `Kampagnen`, `Leads`, `Anrufe`, `Angebote`, `Zahlungen`, `Aktionen` | `/api/campaigns` |
-| Leads | Suche nach Firma, Auswahl nach Status und Kampagne, höchstens 100 Zeilen. Ein Klick auf die Firma öffnet die Historie: Anrufe (Zeit, Art, Ergebnis, Dauer, Agent, Kampagne), Angebote, Zahlungen | `Leads`, `Anrufe`, `Angebote`, `Zahlungen`, `Kampagnen` | `/api/leads`, `/api/lead?id=…` |
+| Leads (Suche nach Nummer, Anlegen, Bearbeiten, Herkunft: #832) | Suche nach Firma, Nummer oder E-Mail, Auswahl nach Status und Kampagne, höchstens 100 Zeilen. Ein Klick auf die Firma öffnet die Historie: Anrufe (Zeit, Art, Ergebnis, Dauer, Agent, Kampagne), Angebote, Zahlungen | `Leads`, `Anrufe`, `Angebote`, `Zahlungen`, `Kampagnen`, `Firmen`, `Stellenanzeigen` | `/api/leads`, `/api/lead?id=…`, `/api/lead/edit?id=…` |
 | Scraping | Läufe des Monats, Anzeigen gelesen und gültig, Kosten in US-Dollar bzw. Credits, je Quelle; Lead-Regeln mit Limit je Lauf und Kostendeckeln; die neuesten 50 Läufe | `Quell-Läufe`, `Lead-Regeln`, `Kampagnen` | `/api/scraping` |
 | Fehler und Alerts | offene Einträge nach Stufe, Quelle und Workflow; „Alert steht aus“ und „Alert gesendet“; erledigte Einträge der letzten 7 Tage | `Fehler-Log` | `/api/alerts` |
 | Termine (#833) | Termine und Follow-ups mit Beginn, Dauer, Durchführung, Status und Lead; Anlegen, Verschieben, Erledigt/Absagen und Follow-up-Status mit Rückfrage und Protokoll im Fehler-Log. Termine in der Vergangenheit, an Sperrtagen oder außerhalb der Anrufzeiten und neue Termine für DNC-Leads werden abgelehnt. Liest keine `Empfänger`-E-Mail, keinen `Fehler`-Text und keinen `Kontext für Agent` | `Termine`, `Follow-ups`, `Leads`, `Config` | `/api/schedule` |
@@ -181,7 +218,7 @@ Ein Lead, dessen Kampagne es nicht mehr gibt, zählt auf der Seite „Kampagnen�
 
 **Zustand einer Kampagne.** „Läuft“ und „Läuft im Test“ sind genau die Fälle, in denen der Dispatcher Leads der Kampagne wählen darf (`campaignRunsOn` in `src/summary.ts`, gleich dem Node „Select calls“ in `n8n/workflows/src/dispatcher.ts`): Status `Aktiv` (bei `Test` nur Testdaten-Leads), Start erreicht, Ende nicht vorbei, Rechtsgrundlage gesetzt. Jeder andere Zustand nennt den Grund, warum nicht gewählt wird. Ob die Kampagne einen gültigen Leitfaden hat, prüft nur der Dispatcher.
 
-**Was die Seiten nicht zeigen.** Telefonnummern, E-Mail-Adressen, Ansprechpartner, Gesprächsinhalte (`Anrufe.Zusammenfassung`, `Leads.Anrufhistorie`), Suchbegriffe der Lead-Regeln, „Info für die Agentin“ der Aktionen und `Fehler-Log.Erledigt von`. Diese Felder werden nicht gelesen.
+**Was die Seiten nicht zeigen.** Telefonnummern, E-Mail-Adressen, Ansprechpartner, Gesprächsinhalte (`Anrufe.Zusammenfassung`, `Leads.Anrufhistorie`), Suchbegriffe der Lead-Regeln, „Info für die Agentin“ der Aktionen und `Fehler-Log.Erledigt von`. Diese Felder werden nicht gelesen; Ausnahme seit #832: Nummer, E-Mail und Ansprechpartner eines geöffneten Leads, nur für „vorhanden“ und die Prüfung auf Doppelte und DNC.
 
 **Übernommene Regeln** (nicht neu festgelegt): „Abgehoben“ und die Quote wie in der Übersicht; offene Angebote und offene bzw. bezahlte Beträge wie in der Übersicht; das Tageslimit zählt wie der Dispatcher alle Anrufe der Kampagne mit Start am heutigen Tag (`Config.timezone`), auch Testdaten; eine Aktion gilt heute, wenn sie aktiv ist und der Tag im Zeitraum liegt (wie `dispatcher.ts` und `agent-tools.ts`); ein Alert steht aus bei offenen Einträgen der Stufen `error` und `critical` ohne „Alert gesendet“ (wie `alert.ts`); Reihenfolge der Kampagnen nach Priorität, dann Kampagnen-ID (wie die Zuordnung in `lead-core`).
 
@@ -236,6 +273,13 @@ Karte „Systeme live“, Quelle `/api/live` (`src/live.ts`), zwischengespeicher
 
 Geblättert wird höchstens über 10 Seiten je Liste (2.500 Ausführungen, 1.000 bezahlte Rechnungen). Gibt es mehr, steht „mindestens“ vor der Zahl (#640).
 
+**n8n-Workflows schalten und wiederholen (#842, nur Quelltext; noch nicht deployt).** Die n8n-Karte zeigt „Einschalten“/„Ausschalten“ und „Fehlerlauf wiederholen“ nur bei Workflows aus `RELEASED_WORKFLOWS` (`src/workflows.ts`: ID, genauer Name, `switchable`, `retryable`; ohne Angabe nein). **Die Liste ist leer, die Auswahl ist eine offene Entscheidung des Owners;** bis dahin zeigt die Karte alle Workflows nur an und sagt das. „Fehler-Stopp“, „Zahlung“, „Löschfrist Leads“ und alles außerhalb von `N8N_NAME_PREFIX` lehnt der Server auch dann ab, wenn sie in der Liste stünden.
+
+- **Weg:** `POST /api/control` mit `workflow_toggle` (`id`, `value`, `seen`: gesehener Zustand und Fassung) oder `workflow_retry` (`id`, `run`), immer mit `confirm: true`. Gelesen wird mit `N8N_API_KEY`, geschrieben nur mit dem eigenen `N8N_WRITE_API_KEY`; fehlt er, 503. Reihenfolge: frisch lesen (Abweichung: 409 `conflict`), Eintrag im Fehler-Log, Änderung, beim Schalten nachlesen. Einschalten veröffentlicht den zuletzt gespeicherten Stand, auch einen Entwurf. Ist das Ergebnis nicht belegt, heißt es `change_unclear`; die Karte zeigt das auch, wenn n8n gerade nicht lesbar ist.
+- **Wiederholen:** nur ein fehlgeschlagener Lauf der letzten 24 Stunden genau dieses Workflows, kein Absturz (n8n begänne wieder beim Trigger), kein Handstart, keine Wiederholung und nur, solange der Workflow seitdem nicht wieder gelaufen ist (409 `newer_run`). Das Durable Object `WORKFLOW_LOCK` (`src/workflow-lock.ts`, eine Instanz je Workflow) merkt sich den Lauf dauerhaft vor dem Aufruf: Doppelklick, zwei Personen und eine verlorene Antwort lösen keinen zweiten Aufruf aus ([ADR-0044](../docs/adr/0044-durable-object-sperre-fuer-n8n-workflows.md)). Restrisiken: Runbook, „n8n-Workflows schalten“.
+- **„Starten“ fehlt bewusst:** Die Doku der n8n-Schnittstelle nennt dafür keine Adresse.
+- **Aufwand:** je Aktion höchstens 35 Subrequests im Durable Object, davon zwei an Airtable (nur das Fehler-Log).
+
 **Versionen der Agents (#843, nur Quelltext; noch nicht deployt).** `src/agent-versions.ts` ruft genau eine lesende Methode auf, `CloudAgent.ListAgents`, und liefert sie in `/api/live` als `agents`: ein Subrequest mehr (höchstens 36), keine Airtable-Anfrage. Es ist eine eigene Quelle neben denen des Wächters: Fehlt das Recht oder scheitert der Abruf, bleibt die LiveKit-Karte auf OK und zeigt nur „nicht lesbar“; Telegram, Alarmzentrale und Webhooks erfahren davon nichts. Zurückwechseln gibt es nicht (Entscheidung offen, #843). Die Version stammt aus den Produktions-Deployments, sonst vom Agent; Platzhalter von LiveKit gelten als unbekannt. Nicht am Live-Projekt geprüft. Recht, Quellen und Kontrolle: Runbook, „Stufe 2“.
 
 Fehlt ein Schlüssel, steht die Quelle auf „Nicht eingerichtet“. Woher die Schlüssel kommen und mit welchen Rechten: Runbook, „Stufe 2: Systeme live“.
@@ -247,6 +291,24 @@ Aktiv seit 2026-12-25, Issue [#806](https://github.com/dsactivi-2/StepSales_v2/i
 Inhalt (fest): Zeitstempel, n8n-Workflows aktiv/inaktiv mit Version und sieben feste `Config`-Schalter. `main`-Commit und offene GitHub-Issues je `Backlog N` (nur Zahlen) hängt die GitHub Action mit ihrem `GITHUB_TOKEN` an; der Worker fragt GitHub nicht. Es erscheinen keine Secrets, Firmen, Umsätze, Telefonnummern oder Gesprächsinhalte. Jede Quelle wird frisch gelesen; fällt eine aus, steht dort `nicht gelesen (Code)`, nie ein alter Wert.
 
 GitHub Actions `live-status.yml` (Knopf, `gh workflow run live-status.yml`, alle 8 Stunden: 00:00, 08:00 und 16:00 UTC) ruft die Adresse mit dem Service-Token auf und schreibt den Text in das feste Issue „Live-Status“ (`dashboard/scripts/live-status.sh`). Beim ersten Lauf legt der Workflow es mit dem `GITHUB_TOKEN` an; dadurch startet kein OpenCode-Lauf, es hat kein `Backlog`-Label und hält keine Backlog-Stufe auf. Danach wird nur der Text desselben Issues überschrieben, nie ein Kommentar geschrieben. Einrichten und Rücknahme: [`docs/runbooks/dashboard.md`](../docs/runbooks/dashboard.md), „Live-Status“.
+
+## MCP-Zugang für Agenten (#835)
+
+Nur Quelltext, nicht deployt. Adresse `/mcp` (`src/mcp.ts`), nur lesend, nach MCP 2026-07-28 ohne SDK ([ADR-0043](../docs/adr/0043-mcp-zugang-fuer-agenten.md)). Einrichten, sperren, Störungen: Runbook, „MCP-Zugang für Agenten“.
+
+| Werkzeug | Inhalt |
+| --- | --- |
+| `status` | Wählbetrieb laut `Config` (Zustand, Grund, Testbetrieb, Anrufzeiten) und Leitungen |
+| `open_errors` | Offene Einträge im `Fehler-Log`: Zahl je Stufe, die neuesten 50 mit Record-ID, Zeit, Stufe, Quelle |
+| `metrics` | Anrufe (heute, 7 Tage), Warteschlange, Leads, Angebote, Zahlungen und Onboarding als Zahlen, ohne Geldbeträge |
+| `campaigns` | Record-ID, Status, Laufzeit, Grenzen und Anrufzahlen, höchstens 100 |
+
+- **Zugang:** ein Service-Token je Agent, Name und Client-ID in `AGENT_CLIENT_IDS`. Fehlt die Liste oder ist sie fehlerhaft, ist `/mcp` zu (503). Agent-Tokens gelten nur auf `/mcp`, Personen und das Token des Live-Status dort nicht.
+- **Keine Personendaten:** Jede Antwort entsteht aus einer festen Feldliste. Firmen, Personen, Nummern, Mails, Transkripte, Kampagnennamen, Kampagnen-IDs (frei vergeben, könnten einen Namen enthalten) und Workflow-Namen sowie Texte aus dem Fehler-Log fehlen; unbekannte Auswahlwerte zählen als `other`.
+- **Zahlen wie in der Oberfläche:** dieselben Funktionen, immer Echt- und Testdaten zusammen (`scope: all`).
+- **Airtable:** Der Stand gilt für Agenten 15 Minuten je Worker-Instanz (`MCP_TTL_MS`), der Grundstand für alle vier Werkzeuge gemeinsam. Nach einer Änderung in Voice Control wird er in derselben Instanz verworfen, auch wenn gerade gelesen wird. `dataAt` nennt die Zeit der Daten; Zustände wie „läuft“, „hängen geblieben“ oder „Leitung belegt“ gelten für diese Zeit, nicht für den Moment der Anfrage; `stale: true` heißt, dass das letzte Lesen gescheitert ist, `truncated: true`, dass eine Abfragegrenze erreicht ist.
+- **Grenzen:** 16 KB je Anfrage, 60 Anfragen je Agent und Minute (`MCP_LIMIT`), ungefähr und je Cloudflare-Standort.
+- **Protokoll:** Workers-Logs, `mcp_access` mit Agent, Methode und Werkzeug, bei Ablehnung mit Code; höchstens 7 Tage. Nie Client-ID oder Inhalt.
 
 ## Wächter (#696)
 
@@ -390,15 +452,20 @@ src/agent-versions.ts  Version und Deploy-Zeitpunkt je LiveKit-Agent, nur lesend
 src/watch.ts      Wächter im Zeitplan: Ausfälle an Telegram, abgestürzte Workflows ins Fehler-Log (#696), Webhook-Auslöser (#836)
 src/webhooks.ts   Signierte Webhook-Aufträge bei Störungen, Wiederholung, Stundenobergrenze, Telegram-Hinweis (#836)
 src/pricing.ts    Preise und Ablauf: Kanäle, alte Pakete und Einkaufspreise, Abfrageliste, Einreichungen; Preisprotokoll und Prüfung (#840, #896)
-src/price-lock.ts Durable Object PRICE_LOCK: führt Preisänderungen nacheinander aus (#840)
+src/price-lock.ts Durable Object PRICE_LOCK: führt Preisänderungen (#840) und in eigenen Instanzen Lead- (#832) und Kampagnenänderungen (#831) nacheinander aus
+src/campaign-edit.ts  Kampagnen als Entwurf anlegen und bearbeiten: feste Feldliste ohne Status, Protokoll vor Änderung, Sperre über PRICE_LOCK (#831)
 src/texts.ts      Texte verwalten: Vorschau, Platzhalterprüfung, Versionsschutz, Protokoll vor Änderung, Verlauf im KV (#839)
 src/text-lock.ts  Durable Object TEXT_LOCK: führt Textaktionen je Zeile nacheinander aus (#839)
 src/settings.ts   Anrufzeiten, Sperrtage, Versuche aus Config: feste Liste, Prüfung wie im Dispatcher, Protokoll vor Änderung (#846)
+src/lead-edit.ts  Leads anlegen, bearbeiten, entsperren und Herkunft: DNC, Doppelte, Protokoll vor Änderung (#832)
+src/workflows.ts  n8n-Workflows schalten, Fehlerläufe wiederholen: feste Liste (leer), Prüfung, Protokoll vor Änderung (#842)
+src/workflow-lock.ts  Durable Object WORKFLOW_LOCK: je Workflow nacheinander, merkt sich wiederholte Läufe (#842)
 src/control.ts    Karte „Steuerung“: fünf Schalter, Prüfung, Schreiben mit AIRTABLE_WRITE_TOKEN, Protokoll im Fehler-Log (#221)
 src/review.ts     Leads in Prüfung freigeben und ablehnen: Prüfung an frischen Daten, Protokoll, Schreiben, Rücknahme (#288)
 src/campaign-import.ts  Kampagnen-Import: reicht die Aufnahme-Datei an den n8n-Webhook weiter (#245)
 src/pages.ts      Auswertung der Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222), Auswertung (#834) und übrigen Seiten als reine Funktionen
 src/page-routes.ts  Antworten der Seiten: /api/campaigns, /api/leads, /api/lead, /api/scraping, /api/alerts, /api/evaluation und weitere; Zwischenspeicher der Zusatztabellen
+src/mcp.ts        MCP-Zugang für Agenten unter /mcp: vier lesende Werkzeuge, feste Feldliste, Protokoll (#835)
 src/inflight.ts   Laufende Abrufe teilen: gleichzeitige Anfragen lesen dieselben Tabellen nur einmal
 public/           Oberfläche ohne Framework und ohne Build-Schritt (i18n.js: Texte, boot.js: Design und Sprache vor dem ersten Zeichnen,
                   app.js: Übersicht, pages.js: Navigation und die übrigen Seiten)
@@ -438,9 +505,11 @@ Schalter und Knöpfe lokal ausprobieren: `npm run dev -- --var AIRTABLE_WRITE_TO
 | `TEAM_DOMAIN` | Secret | `https://<team>.cloudflareaccess.com` |
 | `POLICY_AUD` | Secret | AUD-Tag der Access-Anwendung |
 | `STATUS_CLIENT_ID` | Secret, optional | Client-ID des Service-Tokens für `/api/status` (#794); fehlt sie, gilt dort kein Service-Token |
+| `AGENT_CLIENT_IDS` | Secret, optional | Agenten für `/mcp` (#835): `name=client-id`, kommagetrennt. Name: Kleinbuchstaben, Ziffern, Bindestrich, keine Personennamen. Fehlt es oder ist ein Eintrag falsch oder doppelt: `/mcp` ist zu |
 | `ALLOWED_EMAILS` | Secret | Kommagetrennte Adressen, die zugreifen dürfen; je Adresse optional die voreingestellte Sprache (`adresse=bs`, `=en`, `=de`) |
 | `AIRTABLE_WRITE_TOKEN` | Secret, optional | Eigener Token mit `data.records:read` und `data.records:write`, nur Base „StepSales“; nur für die Schalter (Stufe 3) und die Knöpfe der Karte „Leads in Prüfung“. Fehlt er: nur Anzeige |
 | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `N8N_API_KEY`, `APIFY_TOKEN`, `STRIPE_API_KEY` | Secret, optional | Karte „Systeme live“ (Stufe 2). Fehlt einer: diese Quelle „Nicht eingerichtet“ |
+| `N8N_WRITE_API_KEY` | Secret, optional | Eigener n8n-Schlüssel nur zum Schalten und Wiederholen (#842). Fehlt er: nur Anzeige, `/api/control` antwortet dafür 503 |
 | `KAMPAGNEN_IMPORT_SECRET` | Secret, optional | Wert der n8n-Credential „StepSales Kampagnen-Import Secret“ (#245). Fehlt er: „noch nicht eingerichtet“ |
 | `KAMPAGNEN_IMPORT_PERSONEN` | Secret, optional | Name für das Protokoll je Adresse, genau `Denis` oder `Adel`: `a@example.com=Adel,b@example.com=Denis` (#245). Fehlt die Adresse: nur prüfen |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Secret, optional | Wächter (#696). Ohne sie schreibt er abgestürzte Workflows weiter ins Fehler-Log, meldet Ausfälle aber nur im Worker-Log |

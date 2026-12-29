@@ -56,7 +56,7 @@ const pageData = (page) => (page === 'overview' ? state.data : view.data[page]);
 
 function pageUrl(page) {
   const params = new URLSearchParams({ scope: state.scope });
-  if (page === 'leads') for (const [key, value] of Object.entries(view.query)) if (value) params.set(key, value);
+  if (page === 'leads') for (const [key, value] of Object.entries(view.query)) if (value && key !== 'q') params.set(key, value); // q: postLeadSearch (#832)
   if (page === 'evaluation' && view.evaluationMonth) params.set('month', view.evaluationMonth);
   return `/api/${page}?${params}`;
 }
@@ -131,7 +131,8 @@ async function loadPage(page) {
   view.problem = null;
   let response = null;
   try {
-    response = await fetch(pageUrl(page), { redirect: 'manual', cache: 'no-store' });
+    if (page === 'leads' && view.query.q && typeof postLeadSearch === 'function') response = await postLeadSearch(pageUrl(page), view.query.q);
+    else response = await fetch(pageUrl(page), { redirect: 'manual', cache: 'no-store' });
   } catch {
     state.fetchError = 'banner.server'; // nur hier: der Server hat nicht geantwortet
   }
@@ -251,6 +252,7 @@ function campaignCard(d, c) {
     el('h2', {}, [recordLink(d, 'campaigns', c.id, c.name || c.key || c.id), testTag(c.test)]),
     el('p', { class: 'card-sub', text: [c.key, c.priority === null ? '' : t('camp.priority', { n: int.format(c.priority) })].filter(Boolean).join(' · ') }),
     el('p', { class: 'phase' }, [badge(kind, icon, t(`phase.${phaseOf(c)}`)), el('span', { class: 'note', text: ` ${t(`phaseNote.${phaseOf(c)}`)}` })]),
+    ...(typeof campaignButtons === 'function' ? [campaignButtons(d, c)].filter(Boolean) : []), // #831
     el('table', { class: 'kv' }, el('tbody', {}, kvRows(rows))),
     el('h3', { text: t('action.title') }),
     actions.length ? el('ul', { class: 'live-list' }, actions) : el('p', { class: 'note', text: t('action.none') }),
@@ -324,6 +326,7 @@ function renderBudget(b) {
 }
 
 function renderCampaigns(d) {
+  if (typeof syncCampaignForm === 'function') syncCampaignForm(d); // #831
   renderBudget(d.budget);
   setText('camp-count', inBrackets(d.campaigns.length));
   setText('camp-sub', t('camp.sub', { date: dayOnly(d.today), tz: d.timezone }));
@@ -339,7 +342,11 @@ function renderCampaigns(d) {
   if (!rows.length) rows.push(emptyRow(8, t('camp.empty')));
   rows.push(el('tr', {}, [el('td', { class: 'muted', text: t('camp.unassigned') }), el('td', { text: '' }), el('td', { text: '' }), ...campaignCells(d.unassigned)]));
   fill('camp-rows', rows);
+  // Wie in renderSettings(): Der neu gezeichnete Knopf mit derselben ID bekommt den Fokus des ersetzten (#831).
+  const focused = document.activeElement;
   fill('camp-cards', d.campaigns.map((c) => campaignCard(d, c)));
+  const renewed = focused && focused.id ? $(focused.id) : null;
+  if (renewed && renewed !== focused) renewed.focus();
 }
 
 // --- Leads -----------------------------------------------------------------
@@ -358,6 +365,7 @@ function renderLeads(d) {
   setText('leads-sub', d.matches > d.items.length
     ? t('leads.subLimited', { shown: int.format(d.items.length), n: int.format(d.matches), total: int.format(d.total) })
     : t('leads.sub', { n: int.format(d.matches), total: int.format(d.total) }));
+  if (d.incomplete) $('leads-sub').textContent += ` ${t('leads.searchIncomplete')}`; // #832
   // Während jemand tippt, bleibt das Feld, wie es ist. Auch sonst nur ersetzen, wenn der Inhalt abweicht:
   // Leerzeichen am Rand der Eingabe (gesucht wird ohne sie) bleiben stehen (#222).
   if (document.activeElement !== $('leads-q') && $('leads-q').value.trim() !== view.query.q) $('leads-q').value = view.query.q;
@@ -392,6 +400,7 @@ function renderLeads(d) {
 function renderLeadDetail() {
   const box = $('lead-detail');
   box.hidden = !view.detailId;
+  if (typeof renderLeadEdit === 'function') renderLeadEdit();
   if (!view.detailId) return;
   const d = view.detail;
   setText('history-name', d ? d.lead.firma : '');
@@ -1710,6 +1719,7 @@ function initPages() {
   $('leads-status').addEventListener('change', () => searchLeads(true));
   $('leads-campaign').addEventListener('change', () => searchLeads(true));
   $('history-close').addEventListener('click', closeLead);
+  if (typeof initLeadEdit === 'function') initLeadEdit();
   $('transcript-close').addEventListener('click', closeTranscript);
   const monthInput = $('evaluation-month');
   if (monthInput) monthInput.addEventListener('change', () => {

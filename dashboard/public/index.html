@@ -331,6 +331,12 @@
             </table>
           </div>
         </section>
+        <section class="card" aria-labelledby="camp-form-title">
+          <h2 id="camp-form-title" data-i18n="campform.title">Kampagne anlegen oder bearbeiten</h2>
+          <p class="card-sub" data-i18n="campform.sub">Eine neue Kampagne ist immer ein Entwurf und ruft niemanden an. Jede Änderung fragt nach und steht im Fehler-Log.</p>
+          <div id="camp-form"></div>
+          <p id="camp-form-status" class="import-status" role="status"></p>
+        </section>
         <section class="card" aria-labelledby="import-title">
           <h2 id="import-title" data-i18n="import.title">Kampagne aus Datei anlegen</h2>
           <p class="card-sub" data-i18n="import.sub">Prüfen schreibt nichts. Danach entsteht ein Entwurf: Er ruft niemanden an, und vorhandene Werte werden nie überschrieben.</p>
@@ -371,7 +377,7 @@
           <p class="card-sub" id="leads-sub"></p>
           <div class="filters filters-inner" role="search">
             <label class="field">
-              <span class="visually-hidden" data-i18n="leads.search">Firma suchen</span>
+              <span class="visually-hidden" data-i18n="leads.search">Firma, Nummer oder E-Mail suchen</span>
               <input type="search" id="leads-q" maxlength="80" autocomplete="off" spellcheck="false" data-i18n-placeholder="leads.search">
             </label>
             <label class="select">
@@ -397,6 +403,19 @@
               <tbody id="leads-rows"></tbody>
             </table>
           </div>
+        </section>
+        <section class="card">
+          <h2 data-i18n="leadedit.newTitle">Lead anlegen</h2>
+          <p class="card-sub" data-i18n="leadedit.newSub">Firma und Telefon sind Pflicht. Ein neuer Lead ist nicht wählbar; er muss erst geprüft und freigegeben werden.</p>
+          <div class="filters filters-inner">
+            <label class="field"><span data-i18n="leadedit.company">Firma</span> <input type="text" id="lead-new-company" maxlength="120" autocomplete="off" spellcheck="false"></label>
+            <label class="field"><span data-i18n="leadedit.phone">Telefon</span> <input type="tel" id="lead-new-phone" maxlength="120" autocomplete="off" spellcheck="false"></label>
+            <label class="field"><span data-i18n="leadedit.mail">E-Mail</span> <input type="email" id="lead-new-mail" maxlength="120" autocomplete="off" spellcheck="false"></label>
+            <label class="field"><span data-i18n="leadedit.contact">Ansprechperson</span> <input type="text" id="lead-new-contact" maxlength="120" autocomplete="off" spellcheck="false"></label>
+            <label class="field"><span data-i18n="leadedit.role">Rolle</span> <input type="text" id="lead-new-role" maxlength="120" autocomplete="off" spellcheck="false"></label>
+            <button type="button" class="button" id="lead-new-save" data-i18n="leadedit.create">Lead anlegen</button>
+          </div>
+          <p class="note" id="lead-new-status" aria-live="polite"></p>
         </section>
         <section class="card" id="lead-detail" hidden>
           <h2><span data-i18n="history.title">Historie</span> <span class="count" id="history-name"></span></h2>
@@ -424,6 +443,43 @@
               <table class="kv"><tbody id="history-payments"></tbody></table>
             </div>
           </div>
+          <h3 data-i18n="leadedit.originTitle">Herkunft (Stellenanzeigen)</h3>
+          <p class="card-sub" id="lead-origin-sub"></p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr>
+                <th data-i18n="leadedit.col.source">Quelle</th>
+                <th data-i18n="leadedit.col.title">Titel</th>
+                <th data-i18n="leadedit.col.place">Ort</th>
+                <th data-i18n="leadedit.col.published">Veröffentlicht</th>
+                <th data-i18n="leadedit.col.lastSeen">Zuletzt gesehen</th>
+                <th data-i18n="leadedit.col.online">Stand</th>
+              </tr></thead>
+              <tbody id="lead-origin"></tbody>
+            </table>
+          </div>
+          <h3 data-i18n="leadedit.editTitle">Lead bearbeiten</h3>
+          <p class="card-sub" id="lead-edit-sub"></p>
+          <p class="note" data-i18n="leadedit.editNote">Nur ausfüllen, was sich ändert; leer bleibt unverändert. Neue Nummer oder Firma: Der Lead ist nicht mehr wählbar und muss neu geprüft werden.</p>
+          <div class="filters filters-inner">
+            <label class="field"><span data-i18n="leadedit.company">Firma</span> <input type="text" id="lead-edit-company" maxlength="120" autocomplete="off" spellcheck="false"></label>
+            <label class="field"><span data-i18n="leadedit.phone">Telefon</span> <input type="tel" id="lead-edit-phone" maxlength="120" autocomplete="off" spellcheck="false"></label>
+            <label class="field"><span data-i18n="leadedit.mail">E-Mail</span> <input type="email" id="lead-edit-mail" maxlength="120" autocomplete="off" spellcheck="false"></label>
+            <label class="field"><span data-i18n="leadedit.contact">Ansprechperson</span> <input type="text" id="lead-edit-contact" maxlength="120" autocomplete="off" spellcheck="false"></label>
+            <label class="field"><span data-i18n="leadedit.role">Rolle</span> <input type="text" id="lead-edit-role" maxlength="120" autocomplete="off" spellcheck="false"></label>
+            <button type="button" class="button" id="lead-edit-save" data-i18n="leadedit.save">Speichern</button>
+          </div>
+          <div class="filters filters-inner" id="lead-unlock" hidden>
+            <label class="select"><span data-i18n="leadedit.unlockReason">Grund</span>
+              <select id="lead-unlock-reason">
+                <option value="mistake" data-i18n="leadedit.reason.mistake">Aus Versehen abgelehnt</option>
+                <option value="new_facts" data-i18n="leadedit.reason.new_facts">Neue Angaben zur Firma</option>
+                <option value="company_request" data-i18n="leadedit.reason.company_request">Firma wünscht Kontakt</option>
+              </select>
+            </label>
+            <button type="button" class="button" id="lead-unlock-save" data-i18n="leadedit.unlock">Entsperren (zurück in die Prüfung)</button>
+          </div>
+          <p class="note" id="lead-edit-status" aria-live="polite"></p>
           <p class="history-actions"><button type="button" id="history-close" class="button" data-i18n="history.close">Historie schließen</button></p>
         </section>
         <p class="page-note" data-i18n="leads.note">Die Historie zeigt Eckdaten der Anrufe, keine Gesprächsinhalte und keine Kontaktdaten. Leads in Prüfung stehen auf der Startseite.</p>
@@ -981,7 +1037,9 @@
   <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
   <script src="/i18n.js" defer></script>
   <script src="/pages.js" defer></script>
+  <script src="/lead-edit.js" defer></script>
   <script src="/import.js" defer></script>
+  <script src="/campaign-edit.js" defer></script>
   <script src="/app.js" defer></script>
 </body>
 </html>

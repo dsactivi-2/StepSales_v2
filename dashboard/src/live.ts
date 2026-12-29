@@ -19,7 +19,7 @@ export interface N8nData {
   errors24h: number;
   /** Seitendeckel erreicht: errors24h ist eine Untergrenze (#640). */
   errorsPartial: boolean;
-  workflows: { id: string; name: string; active: boolean; lastRun: string | null; lastStatus: string; errors24h: number; lastFailed: { id: string; at: string } | null }[];
+  workflows: { id: string; name: string; active: boolean; lastRun: string | null; lastStatus: string; errors24h: number; lastFailed: { id: string; at: string } | null; version: string; retryRun: string | null }[];
 }
 export interface ApifyData { usedUsd: number; limitUsd: number | null; cycleEnd: string | null }
 export interface StripeData {
@@ -91,7 +91,7 @@ export async function getJson(fetchImpl: typeof fetch, url: string, headers: Rec
 }
 
 /** Liest Seite für Seite, bis `next` keine Adresse mehr liefert. partial: Deckel erreicht, es gäbe noch mehr. */
-async function getPages(fetchImpl: typeof fetch, first: string, headers: Record<string, string>, next: (body: any, rows: any[]) => string | null): Promise<{ rows: any[]; partial: boolean }> {
+export async function getPages(fetchImpl: typeof fetch, first: string, headers: Record<string, string>, next: (body: any, rows: any[]) => string | null): Promise<{ rows: any[]; partial: boolean }> {
   const rows: any[] = [];
   let url: string | null = first;
   for (let page = 0; url && page < MAX_PAGES; page += 1) {
@@ -116,7 +116,7 @@ export async function run<T>(configured: boolean, now: Date, load: () => Promise
   }
 }
 
-const N8N_KEY_HEADER = 'X-N8N-API-KEY'; // gitleaks:allow (Header-Name, kein Schlüssel)
+export const N8N_KEY_HEADER = 'X-N8N-API-KEY'; // gitleaks:allow (Header-Name, kein Schlüssel)
 const FAILED = new Set(['error', 'crashed']);
 
 export async function loadN8n(env: LiveEnv, fetchImpl: typeof fetch, now: Date): Promise<N8nData> {
@@ -155,7 +155,9 @@ export async function loadN8n(env: LiveEnv, fetchImpl: typeof fetch, now: Date):
       // Für den Wächter (#696): Läufe von Hand im Editor sind keine Störung.
       const newest = mineFailed.filter((e) => e.mode !== 'manual').sort((a, b) => time(b) - time(a))[0];
       const lastFailed = newest ? { id: String(newest.id), at: new Date(time(newest)).toISOString() } : null;
-      return { id: String(w.id), name: String(w.name ?? ''), active: !!w.active, lastRun: last?.startedAt ?? null, lastStatus: String(last?.status ?? ''), errors24h: mineFailed.length, lastFailed };
+      // Für die Wiederholung (#842): nur ein ursprünglicher Lauf mit Fehler (kein Absturz), nach dem kein weiterer zu sehen ist.
+      const retryRun = newest && newest.id === last.id && newest.status === 'error' && newest.mode !== 'retry' && !newest.retryOf && !newest.retrySuccessId ? String(newest.id) : null;
+      return { id: String(w.id), name: String(w.name ?? ''), active: !!w.active, lastRun: last?.startedAt ?? null, lastStatus: String(last?.status ?? ''), errors24h: mineFailed.length, lastFailed, version: typeof w.versionId === 'string' ? w.versionId : '', retryRun };
     })
     .sort((a: any, b: any) => b.errors24h - a.errors24h || Number(b.active) - Number(a.active) || a.name.localeCompare(b.name));
   return {
@@ -267,9 +269,13 @@ export async function loadLivekit(env: LiveEnv, fetchImpl: typeof fetch): Promis
 
 let cache: { live: Live; at: number } | null = null;
 export function resetLiveForTests(): void { cache = null; }
+let writes = 0;
+/** Nach einer Änderung in n8n: beim nächsten Abruf frisch lesen (#842). Ein schon laufender Abruf wird nicht mehr gemerkt. */
+export function invalidateLive(): void { cache = null; writes += 1; }
 
 export async function loadLive(env: LiveEnv, fetchImpl: typeof fetch, now: Date, ttlMs: number): Promise<Live> {
   if (cache && now.getTime() - cache.at < ttlMs) return cache.live;
+  const seen = writes;
   const [livekit, n8n, apify, stripe] = await Promise.all([
     run(!!(env.LIVEKIT_URL && env.LIVEKIT_API_KEY && env.LIVEKIT_API_SECRET), now, () => loadLivekit(env, fetchImpl)),
     run(!!(env.N8N_API_URL && env.N8N_API_KEY), now, () => loadN8n(env, fetchImpl, now)),
@@ -277,6 +283,6 @@ export async function loadLive(env: LiveEnv, fetchImpl: typeof fetch, now: Date,
     run(!!env.STRIPE_API_KEY, now, () => loadStripe(env, fetchImpl, now)),
   ]);
   const live = { livekit, n8n, apify, stripe };
-  cache = { live, at: now.getTime() };
+  if (seen === writes) cache = { live, at: now.getTime() };
   return live;
 }

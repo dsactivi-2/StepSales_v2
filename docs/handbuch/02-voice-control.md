@@ -138,6 +138,8 @@ Oben eine Tabelle aller Kampagnen, darunter je Kampagne eine Karte. Die Zeile �
 | Noch nicht gestartet | nein, Start liegt in der Zukunft. Auch bei Status `Aktiv` |
 | Zeitraum vorbei | nein, Ende ist vorbei. Status bleibt, bis jemand ihn ändert |
 
+**Anlegen und bearbeiten (#831, noch nicht deployt):** „Neue Kampagne“ legt immer einen Entwurf an; er ruft niemanden an. „Bearbeiten“ öffnet die Werte einer Kampagne, auch das Feld „Verantwortlich“. „Pausieren“ und „Fortsetzen“ stehen auch auf der Karte der Kampagne. Jede Änderung fragt nach und steht vorher im Fehler-Log. Wählt die Kampagne gerade, nennt die Rückfrage die Folge: Laufende Anrufe gehen normal weiter, neue Werte gelten ab dem nächsten Lauf des Dispatchers.
+
 Ob die Kampagne einen **gültigen Leitfaden** hat, zeigt die Seite **nicht**; das prüft nur der Dispatcher. Ein „Läuft“ ohne Anrufe kann daran liegen ([05 Fehlerfälle](05-fehlerfaelle.md)).
 
 Die Karte zeigt außerdem: Anrufe heute gegen das Tageslimit („11 von 40 heute“), Anteil Leitungen, offene Angebote und Zahlungen mit Summen, und die **Aktionen** der Kampagne mit „gilt heute“, „nicht im Zeitraum“ oder „aus“. Anrufe, Angebote und Zahlungen zählen über die ganze Laufzeit. Das Tageslimit zählt alle Anrufe des Tages, auch Testdaten.
@@ -151,6 +153,8 @@ Die Karte zeigt außerdem: Anrufe heute gegen das Tageslimit („11 von 40 heute
 - Klick auf die Firma öffnet die **Historie**: Anrufe mit Zeit, Art, Ergebnis, Dauer, Agent, Kampagne; dazu Angebote und Zahlungen. Keine Gesprächsinhalte.
 - Das Pfeilsymbol neben der Firma öffnet den Datensatz in Airtable. Geändert wird dort.
 - Die Historie folgt dem Filter: Steht er auf „Echtdaten“ und der Lead ist ein Test-Lead, kommt „Dieser Lead steht nicht im aktuellen Datenstand oder gehört nicht zum gewählten Filter“.
+
+Seit #832 (noch nicht deployt) lassen sich Leads hier auch nach Nummer oder E-Mail suchen, anlegen und bearbeiten; geöffnet zeigt ein Lead seine Herkunft (Stellenanzeigen). Kontaktdaten erscheinen nur als „vorhanden“. Ein neuer Lead und ein Lead mit neuer Nummer oder Firma ist nicht wählbar und muss erst geprüft werden. „Entsperren“ gibt nur eine Ablehnung zurück in die Prüfung. Bei einer ausgeschlossenen Firma oder ohne Stellenanzeige bleibt der Lead gesperrt. Während eines Anrufs lassen sich Nummer, E-Mail und Firma nicht ändern. Leads mit „nicht anrufen“ (DNC) lassen sich hier weder ändern noch entsperren.
 
 ## Seite „Gespräche“
 
@@ -221,7 +225,7 @@ Unter **Einstellungen → Texte** lassen sich Leitfäden, Mail-Vorlagen und Mark
 
 ## Was Voice Control nicht kann
 
-- Kampagnen anlegen, Leitfäden oder Aktionen ändern: im Airtable-Interface.
+- Kampagnen testen, starten oder beenden, Rechtsgrundlage setzen, Aktionen ändern: im Airtable-Interface. Anlegen und Bearbeiten in Voice Control kommt mit #831 (noch nicht deployt).
 - Vorschläge zu den Suchbegriffen annehmen oder ablehnen: in Airtable. Die Übersicht zeigt die Karte „Vorschläge zu den Suchbegriffen“ mit der Zahl der offenen Vorschläge (#284); die Zahl kann bis zu 3 Stunden alt sein, die Karte nennt ihren Stand und führt zur Seite „Berufsgruppen“.
 - Leads außerhalb der Prüfung freigeben oder sperren: in Airtable ([04](04-leads-rueckrufe-dnc.md)). Nur Leads in Prüfung lassen sich hier freigeben oder ablehnen (Abschnitt „Leads in Prüfung“, #288).
 - Einen Abruf von Anzeigen starten: nur von Hand in n8n.

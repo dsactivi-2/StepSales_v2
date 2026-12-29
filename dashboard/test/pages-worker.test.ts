@@ -56,7 +56,8 @@ test('ohne Anmeldung gibt es keine Seite, und Airtable wird nicht gefragt', asyn
 test('nur lesend: andere Methoden werden auf jeder Seite abgelehnt', async () => {
   const t = setup();
   for (const path of [...PAGE_PATHS, LEAD_PATH]) {
-    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) assert.equal((await t.get(path, { method })).status, 405, `${method} ${path}`);
+    // Die Suche der Seite „Leads“ kommt als POST (#832), aber nur als JSON vom eigenen Ursprung: ohne ihn 403.
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) assert.equal((await t.get(path, { method })).status, method === 'POST' && path.startsWith('/api/leads') ? 403 : 405, `${method} ${path}`);
   }
   assert.equal(t.airtable.calls.length, 0);
 });

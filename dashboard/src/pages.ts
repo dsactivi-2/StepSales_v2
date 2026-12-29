@@ -203,7 +203,7 @@ export function parseLeadsQuery(params: URLSearchParams): LeadsQuery {
   return { q: clean('q'), status: clean('status'), campaign: clean('campaign') };
 }
 
-export function buildLeads(raw: Raw, now: Date, scope: Scope, query: LeadsQuery): LeadsPage {
+export function buildLeads(raw: Raw, now: Date, scope: Scope, query: LeadsQuery, found?: Set<string>): LeadsPage {
   const inScope = byScope(raw.leads, scope);
   const needle = query.q.toLocaleLowerCase('de');
   // Wie auf der Seite „Kampagnen“: eine Verknüpfung auf eine unbekannte Kampagne zählt als „ohne Kampagne“.
@@ -212,7 +212,8 @@ export function buildLeads(raw: Raw, now: Date, scope: Scope, query: LeadsQuery)
   const matches = inScope
     .filter((l) => !query.status || l.status === query.status)
     .filter((l) => !query.campaign || (query.campaign === NO_CAMPAIGN ? unassigned(l) : l.campaign === query.campaign))
-    .filter((l) => !needle || l.firma.toLocaleLowerCase('de').includes(needle) || l.id.toLocaleLowerCase('de') === needle)
+    // `found`: Treffer der Suche nach Nummer oder E-Mail (#832); sonst zählt der Firmenname.
+    .filter((l) => (found ? found.has(l.id) : !needle || l.firma.toLocaleLowerCase('de').includes(needle) || l.id.toLocaleLowerCase('de') === needle))
     // Zuletzt bearbeitete zuerst, Leads ohne Versuch nach Name.
     .sort((a, b) => (time(b.lastAttempt) || 0) - (time(a.lastAttempt) || 0) || a.firma.localeCompare(b.firma, 'de') || a.id.localeCompare(b.id));
 

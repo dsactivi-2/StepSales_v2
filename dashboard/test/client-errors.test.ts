@@ -69,6 +69,7 @@ function boot(options: { hash?: string; withPages?: boolean; respond?: Respond; 
   const links = ['overview', 'campaigns', 'leads', 'schedule', 'pricing', 'calls', 'evaluation', 'texts', 'settings', 'scraping', 'alerts', 'jobgroups', 'setup'].map((page) => Object.assign(fakeElement(), { dataset: { page } }));
   const errors: unknown[][] = [];
   const fetched: string[] = [];
+  const sent: any[] = [];
   const intervals: number[] = [];
   const state = { respond: options.respond };
   const windowListeners: Record<string, () => void> = {};
@@ -97,10 +98,13 @@ function boot(options: { hash?: string; withPages?: boolean; respond?: Respond; 
       querySelectorAll: (selector: string) => (selector === '.pages a' ? links : []),
       addEventListener: (type: string, listener: () => void) => { documentListeners[type] = listener; },
     },
-    fetch: async (path: string) => {
+    fetch: async (path: string, init: RequestInit = {}) => {
       fetched.push(path);
+      if (init.body) sent.push(JSON.parse(String(init.body)));
       const own = await state.respond?.(path);
-      return own ?? handle(new Request(`https://dashboard.example.com${path}`, { headers: { 'Cf-Access-Jwt-Assertion': token } }), env, deps);
+      return own ?? handle(new Request(`https://dashboard.example.com${path}`, {
+        method: init.method, body: init.body, headers: { ...init.headers, origin: 'https://dashboard.example.com', 'Cf-Access-Jwt-Assertion': token },
+      }), env, deps);
     },
     setInterval: (_job: () => void, ms: number) => intervals.push(ms),
     clearInterval() {},
@@ -108,7 +112,7 @@ function boot(options: { hash?: string; withPages?: boolean; respond?: Respond; 
   });
   const run = (code: string) => vm.runInContext(code, context);
   vm.runInContext(read('i18n.js'), context, { filename: 'i18n.js' });
-  if (options.withPages !== false) vm.runInContext(read('pages.js'), context, { filename: 'pages.js' });
+  if (options.withPages !== false) for (const file of ['pages.js', 'lead-edit.js']) vm.runInContext(read(file), context, { filename: file });
   vm.runInContext(read('app.js'), context, { filename: 'app.js' });
 
   /** Wartet, bis kein Abruf mehr läuft (höchstens zwei Sekunden). */
@@ -120,7 +124,7 @@ function boot(options: { hash?: string; withPages?: boolean; respond?: Respond; 
     assert.fail('die Oberfläche ist nicht fertig geworden');
   };
   return {
-    run, settled, byId, nav, errors, fetched, intervals,
+    run, settled, byId, nav, errors, fetched, sent, intervals,
     banners: () => textOf(byId('banners')),
     respondWith: (respond: Respond | undefined) => { state.respond = respond; },
     /** Löst ein Ereignis am Dokument aus, zum Beispiel visibilitychange (Tab wieder sichtbar). */
@@ -1441,6 +1445,62 @@ test('Leads: Leerzeichen am Rand der Suche bleiben nach dem Laden im Feld stehen
   ui.byId('leads-q').value = 'etwas anderes';
   ui.run("renderLeads(view.data.leads)");
   assert.equal(ui.byId('leads-q').value, 'TEST');
+});
+
+test('Leads: Suche ohne Begriff in der Adresse; Herkunft, Bearbeiten und Anlegen mit Verweis auf den vorhandenen Lead (#832)', async () => {
+  const lead = {
+    page: 'leadedit', id: 'recTESTLEAD000001', version: 'a'.repeat(16), firma: 'TEST Musterbau GmbH', role: '', dnc: false, has: { phone: true, mail: false, contact: false },
+    eligibility: 'blocked', reasons: ['review_rejected'], decision: 'abgelehnt', unlockable: true, originOf: 'lead', originTotal: 1,
+    origin: [{ id: 'recA', source: 'indeed', title: 'TEST Anzeige', url: 'https://jobs.example.com/1', place: 'Teststadt', published: '2026-12-01', lastSeen: null, online: true }],
+  };
+  let answer: () => Response = () => jsonResponse(200, { ok: true, changed: true, id: lead.id, eligibility: 'needs_review' });
+  const ui = boot({ hash: '#leads', respond: (path) => (path.startsWith('/api/lead/edit') ? jsonResponse(200, lead) : path === '/api/control' ? answer() : undefined) });
+  await ui.settled();
+  ui.byId('leads-q').value = '030 0000001';
+  ui.run('searchLeads(true)');
+  await ui.settled();
+  await ui.settled();
+  assert.deepEqual(ui.sent, [{ q: '030 0000001' }]);
+  assert.ok(!ui.fetched.some((path) => path.includes('0000001') && path.startsWith('/api/leads')));
+
+  await ui.run("openLead('recTESTLEAD000001')");
+  await ui.run('fetchChain');
+  assert.match(textOf(ui.byId('lead-origin')), /indeed.*TEST Anzeige.*Teststadt/);
+  assert.match(ui.byId('lead-edit-sub').textContent, /In der Prüfung abgelehnt/);
+  assert.equal(ui.byId('lead-edit-phone').attributes.placeholder, 'vorhanden');
+  assert.equal(ui.byId('lead-unlock').hidden, false);
+  // Nichts ausgefüllt: keine Anfrage.
+  await ui.run("changeLead('lead_update')");
+  assert.equal(ui.sent.length, 1);
+  ui.byId('lead-edit-phone').value = '030 0000002';
+  await ui.run("changeLead('lead_update')");
+  assert.deepEqual(ui.sent[1], { action: 'lead_update', id: lead.id, seen: lead.version, values: { Telefon: '030 0000002' }, confirm: true });
+  assert.equal(ui.byId('lead-edit-phone').value, '');
+  assert.match(textOf(ui.byId('lead-edit-status')), /Gespeichert/);
+
+  // Beim Speichern sind die Felder gesperrt; wechselt der Lead inzwischen, steht das Ergebnis nicht beim neuen.
+  ui.byId('lead-edit-phone').value = '030 0000004';
+  const saving = ui.run("changeLead('lead_update')");
+  assert.deepEqual(['lead-edit-phone', 'lead-new-phone'].map((id) => ui.byId(id).disabled), [true, true]);
+  ui.run("Object.assign(leadEdit, { id: 'recTESTLEAD000009', message: null })");
+  await saving;
+  assert.equal(textOf(ui.byId('lead-edit-status')), '');
+  assert.deepEqual(['lead-edit-phone', 'lead-new-phone'].map((id) => ui.byId(id).disabled), [false, false]);
+  ui.run("leadEdit.id = 'recTESTLEAD000001'");
+
+  // Zwei Klicks auf „Anlegen“: Während der erste läuft, geht kein zweiter ab.
+  answer = () => jsonResponse(409, { ok: false, status: 409, code: 'lead_duplicate', leads: ['recTESTLEAD000002'] });
+  ui.byId('lead-new-company').value = 'TEST Beispiel AG';
+  ui.byId('lead-new-phone').value = '030 0000003';
+  await ui.run('Promise.all([createLead(), createLead()])');
+  assert.equal(ui.sent.filter((body) => body.action === 'lead_create').length, 1);
+  assert.match(textOf(ui.byId('lead-new-status')), /Es gibt schon einen Lead.*Vorhandenen Lead öffnen/);
+  // Automatisches Neuzeichnen: derselbe Knopf bleibt stehen (Fokus) und die Meldung wird nicht neu vorgelesen.
+  const openExisting = ui.byId('lead-new-status').children[2];
+  ui.run('drawLeadEdit()');
+  assert.ok(openExisting && ui.byId('lead-new-status').children[2] === openExisting);
+  assert.equal(ui.byId('lead-new-company').value, 'TEST Beispiel AG'); // Eingabe bleibt zum Korrigieren stehen
+  assert.deepEqual(ui.errors, []);
 });
 
 test('Übersicht: nach einem gelungenen Neuzeichnen (Sprachwechsel) verschwindet die Meldung zum Zeichenfehler', async () => {

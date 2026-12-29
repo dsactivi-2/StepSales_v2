@@ -204,7 +204,7 @@ function record(request, send, table, recordId) {
   request.on('data', (chunk) => { raw += chunk; });
   request.on('end', () => {
     const records = raw ? JSON.parse(raw).records || [] : [];
-    if (request.method === 'POST' && (table === T.errors || (table === T.appointments && !recordId))) {
+    if (request.method === 'POST' && (table === T.errors || ([T.appointments, T.campaigns].includes(table) && !recordId))) {
       const prefix = table === T.appointments ? 'NEWAPPT' : 'NEW';
       const added = records.map(({ fields }, i) => ({ id: id(prefix, data[table].length + i + 1), fields }));
       data[table].push(...added);
@@ -232,6 +232,8 @@ createServer((request, response) => {
   request.on('end', () => {
     const body = raw ? JSON.parse(raw) : {};
     let all = data[match[1]] || [];
+    // Einzelne Datensätze per ID: Herkunft und Bearbeitungsstand eines Leads (#832).
+    if (/^(OR\()?RECORD_ID\(\)=/.test(String(body.filterByFormula))) all = all.filter((record) => String(body.filterByFormula).includes(`'${record.id}'`));
     if (match[1] === T.errors) {
       // Nur die zwei Formeln des Dashboards sind bekannt. Jede andere scheitert laut, statt still die offenen
       // Einträge zu liefern: der Ersatz rechnet keine Formeln.
@@ -242,6 +244,11 @@ createServer((request, response) => {
         return send(422, { error: { type: 'MOCK_UNKNOWN_FORMULA', message: `Der Airtable-Ersatz kennt diese Formel für das Fehler-Log nicht: ${formula}` } });
       }
       all = all.filter((record) => (record.fields.Erledigt === true) === resolved);
+    }
+    if (match[1] === T.campaigns) {
+      // Anlegen einer Kampagne (#831) sucht erst, ob es die Kampagnen-ID schon gibt.
+      const wanted = /^UPPER\(TRIM\(\{Kampagnen-ID\}&''\)\)='([^']+)'$/.exec(String(body.filterByFormula || ''))?.[1];
+      if (wanted) all = all.filter((record) => String(record.fields['Kampagnen-ID'] || '').trim().toUpperCase() === wanted);
     }
     if (match[1] === T.appointments && body.filterByFormula !== undefined) {
       const wanted = /\{Termin-ID\}='([^']+)'/.exec(String(body.filterByFormula))?.[1];

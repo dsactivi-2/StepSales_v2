@@ -170,6 +170,12 @@ export function writer(env: ControlEnv, doFetch: typeof fetch, pace?: () => Prom
       const body = await call(`${table}/listRecords`, 'POST', { filterByFormula: formula, maxRecords: 1, pageSize: 1 });
       return body?.records?.[0] ?? null;
     },
+    /** Alle Treffer einer Formel (#832). Mehr als eine Seite ist ein Fehler, damit nie ein Teil als „alles“ durchgeht. */
+    async list(table: string, formula: string, fields: string[]): Promise<Rec[]> {
+      const body = await call(`${table}/listRecords`, 'POST', { fields, filterByFormula: formula, pageSize: 100 });
+      if (!Array.isArray(body?.records) || body.offset) throw new WriteError(-1);
+      return body.records;
+    },
     /** Legt einen Datensatz an und gibt ihn mit der neuen Record-ID zurück. */
     async create(table: string, fields: Record<string, unknown>): Promise<Rec> {
       const body = await call(table, 'POST', { records: [{ fields }] });
@@ -379,6 +385,23 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
       }
     }
     return fail(502, 'log_failed_not_changed');
+  }
+  // #831: Hat inzwischen jemand den Status geändert (zum Beispiel auf „Beendet“), darf „Fortsetzen“ das nicht überschreiben.
+  if (req.action === 'campaign_status') {
+    let changed: ControlResult | null = null;
+    try {
+      if (((await w.get(table, id)).fields['Status'] ?? '') !== oldValue) changed = fail(409, 'conflict');
+    } catch (error) {
+      changed = errorCode(error instanceof WriteError ? error.status : -1);
+    }
+    if (changed) {
+      try {
+        await w.log(notDone(false, codeOf(changed)));
+      } catch {
+        return fail(502, 'not_changed_log_stale');
+      }
+      return changed;
+    }
   }
   const { failed, unclear } = await write();
   if (!failed) {
