@@ -557,9 +557,11 @@ export async function runWatch(env: WatchEnv, doFetch: typeof fetch, now: Date):
     let merged = await mergeIncidentActions(env.WATCH_STATE, capped);
     // Weicht die Liste ab, kann seit dem Lesen eine Aktion gelaufen sein: Aktionen vor dem Schreiben neu lesen, sonst
     // käme ein gerade erledigter Eintrag zurück. Die Sperre hilft nicht: Aktionen laufen in anderen Isolates.
-    // shortcut: ändert der Lauf die Liste selbst und trifft eine Aktion genau dieses Schreiben, berichtigt es der nächste Lauf.
-    if (JSON.stringify(openIds(merged)) !== ((await env.WATCH_STATE.get(OPEN_KEY)) ?? '[]')) merged = await mergeIncidentActions(env.WATCH_STATE, capped);
-    await saveOpenIds(env.WATCH_STATE, openIds(merged));
+    // shortcut: trifft eine Aktion nach dem Neulesen genau dieses Schreiben, berichtigt es der nächste Lauf.
+    if (JSON.stringify(openIds(merged)) !== ((await env.WATCH_STATE.get(OPEN_KEY)) ?? '[]')) {
+      merged = await mergeIncidentActions(env.WATCH_STATE, capped);
+      await saveOpenIds(env.WATCH_STATE, openIds(merged));
+    }
     await updateReport(env.WATCH_STATE, merged, now, at);
     console.log(JSON.stringify({ message: 'watch', down: Object.keys(state.down), crashes: state.crashes.length, incidents: incidentsChanged ? capped.length : 0 }));
     return merged.filter((incident) => !incident.resolvedAt);

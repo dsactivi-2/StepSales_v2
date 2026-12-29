@@ -555,7 +555,7 @@ test('Erinnerung: Wächter-Eintrag zählt auch nach der Erholung, erledigt nicht
   assert.equal(world.messages.length, 1);
 });
 
-test('Erledigen mitten im Wächterlauf: die Hinweis-Liste nimmt den Eintrag nicht wieder auf (#895)', async () => {
+for (const nth of [1, 2]) test(`Erledigen mitten im Wächterlauf, beim ${nth}. Lesen der Liste: der Eintrag kommt nicht zurück (#895)`, async () => {
   const { world, env, run, watchData } = setup();
   world.n8n = 502;
   await run();
@@ -564,10 +564,11 @@ test('Erledigen mitten im Wächterlauf: die Hinweis-Liste nimmt den Eintrag nich
   // Der Lauf hat die Aktionen schon gelesen und schaut nun in die Liste: genau jetzt erledigt jemand den Eintrag.
   const store = env.WATCH_STATE;
   let resolved = false;
+  let reads = 0;
   env.WATCH_STATE = {
     ...store,
     get: async (key) => {
-      if (key === 'open_incidents' && !resolved) {
+      if (key === 'open_incidents' && !resolved && ++reads === nth) {
         resolved = true;
         await runWatchAction({ action: 'watch_incident', id: incident.id, op: 'resolve' }, store, 'denis@example.com', new Date(START + 11 * 60_000));
       }
@@ -575,8 +576,9 @@ test('Erledigen mitten im Wächterlauf: die Hinweis-Liste nimmt den Eintrag nich
     },
   };
   await run();
-  assert.equal(resolved, true);
-  assert.deepEqual(await openIncidentIds(store), []);
+  if (nth === 1) assert.equal(resolved, true);
+  // Liest der Lauf nur einmal, gibt es das zweite Fenster nicht: Dann bleibt der Eintrag zu Recht offen.
+  assert.deepEqual(await openIncidentIds(store), resolved ? [] : [incident.id]);
 });
 
 test('Erinnerung: nicht lesbares oder abgeschnittenes Fehler-Log verschluckt sie nicht', async () => {
