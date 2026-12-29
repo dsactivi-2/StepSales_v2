@@ -16,7 +16,7 @@ HANDBUCH = Path(__file__).resolve().parents[2] / "docs/handbuch"
 PAGES = sorted(path.name for path in HANDBUCH.glob("*.md"))
 FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,}).*?^ {0,3}\1", re.M | re.S)
 HEADING_RE = re.compile(r"^(#{1,6}) ", re.M)
-IMAGE_RE = re.compile(r"!\[[^\]]*\]\(([^)\s]+)[^)]*\)")
+IMAGE_RE = re.compile(r"!\[[^\]]*\]\(\s*([^)\s]+)[^)]*\)")
 
 
 def _structure(path: Path) -> tuple[list[int], list[Path | str]]:
