@@ -1518,6 +1518,9 @@ function showSettingsMessage(message) {
   setText('settings-status', message ? t(message.key, message.params || {}) : '');
 }
 
+/** `9:00` nimmt der Dispatcher an, das Zeitfeld und der Worker nur `09:00`. */
+const settingsInput = (key, value) => (key.startsWith('call_window') && /^\d:\d\d$/.test(value) ? `0${value}` : value);
+
 /** Eingabefeld eines Werts; `change` bekommt jede Eingabe als Text in der Schreibweise von Airtable. */
 function settingsField(key, value, change) {
   if (key === 'call_days') {
@@ -1536,7 +1539,7 @@ function settingsField(key, value, change) {
   const input = key === 'sperrtage'
     ? el('textarea', { id: `settings-${key}`, rows: '3' })
     : el('input', { id: `settings-${key}`, ...(key.startsWith('call_window') ? { type: 'time' } : { type: 'number', min: key === 'max_attempts' ? '1' : '0', step: '1' }) });
-  input.value = key.startsWith('call_window') && /^\d:\d\d$/.test(value) ? `0${value}` : value;
+  input.value = settingsInput(key, value);
   input.addEventListener('input', () => change(input.value));
   return el('label', {}, [el('span', { text: t(`settings.label.${key}`) }), input]);
 }
@@ -1545,9 +1548,10 @@ function renderSettings(d) {
   const message = view.settingsMessage;
   setText('settings-status', message ? t(message.key, message.params || {}) : t(d.writable ? 'settings.hint' : 'control.readOnly'));
   // Nur bei einem neuen Stand neu zeichnen: Der Takt von 60 Sekunden nimmt sonst beim Tippen den Fokus weg.
-  const drawn = JSON.stringify([state.lang, d.writable, d.settings, view.settingsBusy]);
+  const drawn = JSON.stringify([state.lang, d.writable, d.settings]);
   if (view.settingsDrawn === drawn) return;
   view.settingsDrawn = drawn;
+  const focused = document.activeElement;
   const byKey = new Map(d.settings.map((setting) => [setting.key, setting]));
   fill('settings-rows', SETTINGS_ROWS.map((keys) => {
     const title = el('h3', { text: t(`settings.title.${keys[0]}`) });
@@ -1556,12 +1560,14 @@ function renderSettings(d) {
     const draft = view.settingsDraft;
     const fields = keys.map((key) => settingsField(key, draft[key] ? draft[key].value : byKey.get(key).value, (value) => {
       draft[key] = { value, seen: draft[key] ? draft[key].seen : byKey.get(key).value };
+      // Eine neue Eingabe macht die Meldung zur vorigen Speicherung ungültig.
+      if (view.settingsMessage && !view.settingsBusy) { view.settingsMessage = null; renderSettings(view.data.settings); }
     }));
     const button = el('button', { type: 'button', class: 'button button-small', id: `settings-save-${keys[0]}`, text: t('settings.save') });
-    button.disabled = !d.writable || view.settingsBusy;
+    button.disabled = !d.writable;
     button.addEventListener('click', () => {
       if (!keys.some((key) => draft[key])) { showSettingsMessage({ key: 'settings.unchanged' }); return; }
-      const values = Object.fromEntries(keys.map((key) => [key, draft[key] ? draft[key].value : byKey.get(key).value]));
+      const values = Object.fromEntries(keys.map((key) => [key, draft[key] ? draft[key].value : settingsInput(key, byKey.get(key).value)]));
       const seen = Object.fromEntries(keys.map((key) => [key, draft[key] ? draft[key].seen : byKey.get(key).value]));
       const shown = (from) => keys.map((key) => from[key] || '–').join(' – ');
       sendSettings(keys, values, seen, t('settings.confirm', { name: t(`settings.title.${keys[0]}`), old: shown(seen), new: shown(values) }));
@@ -1573,6 +1579,9 @@ function renderSettings(d) {
       el('div', { class: 'settings-fields' }, [...fields, button]),
     ]);
   }));
+  // Das neue Element mit derselben ID bekommt den Fokus des ersetzten.
+  const renewed = focused && focused.id ? $(focused.id) : null;
+  if (renewed && renewed !== focused) renewed.focus();
 }
 
 // --- Seitenwechsel ---------------------------------------------------------
@@ -1660,6 +1669,7 @@ function afterLang() {
 function showPage() {
   const nextPage = pageFromHash();
   if (nextPage !== view.page || !location.hash.includes('entry=')) view.focusedEntry = '';
+  if (nextPage !== view.page) view.settingsMessage = null;
   view.page = nextPage;
   view.problem = null; // die Meldung gehört zur vorigen Seite
   const data = pageData(view.page);

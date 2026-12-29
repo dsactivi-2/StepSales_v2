@@ -16,7 +16,7 @@ import { handleOpenProposals, handlePage, invalidatePricingCache, invalidateSche
 import { parseScheduleAction, runScheduleAction } from './schedule.ts';
 import { parsePricingAction, runPricingUpdate, type PricingEnv } from './pricing.ts';
 import { parseTextAction, runTextAction, type TextEnv } from './texts.ts';
-import { parseSettingsAction, runSettingsAction } from './settings.ts';
+import { parseSettingsAction, runSettingsAction, settingsInOrder } from './settings.ts';
 import { INFLIGHT_WAIT_MS, shareInflight } from './inflight.ts';
 
 // Durable Objects für die Serialisierung von Text- (#839) und Preisaktionen (#840).
@@ -330,7 +330,8 @@ async function control(request: Request, env: Env, deps: Deps, viewer: string): 
   if (actionName === 'settings_save') {
     const action = parseSettingsAction(body);
     if (typeof action === 'string') return json({ ok: false, code: action }, 400);
-    const result = await runSettingsAction(action, env as unknown as Parameters<typeof runSettingsAction>[1], viewer, now, deps.fetchImpl ?? fetch);
+    const result = await settingsInOrder(deps.inflightWaitMs ?? INFLIGHT_WAIT_MS,
+      () => runSettingsAction(action, env as unknown as Parameters<typeof runSettingsAction>[1], viewer, now, deps.fetchImpl ?? fetch));
     log(result.ok ? 'log' : 'error', { message: 'settings', viewer, keys: Object.keys(action.values), ...(result.ok ? { changed: result.changed } : { code: result.code }) });
     // Auch nach einem Fehler: Bei conflict oder unklarem Ausgang ist der gemerkte Stand alt.
     invalidateSettingsCache();
@@ -343,7 +344,9 @@ async function control(request: Request, env: Env, deps: Deps, viewer: string): 
   const doFetch = deps.fetchImpl ?? fetch;
   const result = parsed.action === 'review'
     ? await runReview(parsed, writeEnv, viewer, now, doFetch, deps.sleep)
-    : await runControl(parsed, writeEnv, viewer, now, doFetch, deps.sleep);
+    : parsed.action === 'max_parallel_calls' && parsed.seen !== undefined // Seite „Anrufzeiten und Leitungen“ (#846)
+      ? await settingsInOrder(deps.inflightWaitMs ?? INFLIGHT_WAIT_MS, () => runControl(parsed, writeEnv, viewer, now, doFetch, deps.sleep))
+      : await runControl(parsed, writeEnv, viewer, now, doFetch, deps.sleep);
   if (parsed.action === 'max_parallel_calls') invalidateSettingsCache();
   log(result.ok ? 'log' : 'error', { message: 'control', viewer, action: parsed.action, ...(result.ok ? { changed: result.changed, logged: result.logged } : { code: result.code }) });
   if (!result.ok) {

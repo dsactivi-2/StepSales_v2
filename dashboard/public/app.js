@@ -887,8 +887,9 @@ async function sendSettings(keys, values, seen, question) {
   const lines = keys[0] === 'max_parallel_calls';
   if (lines && !/^\d+$/.test(values.max_parallel_calls)) { showSettingsMessage({ key: 'settings.fail.bad_value' }); return; }
   if (!window.confirm(question)) return;
+  // Der Knopf bleibt bedienbar, damit er den Fokus behält; weitere Klicks fängt settingsBusy ab.
   view.settingsBusy = true;
-  renderSettings(view.data.settings);
+  showSettingsMessage({ key: 'settings.saving' });
   const message = await postControl(lines
     ? { action: 'max_parallel_calls', value: Number(values.max_parallel_calls), seen: seen.max_parallel_calls }
     : { action: 'settings_save', values, seen });
@@ -896,9 +897,11 @@ async function sendSettings(keys, values, seen, question) {
   const code = message.key === 'control.failed' ? message.params.code : '';
   const saved = message.key === 'control.done' || message.key === 'control.unchanged';
   // Gespeichert oder von jemand anderem geändert: den Stand aus Airtable zeigen. Sonst bleibt das Getippte stehen.
-  if (saved || code === 'conflict') for (const key of keys) delete view.settingsDraft[key];
+  if (saved || code === 'conflict') {
+    for (const key of keys) delete view.settingsDraft[key];
+    view.settingsDrawn = '';
+  }
   view.settingsMessage = SETTINGS_FAILS.includes(code) ? { key: `settings.fail.${code}` } : message;
-  view.settingsDrawn = '';
   renderSettings(view.data.settings);
   if (view.page === 'settings') await load();
 }

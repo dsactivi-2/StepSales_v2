@@ -9,6 +9,7 @@
 
 import { TABLES, type Client } from './airtable.ts';
 import { configRowsOf, configValue, errorCode, fail, writer, WriteError, type ControlEnv, type ControlResult } from './control.ts';
+import { waitFor } from './inflight.ts';
 import { DISPATCHER_SCHEDULE, isIsoDate } from './summary.ts';
 
 export const SETTING_KEYS = ['call_days', 'call_window_start', 'call_window_end', 'sperrtage', 'max_parallel_calls', 'max_attempts'] as const;
@@ -104,15 +105,16 @@ export function parseSettingsAction(body: unknown): SettingsRequest | string {
   return typeof valid === 'string' ? valid : { action: 'settings_save', values: valid, seen };
 }
 
-// Nacheinander je Worker-Instanz, wie bei den Terminen: ein Doppelklick liest den Stand nach dem ersten Schreiben.
+// Nacheinander je Worker-Instanz, auch die Leitungen dieser Seite: Die zweite Speicherung liest den Stand nach der ersten.
+// Höchstens `waitMs`: Bricht die vorige Anfrage ab, wird sie nie fertig (siehe inflight.ts).
 let queue: Promise<unknown> = Promise.resolve();
-export function runSettingsAction(req: SettingsRequest, env: ControlEnv, viewer: string, now: Date, doFetch: typeof fetch): Promise<ControlResult> {
-  const next = queue.then(() => save(req, env, viewer, now, doFetch));
+export function settingsInOrder(waitMs: number, job: () => Promise<ControlResult>): Promise<ControlResult> {
+  const next = waitFor(queue, waitMs).then(job);
   queue = next.catch(() => undefined);
   return next;
 }
 
-async function save(req: SettingsRequest, env: ControlEnv, viewer: string, now: Date, doFetch: typeof fetch): Promise<ControlResult> {
+export async function runSettingsAction(req: SettingsRequest, env: ControlEnv, viewer: string, now: Date, doFetch: typeof fetch): Promise<ControlResult> {
   if (!env.AIRTABLE_WRITE_TOKEN || !env.AIRTABLE_BASE_ID || !env.AIRTABLE_API_URL) return fail(503, 'not_configured');
   const w = writer(env, doFetch);
   const keys = Object.keys(req.values) as SettingKey[];

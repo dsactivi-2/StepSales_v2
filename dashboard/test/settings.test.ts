@@ -38,6 +38,8 @@ interface Options {
   /** Netzfehler beim Schreiben: 'lost' kommt nicht an, 'arrived' kommt an. */
   timeout?: 'lost' | 'arrived';
   failReadFrom?: number;
+  /** Der erste Aufruf wird nie fertig, wie nach einem Abbruch durch den Browser. */
+  hangFirst?: boolean;
   /** Läuft direkt nach dem ersten Eintrag im Fehler-Log, zum Beispiel eine fremde Änderung. */
   afterLog?: (set: (key: string, value: string) => void) => void;
 }
@@ -49,11 +51,13 @@ function world(options: Options = {}) {
   const calls: { kind: 'read' | 'log' | 'patch'; body: any; auth: string | null }[] = [];
   const count = (kind: string): number => calls.filter((call) => call.kind === kind).length;
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    await new Promise((resolve) => { setTimeout(resolve, 5); }); // damit sich gleichzeitige Anfragen wirklich überschneiden
     const path = new URL(String(input)).pathname.split('/').slice(3).join('/');
     const body = JSON.parse(String(init?.body));
     const push = (kind: 'read' | 'log' | 'patch') => calls.push({ kind, body, auth: new Headers(init?.headers).get('authorization') });
     if (path === `${TABLES.config}/listRecords`) {
       push('read');
+      if (options.hangFirst && calls.length === 1) return new Promise<Response>(() => {});
       return options.failReadFrom && count('read') >= options.failReadFrom ? new Response('{}', { status: 500 }) : Response.json({ records: structuredClone(rows) });
     }
     if (path === TABLES.errors) {
@@ -74,7 +78,7 @@ function world(options: Options = {}) {
   const send = async (path: string, init: RequestInit = {}, envOver: Record<string, unknown> = {}) => {
     const { env } = makeEnv({ AIRTABLE_WRITE_TOKEN: 'write-token-kein-echter', ...envOver });
     const response = await handle(new Request(`${ORIGIN}${path}`, { ...init, headers: { 'Cf-Access-Jwt-Assertion': token, ...init.headers } }), env, {
-      now: () => NOW, fetchImpl, keyResolver: keys.resolver, sleep: async () => {},
+      now: () => NOW, fetchImpl, keyResolver: keys.resolver, sleep: async () => {}, inflightWaitMs: options.hangFirst ? 20 : 2_000,
     });
     const text = await response.text();
     return { status: response.status, text, body: JSON.parse(text) };
@@ -273,6 +277,21 @@ test('zwei gleichzeitige Speicherungen mit demselben Stand: eine gilt, die ander
   assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
   const pair = [...w.value('call_window_start'), ...w.value('call_window_end')].join('-');
   assert.ok(['15:00-18:00', '08:00-10:00'].includes(pair), pair);
+});
+
+test('zwei gleichzeitige Änderungen der Leitungen: eine gilt, die andere bekommt conflict', async () => {
+  const w = world();
+  const results = await Promise.all([2, 3].map((value) => w.post({ action: 'max_parallel_calls', value, seen: '1', confirm: true })));
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+  assert.equal(w.logs().length, 1);
+});
+
+test('eine nie fertige Speicherung hält die nächste nicht dauerhaft auf', async () => {
+  const w = world({ hangFirst: true });
+  void w.post(save({ max_attempts: '3' }, { max_attempts: '12' }));
+  while (w.calls.length === 0) await new Promise((resolve) => { setTimeout(resolve, 1); });
+  assert.equal((await w.post(save({ max_attempts: '6' }, { max_attempts: '12' }))).status, 200);
+  assert.deepEqual(w.value('max_attempts'), ['6']);
 });
 
 test('veralteter Stand: 409 conflict vor dem Eintrag und zwischen Eintrag und Schreiben', async () => {
