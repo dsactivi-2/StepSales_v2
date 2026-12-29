@@ -16,6 +16,7 @@ import json
 import logging
 import re
 import threading
+import time
 from types import SimpleNamespace
 from typing import Any
 
@@ -475,6 +476,7 @@ async def _run_role(
     known: bool = True,
     on_lookup: Any = lambda: None,
     leaves_during_lookup: bool = False,
+    lookup_s: float = 0,
     **settings: Any,
 ) -> FakeCtx:
     lead = {"lead_id": INBOUND_LEAD, "firma": "TEST Musterbau GmbH"}
@@ -484,6 +486,7 @@ async def _run_role(
         async def call(self, *args: Any) -> dict[str, Any]:
             ctx.lookups.append(args)
             on_lookup()
+            await asyncio.sleep(lookup_s)
             if leaves_during_lookup:
                 ctx.room.remote_participants.clear()
             return dict(found) if known else {"identified": False, "matches": []}
@@ -521,6 +524,26 @@ async def test_first_lookup_names_the_called_number(monkeypatch: pytest.MonkeyPa
     """#243: Die angerufene Nummer (sip.trunkPhoneNumber) bestimmt die Kampagne."""
     ctx = await _run_role(monkeypatch, "inbound")
     assert ctx.lookups == [("lookup_caller", {"caller_number": CALLER, "called_number": CALLED})]
+
+
+async def test_caller_is_greeted_although_n8n_does_not_answer(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """#912: begrüßen als unbekannter Anrufer, ohne Lead; damit bleiben die Verkaufs-Tools zu."""
+    monkeypatch.setattr(main, "LOOKUP_TIMEOUT_S", 0.05, raising=False)
+    caplog.set_level(logging.INFO, logger="stepsales")
+    started = time.monotonic()
+    ctx = await _run_role(monkeypatch, "inbound", lookup_s=1)
+    assert time.monotonic() - started < 0.8
+    assert FakeSession.instances[0].replies == [main.INBOUND_NUDGE]
+    [record] = [r for r in caplog.records if r.message == "inbound call"]
+    assert record.situation == "unknown" and record.lead_id is None  # type: ignore[attr-defined]
+    assert Recorder.created[0][1].lead_id == ""
+    await ctx.finish()
+
+
+def test_lookup_limit_leaves_time_to_greet() -> None:
+    assert main.LOOKUP_TIMEOUT_S < main.SILENT_AGENT_AFTER_S
 
 
 @pytest.mark.parametrize(

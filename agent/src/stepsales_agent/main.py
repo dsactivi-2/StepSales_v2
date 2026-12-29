@@ -86,6 +86,9 @@ INBOUND_NUDGE = (
     "Frage, was du für die Person tun kannst. Nichts ankündigen, nichts delegieren."
 )
 INBOUND_JOIN_TIMEOUT_S = 30.0
+# #912: Der Anrufer hört bis zum Ende der ersten Suche nichts. Grenze über alle Versuche, danach
+# geht es als unbekannter Anrufer weiter. Annahme, nicht an echten Anrufen gemessen.
+LOOKUP_TIMEOUT_S = 5.0
 # #669: So lange darf ein Anrufer ab dem Verbinden nichts hören (Zuordnung und Start der Session
 # zählen mit), bevor sein Auflegen als „Agentin stumm“ gilt. Annahme, nicht gemessen.
 SILENT_AGENT_AFTER_S = 8.0
@@ -880,11 +883,14 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
     lookup: dict[str, Any] = {}
     if caller_number or settings.web_test:
         try:
-            lookup = await inbound_client.call(
-                "lookup_caller",
-                {"caller_number": caller_number, "called_number": called_number or None},
+            lookup = await asyncio.wait_for(
+                inbound_client.call(
+                    "lookup_caller",
+                    {"caller_number": caller_number, "called_number": called_number or None},
+                ),
+                LOOKUP_TIMEOUT_S,
             )
-        except (ToolRejected, ToolsUnavailable):
+        except (TimeoutError, ToolRejected, ToolsUnavailable):
             logger.exception("inbound lookup failed – continue as unknown caller")
     # #360: Schalter des Hormon-Moduls aus der ersten Suche (Config.hormones_enabled über n8n)
     hormones_on, hormone_warnings = hormones_flag(lookup.get("hormones_enabled"))
