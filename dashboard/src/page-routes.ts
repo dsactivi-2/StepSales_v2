@@ -4,7 +4,7 @@
 
 import {
   AirtableError, createClient, isRecordId, loadAlertsExtra, loadCallQualityExtra, loadCampaignExtra, loadEvaluationCallDetail, loadEvaluationExtra, loadJobGroupsExtra, loadOpenProposals,
-  loadScheduleExtra, loadScrapingExtra, loadTextsExtra, resetPacingForTests, TABLES,
+  loadPricingExtra, loadScheduleExtra, loadScrapingExtra, loadTextsExtra, resetPacingForTests, TABLES,
   type Client,
 } from './airtable.ts';
 import { INFLIGHT_WAIT_MS, resetInflightForTests, shareInflight } from './inflight.ts';
@@ -16,8 +16,9 @@ import { loadEvaluationMonths, syncEvaluationMonths } from './evaluation-store.t
 import { DEFAULT_TZ, formatter, localTime } from './summary.ts';
 import { readTranscript, type TranscriptStore } from './transcripts.ts';
 import { loadWatchData } from './watch.ts';
+import { buildPricingPage } from './pricing.ts';
 import { buildTextsPage } from './texts.ts';
-import type { AlertsExtra, CallQualityExtra, CampaignExtra, EvaluationExtra, EvaluationMonthSnapshot, JobGroupsExtra, PageName, Raw, ScheduleExtra, Scope, ScrapingExtra, TextsExtra, WatchStore } from './types.ts';
+import type { AlertsExtra, CallQualityExtra, CampaignExtra, EvaluationExtra, EvaluationMonthSnapshot, JobGroupsExtra, PageName, PricingExtra, Raw, ScheduleExtra, Scope, ScrapingExtra, TextsExtra, WatchStore } from './types.ts';
 
 /** Fehler als Code, gleich aufgebaut wie in index.ts; die Oberfläche übersetzt ihn (Schlüssel source.*). */
 interface SourceError {
@@ -60,6 +61,7 @@ const PAGES = new Map<string, PageName>([
   ['/api/evaluation', 'evaluation'],
   ['/api/evaluation/drill', 'evaluationdrill'],
   ['/api/evaluation/call', 'evaluationcall'],
+  ['/api/pricing', 'pricing'],
   ['/api/texts', 'texts'],
 ]);
 
@@ -80,8 +82,8 @@ interface Slot<T> {
 // Zwischenspeicher je Worker-Instanz, wie der Grundstand: bereits reduzierte Daten, für alle Angemeldeten gleich.
 const held: {
   campaigns: Held<CampaignExtra> | null; scraping: Held<ScrapingExtra> | null; alerts: Held<AlertsExtra> | null; jobgroups: Held<JobGroupsExtra> | null;
-  quality: Held<CallQualityExtra> | null; schedule: Held<ScheduleExtra> | null; evaluation: Held<EvaluationExtra> | null; texts: Held<TextsExtra> | null;
-} = { campaigns: null, scraping: null, alerts: null, jobgroups: null, quality: null, schedule: null, evaluation: null, texts: null };
+  quality: Held<CallQualityExtra> | null; schedule: Held<ScheduleExtra> | null; evaluation: Held<EvaluationExtra> | null; pricing: Held<PricingExtra> | null; texts: Held<TextsExtra> | null;
+} = { campaigns: null, scraping: null, alerts: null, jobgroups: null, quality: null, schedule: null, evaluation: null, pricing: null, texts: null };
 
 /**
  * Zahl der offenen Vorschläge zu den Suchbegriffen für die Übersicht (#284). Die Vorschläge entstehen einmal im
@@ -104,6 +106,8 @@ export function resetPagesForTests(): void {
   held.quality = null;
   held.schedule = null;
   held.evaluation = null;
+  held.pricing = null;
+  pricingVersion = 0;
   held.texts = null;
   textsVersion = 0;
   resetInflightForTests();
@@ -123,6 +127,13 @@ export function invalidateScheduleCache(): void {
   held.schedule = null;
 }
 let scheduleVersion = 0;
+
+/** Nach einer Preisänderung: den Zwischenspeicher der Seite „Preise und Ablauf“ leeren. */
+export function invalidatePricingCache(): void {
+  pricingVersion += 1;
+  held.pricing = null;
+}
+let pricingVersion = 0;
 
 const log = (level: 'log' | 'error', data: Record<string, unknown>): void => console[level](JSON.stringify(data));
 
@@ -332,6 +343,18 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
     // Wie beim Transkript: nur die Kennung und der Zustand ins Log, nie der Inhalt.
     log('log', { message: 'evaluation_call_read', viewer, call: id, transcript: transcript.state, hasSummary: detail.call.summary.trim() !== '' });
     return done(buildEvaluationCallDetail(raw, extra.data, detail, transcript, now), extra.error);
+  }
+  if (name === 'pricing') {
+    let version = pricingVersion;
+    let extra;
+    for (;;) {
+      const current = version;
+      const slot = { get: () => held.pricing, set: (next: Held<PricingExtra>) => { if (current === pricingVersion) held.pricing = next; } };
+      extra = await extraOf(`pricing:${current}`, slot, () => loadPricingExtra(client, now));
+      if (current === pricingVersion) break;
+      version = pricingVersion;
+    }
+    return extra.data ? done(buildPricingPage(raw, extra.data, now, scope), extra.error) : failed(extra.error);
   }
   if (name === 'texts') {
     let version = textsVersion;
