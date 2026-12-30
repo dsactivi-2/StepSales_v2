@@ -5,6 +5,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Added
+- #806, #851 (2026-12-30): Der Auto-Scanner startet OpenCode nicht mehr für „Live-Status“ und „Dependency Dashboard“.
+- #1030 (2026-12-30): Der tägliche n8n-Abgleich vergleicht jetzt wirklich, und zwar die Version jedes Workflows mit der Tabelle in `n8n/workflows/README.md`; höchstens ein offenes Ticket. Bisher meldete er „Kein Drift“, ohne etwas zu vergleichen.
 - #153, #238, #835, #842, #897, #902, #919 (2026-12-30, nur Doku): alle offenen Tickets am Code geprüft und veraltete Stellen berichtigt, darunter Übersicht der Abnahmeliste, Löschfrist, MCP-Zugang, WorkOS und EU-Angabe zu GPT-Live.
 - #903, #761, #180 (2026-12-30, Cloudflare live, Freigabe Denis im Chat): berichtigte Datenschutzseite und `/angaben` mit ausgeschaltetem Formular veröffentlicht, von `main` `ecab67f0`, Version `8a2c2b34-d444-4c33-ac46-a9f48f64ef57`; Rückweg `wrangler rollback 6010f813-234e-4870-a791-a75ab1499457`. Höchstbeträge für den Pilot festgelegt (#233).
 - #180, #233, #830, #900 (2026-12-30, nur Doku): Entscheidungen von Denis aus dem Fragenboard eingetragen (Langfuse bleibt unverändert, Zusammenfassung für alle im Dashboard, WorkOS-Daten in den USA erlaubt, echte Preise nach dem Pilot). Kosten des Piloten je Anbieter gerechnet (`docs/runbooks/kosten-und-budget.md`).
