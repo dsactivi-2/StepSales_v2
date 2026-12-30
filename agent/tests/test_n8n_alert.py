@@ -220,6 +220,13 @@ def test_telegram_never_cuts_inside_a_link(src: str) -> None:
         assert links and set(links) == {LINK}
 
 
+def test_huge_short_text_does_not_push_the_alert_out_of_telegram(src: str) -> None:
+    row = {"id": "recLOG1", "Kurztext": "k" * 5000, "Stufe": "error", "Meldung": f"Text. {LINK}"}
+    out = first_json(_collect(src, Find_recent_log=[row]))
+    assert f"🟠 {'k' * 300}\n{LINK}\nText.\n" in out["telegram_text"]
+    assert out["alerted"] == [row["Kurztext"]]  # „Alert gesendet“ trifft weiter den ganzen Kurztext
+
+
 def test_long_message_without_link_is_still_cut(src: str) -> None:
     row = {"id": "recLOG1", "Kurztext": "k", "Stufe": "error", "Meldung": "y" * 400}
     out = first_json(_collect(src, Find_recent_log=[row]))

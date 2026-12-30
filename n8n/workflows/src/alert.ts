@@ -168,7 +168,7 @@ const brief = (m) => {
   const body = t.slice(0, t.length - link.length).slice(0, 200).trimEnd();
   return (link && '\\n' + link) + (body && (link ? '\\n' : ' – ') + body);
 };
-const lines = alerts.slice(0, max).map((a) => (a['Stufe'] === 'critical' ? '🔴 ' : '🟠 ') + (a['Testdaten'] ? '[TEST] ' : '') + a['Kurztext'] + brief(a['Meldung'] || ''));
+const lines = alerts.slice(0, max).map((a) => (a['Stufe'] === 'critical' ? '🔴 ' : '🟠 ') + (a['Testdaten'] ? '[TEST] ' : '') + String(a['Kurztext']).slice(0, 300) + brief(a['Meldung'] || ''));
 if (alerts.length > max) lines.push('… und ' + (alerts.length - max) + ' weitere im Fehler-Log.');
 const subject = 'StepSales: ' + alerts.length + ' Fehler' + (critical ? ' (' + critical + ' kritisch)' : '');
 const text = subject + '\\n\\n' + lines.join('\\n') + '\\n\\nDashboard: ' + (val('dashboard_url') || 'https://vc.activi.io');
