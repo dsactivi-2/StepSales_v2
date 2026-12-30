@@ -37,6 +37,10 @@ jobs:
             > "$RUNNER_TEMP/workflow-ids.txt" || true
           echo "Gefundene Workflow-IDs: $(wc -l < "$RUNNER_TEMP/workflow-ids.txt")"
           cat "$RUNNER_TEMP/workflow-ids.txt"
+          if [ ! -s "$RUNNER_TEMP/workflow-ids.txt" ]; then
+            echo "::error::Keine Workflow-ID in der README gefunden. Es wurde nichts verglichen."
+            exit 1
+          fi
 
       - name: Live-Stand abrufen und vergleichen
         env:
