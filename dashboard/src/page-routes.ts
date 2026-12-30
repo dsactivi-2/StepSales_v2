@@ -354,9 +354,10 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
     if (name === 'evaluationdrill') {
       const drill = buildEvaluationDrill(raw, extra.data, month, drillQuery as NonNullable<typeof drillQuery>, now);
       // Kommt die Zahl aus dem Monatsspeicher, kann die Liste kürzer sein; ohne Hinweis widerspräche sie der Zahl (#841).
-      const saved = await loadEvaluationMonths(env.WATCH_STATE, [month]).catch((): Record<string, EvaluationMonthSnapshot> => ({}));
-      const archived = evaluationFromArchive(raw, extra.data, buildEvaluationMonthSnapshot(raw, extra.data, month, now), saved[month]);
-      return done(archived ? { ...drill, archived } : drill, extra.error);
+      // Ist der Speicher nicht lesbar, gilt derselbe Hinweis: Ob die Zahl von dort kam, ist dann offen.
+      const live = buildEvaluationMonthSnapshot(raw, extra.data, month, now);
+      const saved = await loadEvaluationMonths(env.WATCH_STATE, [month]).catch((): Record<string, EvaluationMonthSnapshot> => ({ [month]: live }));
+      return done(evaluationFromArchive(raw, extra.data, live, saved[month]) ? { ...drill, archived: true } : drill, extra.error);
     }
     const livePage = buildEvaluation(raw, extra.data, month, now, {}, selection);
     // Eine Frage (#841) braucht nur zwei Monate und schreibt den Speicher nicht fort.

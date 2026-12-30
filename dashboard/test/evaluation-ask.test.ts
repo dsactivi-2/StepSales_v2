@@ -263,6 +263,9 @@ test('Monatsspeicher nicht lesbar: die Antwort behauptet nicht „keine Daten“
   const w = world(undefined, { WATCH_STATE: archive(async () => { throw new Error('TEST-KV'); }) });
   assert.deepEqual(await w.ask('Wie viele Anrufe im August?'), { status: 503, body: { ok: false, code: 'source_unavailable' } });
   assert.equal(w.sent.length, 0);
+  // Die Liste kann dann nicht wissen, ob Anrufe fehlen, und sagt es; bei vollständigen Live-Daten bleibt sie ohne Hinweis.
+  assert.equal((await w.get('/api/evaluation/drill?month=2026-08&metric=calls')).archived, true);
+  assert.equal((await w.get('/api/evaluation/drill?month=2026-11&metric=calls')).archived, undefined);
 });
 
 test('fehlt Schlüssel, Modell oder Konto: 503 ohne Abruf, die Seite sagt es und bleibt sonst gleich', async () => {
