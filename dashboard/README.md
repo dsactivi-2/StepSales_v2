@@ -273,7 +273,8 @@ Je Anruf mit Call-ID gibt es „Lesen“: `/api/transcript?id=<Record-ID des Anr
 
 ## Design und Sprache (Issue #86)
 
-- **Hell/Dunkel:** Knopf oben rechts. Ohne eigene Wahl gilt die Einstellung des Geräts.
+- **Aussehen:** Activi-Design aus [`dsactivi-2/CI-Desings`](https://github.com/dsactivi-2/CI-Desings) (Stand `c92eb27`), Variante Helltürkis, eine Stufe dunkler; Werte und Regeln in [`docs/design/voice-control-ux.md`](../docs/design/voice-control-ux.md). Schriften (Outfit, Inter, JetBrains Mono) und Lizenzen, auch die der Lucide-Icons, liegen in `public/fonts/`. Den Schriften fehlen č, ć, đ, š und ž, deshalb nutzt Bosnisch die Systemschrift.
+- **Hell/Dunkel:** Knopf oben rechts. Ohne eigene Wahl startet die Standardansicht, auch auf einem dunkel eingestellten Gerät.
 - **Sprache:** Deutsch, Englisch, Bosnisch, wählbar oben rechts. Alle Texte der Oberfläche stehen in `public/i18n.js`; ein Test prüft, dass kein Schlüssel fehlt und die Platzhalter übereinstimmen.
 - **Voreinstellung je Person:** in `ALLOWED_EMAILS` hinter der Adresse, z. B. `a@example.com,b@example.com=bs`. Ohne Angabe Deutsch. Die eigene Wahl im Browser hat Vorrang und bleibt dort gespeichert (`localStorage`), ebenso das Design.
 - **Nicht übersetzt:** Inhalte aus Airtable (Firmennamen, Fehlernotizen, Meldungen im Fehler-Log) und die Textantworten vor der Anmeldung (403/503).

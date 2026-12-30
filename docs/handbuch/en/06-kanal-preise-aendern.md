@@ -87,7 +87,7 @@ The agent may only mention list price and savings once the real prices are in pl
 ## Check afterwards
 
 1. Read the changed row in **Kanäle** once more: are number and checkbox right? One zero too many shows up in `Rabatt zum Marktpreis %`.
-2. Open the start page in Voice Control: the blue notice “Test mode” must not say “no channel can be offered”. Other reasons for test mode have nothing to do with the prices ([02](02-voice-control.md)).
+2. Open the start page in Voice Control: the notice “Test mode” must not say “no channel can be offered”. Other reasons for test mode have nothing to do with the prices ([02](02-voice-control.md)).
 3. With the next new offer, look at the field `Positionen` in the table **Angebote** (offers): it contains the price used per channel.
 
 A test call in the browser (web test) does **not** show your prices: it works with simulated data, not with Airtable.

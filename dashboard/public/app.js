@@ -85,8 +85,7 @@ const badge = (kind, icon, text) => el('span', { class: `badge badge-${kind}`, d
 
 // --- Design und Sprache ----------------------------------------------------
 
-const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
-const currentTheme = () => document.documentElement.dataset.theme || (systemDark.matches ? 'dark' : 'light');
+const currentTheme = () => document.documentElement.dataset.theme || 'light';
 
 function renderThemeButton() {
   const dark = currentTheme() === 'dark';
@@ -1459,7 +1458,6 @@ $('theme').addEventListener('click', () => {
   store.set('stepsales.theme', next);
   renderThemeButton();
 });
-systemDark.addEventListener('change', renderThemeButton);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); refreshControl(); } });
 window.addEventListener('scroll', hideTooltip, { passive: true });
 setInterval(renderAge, 1000);

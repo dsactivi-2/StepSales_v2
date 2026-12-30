@@ -28,7 +28,7 @@ If no code arrives or the page says „Kein Zugriff“ (no access; this text exi
 | Refresh | fetch the figures again |
 | Language | German, English, Bosnian. Content from Airtable (company names, error notes) is not translated |
 | Dark mode / Light mode | appearance |
-| Blue notice “Test mode.” | The dispatcher only dials test leads, with the reason: `test_mode` is not “false”, no channel can be offered (active, with purchase price and list price), or `anzeigenummer` (caller number) is empty |
+| Notice “Test mode.” with a petrol edge | The dispatcher only dials test leads, with the reason: `test_mode` is not “false”, no channel can be offered (active, with purchase price and list price), or `anzeigenummer` (caller number) is empty |
 | Red notice | Airtable could not be read. The figures below are older; the notice says since when. See [05 Problems](05-fehlerfaelle.md) |
 
 What Voice Control **never** shows: phone numbers, email addresses, contact persons. Only the page “Calls” shows the content of conversations, and only if a transcript is stored (section “‘Calls’ page”).

@@ -28,7 +28,7 @@ Kommt kein Code oder steht dort „Kein Zugriff“: [05 Fehlerfälle](05-fehlerf
 | Aktualisieren | Zahlen neu holen |
 | Sprache | Deutsch, Englisch, Bosnisch. Inhalte aus Airtable (Firmennamen, Fehlernotizen) werden nicht übersetzt |
 | Dunkles / Helles Design | Darstellung |
-| Blauer Hinweis „Testbetrieb.“ | Der Dispatcher wählt nur Test-Leads, mit dem Grund: `test_mode` ist nicht „false“, kein Kanal ist anbietbar (aktiv, mit Einkauf und Listenpreis), oder `anzeigenummer` ist leer |
+| Hinweis „Testbetrieb.“ mit petrolfarbener Kante | Der Dispatcher wählt nur Test-Leads, mit dem Grund: `test_mode` ist nicht „false“, kein Kanal ist anbietbar (aktiv, mit Einkauf und Listenpreis), oder `anzeigenummer` ist leer |
 | Roter Hinweis | Airtable war nicht lesbar. Die Zahlen darunter sind älter; der Hinweis nennt, seit wann. Siehe [05 Fehlerfälle](05-fehlerfaelle.md) |
 
 Was Voice Control **nie** zeigt: Telefonnummern, E-Mail-Adressen, Ansprechpartner. Gesprächsinhalte zeigt nur die Seite „Gespräche“, und nur, wenn ein Transkript in der Ablage liegt (Abschnitt „Seite Gespräche“).
