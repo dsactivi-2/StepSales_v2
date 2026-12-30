@@ -2,7 +2,7 @@
 
 Kurze Visitenkarte für StepSales, eine Marke der Step2Job GmbH. Statische Dateien in `public/`: kein Build, keine Cookies, nichts von fremden Servern. Skripte gibt es nur auf der Startseite (Bewegung) und auf `/angaben` (Formular). `worker.js` läuft nur für `/angaben/api` und für Adressen ohne Datei (404).
 
-**Stand 2026-12-25: veröffentlicht** unter `https://stepsales.net` und `https://www.stepsales.net`. Die Rechtstexte sind Entwürfe von Claude, keine Rechtsberatung; die Freigabe durch Denis und die fachliche Prüfung stehen aus. Jeder weitere Deploy braucht ein „bestätige“.
+**Stand 2026-12-25: veröffentlicht** unter `https://stepsales.net` und `https://www.stepsales.net`. Die Rechtstexte sind Entwürfe von Claude, keine Rechtsberatung; Denis hat die Datenschutzseite am 2026-12-30 freigegeben, seitdem ist die berichtigte Fassung online (Version `8a2c2b34-d444-4c33-ac46-a9f48f64ef57`, dazu `/angaben` mit ausgeschaltetem Formular). Die fachliche Prüfung steht aus. Jeder weitere Deploy braucht ein „bestätige“.
 
 ## Deploy-Verlauf
 

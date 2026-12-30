@@ -22,7 +22,9 @@ Stand: 2026-12-14 · Dashboard deployt (16:03 Uhr, `main` `28e22bf`), Tagesberic
 
 ## Was der Pilot etwa kostet
 
-Gerechnet am 2026-12-30 für die Höchstbeträge bei den Anbietern (Denis entscheidet danach über die Beträge). Keine Messung.
+Gerechnet am 2026-12-30 für die Höchstbeträge bei den Anbietern. Keine Messung.
+
+**Entscheidung von Denis (2026-12-30, Chat):** höchstens 50 $ bei OpenAI, 60 $ bei LiveKit und 50 € bei sipgate im Monat, gedacht für etwa 500 Minuten. Denis stellt die Beträge in den drei Konten selbst ein.
 
 | Gesprächsminuten im Monat | OpenAI | LiveKit | sipgate |
 | --- | --- | --- | --- |
