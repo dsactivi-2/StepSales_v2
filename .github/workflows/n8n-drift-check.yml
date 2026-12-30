@@ -1,8 +1,9 @@
 name: n8n-Quelltext-Drift
 
-# Täglich um 06:00 UTC: Vergleicht den Quelltext in n8n/workflows/src/
-# mit dem Live-Stand in n8n und meldet Abweichungen.
-# Braucht: Secret N8N_API_KEY und Variable N8N_BASE_URL.
+# Täglich um 06:00 UTC: Vergleicht die Versionen in n8n mit der Tabelle „Stand in n8n“ in
+# n8n/workflows/README.md (#1030). Weicht eine ab, hat jemand in n8n geändert, ohne es einzutragen.
+# Den Inhalt vergleicht danach ein Mensch oder Agent: docs/runbooks/n8n-abgleich.md.
+# Braucht: Secret N8N_API_KEY (nur workflow:list) und Variable N8N_BASE_URL. In n8n wird nur gelesen.
 
 'on':
   schedule:
@@ -10,6 +11,10 @@ name: n8n-Quelltext-Drift
   workflow_dispatch: {}
 
 permissions: {}
+
+concurrency:
+  group: n8n-drift-check
+  cancel-in-progress: false
 
 jobs:
   drift-pruefen:
@@ -23,120 +28,50 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "22"
-
-      - name: Workflow-IDs aus README lesen
-        run: |
-          set -euo pipefail
-          # Extrahiert Workflow-IDs und Namen aus n8n/workflows/README.md
-          # Erwartet Tabellenzeilen mit | ID | Name | ...
-          grep -E '^\|[[:space:]]*[0-9]+' n8n/workflows/README.md \
-            | awk -F'|' '{gsub(/[[:space:]]/, "", $2); gsub(/^[[:space:]]+|[[:space:]]+$/, "", $3); if ($2 ~ /^[0-9]+$/) print $2 "\t" $3}' \
-            > "$RUNNER_TEMP/workflow-ids.txt" || true
-          echo "Gefundene Workflow-IDs: $(wc -l < "$RUNNER_TEMP/workflow-ids.txt")"
-          cat "$RUNNER_TEMP/workflow-ids.txt"
-
-      - name: Live-Stand abrufen und vergleichen
+      - name: Versionen vergleichen
         env:
           N8N_API_KEY: ${{ secrets.N8N_API_KEY }}
           N8N_BASE_URL: ${{ vars.N8N_BASE_URL }}
         run: |
           set -euo pipefail
-
           if [ -z "${N8N_API_KEY:-}" ] || [ -z "${N8N_BASE_URL:-}" ]; then
-            echo "SKIP=true" >> "$GITHUB_ENV"
-            echo "N8N_API_KEY oder N8N_BASE_URL nicht gesetzt. Drift-Check übersprungen."
-            exit 0
+            echo "::error::N8N_API_KEY oder N8N_BASE_URL fehlt. Es wurde nichts verglichen."
+            exit 1
           fi
-
-          abweichungen=""
-          fehler=""
-
-          while IFS=$'\t' read -r wf_id wf_name; do
-            echo "Prüfe Workflow $wf_id ($wf_name)..."
-
-            # Live-Version aus n8n holen
-            response=$(curl -sf --max-time 10 \
-              -H "X-N8N-API-KEY: $N8N_API_KEY" \
-              "$N8N_BASE_URL/api/v1/workflows/$wf_id" 2>/dev/null) || {
-              fehler="${fehler}\n| $wf_id | $wf_name | API-Fehler oder nicht erreichbar |"
-              continue
-            }
-
-            # updatedAt und active aus der API
-            live_updated=$(echo "$response" | jq -r '.updatedAt // "unbekannt"')
-            live_active=$(echo "$response" | jq -r '.active // false')
-
-            # Lokalen Quelltext suchen
-            # Konvention: Dateiname enthält die Workflow-ID oder den Namen
-            lokal=$(find n8n/workflows/src/ -name "*.ts" -exec grep -l "workflowId.*$wf_id\|ID.*$wf_id" {} \; 2>/dev/null | head -1)
-
-            if [ -z "$lokal" ]; then
-              # Kein lokaler Quelltext gefunden – melden wenn aktiv
-              if [ "$live_active" = "true" ]; then
-                abweichungen="${abweichungen}\n| $wf_id | $wf_name | Aktiv in n8n, aber **kein Quelltext** in src/ | $live_updated |"
-              fi
-              continue
-            fi
-
-            # Letztes Commit-Datum der lokalen Datei
-            lokal_datum=$(git log -1 --format=%aI -- "$lokal" 2>/dev/null || echo "unbekannt")
-
-            # Vergleich: Wenn n8n neuer als der letzte Commit → Drift
-            if [ "$live_updated" \> "$lokal_datum" ]; then
-              abweichungen="${abweichungen}\n| $wf_id | $wf_name | n8n neuer als Quelltext | n8n: $live_updated, Code: $lokal_datum |"
-            fi
-
-          done < "$RUNNER_TEMP/workflow-ids.txt"
-
-          # Ergebnis zusammenstellen
-          {
-            echo "## n8n-Quelltext-Drift ($(date -u +%Y-%m-%d))"
-            echo ""
-            if [ -n "$abweichungen" ]; then
-              echo "### Abweichungen"
-              echo ""
-              echo "| ID | Name | Problem | Zeitstempel |"
-              echo "|---|---|---|---|"
-              echo -e "$abweichungen"
-              echo ""
-            fi
-            if [ -n "$fehler" ]; then
-              echo "### Fehler"
-              echo ""
-              echo "| ID | Name | Fehler |"
-              echo "|---|---|---|"
-              echo -e "$fehler"
-              echo ""
-            fi
-            if [ -z "$abweichungen" ] && [ -z "$fehler" ]; then
-              echo "✅ **Kein Drift erkannt.** Quelltext und n8n sind synchron."
-            fi
-          } > "$RUNNER_TEMP/bericht.md"
-
-          if [ -n "$abweichungen" ]; then
-            echo "DRIFT=true" >> "$GITHUB_ENV"
-          fi
-
+          # Die Antwort enthält ganze Workflows: nie ausgeben, nie hochladen.
+          # Schlüssel über stdin: Argumente von curl wären in der Prozessliste sichtbar.
+          printf 'X-N8N-API-KEY: %s\n' "$N8N_API_KEY" | curl -sSf --max-time 60 -H @- \
+            "$N8N_BASE_URL/api/v1/workflows?limit=250&excludePinnedData=true" > "$RUNNER_TEMP/live.json"
+          code=0
+          python3 -I n8n/workflows/scripts/versions_drift.py \
+            "$RUNNER_TEMP/live.json" n8n/workflows/README.md > "$RUNNER_TEMP/bericht.md" || code=$?
           cat "$RUNNER_TEMP/bericht.md"
+          case "$code" in
+            0) ;;
+            3) echo "DRIFT=true" >> "$GITHUB_ENV" ;;
+            *) echo "::error::Vergleich gescheitert."; exit 1 ;;
+          esac
 
-      - name: Issue erstellen bei Drift
-        if: env.SKIP != 'true' && env.DRIFT == 'true'
+      - name: Issue anlegen oder aktualisieren
+        if: env.DRIFT == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           LAUF: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITEL: "chore: n8n weicht vom eingetragenen Stand ab"
         run: |
           set -euo pipefail
           {
             cat "$RUNNER_TEMP/bericht.md"
             echo ""
-            echo "---"
-            echo "Bitte den Quelltext in \`n8n/workflows/src/\` abgleichen: [\`docs/runbooks/n8n-abgleich.md\`](docs/runbooks/n8n-abgleich.md)"
-            echo "[Lauf ansehen]($LAUF)"
+            echo "Nächster Schritt: Inhalt vergleichen (\`docs/runbooks/n8n-abgleich.md\`) und die Tabelle in \`n8n/workflows/README.md\` nachziehen. In n8n nichts ohne „bestätige“ ändern."
+            echo "[Letzter Lauf]($LAUF)"
           } > "$RUNNER_TEMP/issue.md"
-          gh issue create \
-            --title "chore: n8n-Quelltext-Drift erkannt ($(date -u +%Y-%m-%d))" \
-            --body-file "$RUNNER_TEMP/issue.md" \
-            --label "type:chore,area:n8n,prio:p2"
+          nr=$(gh issue list --state open --limit 1000 --json number,title \
+            --jq 'map(select(.title == env.TITEL)) | .[0].number // empty')
+          if [ -n "$nr" ]; then
+            gh issue edit "$nr" --body-file "$RUNNER_TEMP/issue.md"
+          else
+            gh issue create --title "$TITEL" --body-file "$RUNNER_TEMP/issue.md" \
+              --label "type:chore,area:n8n,prio:p2,owner:claude"
+          fi

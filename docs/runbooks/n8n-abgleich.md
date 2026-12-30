@@ -10,7 +10,9 @@ Stand: 2026-12-10 (#283). Belegt, ob ein Workflow in n8n dem Quelltext in `n8n/w
 
 ## Auslöser
 
-- Tägliche Prüfung: `n8n/workflows/scripts/drift_check.mjs` vergleicht alle Workflows aus der Übersicht in [`n8n/workflows/README.md`](../../n8n/workflows/README.md) mit `compare_export.mjs` und legt bei neuem Drift höchstens ein offenes Ticket an. Der Workflow `n8n-drift-check.yml` soll das Skript täglich um 06:00 UTC aufrufen; bis zur Umstellung prüft seine bisherige Fassung nur Zeitstempel. Voraussetzungen: Secret `N8N_API_KEY` mit `workflow:read` (falls n8n Scopes anbietet), Variable `N8N_BASE_URL` und `GH_TOKEN` mit `issues:write`.
+- Automatisch jeden Tag um 06:00 UTC: `n8n-drift-check.yml` vergleicht die Versionen in n8n mit der Tabelle und pflegt bei Abweichung ein Ticket (#1030). Es sieht nur Änderungen in n8n, nicht einen neueren Quelltext.
+- Tägliche Prüfung: `versionId` oder `updatedAt` eines Workflows in n8n oder der letzte Commit seiner Quelldatei weicht von der Tabelle „Stand in n8n“ in [`n8n/workflows/README.md`](../../n8n/workflows/README.md) ab.
+- Inhaltsvergleich (Skript, noch nicht im Tageslauf): `n8n/workflows/scripts/drift_check.mjs` vergleicht alle Workflows aus der Übersicht in [`n8n/workflows/README.md`](../../n8n/workflows/README.md) mit `compare_export.mjs` und legt bei neuem Drift höchstens ein offenes Ticket an. Der Workflow `n8n-drift-check.yml` soll das Skript täglich um 06:00 UTC aufrufen; bis zur Umstellung prüft seine bisherige Fassung nur die Versionen. Voraussetzungen: Secret `N8N_API_KEY` mit `workflow:read` (falls n8n Scopes anbietet), Variable `N8N_BASE_URL` und `GH_TOKEN` mit `issues:write`.
 - Vor jeder Übernahme nach n8n (Ausgangsstand) und direkt danach (Ergebnis).
 - Vor dem Veröffentlichen oder Aktivieren eines Workflows.
 - Vor dem Archivieren: n8n gibt archivierte Workflows über die Lese-Werkzeuge nicht mehr heraus.

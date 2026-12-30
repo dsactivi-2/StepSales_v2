@@ -264,7 +264,7 @@ Abschalten: `npx wrangler secret delete LIVEKIT_ROLLBACK_API_KEY`; der Knopf ver
 
 Stand 2026-12-29: nur im Quelltext, mit Ersatzdiensten geprüft, nie gegen die echte n8n-Instanz. **Kein Workflow ist freigegeben.** Die Karte zeigt alle StepSales-Workflows nur an.
 
-**Offen, entscheidet der Owner:** welche Workflows schaltbar und welche wiederholbar sind. Einrichten danach:
+**Entschieden (Denis, 2026-12-29, #842):** Im Pilot bleibt die Liste leer, „Starten“ entfällt. Einrichten erst, wenn der Owner Workflows freigibt:
 
 1. Eintrag in `RELEASED_WORKFLOWS` (`dashboard/src/workflows.ts`) per PR: `{ id, name, switchable: true, retryable: true }`. `name` genau wie in n8n; nach einer Umbenennung gilt die Freigabe nicht mehr (409 `workflow_renamed`). `retryable` nur, wenn ein zweiter Lauf ab dem gescheiterten Schritt nichts doppelt auslöst und davor keine Prüfung steht, die inzwischen anders ausgehen kann (siehe Restrisiken). Workflows, die Anrufe starten, scheiden damit aus. „Fehler-Stopp“, „Zahlung“ und „Löschfrist Leads“ bleiben immer gesperrt.
 2. In n8n unter Settings → n8n API einen **eigenen** Schlüssel anlegen, nur mit `workflow:activate`, `workflow:deactivate` und `execution:retry`. `N8N_API_KEY` bleibt nur lesend. Fehlt `workflow:deactivate` in der Auswahl, genügt laut Doku-Tabelle `workflow:activate`; die Schnittstellenbeschreibung nennt beide. Bietet n8n keine Scopes an, darf der Schlüssel alles: dann nicht einrichten, sondern erst n8n aktualisieren.
@@ -515,7 +515,7 @@ Stand 2026-12-29: nur Quelltext, **nicht deployt und nicht eingerichtet**. Ablau
 
 **Einrichten (macht nur der Owner, nach „bestätige“; Reihenfolge einhalten):**
 
-1. **Vorbereiten:** „Webhooks bei Störungen“ noch nicht einschalten. MCP-Zugang (#835) ist deployt. Erledigte Zeilen im `Fehler-Log` abhaken, sonst verbrauchen alte Fehler die ersten Tage.
+1. **Vorbereiten:** „Webhooks bei Störungen“ noch nicht einschalten. Vorher muss der MCP-Zugang (#835) deployt und eingerichtet sein. Erledigte Zeilen im `Fehler-Log` abhaken, sonst verbrauchen alte Fehler die ersten Tage.
 2. **Service-Token** in Zero Trust anlegen (Weg wie unter „MCP-Zugang für Agenten“, Schritt 1 und 2) und in `AGENT_CLIENT_IDS` mit genau dem Namen `opencode` eintragen.
 3. **Dashboard deployen** wie unter „Neue Version“. Der Deploy legt `ENGINEER_LEDGER` an (Migration `v1-engineer-ledger`, nicht rücknehmbar).
 4. **Zwei eigene Zufallswerte** erzeugen (je mindestens 16 Zeichen, nicht denselben): einen für den Webhook, einen für den Rückweg. `npx wrangler secret put ENGINEER_DIAGNOSIS_SECRET`.
@@ -717,7 +717,7 @@ Inhalt aus Voice Control: Zeitstempel, n8n-Workflows aktiv/inaktiv mit Version u
 
 Stand 2026-12-29: nur Quelltext, **nicht deployt und nicht eingerichtet**. Ohne `LOGIN_PROVIDER` ändert ein Deploy nichts an der Anmeldung. Begründung, Quellen und offene Punkte: [ADR-0045](../adr/0045-eigener-login-mit-workos.md); Verhalten: `dashboard/README.md`, „Eigene Anmeldung mit WorkOS“.
 
-**Vor dem Einschalten entscheidet der Owner:** WorkOS speichert Kundendaten nach eigener Angabe in den USA (AWS us-east-1, Sicherungen us-west-2; [Sicherheitsangaben](https://workos.com/blog/workos-security-review), gelesen am 2026-12-29); eine EU-Region ist nicht belegt. Dürfen Name, Mail, IP-Adresse und Anmeldezeiten dort liegen? Ohne diese Entscheidung keine echte Person in WorkOS anlegen.
+**Vor dem Einschalten:** WorkOS speichert Kundendaten nach eigener Angabe in den USA (AWS us-east-1, Sicherungen us-west-2; [Sicherheitsangaben](https://workos.com/blog/workos-security-review), gelesen am 2026-12-29); eine EU-Region ist nicht belegt. Dass Name, Mail, IP-Adresse und Anmeldezeiten dort liegen, ist in Ordnung (Denis, 2026-12-30). Der Vertrag zur Auftragsverarbeitung fehlt noch; bis dahin keine echte Person in WorkOS anlegen.
 
 **Einrichten (macht nur der Owner, nach „bestätige“):** Zuerst alles in der Staging-Umgebung von WorkOS mit einer Testperson durchspielen, dann in Produktion.
 
@@ -761,7 +761,7 @@ Stand 2026-12-29: nur Quelltext, **nicht deployt und nicht eingerichtet**. Ohne 
 
 ## MCP-Zugang für Agenten (Issue #835)
 
-Stand 2026-12-29: nur Quelltext, **nicht deployt und nicht eingerichtet**. Unter `/mcp` lesen Agenten Status, offene Fehler, Kennzahlen und Kampagnen ohne Personendaten ([ADR-0043](../adr/0043-mcp-zugang-fuer-agenten.md); Inhalt und Grenzen: `dashboard/README.md`, „MCP-Zugang für Agenten“). Welche Agenten Zugang bekommen, ist offen.
+Stand 2026-12-29: nur Quelltext, **nicht deployt und nicht eingerichtet**. Unter `/mcp` lesen Agenten Status, offene Fehler, Kennzahlen und Kampagnen ohne Personendaten ([ADR-0043](../adr/0043-mcp-zugang-fuer-agenten.md); Inhalt und Grenzen: `dashboard/README.md`, „MCP-Zugang für Agenten“). Zugang bekommen OpenCode und Claude (Denis, 2026-12-29).
 
 **Einrichten (macht nur der Owner, nach „bestätige“):**
 
