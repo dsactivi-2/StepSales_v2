@@ -1,6 +1,6 @@
 # Kosten je Anruf, Kosten je Lead und Monatsbudget (#233)
 
-Stand: 2026-12-30 · Die Karte je Kampagne mit getrennten Zeilen „gemessen“ und „gerechnet“ ist noch nicht deployt. Stand der Systeme vom 2026-12-14: Dashboard deployt (16:03 Uhr, `main` `28e22bf`), Tagesbericht seit 2026-12-14 in n8n (ohne Preise und Budgets in `Config` zeigt er keine Zeile), keine `Config`-Schlüssel in Airtable angelegt.
+Stand: 2026-12-30 · Die Karte je Kampagne mit getrennten Zeilen „gemessen“ und „gerechnet“ ist seit dem 2026-12-30, 15:39 Uhr deployt. Stand der Systeme vom 2026-12-14: Dashboard deployt (16:03 Uhr, `main` `28e22bf`), Tagesbericht seit 2026-12-14 in n8n (ohne Preise und Budgets in `Config` zeigt er keine Zeile), keine `Config`-Schlüssel in Airtable angelegt.
 
 ## Wofür
 
