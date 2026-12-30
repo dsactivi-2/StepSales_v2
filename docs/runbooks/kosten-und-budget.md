@@ -1,6 +1,6 @@
 # Kosten je Anruf, Kosten je Lead und Monatsbudget (#233)
 
-Stand: 2026-12-14 · Dashboard deployt (16:03 Uhr, `main` `28e22bf`), Tagesbericht seit 2026-12-14 in n8n (ohne Preise und Budgets in `Config` zeigt er keine Zeile), keine `Config`-Schlüssel in Airtable angelegt.
+Stand: 2026-12-30 · Die Karte je Kampagne mit getrennten Zeilen „gemessen“ und „gerechnet“ ist noch nicht deployt. Stand der Systeme vom 2026-12-14: Dashboard deployt (16:03 Uhr, `main` `28e22bf`), Tagesbericht seit 2026-12-14 in n8n (ohne Preise und Budgets in `Config` zeigt er keine Zeile), keine `Config`-Schlüssel in Airtable angelegt.
 
 ## Wofür
 
@@ -46,11 +46,23 @@ Gerechnet am 2026-12-30 für die Höchstbeträge bei den Anbietern. Keine Messun
 | Kosten LiveKit | Dashboard, Tagesbericht | gerechnet | Minuten × `Config.kosten_livekit_usd_je_min` |
 | Kosten Telefonie | Dashboard, Tagesbericht | gerechnet | Minuten × `Config.kosten_telefonie_usd_je_min`. Gilt für alle Anrufe in `Anrufe`, auch solche im Web-Test ohne SIP |
 | Kosten OpenAI | Dashboard, Tagesbericht | gerechnet | Minuten × `Config.kosten_openai_usd_je_min` (aus den Token-Preisen auf Minuten umgerechnet, von Hand) |
-| Kosten je Anruf | Dashboard (Karte je Kampagne), Tagesbericht | gerechnet | Summe der drei Posten ÷ Anrufe mit Dauer. Fehlt ein Preis, steht „nicht alle Preise eingetragen“ |
+| Kosten je Anruf | Dashboard (Karte je Kampagne), Tagesbericht | gerechnet | Summe der drei Posten ÷ Anrufe mit Dauer. Fehlt ein Preis, steht „nicht alle Preise eingetragen“ (Tagesbericht: „nicht alle Preise in Config“) |
 | Apify-Kosten | Dashboard, Tagesbericht | gemessen | `Quell-Läufe.Kosten USD` der Läufe, deren `Provider` nicht `theirstack` ist (Apify ist nur Reserve, ADR-0030) |
 | TheirStack-Credits | Dashboard, Tagesbericht | gemessen | `Quell-Läufe.Credits verbraucht` der Läufe mit `Provider` = `theirstack` |
 | Kosten je Lead | Dashboard (Karte je Kampagne) | gerechnet aus gemessenen Werten | Apify-USD bzw. TheirStack-Credits der Läufe der Kampagne (`Quell-Läufe.Kampagne`) ÷ Leads der Kampagne |
+| Anteil am Budget und Stufe | Dashboard, Tagesbericht | gerechnet | Verbrauch ÷ `Config.budget_*` (von Hand eingetragen) |
 | Stripe-Gebühren | Dashboard, Tagesbericht | gerechnet | je bezahlter Zahlung des Monats (`Zahlungen.Bezahlt am`): `kosten_stripe_fix_eur` + `Betrag erhalten` × `kosten_stripe_prozent` ÷ 100 |
+
+**Karte je Kampagne** (Dashboard, Seite „Kampagnen“): vier Zeilen, jede mit „gemessen“ oder „gerechnet“ im Namen, über die ganze Laufzeit und nach dem Filter Alle, Echtdaten, Testdaten. Beispiel mit erfundenen Zahlen:
+
+| Zeile | Beispiel | wenn Daten fehlen |
+| --- | --- | --- |
+| Gesprächsminuten (gemessen) | 12,5 min · 3 von 5 Anrufen mit Dauer | kein Anruf mit Gesprächsdauer |
+| Kosten Anrufe (gerechnet) | 1,25 $ · je Anruf mit Dauer 0,4167 $ · nicht alle Preise eingetragen | „keine Preise hinterlegt“; mit Preisen, aber ohne Anruf mit Dauer ein Strich |
+| Kosten Leads (gemessen) | 100 Credits · 2,00 $ | „kein Quell-Lauf mit Kosten“, „Quell-Läufe nicht lesbar“ oder „(unvollständig, Untergrenze)“ |
+| Kosten je Lead (gerechnet) | 2,5 Credits · 0,05 $ | Strich, wenn die Kampagne keinen Lead oder kein Lauf Kosten hat; sonst wie „Kosten Leads“ |
+
+Stripe-Gebühren stehen nur im Monatsbudget, nicht je Kampagne. Anrufe und Läufe ohne Kampagne stehen auf keiner Karte, zählen aber im Monatsbudget mit.
 
 Die Rechnung steht zweimal, mit denselben Regeln: `dashboard/src/costs.ts` (Tests `dashboard/test/costs.test.ts`) und im Node „Build report“ von `n8n/workflows/src/tagesbericht.ts` (Tests `agent/tests/test_n8n_tagesbericht.py`).
 
@@ -75,7 +87,7 @@ Die Rechnung steht zweimal, mit denselben Regeln: `dashboard/src/costs.ts` (Test
 
 ## Kontrolle danach
 
-- Dashboard, Seite „Kampagnen“: Die Budgetzeile des Anbieters zeigt Verbrauch und Anteil statt „kein Budget in Config“.
+- Dashboard, Seite „Kampagnen“: Die Budgetzeile des Anbieters zeigt Verbrauch und Anteil statt „kein Budget hinterlegt“.
 - Stichprobe: Minuten einer Kampagne in Airtable summieren (`Anrufe.Dauer Sek` ÷ 60) und mit dem Preis malnehmen; das Ergebnis muss der Karte entsprechen.
 - Nächster Tagesbericht: Abschnitt „Budget“ erscheint (erst nach Übernahme des Workflows nach n8n, eigenes „bestätige“).
 

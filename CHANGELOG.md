@@ -260,6 +260,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 - #976 (2026-12-29, GitHub-Workflows): Die Doku-Prüfung nach dem Merge legt ohne verwertbare Antwort des Modells kein Ticket mehr an. Der Lauf wird stattdessen rot.
 - fix(ci): Changelog-Sammler versucht es bei neuem Branch-Stand erneut (#962)
 - fix(ci): /oc run wiederholt die Läufe des geprüften Commits (#916) (#960)
+- #233 (2026-12-30, nur Quelltext/Doku; nicht deployt): Seite „Kampagnen“ trennt auf jeder Karte gemessene Zahlen (Gesprächsminuten, Kosten Leads) von gerechneten (Kosten Anrufe, Kosten je Lead). Ohne Anruf mit Dauer steht ein Strich statt „0,00 $“. Keine zusätzliche Airtable-Anfrage.
 - #878, Nachtrag (2026-12-29, GitHub-Workflows): Lange PR-Beschreibungen brechen die OpenCode-Reviews nicht mehr ab; der Text ist in beiden Reviews begrenzt und als Zitat abgegrenzt.
 - #890 (2026-12-29, nur Quelltext; nicht in n8n übernommen): Auch „Agent-Tools“ und „Zahlung“ wiederholen nach einem kurzen Airtable-Fehler bis zu dreimal, bei Stripe nur Abfragen. Ein neues Angebot anlegen und alles Schreiben bei Stripe läuft nie von selbst doppelt.
 - OpenCode-Abläufe (2026-12-29, GitHub-Workflows): Scheitert OpenCode, steht der Grund jetzt im Protokoll, bei `/oc` auch in der Antwort. Bisher endete der Schritt ohne Meldung, weil GitHub ihn mit `bash -e` startet.
