@@ -130,7 +130,7 @@ Untersucht am 2026-12-30 an Quelltext, gespeicherten Zählungen und der Doku von
 | Schreibweise der Quelle | Nein. Gesendet werden `stepstone.de` und `stellenanzeigen.de` in `url_domain_or`. Laut [Doku](https://theirstack.com/en/docs/guides/how-to-find-jobs-by-source) ist das der richtige Filter; er prüft beide gespeicherten Links und schließt Unterdomains ein |
 | Zeitraum | Nein. Auch 60 bis 180 Tage ergeben 0 |
 | Unser Abgleich mit gespeicherten Anzeigen | Nein. Bei der ersten Zählung war noch keine Anzeige aus TheirStack gespeichert |
-| Dubletten bei TheirStack | Der Mechanismus ist belegt, die Menge nicht. Jede Stelle wird einmal gespeichert, so wie sie zuerst gefunden wurde ([Doku](https://theirstack.com/en/docs/data/job/sources)). Eine zuerst bei Indeed gefundene Stelle zählt dann nicht für StepStone |
+| Dubletten bei TheirStack | Der Mechanismus ist belegt, die Menge nicht. Jede Stelle wird einmal gespeichert, so wie sie zuerst gefunden wurde ([Doku](https://theirstack.com/en/docs/data/job/sources)). Eine zuerst bei Indeed gefundene Stelle zählt nur dann für StepStone, wenn einer ihrer beiden gespeicherten Links dorthin zeigt |
 | Bestand bei TheirStack | Spricht dafür. Beide Portale fehlen in der Tabelle der größten Quellen für [Deutschland](https://theirstack.com/en/job-postings-data/germany) (Indeed 35,2 %). Der Text der Doku nennt StepStone trotzdem als wichtige Quelle, ohne Zahl |
 | Personaldienstleister, Branche, Beruf, Firmengröße, Telefon im Text | Für alle drei Portale gleich, Indeed liefert damit Tausende. Das erklärt weniger Treffer, kaum fast null. Ob ein Filter ein Portal stärker trifft, ist nicht gemessen |
 | Ausschluss von `linkedin.com` (ADR-0015) | Möglich, Menge unbekannt: Eine Anzeige fällt weg, wenn einer ihrer beiden Links dort liegt |
@@ -141,7 +141,12 @@ Untersucht am 2026-12-30 an Quelltext, gespeicherten Zählungen und der Doku von
 2. Oder zwei Zählungen über die API, je Portal eine: 1 Credit je Zählung mit Treffer, 0 ohne Treffer, zusammen höchstens 2 Credits. Braucht „bestätige“.
 3. Sind es auch dort fast keine, liegt es am Bestand. Sind es viele, die Filter einzeln zuschalten und den Verursacher suchen.
 
-**Folge für den Abruf:** Ein leeres Portal kostet nichts, bekommt aber zuerst ein Drittel vom `Limit Anzeigen je Lauf`. Das freie Drittel geht an Kampagne 2, nicht an Indeed in Kampagne 1 (`umlegen_an_kampagnen` in [`theirstack.json`](../../n8n/workflows/config/theirstack.json)). Mit den Zahlen vom 2026-12-24 (Indeed 2.100 und 3.987) liest Kampagne 1 so 46 von 134 Anzeigen. Steht in ihrer Lead-Regel unter `Quellen` nur `indeed`, wären es 125 (nachgerechnet mit `theirstack-core.js`). Ob das geändert wird, entscheidet Denis.
+**Folge für den Abruf:** Ein leeres Portal kostet nichts, bekommt aber zuerst ein Drittel vom `Limit Anzeigen je Lauf`. Das freie Drittel geht an Kampagne 2, nicht an Indeed in Kampagne 1 (`umlegen_an_kampagnen` in [`theirstack.json`](../../n8n/workflows/config/theirstack.json)). Mit den Zahlen vom 2026-12-24 (Indeed 2.100 und 3.987) liest Kampagne 1 so 46 von 134 Anzeigen. Steht in ihrer Lead-Regel unter `Quellen` nur `indeed`, wären es 125 (nachgerechnet mit `theirstack-core.js`). Das hat zwei Folgen:
+
+- **Kosten:** Kampagne 2 fällt dann von 125 auf 76 Anzeigen, und ein Lauf mit beiden Kampagnen kostet rund 203 statt 174 Credits (gerechnet mit den Limits 134 und 67).
+- **Zuordnung:** `Quellen` bestimmt auch, welche Firmen zur Kampagne passen (`ruleFits` in `lead-core.js`). Firmen, deren Online-Anzeigen nur von StepStone oder stellenanzeigen.de stammen, passen dann nicht mehr zu dieser Regel, auch wenn Apify sie geliefert hat.
+
+Ob das geändert wird, entscheidet Denis.
 
 ## 2. Wer darf was
 
