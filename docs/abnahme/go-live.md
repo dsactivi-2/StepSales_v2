@@ -93,7 +93,7 @@ Stand: 2026-12-30 (mit Code, Tickets und Live-Status #806 abgeglichen: T1, T2, T
 
 | Nr. | Punkt | Status | Geprüft von, Datum | Beleg |
 | --- | --- | --- | --- | --- |
-| R1 | Aufzeichnung: Zugriff, Frist, Ansage im Dialer | entschieden (Zugriff, Frist, Ansage vor dem Gespräch). **Offen vor dem ersten echten Anruf:** Beleg, dass die Ansage aus- und eingehend wirklich läuft (Hörprobe), und die Antwort der Agentin auf Nachfrage: Sie nennt nur „schriftlich mitprotokolliert“, aufgezeichnet wird auch der Ton. Langfuse bleibt unverändert, ohne belegte Löschfrist | Denis, 2026-12-17, 2026-12-21 und 2026-12-30 | #4, #504, #505 |
+| R1 | Aufzeichnung: Zugriff, Frist, Ansage im Dialer | entschieden (Zugriff, Frist, Ansage vor dem Gespräch). **Offen vor dem ersten echten Anruf:** Beleg, dass die Ansage aus- und eingehend wirklich läuft (Hörprobe), und ein Agent-Deploy: Die laufende Version sagt auf Nachfrage noch „schriftlich mitprotokolliert“, der neue Satz nennt auch die Aufnahme (Wortlaut freigegeben, 2026-12-30). Langfuse bleibt unverändert, ohne belegte Löschfrist | Denis, 2026-12-17, 2026-12-21 und 2026-12-30 | #4, #504, #505 |
 | R2 | Löschfrist für Leads ohne Kauf: 6 Monate, aktiv | erledigt | Claude (Airtable gelesen), 2026-12-24 | #466, #640 Punkt 9 |
 | R3 | Hinweis, dass eine KI spricht, in der Eröffnung | erledigt | Test im Repo | AGENTS.md §5 |
 | R4 | „Nicht mehr anrufen“ sperrt den Lead dauerhaft | erledigt im Quelltext | Tests im Repo | #640 Punkt 7, #532 |
