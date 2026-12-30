@@ -117,7 +117,7 @@ Nur gelesene Werte, mit Quelle. Nichts raten. Was im Code steht, ist eine Vorein
 | Agent Observability | laut Denis eingeschaltet (2026-12-02), nicht im Repo prüfbar | Angabe Denis |
 | Label `coach:todo` | angelegt am 2026-12-02 | GitHub |
 | Sammel-Issue Phase 1 | #112 (geschlossen am 2026-12-23) | GitHub |
-| Deployte Version | Deploy vom 2026-12-29 von `main` `4106d0f`: gptlive `LP9BRjJhxnQn`, inbound `6TTRpWNMtamM`. Der jeweils aktuelle Stand steht in der Quelle | `docs/runbooks/deploy.md`, „Stand“ |
+| Deployte Version | Deploy vom 2026-12-30 von `main` `ac08fe43`: gptlive `us4doWxC5Nb6`, inbound `egc2inEjdsGh`. Der jeweils aktuelle Stand steht in der Quelle | `docs/runbooks/deploy.md`, „Stand“ |
 | Name des Tester-Projekts | „StepSales Terster“ (Schreibweise wie gemeldet), laut Screenshot von Denis vom 2026-12-03; von Claude nicht nachgeprüft | #112, Akzeptanzkriterien |
 | Deployte Stimme | offen | – |
 

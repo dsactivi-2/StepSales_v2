@@ -2,7 +2,7 @@
 
 Eigener produktiver LiveKit-Agent für eingehende Anrufe. Gleicher Code wie Outbound (`agent/`), Rolle über `STEPSALES_ROLE=inbound`. Modell GPT-Live.
 
-**Stand 2026-12-30:** Zuletzt deployt am 2026-12-29 (`4106d0f`), weiter im Web-Test, GPT-Live direkt über OpenAI; Versionen: [`deploy.md`](deploy.md). Trunk, Dispatch-Regel und Nummer bestehen seit dem 2026-12-15 (#18, #9). Offen ist die Umstellung auf Telefonie: [`sip.md`](sip.md), Abschnitt 3. Die beiden folgenden Einträge sind Verlauf.
+**Stand 2026-12-30:** Zuletzt deployt am 2026-12-30 (`ac08fe43`), weiter im Web-Test, GPT-Live direkt über OpenAI; Versionen: [`deploy.md`](deploy.md). Trunk, Dispatch-Regel und Nummer bestehen seit dem 2026-12-15 (#18, #9). Offen ist die Umstellung auf Telefonie: [`sip.md`](sip.md), Abschnitt 3. Die beiden folgenden Einträge sind Verlauf.
 
 **Stand 2026-12-02:** Deployt im Web-Test-Modus als `CA_ML4PuQ6Ybaw6` (Config `agent/livekit.inbound.toml`, Version `bz9dEz884PzL`), Secrets `STEPSALES_VARIANT=gptlive`, `STEPSALES_ROLE=inbound`, `STEPSALES_WEB_TEST=true`, `STEPSALES_TEST_CALLS_ONLY=true`; Modell über LiveKit Inference, bis der eigene OpenAI-Key eingetragen ist. Echte Anrufe erst nach SIP-Inbound-Trunk und Nummer (#18, #9).
 

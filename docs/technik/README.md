@@ -52,7 +52,7 @@ Dieselbe Sache kann in drei Zuständen vorliegen. Wer das verwechselt, zieht fal
 | **In n8n übernommen** (Workflow gespeichert, aktiv oder inaktiv) | n8n selbst; Protokoll in [`n8n/workflows/README.md`](../../n8n/workflows/README.md) |
 | **Deployt auf LiveKit Cloud** | LiveKit selbst; Protokoll in [`docs/runbooks/deploy.md`](../runbooks/deploy.md) |
 
-Der Quelltext kann weiter sein als n8n und LiveKit. Zuletzt übernommen am 2026-12-29 (n8n und beide Agents, `main` `4106d0f`). Der Kampagnen-Teil ([06 Kampagnen](06-kampagnen.md)) ist in n8n: Dispatcher, „Agent-Tools“, „Inbound“, „Mail senden“ und „Tagesbericht“ sind aktiv, „Leads aus Firmen“ und „Follow-up-Sequenz“ inaktiv; der Kampagnen-Import (#245) ist aktiv seit 2026-12-25, bisher nur mit Testdaten gelaufen. Beide Agents sind mit dem Kampagnen-Teil deployt, im Web-Test. Der jeweils aktuelle Stand steht in der [README der Workflows](../../n8n/workflows/README.md) und in [`docs/runbooks/deploy.md`](../runbooks/deploy.md).
+Der Quelltext kann weiter sein als n8n und LiveKit. Zuletzt übernommen: n8n am 2026-12-29 (`main` `4106d0f`), beide Agents am 2026-12-30 (`main` `ac08fe43`). Der Kampagnen-Teil ([06 Kampagnen](06-kampagnen.md)) ist in n8n: Dispatcher, „Agent-Tools“, „Inbound“, „Mail senden“ und „Tagesbericht“ sind aktiv, „Leads aus Firmen“ und „Follow-up-Sequenz“ inaktiv; der Kampagnen-Import (#245) ist aktiv seit 2026-12-25, bisher nur mit Testdaten gelaufen. Beide Agents sind mit dem Kampagnen-Teil deployt, im Web-Test. Der jeweils aktuelle Stand steht in der [README der Workflows](../../n8n/workflows/README.md) und in [`docs/runbooks/deploy.md`](../runbooks/deploy.md).
 
 ## Ältere Dateien
 

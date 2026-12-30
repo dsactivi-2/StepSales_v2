@@ -137,7 +137,7 @@ Der Lauf enthält alle 103 Testdateien in einem Durchgang; die 12 Deselections s
 
 ## 5. Restrisiken und nächste Schritte
 
-1. Die Änderungen sind als Quelltext/Doku verifiziert und nicht deployt (Stand des Berichts; beide Agents sind seit dem 2026-12-29 mit `main` `4106d0f` deployt, darin #967). Vor einem Piloten gelten die vorhandenen Freigaben und Pflichttests aus `AGENTS.md` und `docs/testing/CHANGE-RULES.md`; maßgeblich sind die CI-Ergebnisse auf dem finalen Delivery-Commit.
+1. Die Änderungen sind als Quelltext/Doku verifiziert und nicht deployt (Stand des Berichts; #967 ist seit dem 2026-12-30 mit `main` `ac08fe43` an beiden Agents deployt). Vor einem Piloten gelten die vorhandenen Freigaben und Pflichttests aus `AGENTS.md` und `docs/testing/CHANGE-RULES.md`; maßgeblich sind die CI-Ergebnisse auf dem finalen Delivery-Commit.
 2. Dashboard und Website sind auf `188d6e0` und `69e8e97` verifiziert; vor einer späteren Änderung an diesen Bereichen sind ihre Checks erneut auszuführen.
 3. Die ursprüngliche Migrationsaufgabe mit `docs/migration-inventar.md` und der Graphify-Datenübernahme ist durch diesen Bericht **nicht** erledigt und darf nicht als abgeschlossen dargestellt werden.
 4. Als nächster technischer Schritt eignet sich ein weiterer reproduzierter Befund aus den verbleibenden ungetesteten Zweigen; reine Coverage-Erhöhung ohne Fehlverhalten ist kein Fix.
