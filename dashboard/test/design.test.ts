@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
+import { handle } from '../src/index.ts';
+import { makeEnv, makeKeys } from './helpers.ts';
+
 await import('../public/i18n.js');
 const I18N = (globalThis as any).STEPSALES_I18N as Record<string, Record<string, string>>;
 const read = (name: string) => readFileSync(new URL(`../public/${name}`, import.meta.url), 'utf8');
@@ -157,7 +160,7 @@ test('Farben aus CI-Desings: Schrift hat hell und dunkel mindestens 4,5:1', () =
   }
 });
 
-test('Schriften liegen samt Lizenz im Projekt, und der Server erlaubt sie', () => {
+test('Schriften liegen samt Lizenz im Projekt, und der Server erlaubt sie', async () => {
   const css = read('styles.css');
   const fonts = [...css.matchAll(/url\("(\/fonts\/[a-z-]+)\.woff2"\)/g)].map((m) => m[1]);
   assert.equal(fonts.length, 3);
@@ -165,7 +168,16 @@ test('Schriften liegen samt Lizenz im Projekt, und der Server erlaubt sie', () =
     assert.equal(readFileSync(new URL(`../public${font}.woff2`, import.meta.url)).subarray(0, 4).toString(), 'wOF2');
     assert.match(read(`${font.slice(1)}-LICENSE.txt`), /SIL OPEN FONT LICENSE/i);
   }
-  assert.ok(readFileSync(new URL('../src/index.ts', import.meta.url), 'utf8').includes("font-src 'self'"));
+  const keys = await makeKeys();
+  const page = await handle(new Request('https://dashboard.example.com/', { headers: { 'Cf-Access-Jwt-Assertion': await keys.sign() } }), makeEnv().env, { keyResolver: keys.resolver });
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('Content-Security-Policy') ?? '', /; font-src 'self';/);
   // Diese Schriften haben kein č, ć, đ, š, ž.
   assert.match(css, /:root:lang\(bs\) \{\s*--font: system-ui/);
+});
+
+test('Hauptaktion reagiert auf die Maus, Icons erscheinen auch in Browsern ohne „mask“', () => {
+  const css = read('styles.css');
+  assert.match(css, /\.need:first-child \.button:hover \{ background:/);
+  assert.match(css, /-webkit-mask: var\(--icon\)[^;]*;\s*mask: var\(--icon\)/);
 });
