@@ -6,6 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 
 ### Added
 - #895 (2026-12-30, live, Freigabe Denis): Dashboard von `main` `93189e9f` deployt, Version `e94069fe-64ee-405c-a52d-88c3d51cc5b9`.
+- #847, #830, #835 (2026-12-30, nur Quelltext/Doku; nicht deployt, nicht eingerichtet): Live-Status, `/mcp` und der Ingenieur-Agent können sich ohne Cloudflare Access ausweisen, mit einem eigenen, einzeln sperrbaren Schlüssel je Agent (`AGENT_KEYS`, im Worker nur als Hash). Ohne das Secret bleibt alles wie bisher. Runbook „Cloudflare Access ablösen“ mit Reihenfolge, Prüfung je System und Rückweg; Nachtrag zu ADR-0045 vorgeschlagen.
 - #794 (2026-12-30): Der Live-Status liest auch LiveKit und Stripe und prüft alle vier Systeme (`dashboard/scripts/live_pruefung.py`). Ein Fehler macht den Lauf rot. LiveKit und Stripe brauchen dafür noch einen Dashboard-Deploy.
 - #897 (2026-12-30, nur Doku): Vertrag zur Auftragsverarbeitung mit OpenAI laut Denis abgeschlossen, Abnahmepunkt R10 erledigt.
 - #806, #851 (2026-12-30): Der Auto-Scanner startet OpenCode nicht mehr für „Live-Status“ und „Dependency Dashboard“.

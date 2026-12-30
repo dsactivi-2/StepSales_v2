@@ -17,7 +17,11 @@ const MAX_PATCH = 200_000;
 /** Fehler mit festem, öffentlich unbedenklichem Text. */
 class RunError extends Error {}
 
-const access = (env) => ({ 'CF-Access-Client-Id': env.ACCESS_CLIENT_ID, 'CF-Access-Client-Secret': env.ACCESS_CLIENT_SECRET });
+// Service-Token von Cloudflare Access, eigener Schlüssel (AGENT_KEYS, #847) oder beides, solange Access davor steht.
+const access = (env) => ({
+  ...(env.ACCESS_CLIENT_ID && { 'CF-Access-Client-Id': env.ACCESS_CLIENT_ID, 'CF-Access-Client-Secret': env.ACCESS_CLIENT_SECRET }),
+  ...(env.AGENT_KEY && { Authorization: `Bearer ${env.AGENT_KEY}` }),
+});
 const orderId = (env) => {
   const id = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8')).inputs?.auftrag;
   if (typeof id !== 'string' || !ORDER_ID.test(id)) throw new RunError('Ungültiger Auftrag.');

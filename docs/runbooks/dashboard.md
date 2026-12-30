@@ -797,7 +797,67 @@ Deployt am 2026-12-30, **nicht eingerichtet**. Unter `/mcp` lesen Agenten Status
 | 429 | Mehr als 60 Anfragen in einer Minute; der Agent soll seltener fragen, die Daten ändern sich höchstens alle 15 Minuten |
 | Antwort mit `error`, zum Beispiel `rate_limit` oder `auth` | Airtable nicht lesbar; „Störungen“ |
 
-**Rücknahme:** `npx wrangler secret delete AGENT_CLIENT_IDS`; `/mcp` ist sofort zu.
+**Rücknahme:** `npx wrangler secret delete AGENT_CLIENT_IDS`; der Weg über Access ist sofort zu. Sind eigene Schlüssel gesetzt (#847), auch deren Einträge aus `AGENT_KEYS` nehmen.
+
+## Cloudflare Access ablösen (Issue #847)
+
+**Nichts davon ist ausgeführt.** Der Zugang mit eigenen Schlüsseln ist vorgeschlagen ([ADR-0045](../adr/0045-eigener-login-mit-workos.md), Nachtrag) und nicht deployt. Jeder Schritt am echten System macht nur der Owner oder braucht sein eigenes „bestätige“.
+
+**Vorher erledigt sein muss:** Nachtrag zu ADR-0045 entschieden; Vertrag zur Auftragsverarbeitung mit WorkOS; „Eigene Anmeldung mit WorkOS“ in Produktion eingerichtet und hinter Access kontrolliert; #831, #832, #834 und #845 abgenommen. Kein Umschalten, während gewählt wird: `dial_enabled` steht auf `false`.
+
+### Reihenfolge
+
+Bis einschließlich Schritt 5 steht Access davor. Jeder Schritt ist einzeln rücknehmbar.
+
+1. **Deploy** wie unter „Neue Version“, ohne neue Secrets. Kontrolle: Anmeldung und Workflow **Live-Status** wie bisher. Die Versionsnummer für den Rückweg notieren.
+2. **Schlüssel anlegen**, je Agent einen (`live-status`, `opencode`, `claude`). Der Schlüssel geht direkt an sein Ziel, der Hash in die Liste:
+
+   ```bash
+   key="$(openssl rand -hex 32)"
+   printf %s "$key" | gh secret set VC_STATUS_KEY -R dsactivi-2/StepSales_v2   # für opencode: VC_AGENT_KEY
+   printf %s "$key" | shasum -a 256 | cut -d' ' -f1                           # Hash für die Liste
+   unset key
+   ```
+
+   Den Schlüssel für `claude` statt an GitHub in den Schlüsselspeicher dieses Agenten geben. Danach die ganze Liste setzen: `npx wrangler secret put AGENT_KEYS`, Wert `live-status=<Hash>,opencode=<Hash>,claude=<Hash>` ohne Komma am Ende. Cloudflare zeigt den Wert später nicht mehr an; die Liste (Namen und Hashes) im Passwortspeicher aufheben, sonst braucht das Sperren eines Agenten neue Schlüssel für alle.
+3. **Schlüssel hinter Access prüfen.** Die Clients senden jetzt beides: Service-Token für Access und Schlüssel für den Worker. Der Worker entscheidet dann nur nach dem Schlüssel; ein grüner Lauf belegt also den neuen Weg. Prüfung je System: Zeilen „Live-Status“, „MCP“ und „Ingenieur-Agent“ unten.
+4. **Anmeldung hinter Access prüfen:** Zeilen „Personen“, „Person sperren“ und „Schreibwege“ unten. Beide Personen haben sich mindestens einmal ganz neu angemeldet (Passwort oder Passkey, zweiter Faktor).
+5. **Rückweg üben, solange Access davor steht:** `npx wrangler secret delete LOGIN_PROVIDER`, Anmeldung nur über Access klappt; dann wieder setzen und Schritt 4 kurz wiederholen.
+6. **Access öffnen, nicht löschen:** Zero Trust → Access controls → Applications → Anwendung für `vc.activi.io` → neue Policy mit Aktion **Bypass**, Include **Everyone**. Cloudflare wertet Bypass vor den Allow-Regeln aus ([Doku](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/), gelesen am 2026-12-30). Die übrigen Policies und die Anwendung bleiben, damit der Rückweg ein einziger Schritt ist und `POLICY_AUD` gültig bleibt.
+7. **Sofort danach alle Zeilen unten prüfen**, zuerst „Ohne Anmeldung“. Stimmt eine nicht: Rückweg.
+8. **Rückweg einmal echt üben:** Bypass-Policy entfernen, im privaten Fenster erscheint wieder die Access-Anmeldung, **Live-Status** bleibt grün. Danach Schritt 6 und 7 wiederholen.
+9. **Aufräumen, erst nach einer Beobachtungszeit, die der Owner festlegt:** Access-Anwendung löschen, denn Cloudflare rät von Bypass als Dauerlösung ab. Dann die Service-Tokens, die GitHub-Secrets `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`, `VC_ACCESS_CLIENT_ID`, `VC_ACCESS_CLIENT_SECRET` und die Worker-Secrets `STATUS_CLIENT_ID` und `AGENT_CLIENT_IDS` löschen. `TEAM_DOMAIN` und `POLICY_AUD` bleiben: `wrangler.jsonc` verlangt sie beim Deploy. Ab hier ist der Rückweg länger (unten).
+
+### Prüfung je System
+
+| System | Prüfung | Erwartet |
+| --- | --- | --- |
+| Ohne Anmeldung (nach Schritt 6) | `curl -s -o /dev/null -w '%{http_code}\n'` auf `https://vc.activi.io/`, `/app.js`, `/api/summary`, `/api/status`, `/mcp` | überall 403; in den Workers-Logs `access_denied`. Eine 200 ist ein Abbruchgrund |
+| Personen | privates Fenster, `https://vc.activi.io` | AuthKit mit zweitem Faktor, dann die Übersicht; „Abmelden“ führt auf „Du bist abgemeldet“, „Anmelden“ fragt wieder nach dem zweiten Faktor |
+| Person sperren | Testperson aus `ALLOWED_EMAILS` nehmen; danach getrennt: ihre Sitzung in WorkOS beenden | 403 mit der nächsten Anfrage; bei WorkOS nach spätestens rund fünf Minuten |
+| Schreibwege | angemeldet eine harmlose Änderung in Voice Control; danach `POST` auf `/api/control` mit fremdem `Origin` | Änderung klappt und steht im Fehler-Log; fremder Ursprung: 403 `bad_origin` |
+| Live-Status | `gh workflow run live-status.yml` | Lauf grün, neuer Stand im Issue „Live-Status“ |
+| MCP | je Agent Werkzeug `status` aufrufen; danach einen Eintrag aus `AGENT_KEYS` nehmen | Antwort ohne Namen und Nummern, `mcp_access` mit dem Namen des Agenten; der entfernte bekommt 403 `agent_key_not_allowed`, die anderen laufen weiter. Danach die volle Liste wieder setzen |
+| Ingenieur-Agent (nur wenn eingerichtet) | Testzeile im `Fehler-Log` wie im Abschnitt „Ingenieur-Agent OpenCode“ | Lauf bucht den Auftrag, Diagnose steht an der Zeile |
+| Wächter | Workers-Logs, Zeitplan alle 5 Minuten | läuft weiter; er geht nicht über Access |
+
+### Rückweg
+
+| Lage | Schritt |
+| --- | --- |
+| Schritte 1 bis 5 | betroffenes Secret löschen (`AGENT_KEYS` oder `LOGIN_PROVIDER`). Bei `AGENT_KEYS` auch die GitHub-Secrets `VC_STATUS_KEY` und `VC_AGENT_KEY` |
+| Schritte 6 bis 8, Anwendung noch da | **1.** Bypass-Policy entfernen, Access steht sofort wieder davor. **2.** Nur wenn die eigene Anmeldung das Problem ist: `npx wrangler secret delete LOGIN_PROVIDER`. Umgekehrt bliebe das Dashboard bis Schritt 1 für alle zu, offen wäre es nie |
+| Nach Schritt 9 | Access-Anwendung, E-Mail-Policy und Service-Tokens neu anlegen („Cloudflare Access einrichten“). Die neue Anwendung hat ein neues AUD-Tag: `POLICY_AUD` neu setzen, ebenso `STATUS_CLIENT_ID`, `AGENT_CLIENT_IDS` und die GitHub-Secrets. Erst dann `LOGIN_PROVIDER` löschen |
+| Schlüssel bekannt geworden | Eintrag aus `AGENT_KEYS` entfernen (wirkt, sobald das Secret gesetzt ist), neuen Schlüssel nach Schritt 2 anlegen |
+| Fehler im neuen Code | `npx wrangler rollback <Version vor Schritt 1>`, Grenzen unter „Rollback“. Vorher Access wieder davor: Der alte Stand kennt `AGENT_KEYS` nicht |
+
+Ist das Dashboard zu, laufen Anrufe, n8n und Airtable weiter; Wählen ausschalten geht dann direkt in Airtable (`Config`, `dial_enabled`).
+
+| Beobachtung | Vorgehen |
+| --- | --- |
+| 503, im Log `agent_keys_invalid` | Liste fehlerhaft: Hash nicht 64 kleine Hex-Zeichen, Komma am Ende, doppelter Name oder doppelter Hash |
+| 403, im Log `agent_key_not_allowed` | Schlüssel nicht in der Liste (gesperrt, vertauscht, zu kurz) oder falsche Adresse: `live-status` gilt nur auf `/api/status`, die anderen nur auf `/mcp` |
+| Schlüssel gesendet, im Log aber `token_missing`, `email_missing` oder `login_required` | `AGENT_KEYS` ist nicht gesetzt |
 
 ## Störungen
 
