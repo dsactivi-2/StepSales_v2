@@ -84,6 +84,8 @@ Die Szenarien stehen in [`docs/testing/SCENARIOS.md`](../testing/SCENARIOS.md), 
 
 Die Kampagne wechselt erst auf `Aktiv`, wenn jeder Punkt erfüllt ist. Für das Fortsetzen nach `Pausiert` gilt dieselbe Liste.
 
+**Ausnahme für Kampagne 1** (Denis, 2026-12-29, #902): Freigabe ohne die Pflichttests, die Punkte 1 bis 3 entfallen dort. Der Tagesbericht meldet dann „Aktiv ohne Testlauf“. „bestätige“ (Punkt 6) bleibt nötig.
+
 1. Die Pflichttests aus Abschnitt 3 sind gelaufen, je dreimal, mit genau der `Version` des Leitfadens und den Textversionen, die aktiv werden sollen.
 2. Der Coach hat jeden der drei Läufe je Pflichtszenario am Transkript als bestanden bewertet. Die Testläufe liegen unter `docs/testing/runs/`, das Ergebnis steht in [`docs/testing/CHANGELOG.md`](../testing/CHANGELOG.md).
 3. Kein Basis-Szenario ist schlechter als beim letzten Stand.

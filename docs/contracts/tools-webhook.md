@@ -157,7 +157,7 @@ Entscheidung Denis (2026-12-15, [ADR-0038](../adr/0038-wissensdatenbank-kanaele.
 - Eine Aussage gilt nur für die Kanäle, mit denen sie verknüpft ist.
 - `Quelle URL`, `Gelesen am` und `Notiz` verlassen n8n nicht.
 - Ist die Tabelle nicht lesbar (Node „Channels: find statements“, `onError: continueRegularOutput`), kommen die Kanäle ohne Aussagen; das Tool schlägt deshalb nicht fehl.
-- Die Regel, wie die Agentin eine Aussage sagt („laut …“, keine Zahl ohne Eintrag), ist Prompting und noch nicht im Prompt (Schritt E, Denis).
+- Die Regel, wie die Agentin eine Aussage sagt („laut …“, keine Zahl ohne Eintrag), steht im Basis-Prompt (`agent/src/stepsales_agent/prompts.py`): nur aus `aussagen` und nur mit „laut“ und dem Namen der Quelle.
 
 ## Berufsfeld und Empfehlungsregeln in `kanaele_empfehlen` (ADR-0038, Schritt C)
 

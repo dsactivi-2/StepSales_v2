@@ -20,7 +20,7 @@ StepSales ist eine Marke der Step2Job GmbH. Wir bieten Firmen in Deutschland an,
 | Was wir speichern | Firma, Name und Rolle der Kontaktperson, Telefon, E-Mail, Text der Anzeige, der ganze Datensatz des Lieferanten zur Anzeige, Ergebnis der Gespräche |
 | Wann wir anrufen | Vorgesehen: bis 30 Tage nach dem Abruf der Anzeige, längstens bis sie 180 Tage alt ist. Wird niemand erreicht: bis zu 12 Versuche in drei Wochen ([ADR-0016](../adr/0016-wiederwahl-bei-nichterreichen.md)) |
 | Wie wir informieren | Seite `stepsales.net/datenschutz-kontakte` (Text nicht fachlich geprüft); in Mails ist ein Hinweis geplant. Am Telefon nur auf Nachfrage ([ADR-0027](../adr/0027-information-nach-art-14.md)) |
-| Wie lange wir speichern | Kontaktdaten 6 Monate nach dem letzten Kontakt; ohne Kontakt zählt der Tag, an dem der Lead angelegt wurde ([ADR-0026](../adr/0026-loeschfrist-leads-ueber-config.md)). Für den Text der Anzeige samt Kontaktdaten darin und die Telefonnummern der Firma gibt es noch keine Frist (#153) |
+| Wie lange wir speichern | Kontaktdaten 6 Monate nach dem letzten Kontakt; ohne Kontakt zählt der Tag, an dem der Lead angelegt wurde ([ADR-0026](../adr/0026-loeschfrist-leads-ueber-config.md)). Für den Text der Anzeige samt Kontaktdaten darin und die Telefonnummern der Firma sind ebenfalls 6 Monate entschieden (Denis, 2026-12-29; Käufer und gesperrte Nummern ausgenommen), die Löschung ist noch nicht eingeschaltet (#153) |
 | Wenn jemand das nicht möchte | „Nicht mehr anrufen“ sperrt den Kontakt sofort und dauerhaft |
 
 ## Fragen

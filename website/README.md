@@ -2,7 +2,7 @@
 
 Kurze Visitenkarte für StepSales, eine Marke der Step2Job GmbH. Statische Dateien in `public/`: kein Build, keine Cookies, nichts von fremden Servern. Skripte gibt es nur auf der Startseite (Bewegung) und auf `/angaben` (Formular). `worker.js` läuft nur für `/angaben/api` und für Adressen ohne Datei (404).
 
-**Stand 2026-12-25: veröffentlicht** unter `https://stepsales.net` und `https://www.stepsales.net`. Die Rechtstexte sind Entwürfe von Claude, keine Rechtsberatung; die Freigabe durch Denis und die fachliche Prüfung stehen aus. Jeder weitere Deploy braucht ein „bestätige“.
+**Stand 2026-12-25: veröffentlicht** unter `https://stepsales.net` und `https://www.stepsales.net`. Die Rechtstexte sind Entwürfe von Claude, keine Rechtsberatung; Denis hat die Datenschutzseite am 2026-12-30 freigegeben, seitdem ist die berichtigte Fassung online (Version `8a2c2b34-d444-4c33-ac46-a9f48f64ef57`, dazu `/angaben` mit ausgeschaltetem Formular). Die fachliche Prüfung steht aus. Jeder weitere Deploy braucht ein „bestätige“.
 
 ## Deploy-Verlauf
 
@@ -11,6 +11,7 @@ Kurze Visitenkarte für StepSales, eine Marke der Step2Job GmbH. Statische Datei
 | 2026-12-25, etwa 17:00 Uhr | `main` `ae04491` | `bfb236a2-624e-4fbf-b18b-75a821d67ed3` | `wrangler deploy` 4.173.1 von Claude in der Sitzung von Adel; „bestätige“ Adel im Chat. Erster Deploy, keine Rücknahme-Version; Rückweg ist `wrangler delete` |
 | 2026-12-28, etwa 10:15 Uhr | `main` `e35ccf3` (Website-Stand aus PR 824, `ca6fed7`) | `cdf6d154-54db-46cf-a1f1-ba644917d052` | `wrangler deploy` von Claude in der Sitzung von Adel; „bestätige“ Adel im Chat (2026-12-25, für PR 824). Neue Startseite nach der Vorlage von Adel. Rückweg: `wrangler rollback bfb236a2-624e-4fbf-b18b-75a821d67ed3` |
 | 2026-12-28, etwa 10:50 Uhr | `main` `48c3cbd` (PR 864) | `6010f813-234e-4870-a791-a75ab1499457` | `wrangler deploy` von Claude in der Sitzung von Adel; „bestätige“ Adel im Chat. Nur `app.js` geändert: Seite bleibt sichtbar, wenn die Bewegung nicht startet. Danach geprüft: Seiten 200, unbekannte Adresse 404, `app.js` gleich dem Stand in `main`, Bewegung läuft, Konsole leer, keine Cookies. Rückweg: `wrangler rollback cdf6d154-54db-46cf-a1f1-ba644917d052` |
+| 2026-12-30, etwa 01:03 Uhr | `main` `ecab67f0` | `8a2c2b34-d444-4c33-ac46-a9f48f64ef57` | `wrangler deploy` von Claude; Freigabe Denis im Chat. Berichtigte Datenschutzseite (#903) und `/angaben` mit ausgeschaltetem Formular (#180). Danach geprüft: alle fünf Seiten gleich dem Stand in `main`, Formular-Eingang antwortet 503 „aus“, MX und SPF unverändert. Nicht geprüft: Testmail. Rückweg: `wrangler rollback 6010f813-234e-4870-a791-a75ab1499457` |
 
 Nach dem Deploy geprüft (2026-12-25): alle vier Seiten, Logo und Skripte liefern 200, eine unbekannte Adresse 404; CSP-Kopfzeile gesetzt; kein `Set-Cookie`, im Browser weder Cookies noch `localStorage`; MX (`smtp.google.com`) und SPF unverändert. Nicht geprüft: Testmail an `info@stepsales.net`, Safari und Firefox.
 
@@ -39,7 +40,7 @@ Entscheidungen Denis (Seite „StepSales odluke“, 2026-12-25): Visitenkarte mi
 
 ## Regeln
 
-- Außenauftritt: „StepSales, eine Marke der Step2Job GmbH“ (ADR-0017). TheirStack steht auf keiner Seite; `/datenschutz-kontakte` spricht von einem „Datenanbieter“ (Entscheidung Denis, 2026-12-29, #903, wie ADR-0030). Veröffentlicht ist bis zum nächsten Deploy noch die Fassung mit Namen.
+- Außenauftritt: „StepSales, eine Marke der Step2Job GmbH“ (ADR-0017). TheirStack steht auf keiner Seite; `/datenschutz-kontakte` spricht von einem „Datenanbieter“ (Entscheidung Denis, 2026-12-29, #903, wie ADR-0030). Seit dem 2026-12-30 ist auch die veröffentlichte Fassung ohne Namen.
 - Keine Preise, Zahlen, Kunden oder Bewertungen.
 - Die Frist „6 Monate“ auf `/datenschutz-kontakte` muss zu `Config.loeschfrist_nicht_kunde_monate` passen. Wer den Wert ändert, ändert am selben Tag die Seite und den Entwurf in `docs/compliance/`.
 - Jede Textänderung läuft über einen PR und braucht die Freigabe von Denis.
@@ -61,8 +62,8 @@ Der Test prüft: keine Platzhalter, TheirStack auf keiner Seite, alle internen L
 4. Danach prüfen: alle vier Seiten ohne Anmeldung erreichbar, Testmail an `info@stepsales.net` kommt an.
 5. Rückweg: `npx wrangler delete --config website/wrangler.jsonc` entfernt die Seite und die beiden Einträge.
 
-## Offen vor dem Veröffentlichen
+## Offen nach dem Veröffentlichen
 
-- Denis gibt die Texte nach der Vorschau frei (#903). Auf `/datenschutz-kontakte` sind diese Stellen ein Entwurf ohne fachliche Prüfung: Rechtsgrundlage, Wortlaut zur Aufzeichnung, Empfänger und Übermittlung in Drittländer, Fristen (offene Fragen im Entwurf in `docs/compliance/`).
+- Auf `/datenschutz-kontakte` sind diese Stellen ein Entwurf ohne fachliche Prüfung: Rechtsgrundlage, Wortlaut zur Aufzeichnung, Empfänger und Übermittlung in Drittländer, Fristen (offene Fragen im Entwurf in `docs/compliance/`).
 - Telefonnummer und E-Mail-Adresse für den Datenschutz bestätigen (übernommen von step2job.com und aus der Mail-Signatur).
 - Impressum ohne USt-IdNr.: Die Step2Job GmbH hat eine Steuernummer geliefert, keine USt-IdNr. (Entscheidung 31 in `docs/PLAN.md`). Gibt es doch eine, muss sie ins Impressum (§ 5 DDG).
