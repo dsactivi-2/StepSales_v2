@@ -6,6 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 
 ### Added
 - #895 (2026-12-30, live, Freigabe Denis): Dashboard von `main` `93189e9f` deployt, Version `e94069fe-64ee-405c-a52d-88c3d51cc5b9`.
+- #238 (2026-12-30): Abnahmeliste mit Code, Tickets und Live-Status abgeglichen; `docs/runbooks/sip.md` beschreibt die Umstellung beider Agents auf Telefonie und das Öffnen für alle Nummern mit Secrets, Prüfung, Rückweg und Folgen. Nur Doku, nichts live geändert.
 - #794 (2026-12-30): Der Live-Status liest auch LiveKit und Stripe und prüft alle vier Systeme (`dashboard/scripts/live_pruefung.py`). Ein Fehler macht den Lauf rot. LiveKit und Stripe brauchen dafür noch einen Dashboard-Deploy.
 - #897 (2026-12-30, nur Doku): Vertrag zur Auftragsverarbeitung mit OpenAI laut Denis abgeschlossen, Abnahmepunkt R10 erledigt.
 - #806, #851 (2026-12-30): Der Auto-Scanner startet OpenCode nicht mehr für „Live-Status“ und „Dependency Dashboard“.
