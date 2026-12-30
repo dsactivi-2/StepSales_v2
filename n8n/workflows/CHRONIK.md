@@ -9,6 +9,16 @@ Frühere Abschnitte aus [`README.md`](README.md), am 2026-12-25 im Wortlaut hier
 
 **Früherer Kopf der README (Stand 2026-12-24):** Stand: 2026-12-24 (Agent-Tools, Tagesbericht, Dispatcher, Inbound und drei inaktive Workflows auf `c960d6b`) · Stand je Workflow in der Übersicht (aktiv: Agent-Tools, Alert, Dispatcher, Inbound, Löschfrist Leads, Mail senden, Tagesbericht, TheirStack-Eingang, Zahlung; dazu Fehler-Stopp als Error-Workflow) · Kampagnen-Aufbau ([ADR-0028](../../docs/adr/0028-kampagnen-modell.md)): Abschnitte „Quelltext weiter als n8n“ vom 2026-12-10 und „Grundbestand geladen“, Übernahme in #281 · Entscheidungen: [ADR-0011](../../docs/adr/0011-anrufablauf-und-dispatch-vertrag.md), [ADR-0012](../../docs/adr/0012-n8n-workflows-idempotenz-und-fail-closed.md)
 
+## Stand in n8n: „Fehler-Meldung“ als Error-Workflow von „Zahlung“ (2026-12-30, #895)
+
+Freigabe Adel im Chat, 2026-12-30 („bestätige“); Entscheidung Denis, 2026-12-29 ([ADR-0050](../../docs/adr/0050-fehler-meldung-statt-fehler-stopp.md)). Ausgeführt gegen 12:02 Uhr (Europe/Sarajevo).
+
+- **Angelegt und veröffentlicht:** „StepSales – Fehler-Meldung“ `sJ3WEDalrb7pDczu`, Version `8050efed-f613-45db-9521-8ddd78cf5f58`, aus `src/fehler-meldung.ts` (`main` `16d980bb`). n8n hatte wieder „Airtable – Lina Outbound“ zugewiesen; vor dem Veröffentlichen auf „StepSales Airtable“ umgestellt. Einstellungen wie „Fehler-Stopp“: Europe/Berlin, fehlerhafte Ausführungen speichern.
+- **Umgestellt:** „Zahlung“ `w3giwJuK4l2xNV4D`, Error-Workflow von „Fehler-Stopp“ `uXKc4PcGND3EImxI` auf „Fehler-Meldung“. Vorher und nachher verglichen: Nur diese Einstellung ist anders, die Version bleibt `f5ca1249-22f1-4a82-b8c4-e006878b8290`.
+- **Rückweg:** in den Einstellungen von „Zahlung“ wieder „Fehler-Stopp“ eintragen.
+- **Geprüft:** `validate_workflow` gültig, `compare_export.mjs` gleich, `dial_enabled` und `payment_enabled` = `false`, `test_mode` = `true` (Airtable, vor der Änderung gelesen).
+- **Nicht geprüft:** ein echter Abbruch von „Zahlung“, also Eintrag im `Fehler-Log`, Mail und Telegram.
+
 ## Stand in n8n: Übernahme von `main` `4106d0f` (2026-12-29)
 
 Freigabe Denis im Chat, 2026-12-29. Übertragen zwischen 13:20 und 13:50 Uhr (Europe/Berlin) mit `update_workflow`, danach zurückgelesen und mit `compare_export.mjs` verglichen. Bei den aktiven Workflows ist die neue Version veröffentlicht (`activeVersionId` gleich `versionId`, nachgelesen).
