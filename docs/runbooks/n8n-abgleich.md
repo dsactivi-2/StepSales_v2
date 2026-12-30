@@ -10,7 +10,7 @@ Stand: 2026-12-10 (#283). Belegt, ob ein Workflow in n8n dem Quelltext in `n8n/w
 
 ## Auslöser
 
-- Tägliche Prüfung: `versionId` oder `updatedAt` eines Workflows in n8n oder der letzte Commit seiner Quelldatei weicht von der Tabelle „Stand in n8n“ in [`n8n/workflows/README.md`](../../n8n/workflows/README.md) ab.
+- Tägliche Prüfung (`n8n-drift-check.yml`): `versionId` eines Workflows in n8n weicht von der Spalte „Version in n8n“ der Tabelle „Stand in n8n“ in [`n8n/workflows/README.md`](../../n8n/workflows/README.md) ab. Die README hält damit die Version fest, für die der Inhalt zuletzt mit `compare_export.mjs` verglichen wurde. Der Lauf liest in n8n nur `GET /api/v1/workflows` (Schlüssel mit `workflow:list`, #919); ein Lauf ohne Vergleich endet mit Fehler, nie grün. Abweichungen hält er in höchstens einem offenen Ticket fest.
 - Vor jeder Übernahme nach n8n (Ausgangsstand) und direkt danach (Ergebnis).
 - Vor dem Veröffentlichen oder Aktivieren eines Workflows.
 - Vor dem Archivieren: n8n gibt archivierte Workflows über die Lese-Werkzeuge nicht mehr heraus.
@@ -83,15 +83,16 @@ Nichts angleichen. Ein Ticket je Abweichung oder je zusammengehöriger Gruppe mi
 
 ## Tägliche Prüfung, kurz
 
-1. `search_workflows` und je Workflow `get_workflow_history` (eine Zeile) lesen.
-2. Sind `versionId` und der letzte Commit der Quelldatei gleich wie in der Tabelle, gilt der letzte Vergleich von Code, Nodes und Verbindungen weiter. Ist nur `updatedAt` neuer, die Einstellungen prüfen (Schritt 5). Am 2026-12-10 war `updatedAt` bei mehreren Workflows neuer als die letzte Version; warum, ist nicht geprüft.
-3. Ist eines von beiden anders: Schritte 2 bis 6 für diesen Workflow. Ist nur der Commit neuer und die Version in n8n gleich, ist der Quelltext weiter als n8n: in der Tabelle „Stand in n8n: Abgleich mit dem Quelltext“ mit den Commits als Ergebnis „Quelltext weiter als n8n“ eintragen und prüfen, dass ein Ticket die Übernahme nennt (Beispiel: zweiter Abgleich vom 2026-12-10, Mail senden, Follow-up-Sequenz, Tagesbericht).
+1. Der tägliche Lauf `n8n-drift-check.yml` ruft `n8n/workflows/scripts/n8n-drift.sh` auf. Das Skript vergleicht mit `version_check.mjs` alle Zeilen der Tabelle „Stand in n8n“ gegen `GET /api/v1/workflows` und nennt im Bericht die Zahl der verglichenen Workflows (`N von N`). Es liest nur; der Schlüssel braucht nur `workflow:list`. Findet es keine oder keine passende Zeile, endet es mit Fehler statt mit grün.
+2. Bei einer Abweichung aktualisiert das Skript das eine offene Drift-Issue des Actions-Bots (`chore: n8n-Quelltext-Drift erkannt`) oder legt es an; doppelte offene Drift-Issues des Bots schließt es. Danach gilt `compare_export.mjs` für die betroffenen Workflows: Schritte 2 bis 6, Versionen und Ergebnis nachtragen. Das Issue nennt nur die Versionsabweichung, nicht den Inhalt.
+3. Zur Einordnung ohne Ticket: `search_workflows` und je Workflow `get_workflow_history` (eine Zeile) lesen. Ist die Version gleich wie in der Tabelle, gilt der letzte Inhalt-Vergleich weiter. Ist nur `updatedAt` neuer, die Einstellungen prüfen (Schritt 5); am 2026-12-10 war `updatedAt` bei mehreren Workflows neuer als die letzte Version, warum, ist nicht geprüft.
+4. Ist der Quelltext neuer als n8n (Version gleich, letzter Commit der Quelldatei neuer): Schritte 2 bis 6 für diesen Workflow. In der Tabelle „Stand in n8n“ das Ergebnis „Quelltext weiter als n8n“ eintragen und prüfen, dass ein Ticket die Übernahme nennt (Beispiel: zweiter Abgleich vom 2026-12-10, Mail senden, Follow-up-Sequenz, Tagesbericht).
 
 ## Kontrolle danach
 
 - Das Skript endet für jeden geprüften Workflow mit `0` oder `1`, die Tabelle nennt das Ergebnis und den Zeitpunkt.
 - Die Dateien mit den Definitionen liegen außerhalb des Repos: `git status` zeigt keine davon.
-- Tests des Skripts (fiktive Beispieldateien): im Ordner `agent/` `uv run pytest tests/test_n8n_compare_export.py`. Ein Test wertet alle Quelltexte in `src/` aus und schlägt fehl, wenn einer etwas nutzt, das das Skript nicht kennt.
+- Tests des Skripts (fiktive Beispieldateien): im Ordner `agent/` `uv run pytest tests/test_n8n_compare_export.py`. Ein Test wertet alle Quelltexte in `src/` aus und schlägt fehl, wenn einer etwas nutzt, das das Skript nicht kennt. Den täglichen Abgleich prüft `tests/test_n8n_drift_check.py` mit fiktiven Workflows und einem lokalen n8n-Ersatz.
 
 ## Grenzen
 

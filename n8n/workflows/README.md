@@ -8,7 +8,7 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 
 **Was gerade aktiv ist und mit welcher Version, steht im [Live-Status (#806)](https://github.com/dsactivi-2/StepSales_v2/issues/806)** (alle 8 Stunden neu gelesen). Die Tabelle hier ist der letzte Vergleich mit dem Quelltext; die Version sagt, wofür er gilt.
 
-**Gelesen am 2026-12-29 (Europe/Berlin), nach der Übernahme an diesem Tag.** Alle 21 Workflows verglichen mit `scripts/compare_export.mjs` gegen `main` `4106d0f` ([Runbook](../../docs/runbooks/n8n-abgleich.md)). Die Tabelle gilt vor jeder älteren Angabe, auch vor den Versionen in der Übersicht unten. Vor einer Aussage zum Live-Stand in n8n nachsehen.
+**Gelesen am 2026-12-29 (Europe/Berlin), nach der Übernahme an diesem Tag.** Alle 21 Workflows verglichen mit `scripts/compare_export.mjs` gegen `main` `4106d0f` ([Runbook](../../docs/runbooks/n8n-abgleich.md)). Die Tabelle gilt vor jeder älteren Angabe, auch vor den Versionen in der Übersicht unten. Vor einer Aussage zum Live-Stand in n8n nachsehen. Die Spalte „Version in n8n“ ist die Version, für die der Inhalt zuletzt verglichen wurde; der tägliche Abgleich `n8n-drift-check.yml` vergleicht diese Versionen mit n8n und meldet Abweichungen in höchstens einem offenen Ticket. Den Inhalt prüft danach ein Mensch oder Agent mit `scripts/compare_export.mjs`.
 
 | Workflow | Version in n8n | Code-Nodes gleich `main` |
 | --- | --- | --- |
