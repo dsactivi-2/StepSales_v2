@@ -2,6 +2,8 @@
 
 Date 2026-11-30. Each phase starts only after owner "bestätige" (AGENTS.md §4; since 2026-12-10 a "bestätige" from Adel counts the same). Effort: S ≤ 0.5 d, M 1–2 d, L 3–5 d.
 
+> Note 2026-12-30: historical plan. The decisions below are settled in [ADR-0015](../adr/0015-lead-intelligence-architektur.md), the retention period (D5) in [ADR-0026](../adr/0026-loeschfrist-leads-ueber-config.md), the provider in [ADR-0030](../adr/0030-theirstack-als-lieferant.md). Current state: [`docs/technik/`](../technik/README.md).
+
 ## Owner decisions (blocking)
 
 | # | Decision | Blocks |

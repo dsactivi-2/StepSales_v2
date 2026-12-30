@@ -24,7 +24,7 @@ Den Text unten kopieren und ausfüllen. Im Pull Request gehört er unter „Was�
 
 ## Hinweise
 
-- Kein Transkript, keine Namen, Telefonnummern oder E-Mail-Adressen in die Laufdatei oder den Pull Request (`AGENTS.md` §7). Das gilt auch im privaten Repo.
+- Kein Transkript, keine Namen, Telefonnummern oder E-Mail-Adressen in die Laufdatei oder den Pull Request (`AGENTS.md` §7). Das Repo ist öffentlich.
 - Vorschlag für den Dateinamen: `runs/JJJJ-MM-TT-HHMM-<Szenario>-s<Stufe>.md`, zum Beispiel `runs/2026-12-05-1030-B03-s2.md`.
-- Issue: Es gibt ein Sammel-Issue je Phase, kein Issue je Testlauf (Entscheidung vom 2026-12-02). Phase 1: #112. Der Pull Request nennt das Sammel-Issue mit „Teil von #112“, nicht mit „Closes“, damit es beim Merge offen bleibt.
+- Issue: Es gibt ein Sammel-Issue je Phase, kein Issue je Testlauf (Entscheidung vom 2026-12-02). Phase 1: #112 (seit dem 2026-12-23 geschlossen). Der Pull Request nennt das Sammel-Issue mit „Teil von #112“, nicht mit „Closes“, damit es beim Merge offen bleibt.
 - Vorschlag für den Branch: `docs/112-<szenario>-s<stufe>-lauf-<nr>`, zum Beispiel `docs/112-b03-s2-lauf-1`.

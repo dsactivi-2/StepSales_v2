@@ -37,7 +37,7 @@ Meldung „Nicht gespeichert (*Code*)“. Es wurde **nichts** geändert.
 | `stopped_concurrently` | Beim Einschalten hat jemand oder der Fehler-Stopp gleichzeitig ausgeschaltet; das Dashboard hat wieder ausgeschaltet | Ursache im Fehler-Log ansehen, dann erneut einschalten |
 | `dial_on_revert_failed` | Einschalten musste zurückgenommen werden, das Zurücksetzen ist gescheitert | **sofort** `Config.dial_enabled` in Airtable auf `false` setzen ([`kill-switch.md`](../runbooks/kill-switch.md)) |
 | `not_configured` | Schreib-Token fehlt (so bis zum 2026-12-14, 21:05 Uhr; seitdem ist er gesetzt, in Cloudflare gelesen am 2026-12-17) | Owner setzt ihn ([`dashboard.md`](../runbooks/dashboard.md), Stufe 3). Bis dahin in Airtable ändern |
-| `bad_response` oder nur eine Zahl (zum Beispiel `403`, `502`) | Das Dashboard hat den Klick nicht bestätigt: Die Antwort kam ohne Bestätigung des Workers, zum Beispiel weil die Anmeldung abgelaufen ist (seit dem Folge-Fix zu #221, gilt nach dem nächsten Deploy; vorher stand in diesem Fall „Keine Änderung“) | Seite neu laden und neu anmelden. Die Karte zeigt danach den Wert, der in Airtable steht; erst dann erneut klicken |
+| `bad_response` oder nur eine Zahl (zum Beispiel `403`, `502`) | Das Dashboard hat den Klick nicht bestätigt: Die Antwort kam ohne Bestätigung des Workers, zum Beispiel weil die Anmeldung abgelaufen ist (seit dem Folge-Fix zu #221, deployt am 2026-12-14; vorher stand in diesem Fall „Keine Änderung“) | Seite neu laden und neu anmelden. Die Karte zeigt danach den Wert, der in Airtable steht; erst dann erneut klicken |
 | `record_not_found` | Datensatz gibt es nicht mehr | Seite neu laden |
 | `auth` | Schreib-Token abgelehnt | Technik melden |
 | `rate_limit` | Airtable-Ratenlimit | eine Minute warten |

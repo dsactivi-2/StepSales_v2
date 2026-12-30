@@ -1,5 +1,7 @@
 # 10 — Step-by-Step Run Prompts
 
+> Background only. Original briefing for a Dograh build; the runtime is LiveKit ([ADR-0002](../adr/0002-livekit-cloud-als-voice-runtime.md)). Binding are `AGENTS.md` and files 00–07.
+
 ## Run 1 — Sales Analysis
 
 ```text

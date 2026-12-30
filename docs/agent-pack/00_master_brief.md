@@ -22,14 +22,16 @@ Create a German-speaking B2B telesales agent system for selling job ad distribut
 
 ## Trigger Context
 
-The target company posted one or more job ads in the last few days up to roughly 2 weeks ago on relevant job portals.
+The target company posted one or more job ads on relevant job portals. The age window of the ads is set per campaign in Airtable (`Lead-Regeln`, [ADR-0028](../adr/0028-kampagnen-modell.md)).
+
+Source is always a job portal; TheirStack is only the supplier of the data ([ADR-0030](../adr/0030-theirstack-als-lieferant.md)).
 
 ## Product Model
 
-- fixed packages
-- fixed list prices
-- agent normally sells at list price
-- agent may offer up to 10% discount only as a closing incentive
+- job board channels from the Airtable catalog (`Kanäle`), one to three per offer; the fixed packages were removed (#136, #440)
+- fixed net price per channel (`Verkaufspreis netto`, #460)
+- agent normally sells at that price
+- agent may offer a discount only as a closing incentive; the limit comes from Airtable: the lower of `Aktionen.Prozent` (campaign) and `Kanäle.Max Rabatt %`, never below purchase price; if one is missing, no discount (#460)
 - discount is never the default and should be used selectively
 
 ## Sales Motion
@@ -37,7 +39,7 @@ The target company posted one or more job ads in the last few days up to roughly
 The agent sells:
 
 - additional job ad placements on other portals
-- multiposting packages
+- multiposting across the recommended channels
 - reach expansion for active hiring campaigns
 
 ## Operational Goal
@@ -51,11 +53,13 @@ The end-to-end system should support:
 - offer follow-up
 - second appointment
 - follow-up when customer does not reply
-- payment link sending
+- Stripe invoice with payment link, sent by Stripe ([ADR-0024](../adr/0024-rechnungsversand-durch-stripe.md))
 - payment status handling
 - immediate post-payment information request for ad fulfillment
 
 ## Output We Want From the Other Agent
+
+Background from the original briefing: the runtime is LiveKit, not Dograh ([ADR-0002](../adr/0002-livekit-cloud-als-voice-runtime.md)). Dograh templates are no longer a deliverable.
 
 The other agent must produce:
 
@@ -90,6 +94,8 @@ The other agent must produce:
 Therefore, the sales design must remain robust even if some live data or integrations are imperfect.
 
 ## Packaging Goal
+
+Background from the original briefing, see the note above ([ADR-0002](../adr/0002-livekit-cloud-als-voice-runtime.md)).
 
 The final deliverable should be suitable for:
 

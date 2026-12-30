@@ -228,7 +228,7 @@ npx wrangler secret put STRIPE_API_KEY
 
 Die n8n-Karte zeigt nur Workflows, deren Name mit `N8N_NAME_PREFIX` beginnt (Variable in `wrangler.jsonc`, Standard `StepSales`). Der Worker erreicht n8n nur über HTTPS: Configuration Rule „n8n HTTPS server“ (Hostname `n8n.activi.io` → SSL Strict) ist dafür nötig; ohne sie meldet die Karte 404.
 
-Ein Secret wirkt sofort, ohne neuen Deploy. Bis #843 deployt ist, zeigen nur `lk agent status` und die LiveKit-Konsole Zustand und Version der Agents. Kosten je Anruf (D7, #73) folgen später.
+Ein Secret wirkt sofort, ohne neuen Deploy. Zustand und Version der Agents zeigen `lk agent status`, die LiveKit-Konsole und seit #843 (deployt am 2026-12-30) Voice Control. Kosten je Anruf (D7, #73) folgen später.
 
 ### Versionen der LiveKit-Agents (#843, deployt am 2026-12-30)
 
@@ -262,7 +262,7 @@ Abschalten: `npx wrangler secret delete LIVEKIT_ROLLBACK_API_KEY`; der Knopf ver
 
 ### n8n-Workflows schalten und Fehlerläufe wiederholen (#842, deployt am 2026-12-30)
 
-Stand 2026-12-29: nur im Quelltext, mit Ersatzdiensten geprüft, nie gegen die echte n8n-Instanz. **Kein Workflow ist freigegeben.** Die Karte zeigt alle StepSales-Workflows nur an.
+Stand 2026-12-30: deployt, nur mit Ersatzdiensten geprüft, nie gegen die echte n8n-Instanz. **Kein Workflow ist freigegeben.** Die Karte zeigt alle StepSales-Workflows nur an.
 
 **Entschieden (Denis, 2026-12-29, #842):** Im Pilot bleibt die Liste leer, „Starten“ entfällt. Einrichten erst, wenn der Owner Workflows freigibt:
 
@@ -334,7 +334,7 @@ Ein Eintrag ohne zweiten Eintrag heißt also in aller Regel: ausgeführt. Nach `
 
 Warum: Vorher schrieb der Worker erst den Wert und nahm ihn zurück, wenn der Eintrag scheiterte. Schalteten zwei Personen fast gleichzeitig auf denselben Wert und scheiterte bei einer der Eintrag, setzte deren Rücknahme die protokollierte Änderung der anderen zurück (#364). Airtable hat am Datensatz keine Versionsnummer, daran ließ sich der eigene Schreibvorgang nicht erkennen.
 
-Grenze: Airtable kennt kein bedingtes Schreiben. Ändern zwei Personen Leitungen, Kampagne oder Scraping fast gleichzeitig, gewinnt die zuletzt gespeicherte Änderung; beide stehen im Fehler-Log. Die Reihenfolge der Einträge muss dabei nicht die Reihenfolge des Schreibens sein. Den Wählbetrieb betrifft das nicht, weil das Dashboard ihn nur ausschaltet. Bei der Kampagne liest der Worker seit #831 (deployt am 2026-12-30) nach dem Eintrag noch einmal und bricht bei einem inzwischen geänderten Status mit 409 `conflict` ab.
+Grenze: Airtable kennt kein bedingtes Schreiben. Ändern zwei Personen Leitungen, Kampagne oder Scraping fast gleichzeitig, gewinnt die zuletzt gespeicherte Änderung; beide stehen im Fehler-Log. Die Reihenfolge der Einträge muss dabei nicht die Reihenfolge des Schreibens sein. Für den Wählbetrieb gilt die eigene Prüfung in der Tabelle oben (seit #510 ein und aus). Bei der Kampagne liest der Worker seit #831 (deployt am 2026-12-30) nach dem Eintrag noch einmal und bricht bei einem inzwischen geänderten Status mit 409 `conflict` ab.
 
 Schutz: nur angemeldet (Access und `ALLOWED_EMAILS`), nur `POST` mit JSON vom eigenen Ursprung (gegen Anfragen fremder Seiten mit dem Access-Cookie).
 
@@ -665,7 +665,7 @@ npx wrangler secret put TELEGRAM_BOT_TOKEN
 npx wrangler secret put TELEGRAM_CHAT_ID
 ```
 
-Den KV-Speicher `WATCH_STATE` legt `npx wrangler deploy` beim ersten Mal selbst an. Trägt Wrangler dabei die `id` in `wrangler.jsonc` ein, diese Zeile per PR übernehmen (kein Geheimnis). Wer über die Cloudflare-API deployt, legt Speicher und Zeitplan von Hand an. Seit #829 liegen dort zusätzlich `incidents` (Wächter-Meldungen mit Beginn, Ende, Zustand und Systemprotokoll; höchstens 30, offene nie gekürzt), `reports` (Tagesberichte, höchstens 60 Tage), `ae:<id>:…` (je menschlicher Änderung ein eindeutiges Ereignis; die neuesten 20 je Eintrag werden gebündelt gelesen, ältere räumt die Aktion auf). Sie sind bei „Fehler und Alerts“ unter „Alarmzentrale“ sichtbar und über `/api/control` (`watch_incident`) zu erledigen, zuzuweisen und zu kommentieren; Telegram-Links auf `/#alerts?entry=<id>` springen dorthin. Aktionen schreiben nie in `incidents`, `state` oder `reports`; so überschreiben sie sich auch über Worker-Isolates nicht. Seit #895 (nur Quelltext) kommen `open_incidents` (Kennungen der nicht erledigten Einträge) und `reminder` (Zeit der letzten Erinnerung) dazu. Ohne KV-Bindung bleibt die Seite lesbar und zeigt keine Einträge; ein nicht lesbarer Speicher wird gemeldet. Neue KV-Schlüssel brauchen keinen Deploy-Schritt außer dem normalen `npx wrangler deploy`.
+Den KV-Speicher `WATCH_STATE` legt `npx wrangler deploy` beim ersten Mal selbst an. Trägt Wrangler dabei die `id` in `wrangler.jsonc` ein, diese Zeile per PR übernehmen (kein Geheimnis). Wer über die Cloudflare-API deployt, legt Speicher und Zeitplan von Hand an. Seit #829 liegen dort zusätzlich `incidents` (Wächter-Meldungen mit Beginn, Ende, Zustand und Systemprotokoll; höchstens 30, offene nie gekürzt), `reports` (Tagesberichte, höchstens 60 Tage), `ae:<id>:…` (je menschlicher Änderung ein eindeutiges Ereignis; die neuesten 20 je Eintrag werden gebündelt gelesen, ältere räumt die Aktion auf). Sie sind bei „Fehler und Alerts“ unter „Alarmzentrale“ sichtbar und über `/api/control` (`watch_incident`) zu erledigen, zuzuweisen und zu kommentieren; Telegram-Links auf `/#alerts?entry=<id>` springen dorthin. Aktionen schreiben nie in `incidents`, `state` oder `reports`; so überschreiben sie sich auch über Worker-Isolates nicht. Seit #895 (deployt am 2026-12-30) kommen `open_incidents` (Kennungen der nicht erledigten Einträge) und `reminder` (Zeit der letzten Erinnerung) dazu. Ohne KV-Bindung bleibt die Seite lesbar und zeigt keine Einträge; ein nicht lesbarer Speicher wird gemeldet. Neue KV-Schlüssel brauchen keinen Deploy-Schritt außer dem normalen `npx wrangler deploy`.
 
 **Kontrolle nach dem Deploy:**
 

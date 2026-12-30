@@ -13,7 +13,7 @@ Implementierung Agent-Seite: `agent/src/stepsales_agent/n8n_client.py`, `sales_a
 | `Idempotency-Key` | `<call_id>:<tool>:<seq>` – bei Wiederholung identisch; n8n führt denselben Schlüssel nur einmal aus |
 
 ```json
-{"tool": "create_offer", "call_id": "call-…", "lead_id": "rec…", "agent": "stepsales-gemini",
+{"tool": "create_offer", "call_id": "call-…", "lead_id": "rec…", "agent": "stepsales-gptlive",
  "seq": 3, "args": {"kanal_ids": ["recTESTKANAL0001"], "discount_percent": 5, "discount_reason": "…"}}
 ```
 
@@ -48,7 +48,7 @@ Timeout Agent-Seite: `STEPSALES_TOOLS_TIMEOUT_S` (Default 8 s), `send_payment_li
 | report_error (#697) | errors (Liste, ≤10 Texte), test | stored | **kein** Modell-Tool: Der Agent-Code schickt nach dem Auflegen die gesammelten Log-Einträge der Stufe Fehler, nur fester Meldungstext und Name des Fehlertyps, ohne eingesetzte Werte. Zweigt vor „Load config“ ab; `lead_id` darf leer sein. Text ab „: “, ab Zeile 2 und in '…' wird verworfen. Ein Eintrag je `call_id` und `seq` im `Fehler-Log` (Stufe `error`, Quelle `agent`), den „Alert“ meldet. Scheitert das Schreiben, kommt `stored: false`; der Lauf bricht nicht ab, damit der Fehler-Stopp das Wählen nicht abschaltet |
 | report_call_quality (#313) | livekit_session_id (optional), response_ms_median (optional), response_ms_max (optional), response_ms_count, assistant_messages, overlaps, tool_errors, tool_failures | stored | **kein** Modell-Tool: Der Agent-Code schickt am Gesprächsende nur Zahlen und die LiveKit-Session-ID. Zweigt vor „Load config“ ab; `lead_id` darf leer sein (unbekannter Anrufer). Sucht den Anruf über `Call-ID` und schreibt acht Felder in `Anrufe`; ohne Anruf oder bei Schreibfehler `{"ok":true,"data":{"stored":false}}`, der Lauf bricht nicht ab (kein Fehler-Stopp). Gehört der Anruf zu einem anderen als der mitgeschickten `lead_id`, kommt wie bei den anderen schreibenden Tools `call_lead_mismatch` (`ok:false`), bevor ein Feld geschrieben wird. Ohne `lead_id` (unbekannter Anrufer) werden die Kennzahlen auch dann geschrieben, wenn der Anruf bereits einem Lead zugeordnet ist. Siehe „Gesprächsqualität“ unten |
 
-`outcome`-Werte = `Anrufe.Ergebnis` (airtable/schema.md). Technische Werte vom Code: `no_answer` (auch SIP 486 besetzt / 603 abgelehnt, Code im `summary`), `voicemail`, `failed`. `line_failure: true` (#909, nur Quelltext) setzt der Code zusätzlich zu `failed`, wenn die Leitung gestört war (SIP 5xx, LiveKit nicht erreichbar); kein Argument für das Modell.
+`outcome`-Werte = `Anrufe.Ergebnis` (airtable/schema.md). Technische Werte vom Code: `no_answer` (auch SIP 486 besetzt / 603 abgelehnt, Code im `summary`), `voicemail`, `failed`. `line_failure: true` (#909, live seit 2026-12-29) setzt der Code zusätzlich zu `failed`, wenn die Leitung gestört war (SIP 5xx, LiveKit nicht erreichbar); kein Argument für das Modell.
 Nie ein Agent-Tool: Zahlung als bezahlt markieren ([ADR-0006](../adr/0006-zahlungsstatus-nur-per-stripe-webhook.md)).
 
 ## Gesprächsqualität am Gesprächsende: `report_call_quality` (#313)
@@ -100,7 +100,7 @@ Bis #523 standen E-Mail-Bestätigung, Kaufzusage und bestätigte Anschrift nur i
 
 Workflow „StepSales – Agent-Tools“ (`RxfOpzUAF6C7yyoa`), Quelltext `n8n/workflows/src/agent-tools.ts`, Entscheidungen [ADR-0012](../adr/0012-n8n-workflows-idempotenz-und-fail-closed.md).
 
-- **Validierung:** `tool` bekannt, `lead_id` = Airtable-Record-ID, `call_id` nur `[A-Za-z0-9_-]`, `agent` einer der beiden Namen, `seq` ≥ 1, `Idempotency-Key` = `<call_id>:<tool>:<seq>`, `args` ist ein Objekt. Sonst 400.
+- **Validierung:** `tool` bekannt, `lead_id` = Airtable-Record-ID, `call_id` nur `[A-Za-z0-9_-]`, `agent` ist `stepsales-gptlive`, `stepsales-inbound` oder `stepsales-gemini`, `seq` ≥ 1, `Idempotency-Key` = `<call_id>:<tool>:<seq>`, `args` ist ein Objekt. Sonst 400.
 - **Anruf↔Lead (#523):** „Check call lead“ läuft direkt nach „Find call“ (im Qualitätszweig nach „Quality: find call“), vor der Verzweigung. Gehört der Anruf (`Anrufe.Lead`) zu einem anderen Lead als `lead_id`, antworten alle schreibenden Tools mit `call_lead_mismatch`, bevor ihr Zweig etwas liest oder schreibt: `qualify_lead`, `create_offer`, `send_followup`, `schedule_second_call`, `send_payment_link`, `log_call_outcome`, `save_billing_address`, `report_call_quality` (bei letzterem ist eine leere `lead_id` für unbekannte Anrufer weiter erlaubt). Die lesenden Tools `kanaele_empfehlen` und `kanal_suchen` laufen weiter. Gibt es zur `call_id` noch keinen Anruf oder hat er keinen Lead, wird nicht verglichen. Vorher prüften das nur `create_offer` und `log_call_outcome`.
 - **Wiederholung:** Der Idempotency-Key wird zur ID des Datensatzes (Angebot, Follow-up, Termin). Gibt es ihn schon, kommt die frühere Antwort mit `duplicate: true`.
 - **Airtable-Fehler (#890):** Lesen und gefahrloses Schreiben (`update`, `upsert`) wiederholen n8n bei kurzen Fehlern bis zu dreimal (1 s Abstand, `retryOnFail`); `create`, Anrufstart und Versand nie. Scheitern alle Versuche, bricht der Lauf ab wie bisher. Details: [03 Workflows](../technik/03-workflows.md).
@@ -114,7 +114,7 @@ Workflow „StepSales – Agent-Tools“ (`RxfOpzUAF6C7yyoa`), Quelltext `n8n/wo
 
 ### Fehlercodes (`error.code`)
 
-`bad_request`, `no_channels`, `invalid_budget`, `invalid_query`, `call_lead_mismatch`, `lead_dnc`, `package_not_supported`, `discount_invalid`, `discount_too_high`, `discount_not_allowed`, `discount_reason_missing`, `followup_type_invalid`, `offer_positions_missing`, `offer_not_found`, `offer_lead_mismatch`, `offer_not_open`, `invalid_email`, `test_mode`, `template_missing`, `mail_service_unsupported`, `placeholder_missing`, `mail_failed`, `mail_unclear`, `start_invalid`, `start_too_soon`, `start_too_far`, `topic_missing`, `outside_call_hours`, `calendar_unsupported`, `payment_not_enabled`, `outcome_invalid`, `address_not_confirmed`, `address_incomplete`, `billing_address_missing`, `email_not_confirmed`, `purchase_not_confirmed`, `invoice_send_failed`, `payment_failed`; dazu von `send_payment_link` die Codes aus dem [Vertrag Zahlung](zahlung.md) (`already_paid`, `offer_superseded`, `offer_expired`, `tax_rate_missing` usw.).
+`bad_request`, `no_channels`, `invalid_budget`, `invalid_query`, `call_lead_mismatch`, `lead_dnc`, `package_not_supported`, `discount_invalid`, `discount_too_high`, `discount_not_allowed`, `discount_reason_missing`, `price_invalid`, `followup_type_invalid`, `offer_positions_missing`, `offer_not_found`, `offer_lead_mismatch`, `offer_not_open`, `invalid_email`, `test_mode`, `template_missing`, `mail_service_unsupported`, `placeholder_missing`, `mail_failed`, `mail_unclear`, `start_invalid`, `start_too_soon`, `start_too_far`, `topic_missing`, `outside_call_hours`, `calendar_unsupported`, `payment_not_enabled`, `outcome_invalid`, `address_not_confirmed`, `address_incomplete`, `billing_address_missing`, `email_not_confirmed`, `purchase_not_confirmed`, `invoice_send_failed`, `payment_failed`; dazu von `send_payment_link` die Codes aus dem [Vertrag Zahlung](zahlung.md) (`already_paid`, `offer_superseded`, `offer_expired`, `tax_rate_missing` usw.).
 
 ## Person will einen Menschen sprechen (`human_requested`, #637)
 

@@ -1,6 +1,7 @@
 # MCP & Provider Research
 
 - **Date:** 2026-11-30 · Research by web search on 2026-11-30. **Verified** = confirmed on an official vendor page in this session. **Reported** = third-party source, not confirmed. **Assumed** = our reasoning. Re-check prices before any purchase (AGENTS.md §4).
+- **Note 2026-12-30:** research snapshot. The provider choice changed later: job ads come from TheirStack ([ADR-0030](../adr/0030-theirstack-als-lieferant.md)).
 - No accounts were created, nothing was bought, no scraping was run.
 
 ## 1. Key question: where does MCP belong?

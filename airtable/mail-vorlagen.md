@@ -8,7 +8,7 @@ Stand: 2026-12-05 (#138, Entscheidung des Owners): `payment_link_v1` heißt im B
 
 Stand: 2026-12-08 (#66, [ADR-0024](../docs/adr/0024-rechnungsversand-durch-stripe.md)): `offer_v1` und `fu2_v1` sprechen von der Rechnung statt vom Zahlungslink, weil Stripe die Rechnung mit PDF und Bezahllink verschickt.
 
-Stand: 2026-12-10 (#231): „Mail senden“ kann im Quelltext eine Vorlage je Kampagne wählen und kennt drei Platzhalter für die Aktion. Noch nicht in n8n übernommen; das Feld `Mail-Vorlagen.Kampagne` ist in Airtable noch nicht angelegt. Kein Text unten wurde geändert, und keine Vorlage nutzt die neuen Platzhalter. Die Texte schreibt Denis.
+Stand: 2026-12-10 (#231): „Mail senden“ kann im Quelltext eine Vorlage je Kampagne wählen und kennt drei Platzhalter für die Aktion. In n8n übernommen am 2026-12-17; das Feld `Mail-Vorlagen.Kampagne` ist in Airtable weiter nicht angelegt. Im Pilot gelten nur die allgemeinen Vorlagen (Entscheidung Denis, 2026-12-22, #231). Neue Angebote setzen seit #440 keine Aktion mehr; eine Vorlage mit diesen Platzhaltern würde deshalb nicht gesendet. Kein Text unten wurde geändert, und keine Vorlage nutzt die neuen Platzhalter. Die Texte schreibt Denis.
 
 Stand: 2026-12-22 (#627, Entscheidung Denis, 17:06 Uhr): `material_v1` nennt die empfohlenen Kanäle mit Leistung und Laufzeit, ohne Preis, statt der Pakete. Den ganzen Text hat Denis freigegeben (Chat, 2026-12-22, 17:53 Uhr). In Airtable geändert am 2026-12-22 gegen 18:39 Uhr (Freigabe Denis, Chat, 18:23 Uhr).
 

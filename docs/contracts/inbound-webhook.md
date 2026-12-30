@@ -3,7 +3,7 @@
 Workflow „StepSales – Inbound“ (`jkSywgFAkTd5nmuJ`, aktiv, Stand: [Live-Status (#806)](https://github.com/dsactivi-2/StepSales_v2/issues/806)), Quelle [`n8n/workflows/src/inbound.ts`](../../n8n/workflows/src/inbound.ts).
 Eigener Webhook nur für die Zuordnung des Anrufers. Verkauf, Angebot, Termin und Ergebnis laufen danach über den [Tools-Webhook](tools-webhook.md) mit derselben `call_id`.
 
-Stand: erster Export am 2026-11-26 (#65), zuletzt am 2026-12-25 gleich `main` `aa41123` gelesen ([`README.md`](../../n8n/workflows/README.md), „Stand in n8n“). Agent-Seite: [`inbound.py`](../../agent/src/stepsales_agent/inbound.py) (#69), deployt als `stepsales-inbound`, im Web-Test ([`deploy.md`](../runbooks/deploy.md)).
+Stand: erster Export am 2026-11-26 (#65), zuletzt am 2026-12-29 gleich `main` `4106d0f` gelesen ([`README.md`](../../n8n/workflows/README.md), „Stand in n8n“). Agent-Seite: [`inbound.py`](../../agent/src/stepsales_agent/inbound.py) (#69), deployt als `stepsales-inbound`, im Web-Test ([`deploy.md`](../runbooks/deploy.md)).
 
 ## Request
 
@@ -75,7 +75,7 @@ Wenn es keinen Treffer gibt.
 
 - args: `firma` oder `name` (mind. eins, ≥ 2 Zeichen), optional `caller_number`/`telefon`, `email`, `rolle`, `anliegen`
 - Gibt es die **Anrufernummer** (`caller_number`) schon als Lead, wird kein neuer angelegt (`existing: true`), der Anruf wird diesem Lead zugeordnet. Dasselbe gilt, wenn eine genannte Nummer (`telefon`) **und** die genannte `firma` (ohne Rechtsform, ab 3 Zeichen, in `Leads.Firma` enthalten) zum selben Lead passen, auch ohne Anruferkennung (#645, in n8n live seit 2026-12-22, 18:14 Uhr). Die Anruferkennung geht vor. Eine genannte Nummer allein ordnet nie einem bestehenden Lead zu (#521)
-- Trägt der Anruf schon einen Lead (Wiederholung, auch bei unterdrückter Nummer), bleibt es dieser: `existing: true`, kein zweiter Lead. Das geht allen anderen Regeln vor (2026-12-26, nur Quelltext)
+- Trägt der Anruf schon einen Lead (Wiederholung, auch bei unterdrückter Nummer), bleibt es dieser: `existing: true`, kein zweiter Lead. Das geht allen anderen Regeln vor (in n8n seit 2026-12-29)
 - Neuer Lead: `Status = reached`, `Quelle Portal = inbound`, `Wählbar = false`, `Testdaten` nach `Config.test_mode`, Anliegen in `Notizen Team`
 - data: `lead_id`, `created`, `existing`, `status` (bei `existing` der Status des Leads, sonst `reached`), `dnc` (bei `existing` `Leads.DNC`), `hint`, `kampagne` (#243: nur wenn die angerufene Nummer einer laufenden Kampagne gehört, sonst `null`; ein neuer Lead bekommt dann auch `Leads.Kampagne`). Der Agent übernimmt Status und DNC; bei DNC Inbound-Strategie ohne Verkauf (#521)
 

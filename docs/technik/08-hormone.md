@@ -1,6 +1,6 @@
 # 08 Hormon-Modul: was wann wie gesteuert wird
 
-- **Stand:** 2026-12-13 (#360, [ADR-0033](../adr/0033-hormon-modul.md)); seit PR #361, #362 und #363 auf `main`, am 2026-12-14 auf `450a081` gelesen. Agents mit dem Modul deployt, Dispatcher und Inbound in n8n übernommen und aktiv (geprüft am 2026-12-25); Dashboard-Schalter deployt am 2026-12-14; `Config.hormones_enabled` = `true` seit 2026-12-14. Inbetriebnahme: #367
+- **Stand:** 2026-12-13 (#360, [ADR-0033](../adr/0033-hormon-modul.md)); seit PR #361, #362 und #363 auf `main`, am 2026-12-14 auf `450a081` gelesen. Agents mit dem Modul deployt, Dispatcher und Inbound in n8n übernommen und aktiv (geprüft am 2026-12-25); Dashboard-Schalter deployt am 2026-12-14; `Config.hormones_enabled` = `true` seit 2026-12-14. Die Inbetriebnahme (#367) ist geschlossen.
 - **Dateien:** [`agent/src/stepsales_agent/hormones.py`](../../agent/src/stepsales_agent/hormones.py) (Werte, Regeln, Hinweise), [`prompts.py`](../../agent/src/stepsales_agent/prompts.py) (Prompt-Zusätze), [`sales_agent.py`](../../agent/src/stepsales_agent/sales_agent.py) (Tool), [`call_context.py`](../../agent/src/stepsales_agent/call_context.py) (Schalter), Tests in [`agent/tests/test_hormones.py`](../../agent/tests/test_hormones.py)
 - **Nicht geprüft:** wie GPT-Live sich mit dem Modul im Gespräch tatsächlich verhält. Dafür gibt es die Szenarien H01 bis H06 in [`docs/testing/SCENARIOS.md`](../testing/SCENARIOS.md); noch ist keines gelaufen. Vor dem Pilot sind sie keine Pflicht (Entscheidung Denis, Sprachchat, 2026-12-24, 16:48 Uhr, #367).
 

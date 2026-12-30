@@ -2,6 +2,7 @@
 
 - **Date:** 2026-11-30 · **Issue:** #36 (lead pilot) · **Status:** draft for owner review
 - **Scope:** read-only audit of `main` @ `75673c6` plus read-only listing of n8n workflows on `n8n.activi.io`. Nothing was executed, activated or deployed.
+- **Historical (note 2026-12-30):** snapshot before the build. The gaps listed here have since been worked on; for the current state see [`docs/technik/`](../technik/README.md).
 - **Legend:** ✅ reusable as is · 🔧 needs extension · ❌ missing
 
 ## 1. Summary

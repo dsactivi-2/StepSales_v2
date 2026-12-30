@@ -1,5 +1,7 @@
 # 09 — Orchestrator Prompt
 
+> Background only. Original briefing for a Dograh build; the runtime is LiveKit ([ADR-0002](../adr/0002-livekit-cloud-als-voice-runtime.md)). Binding are `AGENTS.md` and files 00–07.
+
 Use this prompt in the other session when you want the agent to manage the project in structured passes:
 
 ```text

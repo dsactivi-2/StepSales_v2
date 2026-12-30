@@ -1,8 +1,10 @@
 # Runbook: SIP-Trunk LiveKit ↔ FusionPBX ↔ sipgate (#18)
 
-Vorbereitet am 2026-12-08 (Entwurf), Stand nachgezogen am 2026-12-14. **Freigabe von Denis (Chat, 2026-12-10, 13:33 Uhr, #18):** Adel darf mit der Einrichtung bei sipgate, FusionPBX und LiveKit beginnen; das Ticket liegt bei Adel, der seit dem 2026-12-10 Zugang zu sipgate und FusionPBX hat. Die frühere Reihenfolge („letztes Ticket vor dem Pilot“, 2026-12-05) ist damit überholt. **Nicht Teil dieser Freigabe**, jeweils eigenes „bestätige“ (`AGENTS.md` §4): Deployments auf Telefonie umstellen (Abschnitt 3), Dispatcher veröffentlichen, `dial_enabled = true`, Anrufe an externe Nummern. Keine Zugangsdaten im Repo und nicht im Chat: Benutzer und Passwort gibt die Person, die den Zugang hat, selbst im Terminal ein.
+**Stand 2026-12-30:** Seit dem 2026-12-15 sind sipgate-Trunk, FusionPBX, beide LiveKit-Trunks und die Dispatch-Regel eingerichtet; ausgehend von Hand und eingehend getestet, eine fremde Nummer wurde am 2026-12-17 abgelehnt (Angabe Adel, #18, geschlossen). Offen: Deployments auf Telefonie umstellen (Abschnitt 3; beide Agents laufen im Web-Test) und die Tests mit dem Dispatcher (Abschnitt 5, #905). Die Abschnitte 1 und 2 gelten für einen neuen Aufbau.
 
-Vorlagen: [`telephony/livekit/`](../../telephony/livekit/). Feldnamen nach LiveKit-Doku (Telephony: inbound trunk, outbound trunk, dispatch rule; gelesen 2026-12-08; Vorlagen und Befehle am 2026-12-14 erneut gegen die CLI-Referenz `docs.livekit.io/reference/developer-tools/livekit-cli/telephony` gelesen: Dateiaufbau, `--auth-user`, `--auth-pass` und die `delete`-Befehle stimmen). Vor dem Anlegen mit `lk sip … create --help` gegen die installierte `lk`-Version prüfen.
+Vorbereitet am 2026-12-08. **Freigabe von Denis (Chat, 2026-12-10, 13:33 Uhr, #18):** Adel darf mit der Einrichtung bei sipgate, FusionPBX und LiveKit beginnen; das Ticket liegt bei Adel, der seit dem 2026-12-10 Zugang zu sipgate und FusionPBX hat. Die frühere Reihenfolge („letztes Ticket vor dem Pilot“, 2026-12-05) ist damit überholt. **Nicht Teil dieser Freigabe**, jeweils eigenes „bestätige“ (`AGENTS.md` §4): Deployments auf Telefonie umstellen (Abschnitt 3), Dispatcher veröffentlichen, `dial_enabled = true`, Anrufe an externe Nummern. Keine Zugangsdaten im Repo und nicht im Chat: Benutzer und Passwort gibt die Person, die den Zugang hat, selbst im Terminal ein.
+
+Vorlagen: [`telephony/livekit/`](../../telephony/livekit/). Feldnamen nach LiveKit-Doku (Telephony: inbound trunk, outbound trunk, dispatch rule; gelesen 2026-12-08; Vorlagen und Befehle am 2026-12-14 erneut gegen die CLI-Referenz `docs.livekit.io/reference/developer-tools/livekit-cli/telephony` gelesen: Dateiaufbau, `--auth-user`, `--auth-pass` und die `delete`-Befehle stimmen; am 2026-12-30 alle Felder erneut gegen die [SIP-API](https://docs.livekit.io/reference/telephony/sip-api/) gelesen). Vor dem Anlegen mit `lk sip … create --help` gegen die installierte `lk`-Version prüfen.
 
 ## 0. Voraussetzungen (Adel; bis 2026-12-10 bei Denis)
 
@@ -26,7 +28,9 @@ lk sip outbound create $env:TEMP\outbound-trunk.json --auth-user "<benutzer>" --
 lk sip outbound list
 ```
 
-Die Trunk-ID (`ST_…`) notieren. Ohne eigene Nummer der Kampagne sendet der Agent keine `sip_number`; LiveKit nimmt die Nummer aus `numbers` des Trunks. `Config.anzeigenummer` ist im Dispatcher nur eine Sperre.
+Die Trunk-ID (`ST_…`) notieren. Ohne eigene Nummer der Kampagne sendet der Agent keine `sip_number`; LiveKit nimmt die Nummer aus `numbers` des Trunks. `Config.anzeigenummer` ist im Dispatcher nur eine Sperre. `destination_country` ist laut SIP-API Pflicht: Land der angerufenen Nummer, LiveKit leitet den Anruf danach. Die Vorlage ist neuer als der Trunk vom 2026-12-15; ob er das Feld hat, zeigt `lk sip outbound list --json`.
+
+Verschlüsselung: Die Vorlagen setzen keine. Das alte Feld `media_encryption` ist laut SIP-API veraltet; neu ist `encryption` im Block `media`.
 
 ## 2. Inbound-Trunk und Dispatch-Regel
 
@@ -39,12 +43,13 @@ lk sip inbound list; lk sip dispatch list
 ```
 
 - `allowed_numbers` lässt bis zum Pilot nur Testnummern durch. Zusätzlich lehnt der Agent jede Nummer außerhalb von `STEPSALES_INBOUND_TEST_NUMBERS` ab (`main.py`, `inbound_allowed`). Für den Pilot `allowed_numbers` entfernen.
+- Vorher prüfen, ob `allowed_addresses` wirkt: Bei manchen älteren Projekten speichert LiveKit die Liste nur und nimmt Anrufe von jeder Adresse an. Dann steht im LiveKit-Dashboard am Inbound-Trunk eine Warnung unter „Allowed addresses“, und der LiveKit-Support muss die Prüfung einschalten ([Doku](https://docs.livekit.io/telephony/accepting-calls/inbound-trunk/), gelesen 2026-12-30).
 - `agent_name` muss `stepsales-inbound` sein (geprüft in `agent/tests/test_sip_templates.py`).
 
 **Höchstdauer eingehender Anrufe (#911, nicht ausgeführt, nur nach „bestätige“).** Ausgehend gibt der Agent LiveKit bei jedem Anruf eine Grenze mit. Eingehend geht das nur am Trunk: Feld `max_call_duration` ([SIP-API](https://docs.livekit.io/reference/telephony/sip-api/), gelesen am 2026-12-29). Ohne Wert gilt die Obergrenze des SIP-Dienstes. Der eigene Wächter des Agents (`_limit_duration`) bleibt und muss zuerst greifen.
 
-1. Wert: **2070 Sekunden** (entschieden von Denis, 2026-12-29). Rechnung: größte erlaubte Gesprächsgrenze + 90 Sekunden Abschluss + 180 Sekunden Reserve. Bei `Config.max_call_seconds` = 600 sind das 870 Sekunden. Wer `Config.max_call_seconds` erhöht, muss den Trunk mitziehen; mit 2070 Sekunden passt jeder erlaubte Wert (höchstens 1800).
-2. `lk sip inbound update` (CLI 3.0.2) hat dafür keinen eigenen Schalter, nur den Weg über eine JSON-Datei. Die Datei **ersetzt den ganzen Trunk**. Deshalb zuerst mit `lk sip inbound list --json` den heutigen Stand sichern und alle Felder übernehmen, auch `allowed_numbers`, sonst fällt die Sperre auf Testnummern weg.
+1. Wert: **2070 Sekunden** (entschieden von Denis, 2026-12-29; steht für neue Trunks in der Vorlage). Rechnung: größte erlaubte Gesprächsgrenze + 90 Sekunden Abschluss + 180 Sekunden Reserve. Bei `Config.max_call_seconds` = 600 sind das 870 Sekunden. Wer `Config.max_call_seconds` erhöht, muss den Trunk mitziehen; mit 2070 Sekunden passt jeder erlaubte Wert (höchstens 1800).
+2. `lk sip inbound update` (CLI 3.0.2) hat dafür keinen eigenen Schalter, nur den Weg über eine JSON-Datei. Die Datei **ersetzt den ganzen Trunk** und enthält dessen Felder ohne die Hülle `trunk` aus der Vorlage. Deshalb zuerst mit `lk sip inbound list --json` den heutigen Stand sichern und alle Felder übernehmen, auch `allowed_numbers`, sonst fällt die Sperre auf Testnummern weg.
 3. In der Datei `"max_call_duration": "2070s"` ergänzen, `lk sip inbound update --id <INBOUND_TRUNK_ID> <Datei>`, danach mit `lk sip inbound list --json` alle Felder vergleichen.
 4. Testanruf von einer Testnummer: Das Gespräch endet weiter über die Verabschiedung der Agentin, nicht durch LiveKit.
 

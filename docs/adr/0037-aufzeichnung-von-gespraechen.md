@@ -2,6 +2,7 @@
 
 - **Status:** Akzeptiert (Denis, Chat 2026-12-17, 18:01, 18:11 und 18:18 Uhr, #504); Löschfrist bei LiveKit: 30 Tage hingenommen (Denis, Chat 2026-12-19, 03:15 Uhr); Langfuse noch nicht umgesetzt (siehe unten)
 - **Datum:** 2026-12-19
+- **Nachtrag 2026-12-30:** Denis hat entschieden, dass Langfuse unverändert bleibt (Kommentar in #180). Nach #505 hat er dort 15 Tage eingestellt; nachgeprüft ist das nicht ([`transkripte.md`](../runbooks/transkripte.md)).
 
 ## Kontext
 

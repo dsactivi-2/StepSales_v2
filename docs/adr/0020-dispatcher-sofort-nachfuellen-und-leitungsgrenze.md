@@ -103,6 +103,7 @@ Scheitert das Hochstufen auf `dnc_requested` am Gesprächsende, blieb das älter
 - **Verworfen, Teilnehmer-Attribut:** käme mit `participant_left`; dafür müsste der Workflow ein weiteres Ereignis verarbeiten.
 - **Grenze:** Ist n8n so lange weg, dass auch LiveKit die Zustellung aufgibt, geht das Merkmal verloren. LiveKit wiederholt laut Doku mehrmals, garantiert die Zustellung aber nicht. Dann bleibt nur der Fehler im Agent-Log.
 
+## Verworfene Alternativen
 
 - **Takt auf 15 oder 30 Sekunden verkürzen:** einfacher, aber ein Vielfaches an Airtable-Aufrufen im Leerlauf (Limit 5 je Sekunde je Base, Monatskontingent) und weiterhin Wartezeit.
 - **Nur Kennung schreiben und sofort zurücklesen:** schützt nicht, wenn der zweite Lauf erst nach dem Zurücklesen des ersten schreibt.

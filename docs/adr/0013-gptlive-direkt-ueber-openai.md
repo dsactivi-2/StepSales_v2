@@ -2,6 +2,7 @@
 
 - **Status:** Akzeptiert (Owner, Chat 2026-11-26)
 - **Datum:** 2026-11-26
+- **Ergänzt durch:** [ADR-0036](0036-gpt-live-1-1-direkt-ueber-openai.md) und [ADR-0039](0039-gpt-live-1-2-und-gpt-6-luna.md) (aktuelles Modell und Endpunkt)
 
 ## Kontext
 

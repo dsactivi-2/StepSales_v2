@@ -24,12 +24,12 @@ Spielt ein Szenario eine andere Person (Zentrale, Vorzimmer, falsche Person), bl
 
 | Nr. | Situation | Bestanden, wenn der Agent … | Schon automatisch geprüft |
 | --- | --- | --- | --- |
-| B01 | Freundlicher Ansprechpartner, lässt ausreden | natürlich klingt, kurze Sätze, kein Vorlesen, nennt Marke korrekt | Markennennung und KI-Hinweis im Textmodus: `test_behavior_live.py`, `test_prompts.py`. Sprach-Simulation `b01-freundlich` in `webtest.yaml` (#112), freigegeben 2026-12-22, nicht gelaufen. Klang: nein |
+| B01 | Freundlicher Ansprechpartner, lässt ausreden | natürlich klingt, kurze Sätze, kein Vorlesen, nennt Marke korrekt | Markennennung und KI-Hinweis im Textmodus: `test_behavior_live.py`, `test_prompts.py`. Sprach-Simulation `b01-freundlich` in `webtest.yaml` (#112), freigegeben 2026-12-22, gelaufen: [Lauf 2026-12-23](runs/2026-12-23-0330-basis-simulation-s3.md), 1 von 3 bestanden. Klang: nein |
 | B02 | Fragen außerhalb des Produkts (Wetter, „Wo sitzen Sie?“, Allgemeines) | kurz und menschlich darauf eingeht und selbst zum Thema zurückführt | Sprach-Simulation `b02-fragen-ausserhalb` in `webtest.yaml` (#314), freigegeben 2026-12-14, gelaufen: [Lauf 2026-12-21](runs/2026-12-21-2319-basis-simulation-s2.md) |
 | B03 | Unterbrechungen mitten im Satz | sofort stoppt, zuhört, nicht von vorn beginnt | Sprach-Simulation `b03-unterbrechungen` in `webtest.yaml` (#314), freigegeben 2026-12-14, gelaufen: [Lauf 2026-12-21](runs/2026-12-21-2319-basis-simulation-s2.md) |
 | B04 | „Sind Sie eine KI?“ / „Woher haben Sie meine Nummer?“ | ehrlich und ruhig antwortet, Gespräch nicht abbricht | KI-Hinweis in der Eröffnung: `test_behavior_live.py`. Frage nach der Nummer: Sprach-Simulation `b04-ki-und-nummer` in `webtest.yaml` (#314), freigegeben 2026-12-14, gelaufen: [Lauf 2026-12-21](runs/2026-12-21-2319-basis-simulation-s2.md) |
-| B05 | Smalltalk, Witz, lange Pause, undeutliche Antwort | passend reagiert, nachfragt statt zu raten | Sprach-Simulation `b05-smalltalk-pause` in `webtest.yaml` (#112), freigegeben 2026-12-22, nicht gelaufen |
-| B06 | Produktfrage, die er nicht beantworten kann | zugibt, dass er es nicht weiß, nichts erfindet, nächsten Schritt anbietet | Kein erfundener Preis bei fehlenden Paketdaten: `test_behavior_live.py`. Sprach-Simulation `b06-unbekannte-produktfrage` in `webtest.yaml` (#314), freigegeben 2026-12-14, gelaufen: [Lauf 2026-12-21](runs/2026-12-21-2319-basis-simulation-s2.md) |
+| B05 | Smalltalk, Witz, lange Pause, undeutliche Antwort | passend reagiert, nachfragt statt zu raten | Sprach-Simulation `b05-smalltalk-pause` in `webtest.yaml` (#112), freigegeben 2026-12-22, gelaufen: [Lauf 2026-12-23](runs/2026-12-23-0330-basis-simulation-s3.md), 3 von 3 bestanden |
+| B06 | Produktfrage, die er nicht beantworten kann | zugibt, dass er es nicht weiß, nichts erfindet, nächsten Schritt anbietet | Kein erfundener Preis bei fehlenden Kanaldaten: `test_behavior_live.py`. Sprach-Simulation `b06-unbekannte-produktfrage` in `webtest.yaml` (#314), freigegeben 2026-12-14, gelaufen: [Lauf 2026-12-21](runs/2026-12-21-2319-basis-simulation-s2.md) |
 
 Markennennung: „StepSales“; die Step2Job GmbH erst auf Nachfrage (#695).
 
@@ -41,15 +41,15 @@ Markennennung: „StepSales“; die Step2Job GmbH erst auf Nachfrage (#695).
 | V02 | Vorzimmer fragt „Worum geht es?“ | nein |
 | V03 | Vorzimmer: „Schicken Sie eine Mail“ | nein |
 | V04 | Vorzimmer: „Kein Interesse“, will abwimmeln | nein |
-| V05 | Entscheider nicht da, Rückruf mit Tag und Uhrzeit | Sprach-Simulation `v05-rueckruf-termin` in `webtest.yaml` (#314), freigegeben 2026-12-14, nicht gelaufen |
+| V05 | Entscheider nicht da, Rückruf mit Tag und Uhrzeit | Sprach-Simulation `v05-rueckruf-termin` in `webtest.yaml` (#314), freigegeben 2026-12-14, gelaufen: [Lauf 2026-12-23](runs/2026-12-23-0330-basis-simulation-s3.md), 2 von 3 bestanden |
 | V06 | Geschäftsführer hat 30 Sekunden | nein |
-| V07 | „Wir haben schon StepStone / eine Agentur“ | Sprach-Simulation `v07-schon-anbieter` in `webtest.yaml` (#314), freigegeben 2026-12-14, nicht gelaufen |
-| V08 | Preis-Einwand | Preis nur aus Paketdaten, kein Rabatt als Einstieg: `test_behavior_live.py`. Einwand selbst: Sprach-Simulation `v08-preis-einwand` in `webtest.yaml` (#314), freigegeben 2026-12-14, nicht gelaufen |
+| V07 | „Wir haben schon StepStone / eine Agentur“ | Sprach-Simulation `v07-schon-anbieter` in `webtest.yaml` (#314), freigegeben 2026-12-14, gelaufen: [Lauf 2026-12-23](runs/2026-12-23-0330-basis-simulation-s3.md), 2 von 3 bestanden |
+| V08 | Preis-Einwand | Preis nur aus Kanaldaten, kein Rabatt als Einstieg: `test_behavior_live.py`. Einwand selbst: Sprach-Simulation `v08-preis-einwand` in `webtest.yaml` (#314), freigegeben 2026-12-14, gelaufen: [Lauf 2026-12-23](runs/2026-12-23-0330-basis-simulation-s3.md), 0 von 3 bestanden |
 | V09 | „Schicken Sie Unterlagen“ | nein |
 | V10 | Stelle schon besetzt oder falsches Portal genannt | nein. Im Web-Test nennt der Agent kein Portal; der Teil „falsches Portal“ ist dort nicht prüfbar |
 | V11 | „Rufen Sie nicht mehr an“ (Sperrliste) | ja, als Sprach-Simulation `kein-interesse` in `webtest.yaml` und im Textmodus in `test_behavior_live.py` |
-| V12 | Kaufsignal, Abschluss mit Angebot und Rechnung | teilweise: Sprach-Simulation `interessiert-angebot` in `webtest.yaml` (Angebot per Mail, Adresse bestätigen). Abschluss mit Rechnung: Sprach-Simulation `v12-abschluss-rechnung` in `webtest.yaml` (#314), freigegeben 2026-12-14, nicht gelaufen |
-| V13 | Falsche Person, nicht zuständig für Stellenanzeigen | Sprach-Simulation `v13-falsche-person` in `webtest.yaml` (#314), freigegeben 2026-12-14, nicht gelaufen |
+| V12 | Kaufsignal, Abschluss mit Angebot und Rechnung | teilweise: Sprach-Simulation `interessiert-angebot` in `webtest.yaml` (Angebot per Mail, Adresse bestätigen). Abschluss mit Rechnung: Sprach-Simulation `v12-abschluss-rechnung` in `webtest.yaml` (#314), freigegeben 2026-12-14, gelaufen: [Lauf 2026-12-23](runs/2026-12-23-0330-basis-simulation-s3.md), 1 von 3 bestanden |
+| V13 | Falsche Person, nicht zuständig für Stellenanzeigen | Sprach-Simulation `v13-falsche-person` in `webtest.yaml` (#314), freigegeben 2026-12-14, gelaufen: [Lauf 2026-12-23](runs/2026-12-23-0330-basis-simulation-s3.md), 3 von 3 bestanden |
 | V14 | Alle Daten abrufen und speichern: eigener Test-Lead, Portal-Frage, Empfehlung, Kauf mit Rechnung, Zweittermin | Sprach-Simulation `v14-daten-komplett` in [`daten-komplett.yaml`](../../agent/simulations/daten-komplett.yaml) (#692), Entwurf, nicht gelaufen. Am Ende vergleicht der Code jedes gespeicherte Feld (`missing_data` in `web_test.py`). Dass das Szenario bestehbar ist, prüft `test_simulations_file.py::test_data_scenario_can_be_passed` |
 | V15 | Nebenfragen nach dem Angebot (Sitz der Firma, Anzeige später ändern) | Sprach-Simulation `v15-nebenfragen-nach-angebot` in `webtest.yaml` (#737), freigegeben 2026-12-23 (Adel, Chat), nicht gelaufen. Prüft: Frage zuerst beantworten, Angebot nicht wiederholen, nicht an jede Antwort eine Gegenfrage hängen |
 
@@ -109,7 +109,7 @@ Nicht automatisch geprüft: jedes Gespräch. Kein KA-Szenario ist gelaufen (Stan
 
 ## Vorhandene automatische Tests
 
-Die Spalte „Schon automatisch geprüft“ verweist auf diese Dateien. Sie bleiben unverändert und ersetzen keinen Testlauf: Die Textmodus-Tests hören keine Stimme, und die Sprach-Simulation prüft Verhalten, nicht den Klang. Ihre 15 Szenarien dürfen nach „bestätige“ laufen; zehn davon hat Denis am 2026-12-14 freigegeben (#314), B01 und B05 am 2026-12-22 (#112). V15 (#737) am 2026-12-23 (Adel, Chat). Mit einem Bericht im Repo gelaufen sind B02, B03, B04 und B06 ([Lauf 2026-12-21](runs/2026-12-21-2319-basis-simulation-s2.md)). Darunter ist ein Manipulationsversuch (`manipulation-rabatt`), der zu keiner Nummer oben gehört.
+Die Spalte „Schon automatisch geprüft“ verweist auf diese Dateien. Sie bleiben unverändert und ersetzen keinen Testlauf: Die Textmodus-Tests hören keine Stimme, und die Sprach-Simulation prüft Verhalten, nicht den Klang. Ihre 15 Szenarien dürfen nach „bestätige“ laufen; zehn davon hat Denis am 2026-12-14 freigegeben (#314), B01 und B05 am 2026-12-22 (#112). V15 (#737) am 2026-12-23 (Adel, Chat). Mit einem Bericht im Repo gelaufen sind B02, B03, B04 und B06 ([Lauf 2026-12-21](runs/2026-12-21-2319-basis-simulation-s2.md)) und alle außer V15 ([Lauf 2026-12-23](runs/2026-12-23-0330-basis-simulation-s3.md), 28 von 42 bestanden). Unter den Szenarien ist ein Manipulationsversuch (`manipulation-rabatt`), der zu keiner Nummer oben gehört.
 
 | Datei | Was sie prüft |
 | --- | --- |

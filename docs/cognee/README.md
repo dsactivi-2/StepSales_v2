@@ -1,6 +1,6 @@
 # Cognee: GitHub-Quelle prüfen (#310)
 
-Stand: 2026-12-11. **Vorbereitung, keine Live-Abnahme.** [ADR-0032](../adr/0032-cognee-github-wissensindex.md). Lokaler Referenzstand: `7473410784b398fc6f83a86872a3b71ee405bda3`; vor einem Live-Test den dann aktuellen `main`-SHA erneut lesen.
+Stand: 2026-12-11, Nachtrag 2026-12-30 unten. **Vorbereitung, keine Live-Abnahme.** [ADR-0032](../adr/0032-cognee-github-wissensindex.md). Lokaler Referenzstand: `7473410784b398fc6f83a86872a3b71ee405bda3`; vor einem Live-Test den dann aktuellen `main`-SHA erneut lesen.
 
 ## Quellen und belegte Grenzen
 
@@ -22,7 +22,7 @@ Widerspruch: Die GitHub-Seite fordert den Typ „Code“, die Search-UI-Seite be
 2. Vor **Connect**, Installation, **Connect this account**, **Save and sync**, **Sync now** oder OAuth-Grant jeweils den konkreten Schritt zur Freigabe vorlegen. Jeder kann Zugriff oder Verarbeitung auslösen. Auch eine Suchprobe wegen möglichem Verlauf und Verbrauch konkret freigeben lassen.
 3. Im GitHub-Grant den tatsächlichen App-Namen/Slug, alle Berechtigungen mit read/write sowie Kontorechte und Repository-Auswahl erfassen. Keine Rechte aus dem Produktnamen raten. Bei Schreibrechten abbrechen und Entscheidung einholen.
 4. GitHub-App nur für `dsactivi-2/StepSales_v2` freigeben. Auch Cognee muss genau dieses Repo explizit auswählen; **Read every repository, including new ones** darf nicht aktiv sein. Falls der erste Connect sofort importiert, muss schon der GitHub-Grant auf dieses Repo begrenzt sein.
-5. Private Repo-Sichtbarkeit, exakten Dataset-Namen/ID und Ziel-Workspace aus der UI übernehmen und im Issue notieren. Keine Ablage in einem mit anderen Repositories gefüllten Dataset. Mitgliedschaft und Dataset-Leserechte prüfen.
+5. Repo-Sichtbarkeit (seit 2026-12-15 öffentlich, #467), exakten Dataset-Namen/ID und Ziel-Workspace aus der UI übernehmen und im Issue notieren. Keine Ablage in einem mit anderen Repositories gefüllten Dataset. Mitgliedschaft und Dataset-Leserechte prüfen.
 6. Erst nach Freigabe verbinden und Verarbeitung bis zum abgeschlossenen Status beobachten. Fehler, Credits oder fehlende Unterstützung nicht durch automatische Schreibversuche beheben.
 
 Aktuelle Zugriffsprobe: GitHub `gh api` kann #310 und offene PRs lesen (keine Kommentare an #310, kein paralleler Cognee-PR bei Prüfung). `GET /user/installations` liefert 403; das beweist weder eine installierte noch eine fehlende App. n8n MCP `search_projects` antwortet erfolgreich ohne Team-Projekte; LiveKit Docs MCP antwortet. Airtable `get_additional_instructions` meldet „This tool is not available“; Zugriff nicht bestätigt. Kein Cognee-Tool in der Sitzung; Plugin-Suche „Cognee“ liefert keinen Treffer. Keine Installation erfolgt. Fehlender Suchtreffer schließt einen anderen verfügbaren Verbindungsweg nicht aus.
@@ -37,7 +37,15 @@ Nur Seiten gelesen, keine Quelle angelegt, Auswahl gespeichert, Synchronisierung
 - **Datasets → All datasets** zeigt genau ein zugängliches Dataset: das geteilte **default_dataset**, **Empty**, 0 Dokumente. Die Gruppen **Organisation** und **Denis & Adel** haben keine zugänglichen Datasets.
 - **Permissions** zeigt Adel als **Member**, einen anderen Nutzer als **Organisation admin**. Das ist keine Bestätigung, wer Workspace-Owner ist.
 
-Nächster erforderlicher Schritt: Owner meldet sich an, damit Auswahl/Grant/Dataset lesend geprüft werden können, oder gibt nach eigener konkreter Freigabe Zugriff auf ausschließlich das StepSales-Dataset. Keine zweite GitHub-Verbindung als Umgehung anlegen. Die vorhandene Verbindung kann bereits das Zielrepo lesen; weder das noch eine fremde aktive Implementierung ist allein durch die Karte bewiesen. Vor Änderungen erneut klären, wer sie eingerichtet hat und ob parallel an #310 gearbeitet wird.
+Nächster erforderlicher Schritt (Stand 2026-12-11): Owner meldet sich an, damit Auswahl/Grant/Dataset lesend geprüft werden können, oder gibt nach eigener konkreter Freigabe Zugriff auf ausschließlich das StepSales-Dataset. Keine zweite GitHub-Verbindung als Umgehung anlegen. Die vorhandene Verbindung kann bereits das Zielrepo lesen; weder das noch eine fremde aktive Implementierung ist allein durch die Karte bewiesen. Vor Änderungen erneut klären, wer sie eingerichtet hat und ob parallel an #310 gearbeitet wird.
+
+## Nachtrag 2026-12-30
+
+- Denis hat als Besitzer die GitHub-Auswahl geprüft. Laut Denis ist nur `StepSales_v2` ausgewählt. Claude hat die Ansicht nicht selbst gesehen.
+- Eine Suche ohne Dataset-Filter über den Cognee-Zugang lieferte nur Treffer aus anderen Datasets, keine aus dem GitHub-Dataset.
+- Der Name des GitHub-Datasets ist nicht bekannt. Deshalb sind die drei Testfragen weiter offen.
+
+Nächster Schritt: Denis nennt den Namen des GitHub-Datasets und die Rechte der GitHub-App. Danach die drei Fragen nur gegen dieses Dataset stellen.
 
 ## Drei Fragen und erwartete Repo-Belege
 
@@ -68,10 +76,10 @@ Keine Testdatei in diesem Vorbereitungs-PR und kein vorgezogener Merge. Nach Zus
 | Workspace, Owner, Tarif/Budget | UI: Personal Workspace, Premium; Budget offen. Adel ist Member, Organisation admin ist ein anderer Nutzer. |
 | GitHub-App Name/Slug/Installation | GitHub-Verbindung zum Konto `dsactivi-2` vorhanden; App-Name/Slug und Grant nicht einsehbar. |
 | Verlangte Repo-/Kontorechte | nicht verifiziert, Installations-API 403 |
-| GitHub- und Cognee-Auswahl nur Zielrepo | Karte zeigt 1 Repository; dessen Name und Auswahlmodus nicht einsehbar. |
-| Dataset Name/ID, Leser, Fremdinhalte | Adel sieht nur das geteilte, leere `default_dataset` (0 Dokumente); GitHub-Dataset nicht zugänglich. |
+| GitHub- und Cognee-Auswahl nur Zielrepo | 2026-12-11: Karte zeigt 1 Repository. 2026-12-30: laut Denis nur `StepSales_v2`, von Claude nicht gesehen. |
+| Dataset Name/ID, Leser, Fremdinhalte | Adel sieht nur das geteilte, leere `default_dataset` (0 Dokumente); GitHub-Dataset nicht zugänglich. 2026-12-30: Name weiter unbekannt; Suche ohne Filter ohne Treffer daraus. |
 | Freigabe zum Verbinden und Suchproben | ausstehend |
-| Drei Antworten mit Datei und SHA | nicht ausgeführt |
+| Drei Antworten mit Datei und SHA | nicht ausgeführt (Stand 2026-12-30, Dataset-Name fehlt) |
 | Positive Baseline / Änderung / Löschung mit Zeiten | nicht ausgeführt |
 | Automatische Aktualität nachgewiesen | nein |
 | Ergebnisentscheidung Weg A / Weg B / Abbruch | offen |

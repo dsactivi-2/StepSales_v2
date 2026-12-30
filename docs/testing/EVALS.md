@@ -1,6 +1,6 @@
 # Evals in LiveKit – Katalog
 
-Stand: 2026-12-24 (Europe/Sarajevo). LiveKit-Stand weiter vom 2026-12-23, 02:35 Uhr: Revision 2 wurde am 2026-12-23 über `lk agent eval publish` veröffentlicht (Frage 2 nur noch StepSales, Fragen 3–5 mit Prüferhinweis); der Entwurf ist damit geschlossen. Zuvor gelesene Definition, Verlauf und Ergebnisse vom 2026-12-22 über den LiveKit-Cloud-MCP und die LiveKit-Doku. Neu am 2026-12-24: Der Wortlaut für Frage 4 (Kanäle statt Pakete) ist von Denis freigegeben, aber noch nicht in LiveKit veröffentlicht (Abschnitt „Revision 3“). Weitere Quellen: #328, #327, #312 (Entscheidung, Option 1), #311 (Epic).
+Stand: 2026-12-24 (Europe/Sarajevo). LiveKit-Stand weiter vom 2026-12-23, 02:35 Uhr: Revision 2 wurde am 2026-12-23 über `lk agent eval publish` veröffentlicht (Frage 2 nur noch StepSales, Fragen 3–5 mit Prüferhinweis); der Entwurf ist damit geschlossen. Zuvor gelesene Definition, Verlauf und Ergebnisse vom 2026-12-22 über den LiveKit-Cloud-MCP und die LiveKit-Doku. Neu am 2026-12-24: Der Wortlaut für Frage 4 (Kanäle statt Pakete) ist von Denis freigegeben, wird aber nicht in LiveKit veröffentlicht: LiveKit bleibt auf Revision 2 (Entscheidung Denis, 2026-12-24, #328, geschlossen). Weitere Quellen: #328, #327, #312 (Entscheidung, Option 1), #311 (Epic).
 
 **Kurz:** Das Eval läuft und bewertet auch Gespräche aus der Agent Console. Revision 2 ist seit 2026-12-23 live: Frage 2 prüft nur noch StepSales (nicht mehr Step2Job GmbH), Fragen 3–5 haben den Prüferhinweis für nicht vorgekommene Fälle und neue Formulierungen. Die alten Ergebnisse (0 von 12) stammen aus Revision 1 und sind unter „Ergebnisse bis 2026-12-22“ dokumentiert. Für die nächste Revision ist am 2026-12-24 der neue Wortlaut von Frage 4 freigegeben; live bleibt bis zum Veröffentlichen Revision 2 mit dem alten Wortlaut.
 
@@ -52,7 +52,7 @@ Jede Frage ist so gestellt, dass **Ja = bestanden** ist. Wortlaut in LiveKit Rev
 
 Frage 2 prüft nur, ob die Agentin zu Beginn StepSales nennt (Schreibweise im Transkript egal); die Step2Job GmbH wird in der Eröffnung nicht mehr verlangt (ADR-0017, #695). Die Fragen 3–5 haben den Prüferhinweis „Kam der Fall nicht vor, antworte mit Ja.“
 
-Die Tabelle zeigt den Live-Stand (Revision 2). Für Frage 4 ist am 2026-12-24 ein neuer Wortlaut freigegeben („Kanäle“ statt „Pakete“); er ist noch nicht veröffentlicht und steht unter „Revision 3“.
+Die Tabelle zeigt den Live-Stand (Revision 2). Für Frage 4 ist am 2026-12-24 ein neuer Wortlaut freigegeben („Kanäle“ statt „Pakete“); er wird nicht veröffentlicht (#328) und steht als Vorschlag unter „Revision 3“.
 
 ## Ergebnisse bis 2026-12-22
 
@@ -188,7 +188,9 @@ Beides sind schreibende Schritte und brauchen „bestätige“.
 - **Frage 5 ist weiter gefasst als vorher.** Zurücklesen und auf ein Ja warten stehen nicht mehr ausdrücklich darin. Die Regel in `AGENTS.md` §5 gilt unverändert; ob die Prüfer sie treffen, zeigt der Vergleich mit dem Coach.
 - **Wenn es nicht reicht:** Eine Folgefrage hinter einer Datenprüfung läuft nur, wenn zum Beispiel ein Tool aufgerufen wurde, und zählt sonst nicht. Das passt zu Frage 5 (`send_followup`, `send_payment_link`, `schedule_second_call` mit E-Mail). Offen ist, wie die Oberfrage selbst ohne Einfluss auf das Ergebnis bleibt.
 
-## Revision 3 (Wortlaut freigegeben, noch nicht veröffentlicht)
+## Revision 3 (Wortlaut freigegeben, wird nicht veröffentlicht)
+
+**Entscheidung Denis (2026-12-24, 18:22 UTC, #328):** nicht weiterverfolgt. LiveKit bleibt auf Revision 2; dieser Abschnitt ist nur ein Vorschlag auf dem Papier.
 
 **Freigabe:** Denis hat den Wortlaut von Frage 4 am 2026-12-24, 16:46 Uhr (Europe/Sarajevo), auf der Seite „StepSales odluke“ mit JA freigegeben (#328). **Nicht veröffentlicht:** Live ist weiter Revision 2 mit dem alten Wortlaut „Preise, Pakete und Laufzeiten“ (Abschnitte oben). Revision 3 ist weder in LiveKit gespeichert noch veröffentlicht.
 
@@ -289,13 +291,13 @@ Der Nachtrag zu ADR-0022, der diese Rolle festschreibt, ist **noch nicht geschri
 
 **Schwelle (Entscheidung Denis, 2026-12-22, 13:26 Uhr): mindestens 10 von 12 gleich.** Eine Frage gilt als zuverlässig, wenn Coach und Eval bei mindestens 10 von 12 Gesprächen gleich urteilen. Darunter wird sie geschärft oder gestrichen. Gezählt wird je Frage, und nur mit Sessions derselben Revision: Urteile aus Revision 1 zählen nicht für die neuen Fragen 3 bis 5.
 
-- **Coach-Urteile gibt es nur zu Simulationen:** `docs/testing/runs/` enthält einen Lauf, die Sprach-Simulation `SR_yYvUSute57Xr` (B02, B03, B04, B06, je dreimal). Simulierte Sessions bewertet das Eval nicht.
+- **Coach-Urteile gibt es nur zu Simulationen:** `docs/testing/runs/` enthält zwei Läufe, die Sprach-Simulationen `SR_yYvUSute57Xr` (B02, B03, B04, B06, je dreimal) und `SR_K96SLLah2FvM` (14 Szenarien, je dreimal). Simulierte Sessions bewertet das Eval nicht.
 - **Eval-Urteile gibt es nur zu 12 anderen Sessions** (Tabelle oben), und zu keiner davon liegt im Repo eine Coach-Bewertung. Es gibt also kein einziges Paar aus Coach und Eval.
-- **#112 steht bei 0 von 12** abgehakten Läufen (gelesen 2026-12-22).
+- **#112 steht bei 0 von 12** abgehakten Läufen (gelesen 2026-12-22); am 2026-12-23 so geschlossen.
 
 Zwei Wege zu Paaren:
 
-1. Die Läufe aus #112 über die Agent Console sprechen (Plan aus #328). Sinnvoll erst nach dem Veröffentlichen von Revision 2; mit v1 ist das Ergebnis bei den Fragen 3 bis 5 absehbar.
+1. Die Läufe aus #112 über die Agent Console sprechen (Plan aus #328). Revision 2 ist dafür veröffentlicht.
 2. Der Coach bewertet die 12 vorhandenen Sessions nachträglich, nur auf die fünf Fragen. LiveKit löscht Transkripte 30 Tage nach dem Gespräch ([`README.md`](README.md), „Offene Punkte und Risiken“), die älteste Session also um den 2027-01-10. Das ersetzt den Ausgangswert aus #112 nicht: Es sind keine Läufe nach Szenario. Für die neuen Fragen 3 bis 5 hilft es nicht, weil diese Sessions mit Revision 1 bewertet sind.
 
 | Nr. | Übereinstimmung mit dem Coach | Folge |
@@ -359,7 +361,7 @@ Geprüft und nicht geprüft:
 
 **Inbound:** über `scope.agents` im selben Eval, kein zweites. Die Ergebnisse sind je Agent getrennt lesbar (`get_eval_results`, Abschnitt `agents`). Die Fragen 1 und 2 passen: Der Inbound-Einstieg nennt Marke, Namen und KI-Hinweis im ersten Satz (`_inbound_opening` in [`prompts.py`](../../agent/src/stepsales_agent/prompts.py)). Die Fragen 3 bis 5 hätten dort dasselbe Problem wie im Outbound.
 
-**Empfehlung:** Gibt Denis oder Adel den Filter vor dem Veröffentlichen von Revision 2 frei, `scope` und `run` aus Schritt 1 in die Definition übernehmen und neu prüfen. Dann entsteht nur ein Schnitt in den Ergebnissen. Ohne diese Freigabe geht Revision 2 ohne Filter live.
+**Empfehlung (vom 2026-12-22, überholt: Revision 2 ist seit dem 2026-12-23 veröffentlicht):** Gibt Denis oder Adel den Filter vor dem Veröffentlichen von Revision 2 frei, `scope` und `run` aus Schritt 1 in die Definition übernehmen und neu prüfen. Dann entsteht nur ein Schnitt in den Ergebnissen. Ohne diese Freigabe geht Revision 2 ohne Filter live.
 
 ## Offene Punkte
 
@@ -368,6 +370,6 @@ Geprüft und nicht geprüft:
 3. **Eichung:** Läufe aus #112 (Owner Denis) oder nachträgliche Coach-Bewertung der 12 Sessions; Schwelle 10 von 12 ist entschieden. Danach **Nachtrag zu ADR-0022** mit den Zahlen.
 4. **Kosten ab 2027-01-01:** Das Eval läuft weiter und kostet dann je bewerteter Minute (Abschnitt „Kosten“).
 5. Der volle Entwurf (5 Evals, 26 Kriterien) liegt bei Denis lokal, nicht im Repo. Er kommt erst nach der Eichung in Frage (#328).
-6. **Revision 3 (Frage 4 auf Kanäle):** Wortlaut am 2026-12-24 von Denis freigegeben, noch nicht in LiveKit gespeichert oder veröffentlicht. Nächste Schritte: `validate_eval`, Entwurf, „bestätige“, veröffentlichen (Abschnitt „Revision 3“).
+6. **Revision 3 (Frage 4 auf Kanäle):** nicht weiterverfolgt, LiveKit bleibt auf Revision 2 (Denis, 2026-12-24, #328).
 
 Erledigt am 2026-12-22: Agent Console (ja, siehe oben), Wortlaut der fünf Fragen, und der Schalter für Sessions ohne Label (`unlabeled`). Er wirkt laut API-Referenz nur, wenn das Eval nach Labels filtert; dieses Eval tut das nicht.

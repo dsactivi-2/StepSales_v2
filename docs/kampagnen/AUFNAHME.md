@@ -16,7 +16,7 @@ Der Import legt immer nur einen **Entwurf** an. Er startet kein Scraping und kei
 - Nichts erfinden: keine Preise, keine Rufnummern, keine Rechtsgrundlage. Was fehlt, bleibt leer (`null`) und kommt unter `offene_punkte`.
 - Keine Secrets, keine Bankdaten, keine echten Leads in die Datei.
 - Datum als `JJJJ-MM-TT`, Rufnummer als `+49…` ohne Leerzeichen.
-- Die Spalte „Heute“ sagt, was das System am 2026-12-09 kann. „geplant“ heißt: Das Feld wird gespeichert, wirkt aber erst nach dem genannten Ticket.
+- Die Spalte „Heute“ sagt, was das System am 2026-12-09 kann. „geplant“ heißt: Das Feld wird gespeichert, wirkt aber erst nach dem genannten Ticket. Nachtrag 2026-12-30: #209 bis #212 und #215 bis #217 sind umgesetzt; der Abruf von Anzeigen (#217) ist in n8n inaktiv. Absender und Antwort-Adresse (#231) bleiben für alle gleich. Den heutigen Stand je Feld nennt [`airtable/schema.md`](../../airtable/schema.md).
 
 Längen und Anzahl (nie mehr, als „Dispatcher“, „Inbound“ und Agent annehmen; Längeres lehnt der Import ab, nichts wird gekürzt):
 
@@ -104,7 +104,7 @@ Harte Ausschlüsse (zum Beispiel Rechtsanwälte, Notare) und die Sperrliste gelt
 
 `rabatt_modus`: `nie_als_einstieg` ist der Standard. `aktion_darf_genannt_werden` erlaubt, eine gültige Aktion schon beim Einstieg zu nennen (Entscheidung Denis, 2026-12-22, #229); ohne gültige Aktion ändert er nichts.
 
-Heute: sieben feste Strategien im Code. Als Daten geplant in #210 und #211. Den Wortlaut gibt Denis frei.
+Umgesetzt in #210 und #211: Die Leitfäden stehen als Daten in Airtable, Tabelle `Leitfäden`. Den Wortlaut gibt Denis frei.
 
 ## 6. Rückruf (`inbound`)
 

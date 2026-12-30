@@ -1,11 +1,11 @@
 # 02 Voice Control (`vc.activi.io`)
 
-- **Status:** 2026-12-29, `main` `6b82e75d`.
+- **Status:** 2026-12-30, `main` `93189e9f`.
 - **Sources:** [`dashboard/README.md`](../../../dashboard/README.md), [`docs/runbooks/dashboard.md`](../../runbooks/dashboard.md), [`docs/runbooks/transkripte.md`](../../runbooks/transkripte.md), interface texts in [`dashboard/public/i18n.js`](../../../dashboard/public/i18n.js), switches in [`dashboard/src/control.ts`](../../../dashboard/src/control.ts), watcher in [`dashboard/src/watch.ts`](../../../dashboard/src/watch.ts), comments in #221 and #222. Decision: [ADR-0029](../../adr/0029-verwaltung-airtable-interface-und-voice-control.md).
 
-“Voice Control” is the name of the dashboard. It is **not control by voice**. It shows what is stored in Airtable and has five switches. Since the deploy of 2026-12-29 you can also change texts here (guides, mail templates, marketing statements), the sale prices of the channels, and appointments and follow-ups. Campaigns, lead rules and promotions are still maintained in the Airtable interface ([01 Campaigns](01-kampagnen.md)); only a draft from a file can be created here.
+“Voice Control” is the name of the dashboard. It is **not control by voice**. It shows what is stored in Airtable and has five switches. Since the deploy of 2026-12-29 you can also change texts here (guides, mail templates, marketing statements), the sale prices of the channels, and appointments and follow-ups. Since 2026-12-30 you can also create and edit campaigns (always as a draft) and leads, and change the calling hours. Lead rules, promotions, the legal basis and starting a campaign stay in the Airtable interface ([01 Campaigns](01-kampagnen.md)).
 
-> **State on `vc.activi.io`** (deploy history in the [runbook](../../runbooks/dashboard.md)): last deployed on 2026-12-30, 01:28, from `main` `93189e9f`, version `e94069fe-64ee-405c-a52d-88c3d51cc5b9`. It contains the start page with the new navigation (#826), all pages (including “Calls”, #483), five switches, “Approve” and “Reject” (#288), the watcher (#696), the tile “Conversation quality” (#313; still without values as long as the agents run in web test), the alarm center (#829), appointments (#833), evaluation (#834, #837, #838), webhooks for outages (#836, off without secrets), texts (#839), and prices and workflow (#840, #896). The card “Create a campaign from a file” (#245) is set up and was checked with test data. New since 2026-12-30: creating and editing campaigns (#831), creating and editing leads (#832), connections (#845), calling hours and lines (#846), agent versions (#843), switching n8n workflows (#842), questions to the evaluation (#841), access for agents (#835) and our own sign-in (#830). The write token `AIRTABLE_WRITE_TOKEN` has been set since 2026-12-14, 21:05; the switches are no longer limited to display. According to the runbook it has not been checked whether switching works; approving was checked with a test lead, rejecting and DNC were not. The watcher was checked in the log and a trial message was sent; the page after sign-in was not checked. The pictures below show an earlier state of `main` with invented test data; their labels are in German.
+> **State on `vc.activi.io`** (deploy history in the [runbook](../../runbooks/dashboard.md)): last deployed on 2026-12-30, 01:28, from `main` `93189e9f`, version `e94069fe-64ee-405c-a52d-88c3d51cc5b9`. It contains the start page with the new navigation (#826), all pages (including “Calls”, #483), five switches, “Approve” and “Reject” (#288), the watcher (#696), the tile “Conversation quality” (#313; still without values as long as the agents run in web test), the alarm center (#829), appointments (#833), evaluation (#834, #837, #838), webhooks for outages (#836, off without secrets), texts (#839), and prices and workflow (#840, #896). The card “Create a campaign from a file” (#245) is set up and was checked with test data. New since 2026-12-30: creating and editing campaigns (#831), creating and editing leads (#832), connections (#845), calling hours and lines (#846) and agent versions (#843). In the code, but **not set up or released yet**: resetting an agent (#843), switching n8n workflows (#842), questions to the evaluation (#841), access for agents (#835) and our own sign-in (#830). The write token `AIRTABLE_WRITE_TOKEN` has been set since 2026-12-14, 21:05; the switches are no longer limited to display. According to the runbook it has not been checked whether switching works; approving was checked with a test lead, rejecting and DNC were not. The watcher was checked in the log and a trial message was sent; the page after sign-in was not checked. The pictures below show an earlier state of `main` with invented test data; their labels are in German.
 
 ## Sign in
 
@@ -23,7 +23,7 @@ If no code arrives or the page says „Kein Zugriff“ (no access; this text exi
 | --- | --- |
 | Data as of | time of the figures. The dashboard reads Airtable at most once per minute |
 | Stop calls | Turns dialing off immediately, at the top of every page. The same switch as “Turn off” in the card “Controls” |
-| Navigation | Ordered by area since #826: Start, Sales (Campaigns, Leads, Appointments, Prices & workflow), Calls, Evaluation (#834), Technology (Lead search, Errors and alerts, Job groups, Connections (#845, deployed on 2026-12-30); Job groups is display only: monthly report, proposals for search terms, search terms per lead rule), Settings (Texts, #839; Calling hours and lines, #846, deployed on 2026-12-30). On a phone the navigation is at the bottom, with sub-items for Sales and Technology |
+| Navigation | Ordered by area since #826: Start, Sales (Campaigns, Leads, Appointments, Prices & workflow), Calls, Evaluation (#834), Technology (Lead search, Errors and alerts, Job groups, Connections (#845, deployed on 2026-12-30); Job groups is display only: monthly report, proposals for search terms, search terms per lead rule), Settings (Texts, #839; Calling hours and lines, #846, deployed on 2026-12-30). On a phone the navigation is at the bottom, with sub-items for Sales, Settings and Technology |
 | All / Live data / Test data | Filter by the checkbox `Testdaten`. Does not apply to the lines, nor on the pages “Evaluation”, “Job groups” and “Texts” |
 | Refresh | fetch the figures again |
 | Language | German, English, Bosnian. Content from Airtable (company names, error notes) is not translated |
@@ -65,7 +65,7 @@ If two people change lines, a campaign or scraping at almost the same time, the 
 
 ### Card “Systems live”
 
-State of LiveKit (calls now), n8n (active workflows, errors in 24 h), Apify (usage) and Stripe (open invoices). “Not set up” means: no key is stored for this source; it says nothing about the state of the source.
+State of LiveKit (calls now, running version per agent), n8n (active workflows, errors in 24 h), Apify (usage) and Stripe (open invoices). “Not set up” means: no key is stored for this source; it says nothing about the state of the source.
 
 ### Tiles
 
@@ -151,7 +151,7 @@ The card also shows: calls today against the daily limit (“11 of 40 today”),
 - Search by company, select by status and campaign. At most 100 rows; if there are more hits, narrow the search.
 - Column **Dialling**: “dialable on”, “dialable off” (with the error note below), “blocked (DNC)” or “no diallable number”.
 - Clicking the company opens the **History**: calls with time, type, outcome, duration, agent, campaign; plus offers and payments. No content of conversations.
-- The arrow next to the company opens the record in Airtable. Changes are made there.
+- The arrow next to the company opens the record in Airtable.
 - The history follows the filter: if it is set to “Live data” and the lead is a test lead, you see “This lead is not in the current data or does not belong to the selected filter”.
 
 With #832 (deployed on 2026-12-30) leads can also be searched here by number or email, created and edited; when opened, a lead shows where it came from (job ads). Contact details appear only as “present”. A new lead, and a lead with a new number or company, cannot be called and must be reviewed first. “Unlock” only sends a rejection back to review. If the company is excluded or there is no job ad, the lead stays blocked. Number, email and company cannot be changed during a call. Leads marked “do not call” (DNC) can neither be changed nor unlocked here.
@@ -160,7 +160,7 @@ With #832 (deployed on 2026-12-30) leads can also be searched here by number or 
 
 The page lists the latest calls (at most 200, newest first) with time, company, type, outcome, duration, agent and campaign. The filter All / Live data / Test data also applies here.
 
-Each call with a call ID has “Read”. The stored transcript appears there. As long as transcript storage is not active (#483), nothing is stored and the page says “No transcript is stored for this call.” (state: workflow in n8n inactive, [`transkripte.md`](../../runbooks/transkripte.md)). Every opening is recorded in the log of the worker (`transcript_read`), without the content of the conversation. Retention period, who may read, and the notice during the call are still open (#4); at the moment only Denis and Adel are allowed.
+Each call with a call ID has “Read”. The stored transcript appears there. As long as transcript storage is not active (#483), nothing is stored (state: workflow in n8n inactive, [`transkripte.md`](../../runbooks/transkripte.md)). Every opening is recorded in the log of the worker (`transcript_read`), without the content of the conversation. Only Denis and Adel may read, everybody else sees “No access” (#180, deployed on 2026-12-30). The list of readers is not set yet; until then Denis and Adel see “No access” too. Transcripts are kept for 90 days; the deletion rule is not set up yet. The notice during the call is still open (#4).
 
 ## “Lead search” page
 
@@ -193,6 +193,8 @@ Below: open by source and by workflow, the list of open and of resolved entries.
 
 **Alarm center (#829):** The messages of the watcher (n8n, LiveKit, Stripe, Apify, alarm workflow) are at the top with start, duration, end and state. Clicking “Resolve”, “Assign” or “Note” saves the change in the dashboard; the log names the person who is signed in. A Telegram link `#alerts?entry=…` jumps directly to the entry. Below are the daily reports of the watcher; older days can still be read.
 
+**Red bar on every page (#895, deployed on 2026-12-30):** It shows how many important errors are not resolved (critical and errors from the error log, plus the messages of the watcher) and leads to the alarm center with one click. It only disappears once everything is resolved. During the day a Telegram message also reminds you every 4 hours.
+
 ## “Appointments” page (#833)
 
 Under **Sales → Appointments** you find appointments and follow-ups in one place. Appointments can be created with lead, start, duration and who carries them out, and can be moved, marked as done or cancelled; follow-ups can be moved, marked as sent or cancelled. Every change asks first and is in the error log with the person and old/new. Appointments outside calling hours and new appointments for blocked leads (DNC) are refused with a clear message. The page shows no recipient email and no agent context.
@@ -207,7 +209,8 @@ Under **Evaluation** (`#evaluation`) you choose a month (default: the current mo
 - **Trend:** the last six call months with calls, deals and rate per direction; newer months are marked “still open”.
 - **Monthly storage (#838):** For each month Voice Control only remembers totals (calls, deals, paid/refunded/wrong amount) per agent, direction and campaign – no names, numbers, emails or content of conversations. So comparison and trend still work after contact details have been cleared at the end of the deletion period. Late payments and refunds correct the stored month the next time the evaluation is opened.
 - **Calls behind a figure (#837):** Every figure in tiles, the agent table and the trend can be clicked. Below it appears the exact list of the calls counted, with duration, objection, response time, tool errors, prompt version and offers; missing measurements are shown as “missing”, never as 0. For payment figures it also says how many payments have no call.
-- **Call details (#837):** “Open call” shows summary, transcript, a link to the analysis in Langfuse, offers and appointments of the call, and all measurements. This content is only loaded when you open it; summary and transcript can contain the content of conversations and personal data (every opening is logged).
+- **Call details (#837):** “Open call” shows summary, transcript, a link to the analysis in Langfuse, offers and appointments of the call, and all measurements. This content is only loaded when you open it; summary and transcript can contain the content of conversations and personal data (every opening is logged). Here, too, only Denis and Adel see the transcript (#180, deployed on 2026-12-30).
+- **Ask about the evaluation (#841):** The card is there but not set up yet; it says “This feature is not set up yet.”
 
 ## “Prices & workflow” page (#840)
 

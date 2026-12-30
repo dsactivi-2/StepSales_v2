@@ -25,7 +25,7 @@ Liegen die Dateien nicht vor (Skill außerhalb des Repos), gilt der Aufbau unter
 4. Fass nach jeder Gruppe in zwei Zeilen zusammen, was du verstanden hast.
 5. Erzeuge am Ende die JSON-Datei und eine Liste der offenen Punkte.
 6. Prüfe die Datei gegen das Schema. Im Repo: `cd agent && uv run pytest tests/test_kampagne_vorlage.py` prüft die Vorlage; für eine neue Datei dieselben Regeln von Hand anwenden und jeden Verstoß nennen.
-7. Sag, wie es weitergeht: Der Import (Issue #245) legt die Kampagne als Entwurf an. Solange es ihn nicht gibt, ist die Datei die Vorlage für das Anlegen von Hand.
+7. Sag, wie es weitergeht: Der Import (#245, `docs/contracts/kampagnen-import.md`) prüft die Datei und legt die Kampagne als Entwurf an. Gestartet wird er von einem Menschen in Voice Control, Seite „Kampagnen“, Karte „Kampagne aus Datei anlegen“; jeder Schreiblauf braucht ein eigenes „bestätige“. Bisher lief er nur mit Testdaten (Stand 2026-12-30).
 
 ## Regeln
 
@@ -83,11 +83,12 @@ Längen und Anzahl (nie mehr, als „Dispatcher“, „Inbound“ und Agent anne
 
 Erlaubte Werte: `quelle` = `kanal_katalog` oder `eigene_liste`; `abschlussweg` = `angebot_per_mail`, `rechnung_per_stripe`, `zweittermin`; `zeitplan` = `manuell`, `taeglich`, `woechentlich`; `rabatt_modus` = `nie_als_einstieg` oder `aktion_darf_genannt_werden`; `art` = `verhandlungsrabatt_bis` oder `fester_aktionsrabatt`; `gilt_fuer.ebene` = `kampagne`, `portal`, `kanal_art`, `kanal`, `angebot`.
 
-## Was heute für alle Kampagnen gleich ist (Stand 2026-12-09)
+## Was heute gilt (Stand 2026-12-30)
 
-- Auftritt: „StepSales, eine Marke der Step2Job GmbH“; Rechnungssteller Step2Job GmbH; eine Rufnummer; eine Absender-Adresse.
-- Lead-Regeln: Anzeige höchstens 30 Tage alt, Firma 10 bis 249 Mitarbeitende, höchstens 9 Anzeigen je Firma; Quellen stellenanzeigen.de und StepStone.
-- Rabatt: höchstens 10 %, Angebot 7 Tage gültig.
-- Anrufzeiten: Montag bis Freitag, 09:00 bis 17:00 Uhr.
+- Für alle Kampagnen gleich: Auftritt „StepSales, eine Marke der Step2Job GmbH“; Rechnungssteller Step2Job GmbH; Absender- und Antwort-Adresse; Abstände der Follow-ups; Anrufzeiten Montag bis Freitag, 09:00 bis 17:00 Uhr; Angebot 7 Tage gültig.
+- Rufnummer: ohne Angabe die gemeinsame Nummer. Eine eigene Nummer trägt ein Mensch nach dem Import zusammen mit dem SIP-Trunk an der Kampagne ein (#243).
+- Lead-Regeln: je Kampagne einstellbar (#215 bis #217). Ohne eigene Angabe: Anzeige höchstens 30 Tage alt, Firma 10 bis 249 Mitarbeitende, höchstens 9 Anzeigen je Firma. Erlaubte Quellen: stellenanzeigen.de, StepStone, Indeed.
+- Rabatt: kein fester Satz. Es gilt der kleinere Wert aus dem Prozentsatz der Aktion und `Max Rabatt %` des Kanals; fehlt einer, gibt es keinen Rabatt (#460).
+- Anteil der Leitungen und Tageslimit: je Kampagne einstellbar (#212); leer = keine eigene Grenze.
 
-Diese Werte je Kampagne zu ändern, ist geplant (Epic #207). Trag abweichende Wünsche trotzdem ein und vermerke unter `offene_punkte`, dass sie erst nach dem jeweiligen Ticket wirken.
+Trag Wünsche, die von einem für alle gleichen Wert abweichen, trotzdem ein und vermerke unter `offene_punkte`, dass sie heute nicht wirken. Was der Import nicht übernimmt, meldet er unter `nicht_uebernommen`.

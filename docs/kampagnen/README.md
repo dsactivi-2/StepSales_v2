@@ -38,9 +38,9 @@ StepSales ist das ganze System. Eine Kampagne ist darin ein Verkaufsprojekt mit 
 | --- | --- |
 | Claude Code in diesem Repo | Der Skill liegt unter `.claude/skills/` und steht jeder Session in diesem Repo zur Verfügung. Kein Installieren nötig. |
 | Claude-App (Chat) | Als eigener Skill gespeichert; die Datei `SKILL.md` aus diesem Repo ist die Quelle. Sie enthält den Aufbau der Datei selbst, falls das Repo nicht vorliegt. |
-| Installierbares Paket für Claude | geplant: #240 |
-| ChatGPT und Codex | geplant: #241 |
-| Hermes | geplant: #242 |
+| Installierbares Paket für Claude | Plugin „stepsales“, gebaut in #240: [`plugins/stepsales/README.md`](../../plugins/stepsales/README.md) |
+| ChatGPT und Codex | zurückgestellt, bis Bedarf da ist (Denis, 2026-12-14, #241) |
+| Hermes | zurückgestellt, bis Bedarf da ist (Denis, 2026-12-14, #242) |
 
 Der Plan für die Pakete (ein Inhalt, drei Verpackungen) steht in [`PAKETE-PLAN.md`](PAKETE-PLAN.md) (#239); die Entscheidungen darin sind offen. Bis dahin gilt: Die Fassung im Repo ist die Quelle. Wer die Fassung in der Claude-App ändert, zieht das Repo per PR nach, und umgekehrt.
 

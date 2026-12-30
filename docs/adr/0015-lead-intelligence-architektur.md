@@ -3,6 +3,7 @@
 - **Status:** Akzeptiert (Freigabe im Chat 2026-11-30; schriftliche Bestätigung durch Denis im Issue offen)
 - **Datum:** 2026-11-30
 - **Issue:** #36 (Folge-Issue anzulegen)
+- **Ergänzt durch:** [ADR-0023](0023-anzeigentext-anschrift-und-domain-aus-email.md) (Anzeigentext), [ADR-0026](0026-loeschfrist-leads-ueber-config.md) (Löschfrist, D5), [ADR-0028](0028-kampagnen-modell.md) (Leitfaden je Kampagne), [ADR-0030](0030-theirstack-als-lieferant.md) (TheirStack)
 - **Details:** [`docs/lead-intelligence/`](../lead-intelligence/)
 
 ## Kontext

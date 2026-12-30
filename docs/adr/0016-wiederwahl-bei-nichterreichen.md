@@ -52,6 +52,8 @@ Noch nicht entschieden:
 
 - ob ein inaktiver Lead bei einer neuen Stellenanzeige derselben Firma wieder anrufbar wird (#73)
 
+Nachtrag 2026-12-22 (#501): Die Wiederansprache bei neuer Anzeige ist gebaut und in „Leads aus Firmen“ in n8n übernommen. Sie ist aus, solange `Config.wiederansprache_ab` fehlt.
+
 ## Verworfene Alternativen
 
 - **Bisherige Regel beibehalten** (5 Versuche, eine Welle, 7 Tage Pause): vom Owner durch die neue Regel ersetzt.

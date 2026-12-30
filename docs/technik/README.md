@@ -1,8 +1,8 @@
 # Technische Dokumentation StepSales v2
 
-- **Stand:** 2026-12-10, Nachzug am 2026-12-14
+- **Stand:** 2026-12-10, Nachzug am 2026-12-14; am 2026-12-30 auf `main` `d73b34dd` gegengelesen und berichtigt
 - **Quelle:** Quelltext und Doku dieses Repos auf `main`. Geschrieben auf dem Commit `cb51c8f`; die Stellen, die sich seitdem geändert haben, sind am 2026-12-14 gegen `450a081` nachgezogen (Liste unten, „Seit Commit `cb51c8f` auf `main` dazugekommen“). Jede Seite nennt oben ihre Dateien.
-- **Nicht geprüft:** Was in n8n, Airtable und LiveKit tatsächlich läuft. Diese Doku beschreibt den Quelltext. Den Stand der Übernahme führen [`n8n/workflows/README.md`](../../n8n/workflows/README.md) (Abschnitt „Stand in n8n“) und die Tickets #281 (Kampagnen-Stand live nehmen) und #283 (n8n gegen Quelltext abgleichen).
+- **Nicht geprüft:** Was in n8n, Airtable und LiveKit tatsächlich läuft. Diese Doku beschreibt den Quelltext. Den Stand der Übernahme führen [`n8n/workflows/README.md`](../../n8n/workflows/README.md) (Abschnitt „Stand in n8n“) und der [Live-Status](https://github.com/dsactivi-2/StepSales_v2/issues/806). Die Tickets #281 (Kampagnen-Stand live nehmen) und #283 (n8n gegen Quelltext abgleichen) sind geschlossen.
 
 Für wen: Entwicklerinnen und Entwickler, die neu dazukommen. Nach diesen Seiten soll klar sein, welche Teile es gibt, wer wen aufruft, wo die Daten liegen und wo die verbindlichen Regeln stehen.
 
@@ -52,7 +52,7 @@ Dieselbe Sache kann in drei Zuständen vorliegen. Wer das verwechselt, zieht fal
 | **In n8n übernommen** (Workflow gespeichert, aktiv oder inaktiv) | n8n selbst; Protokoll in [`n8n/workflows/README.md`](../../n8n/workflows/README.md) |
 | **Deployt auf LiveKit Cloud** | LiveKit selbst; Protokoll in [`docs/runbooks/deploy.md`](../runbooks/deploy.md) |
 
-Der Quelltext kann weiter sein als n8n und LiveKit. Am 2026-12-24 ist der Kampagnen-Teil ([06 Kampagnen](06-kampagnen.md)) in n8n übernommen: Dispatcher, „Agent-Tools“, „Inbound“, „Mail senden“ und „Tagesbericht“ sind aktiv, „Leads aus Firmen“ und „Follow-up-Sequenz“ inaktiv; der Kampagnen-Import (#245) ist aktiv seit 2026-12-25, bisher nur mit Testdaten gelaufen. Beide Agents sind mit dem Kampagnen-Teil deployt, im Web-Test. Der jeweils aktuelle Stand steht in der [README der Workflows](../../n8n/workflows/README.md) und in [`docs/runbooks/deploy.md`](../runbooks/deploy.md).
+Der Quelltext kann weiter sein als n8n und LiveKit. Zuletzt übernommen am 2026-12-29 (n8n und beide Agents, `main` `4106d0f`). Der Kampagnen-Teil ([06 Kampagnen](06-kampagnen.md)) ist in n8n: Dispatcher, „Agent-Tools“, „Inbound“, „Mail senden“ und „Tagesbericht“ sind aktiv, „Leads aus Firmen“ und „Follow-up-Sequenz“ inaktiv; der Kampagnen-Import (#245) ist aktiv seit 2026-12-25, bisher nur mit Testdaten gelaufen. Beide Agents sind mit dem Kampagnen-Teil deployt, im Web-Test. Der jeweils aktuelle Stand steht in der [README der Workflows](../../n8n/workflows/README.md) und in [`docs/runbooks/deploy.md`](../runbooks/deploy.md).
 
 ## Ältere Dateien
 

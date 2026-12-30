@@ -1,7 +1,7 @@
 # Image für LiveKit Cloud (nach dem Python-uv-Template aus docs.livekit.io/deploy/agents/builds/,
 # angepasst: Python 3.13 wegen requires-python <3.14, Projekt als Paket unter src/).
 # LIVEKIT_URL/API_KEY/API_SECRET injiziert LiveKit Cloud zur Laufzeit; alle übrigen
-# Werte kommen als Agent-Secrets (docs/runbooks/deploy-agents.md). Keine Secrets im Image.
+# Werte kommen als Agent-Secrets (docs/runbooks/deploy.md). Keine Secrets im Image.
 ARG PYTHON_IMAGE=ghcr.io/astral-sh/uv:python3.13-bookworm-slim
 
 FROM ${PYTHON_IMAGE} AS build

@@ -2,6 +2,7 @@
 
 - **Status:** Vorgeschlagen (Anforderung Owner, 2026-11-25)
 - **Datum:** 2026-11-25
+- **Ausnahme:** Die Rechnungsmail verschickt Stripe ([ADR-0024](0024-rechnungsversand-durch-stripe.md)), nicht „Mail senden“.
 
 ## Kontext
 

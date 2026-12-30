@@ -37,7 +37,7 @@ Message “Not saved (*code*)”. **Nothing** was changed.
 | `stopped_concurrently` | While turning on, somebody or the error stop turned dialing off at the same time; the dashboard has turned it off again | Look at the cause in the error log, then turn on again |
 | `dial_on_revert_failed` | Turning on had to be taken back, and resetting failed | **immediately** set `Config.dial_enabled` in Airtable to `false` ([`kill-switch.md`](../../runbooks/kill-switch.md)) |
 | `not_configured` | The write token is missing (this was the case until 2026-12-14, 21:05; it has been set since then, read in Cloudflare on 2026-12-17) | The owner sets it ([`dashboard.md`](../../runbooks/dashboard.md), stage 3). Until then change in Airtable |
-| `bad_response` or only a number (for example `403`, `502`) | The dashboard did not confirm the click: the answer came without a confirmation from the worker, for example because the sign-in has expired (since the follow-up fix for #221, applies after the next deploy; before that, “No change” was shown in this case) | Reload the page and sign in again. The card then shows the value stored in Airtable; only then click again |
+| `bad_response` or only a number (for example `403`, `502`) | The dashboard did not confirm the click: the answer came without a confirmation from the worker, for example because the sign-in has expired (since the follow-up fix for #221, deployed on 2026-12-14; before that, “No change” was shown in this case) | Reload the page and sign in again. The card then shows the value stored in Airtable; only then click again |
 | `record_not_found` | The record no longer exists | reload the page |
 | `auth` | Write token rejected | report to the technical team |
 | `rate_limit` | Airtable rate limit | wait one minute |
@@ -85,6 +85,8 @@ The form „Angaben für Ihre Stellenanzeige“ (details for your job ad; `/form
 | The customer sees „Diese Eingabe wurde nicht gespeichert …“ (this entry was not saved) | The form had already been completed or was saved elsewhere at the same moment | Check in `Einreichungen`; if it says `eingereicht` (submitted), everything is there. Otherwise have the link opened again |
 | The customer sees „Ihre Angaben konnten gerade nicht gespeichert werden …“ (your details could not be saved just now) | Saving finally failed; the reservation was released | Ask the customer to open the link again and submit once. If it fails again: inform the technical team and check the n8n run |
 | Answers look incomplete or mixed, or the Telegram task came twice or with a different state | Very rare: two simultaneous submissions of the same customer (e.g. two tabs) overlapped. Airtable has no conditional writing; the remaining gap between checking and saving is accepted on purpose ([technology](../../technik/03-workflows.md), “Nach Zahlung”) | Clarify the valid version in `Einreichungen` and Telegram; ask the customer to confirm; do not publish a double task twice. Before saving again, clarify which answers should apply. Inform the technical team and record it in the issue |
+
+If our own form `stepsales.net/angaben` is turned on (#180, off today), the messages and steps in the [runbook](../../runbooks/angaben-formular.md) apply, for example for „Dieser Link ist abgelaufen“ (this link has expired).
 
 Different customers have different form links and do not disturb each other; the remaining risk only concerns the same link.
 

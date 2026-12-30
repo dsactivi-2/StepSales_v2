@@ -1,6 +1,6 @@
 # Eigenes Formular nach dem Kauf (`stepsales.net/angaben`, #180)
 
-**Stand 2026-12-29: nur Quelltext. Nicht deployt, nicht in n8n, aus.** Entscheidung: [ADR-0049](../adr/0049-eigenes-formular-nach-dem-kauf.md). Fragen: [`abfrageliste-entwurf.md`](abfrageliste-entwurf.md).
+**Stand 2026-12-30: Die Website mit `/angaben` ist veröffentlicht, das Formular ist aus. Der Workflow ist nicht in n8n, das Secret nicht gesetzt.** Entscheidung: [ADR-0049](../adr/0049-eigenes-formular-nach-dem-kauf.md). Fragen: [`abfrageliste-entwurf.md`](abfrageliste-entwurf.md).
 
 ## Weg der Daten
 
@@ -37,7 +37,7 @@ Antwort: `{ "status": … }`, bei `offen` dazu `fragen` und `stand`, bei `fehler
 1. Datenschutzerklärung ändern (Vorschlag unten) und das Pflicht-Häkchen fachlich prüfen lassen.
 2. In n8n das Credential „StepSales Formular Secret“ anlegen: Header Auth, Name `X-StepSales-Secret`, neuer Zufallswert.
 3. `angaben-formular.ts` und `nach-zahlung.ts` übernehmen, Credentials zuweisen, Zeitzone Europe/Berlin. Bei „Angaben-Formular“ **Ausführungen nicht speichern** einstellen, erfolgreiche wie fehlgeschlagene; sonst stehen Token und Angaben in n8n.
-4. Prüfen, dass die `namespace_id` 180 der Rate-Begrenzung im Cloudflare-Konto frei ist. Die Website veröffentlichen ([`website/README.md`](../../website/README.md)), dann denselben Wert als Secret setzen: `npx wrangler secret put ANGABEN_SECRET --config website/wrangler.jsonc`.
+4. Prüfen, dass die `namespace_id` 180 der Rate-Begrenzung im Cloudflare-Konto frei ist. Die Website ist seit 2026-12-30 mit `/angaben` veröffentlicht; nur nach Änderungen am Quelltext neu veröffentlichen ([`website/README.md`](../../website/README.md)). Dann denselben Wert als Secret setzen: `npx wrangler secret put ANGABEN_SECRET --config website/wrangler.jsonc`.
 5. „Angaben-Formular“ veröffentlichen. Ein Aufruf ohne Secret muss abgelehnt werden.
 6. `Config.angaben_formular_neu` = `true` anlegen. Ab jetzt gilt das neue Formular für alle offenen Links; der alte Link zeigt die neue Adresse.
 7. Mit einer Test-Einreichung prüfen: öffnen, absenden mit zwei Dateien, zweimal absenden, Dateien in Airtable, Telegram. Dabei nachsehen, ob n8n die Dateien unter dem Feldnamen `datei_…` liefert (so steht es im Quelltext von n8n, die Doku nennt andere Namen). Wenn nicht, lehnt „Anfrage prüfen“ mit 400 ab; es geht nichts still verloren.

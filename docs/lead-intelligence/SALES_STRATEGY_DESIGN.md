@@ -2,6 +2,8 @@
 
 Date 2026-11-30 · Proposal. German example phrases are drafts for owner review; all product facts still come only from `get_packages`.
 
+> Note 2026-12-30: original design. Since then: no packages and no `get_packages`; the agent sells single channels via `kanaele_empfehlen` (#440). The strategy comes from the campaign's `Leitfäden` in Airtable ([ADR-0028](../adr/0028-kampagnen-modell.md)), not from `strategies/<id>.yaml`. Current state: [`docs/technik/05-agent.md`](../technik/05-agent.md) and [`06-kampagnen.md`](../technik/06-kampagnen.md).
+
 ## 1. Prompt layers (same for GPT-Live and Gemini)
 
 | # | Layer | Trust | Source |

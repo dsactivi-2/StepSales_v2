@@ -14,27 +14,27 @@ Der Grund für die feste Reihenfolge unten: Bei TheirStack kostet jede gelesene 
 1. Guthaben: TheirStack `get_credit_balance` (kostet nichts).
 2. Bestand: `list_saved_searches`, `list_webhooks`. Eine vorhandene Suche ändern statt eine zweite anlegen, sonst laufen zwei Webhooks auf überlappende Treffer und jeder wird einzeln berechnet.
 3. Lead-Regel der Kampagne:
-   - Airtable-Base „StepSales“ (`appLXW1HK6fe213yO`), Tabelle `Lead-Regeln`, sobald sie existiert (Issue #209). Vorher prüfen, ob es sie gibt.
-   - Solange sie fehlt: Repo `dsactivi-2/StepSales_v2`, `docs/adr/0014-…`, `docs/adr/0015-…`, `docs/adr/0028-…`, `n8n/workflows/src/lib/lead-core.js` (Konstanten `SIZE_MIN`, `SIZE_MAX`, `MAX_POSTINGS_PER_COMPANY`, `PHONE_IN_TEXT`, `EXCLUSION_PATTERNS`) und `n8n/workflows/config/berufsfilter.json`.
+   - Airtable-Base „StepSales“ (`appLXW1HK6fe213yO`), Tabelle `Lead-Regeln` (Regeln mit `Lieferant` = `theirstack`). Der Name einer Regel kann ein altes Altersfenster nennen; es gelten die Felder.
+   - Vorgaben und feste Grenzen im Repo `dsactivi-2/StepSales_v2`: `n8n/workflows/config/theirstack.json` (Startwerte), `n8n/workflows/config/berufsfilter.json`, `n8n/workflows/src/lib/theirstack-core.js`, `n8n/workflows/src/lib/lead-core.js` (Konstanten `SIZE_MIN`, `SIZE_MAX`, `MAX_POSTINGS_PER_COMPANY`, `PHONE_IN_TEXT`, `EXCLUSION_PATTERNS`); Entscheidungen in ADR-0014, ADR-0015, ADR-0028 und ADR-0030.
 4. Filternamen und Preise: TheirStack `search_docs`, dann die Seite mit `get_page` ganz lesen. Filternamen ändern sich; die Tabelle unten ist ein Stand, kein Ersatz für die Doku.
 
 ## Feste Regeln
 
 - **LinkedIn ist ausgeschlossen** (ADR-0015, D2). Jede Suche trägt `url_domain_not: ["linkedin.com"]`. Zählungen mit LinkedIn nur als Vergleich und so beschriftet.
 - **Zählen vor Lesen.** Erst `count_jobs`, dann rechnen, dann fragen.
-- **Lesen, Speichern, Ändern nur nach „bestätige“** von Denis, mit genannter Obergrenze in Credits. Auch Zählungen kosten Credits (Stand 2026-12-09: 1 je Zählung, Suchen ohne Treffer nichts): vor dem Zählen sagen, wie viele Zählungen geplant sind, und nur zählen, wenn der Auftrag das Zählen einschließt.
+- **Lesen, Speichern, Ändern nur nach „bestätige“** von Denis, mit genannter Obergrenze in Credits. Auch Zählungen kosten Credits (Stand 2026-12-30: 1 je Zählung, Zählungen ohne Treffer nichts): vor dem Zählen sagen, wie viele Zählungen geplant sind, und nur zählen, wenn der Auftrag das Zählen einschließt.
 - **`limit` ist der Kostendeckel.** Nie ohne `limit` lesen. Reicht das Guthaben nicht für `limit` × Preis je Datensatz, antwortet die API mit 402, bevor sie sucht.
 - **Keine Firmennamen, Personen oder Nummern** in Projekt-Dokumente, Issues oder das Repo (`AGENTS.md` §7). Ergebnisse als Zahlen und Quoten.
 - **Fundorte je Kampagne** (Entscheidung von Denis, 2026-12-10). „Fundort“ ist die Stelle, an der TheirStack die Anzeige gefunden hat. Welche Fundorte erlaubt sind, steht je Kampagne in der Lead-Regel. Startwert für Kampagne 1 und 2: Indeed, StepStone, stellenanzeigen.de an; Bundesagentur, Karriereseiten, Bewerbersysteme und andere Portale aus; LinkedIn fest gesperrt. Ein unbekannter Fundort ist aus. Den Stand vor jeder Suche im Projekt-Dokument „StepSales – Entscheidungen von Denis“ bzw. in `Lead-Regeln` nachlesen. Jede Zählung nach Fundort aufteilen.
 - **Die „Quelle“ ist das Portal, nicht TheirStack** (Entscheidung vom 2026-12-09). TheirStack ist nur der Lieferant und wird dem Kunden nie genannt.
 
-## Lead-Regel → Filter (Stand 2026-12-09, vor Gebrauch in der Doku prüfen)
+## Lead-Regel → Filter (Stand 2026-12-30; Filternamen vor Gebrauch in der Doku prüfen, Altersfenster in `Lead-Regeln`)
 
 | Regel | Filter | Hinweis |
 | --- | --- | --- |
 | Deutschland | `job_country_code_or: ["DE"]` | |
-| Kampagne 1: frisch | `posted_at_max_age_days: 7` | Zufluss je Woche |
-| Kampagne 2: 60 bis 90 Tage, noch offen | `posted_at_min_age_days: 60`, `posted_at_max_age_days: 90`, `is_closed: false` | Bestand, kein Zufluss |
+| Kampagne 1: frisch | `posted_at_max_age_days: 14` | Zufluss; Wert seit 2026-12-11 |
+| Kampagne 2: 90 bis 180 Tage, noch offen | `posted_at_min_age_days: 90`, `posted_at_max_age_days: 180`, `is_closed: false` | Bestand, kein Zufluss; das Fenster 60 bis 90 ist seit 2026-12-11 aus |
 | Berufe | `job_title_or` mit den Begriffen aus `berufsfilter.json` | trifft Titel mit allen Wörtern eines Begriffs |
 | kein LinkedIn | `url_domain_not: ["linkedin.com"]` | Pflicht, in jeder Kampagne |
 | Fundorte der Kampagne | `url_domain_or` mit den Adressen der erlaubten Portale | abgewählte Fundorte werden nicht geliefert und kosten nichts |
@@ -42,10 +42,11 @@ Der Grund für die feste Reihenfolge unten: Bei TheirStack kostet jede gelesene 
 | keine ausgeschlossenen Branchen (Kanzleien, Steuerberater und Buchhaltung, Banken, Versicherer, öffentlicher Dienst, Personaldienstleister) | `industry_id_not_or_null` mit den Ids aus `THEIRSTACK_EXCLUDED_INDUSTRIES` in `theirstack-core.js` | Unter-Ids einzeln, die API ergänzt sie nicht; `_or_null` behält Firmen ohne Branche; Namensregeln in `lead-core` bleiben (#498) |
 | höchstens 249, unbekannt bleibt | `max_employee_count_or_null: 249` | keine Untergrenze: TheirStack gibt die Zahl oft zu klein an, unter 10 gilt als unbekannt (Entscheidung vom 2026-12-10) |
 | Telefon in der Anzeige | `job_description_pattern_or` mit dem Muster `PHONE_IN_TEXT` ohne den Lookahead `(?!…)`; TheirStack (RE2) lehnt ihn mit 422 ab (#641) | bezahlt werden nur Treffer |
+| keine Ausbildung, kein Praktikum, Studium, Trainee | `job_title_pattern_not` aus `theirStackTitleExclusions` in `theirstack-core.js` | nur, was am Titel sicher zu erkennen ist (#325); den Rest prüft `lead-core` |
 | wiederholter Abruf | `discovered_at_gte` (letzter Lauf) oder `job_id_not` | gegen doppelt bezahlte Anzeigen |
 | höchstens 9 Anzeigen je Firma | kein Filter; Feld `company_object.num_jobs_last_30_days` | wird nach dem Lesen geprüft |
 
-Kein Filter existiert für: Namensausschlüsse (Kanzlei, Konzern, öffentlich; die Branche filtert seit #498 vorab, ersetzt sie aber nicht), Sprache Deutsch, „Ausbildung/Praktikum ausschließen“ (als Titel-Ausschluss prüfen), Mitarbeiterzahl aus dem Anzeigentext. Diese Regeln bleiben in `lead-core`.
+Kein Filter existiert für: Namensausschlüsse (Kanzlei, Konzern, öffentlich; die Branche filtert seit #498 vorab, ersetzt sie aber nicht), Sprache Deutsch, Mitarbeiterzahl aus dem Anzeigentext. Diese Regeln bleiben in `lead-core`.
 
 ## Ablauf
 
@@ -54,7 +55,7 @@ Kein Filter existiert für: Namensausschlüsse (Kanzlei, Konzern, öffentlich; d
 3. **Rechnen.** Anzeigen = Credits. Firmen/Anzeigen ist nur die Obergrenze für Leads. Erfahrungswert aus dem Messlauf vom 2026-12-09 (je 25 Anzeigen, keine Zufallsauswahl): etwa 10 bis 25 brauchbare Leads je 100 bezahlte Anzeigen. Als Rechenbeispiel kennzeichnen, nicht als Quote.
 4. **Fragen.** Suche, Zählung, Kosten und offene Punkte zeigen; „bestätige“ für Stichprobe oder Speichern abwarten.
 5. **Stichprobe** (nur nach Freigabe): `search_jobs` mit kleinem `limit`. TheirStack liefert die neuesten zuerst, das ist keine Zufallsauswahl; dazuschreiben. Auswerten mit den Funktionen aus `lead-core.js` (`phonesInText`, `detectLanguage`, `detectExclusions`, `companyKey`), nicht von Hand.
-6. **Speichern** (nur nach Freigabe): `create_saved_search` bzw. `update_saved_search`. Name nach dem Muster `StepSales K<Nr> <Zweck> v<Version>`. Die ID gehört in die Lead-Regel der Kampagne bzw. bis dahin ins Ticket.
+6. **Speichern** (nur nach Freigabe): `create_saved_search` bzw. `update_saved_search`. Name nach dem Muster `StepSales K<Nr> <Zweck> v<Version>`. Die ID der Suche gehört ins Ticket; `Lead-Regeln` hat dafür kein Feld.
 
 ## Was man über die Daten wissen muss (Messlauf 2026-12-09)
 
@@ -73,7 +74,7 @@ So will Denis einen Grundbestand geladen haben (2026-12-10):
 2. Vorher je Kampagne und Fundort zählen. Reicht ein Fundort nicht, gehen seine übrigen Credits an Fundorte, die genug haben: zuerst in derselben Kampagne, dann in der anderen.
 3. Am Schluss eine Übersicht: je Kampagne und Fundort geplant, vorhanden, gelesen, wohin umgelegt, Leads nach den Regeln.
 
-Gelesen wird über den Import in n8n direkt nach Airtable, nicht vorab in einer Sitzung. Grund: Was über die App, einen Export oder den Zugriff aus Claude gelesen wurde, ist dort 90 Tage lang frei; die Schnittstelle, die n8n benutzt, berechnet dieselbe Anzeige trotzdem noch einmal.
+Verteilen, Umlegen und Übersicht macht der Workflow „Lead-Quellen (TheirStack)“ (Standard „nur zählen“). Gelesen wird über ihn direkt nach Airtable, nicht vorab in einer Sitzung. Grund: Was über die App, einen Export oder den Zugriff aus Claude gelesen wurde, ist dort 90 Tage lang frei; die Schnittstelle, die n8n benutzt, berechnet dieselbe Anzeige trotzdem noch einmal.
 
 ## Ausgabe
 

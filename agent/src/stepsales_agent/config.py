@@ -127,7 +127,7 @@ class Settings:
     timezone: str
     langfuse_enabled: bool
     test_calls_only: bool
-    # Browser-Test ohne SIP und mit simulierten Tools (docs/runbooks/deploy-agents.md)
+    # Browser-Test ohne SIP und mit simulierten Tools (docs/runbooks/deploy.md)
     web_test: bool = False
     # #360: nur im Web-Test – Hormon-Modul im fiktiven Lead einschalten
     # (STEPSALES_WEB_TEST_HORMONES).

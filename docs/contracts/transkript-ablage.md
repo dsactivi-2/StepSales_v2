@@ -3,7 +3,7 @@
 Stand: 2026-12-29, Version 1. Bezug: #483, [ADR-0035](../adr/0035-transkript-ablage-in-r2.md).
 
 **Wer schreibt:** n8n, Workflow „StepSales – Transkript ablegen“ (`n8n/workflows/src/transkript-ablegen.ts`), mit den Daten, die der Agent am Gesprächsende schickt (`agent/src/stepsales_agent/transcript.py`). In n8n seit dem 2026-12-16 angelegt, inaktiv.
-**Wer liest:** das Dashboard (`dashboard/src/transcripts.ts`), nur lesend. Gebaut. Der Server gibt den Text nur an Personen aus dem Secret `TRANSKRIPT_PERSONEN` (Denis und Adel; Denis, 2026-12-29, #180, Kommentar zu #483). Fehlt es, liest niemand. Im Quelltext seit 2026-12-29, noch nicht deployt.
+**Wer liest:** das Dashboard (`dashboard/src/transcripts.ts`), nur lesend. Gebaut. Der Server gibt den Text nur an Personen aus dem Secret `TRANSKRIPT_PERSONEN` (Denis und Adel; Denis, 2026-12-29, #180, Kommentar zu #483). Fehlt es, liest niemand. Deployt am 2026-12-30; das Secret ist noch nicht gesetzt.
 **Frist:** 90 Tage ab dem Schreiben der Datei, danach löscht eine Lifecycle-Regel am Bucket (gleiche Entscheidung). Noch nicht eingerichtet: [Runbook](../runbooks/transkripte.md), „Frist einrichten“.
 
 ## Ort

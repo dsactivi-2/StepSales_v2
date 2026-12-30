@@ -2,7 +2,7 @@
 
 - **Stand:** 2026-12-10. Nachzug am 2026-12-14 auf `main` `450a081`: siehe [README](README.md), „Seit Commit `cb51c8f` auf `main` dazugekommen“. Berichtigungen aus der Gegenprobe am 2026-12-15 auf `main` `24751b8` (#236).
 - **Quelle:** [`airtable/schema.md`](../../airtable/schema.md) und [`airtable/schema.json`](../../airtable/schema.json) auf `main`, Commit `cb51c8f`. Die Spalten „schreibt“ und „liest“ stammen aus den Airtable-Nodes in [`n8n/workflows/src/`](../../n8n/workflows/src/) und aus [`dashboard/src/airtable.ts`](../../dashboard/src/airtable.ts).
-- **Nicht geprüft:** Die Base selbst. `schema.json` ist ein Abbild, das von Hand nachgezogen wird; laut `schema.md` war der letzte vollständige Abgleich mit der Base am 2026-12-06. Was die Workflows in n8n tatsächlich schreiben, hängt vom Stand der Übernahme ab: [`n8n/workflows/README.md`](../../n8n/workflows/README.md) („Stand in n8n“), Tickets #281 und #283.
+- **Nicht geprüft:** Die Base selbst. `schema.json` ist ein Abbild, das von Hand nachgezogen wird; laut `schema.md` war der letzte vollständige Abgleich mit der Base am 2026-12-06. Was die Workflows in n8n tatsächlich schreiben, hängt vom Stand der Übernahme ab: [`n8n/workflows/README.md`](../../n8n/workflows/README.md) („Stand in n8n“) und dem [Live-Status](https://github.com/dsactivi-2/StepSales_v2/issues/806).
 
 [Zurück zum Inhalt](README.md)
 
@@ -12,15 +12,15 @@ Diese Seite gibt den Überblick. Sie führt **keine** Feldliste. Verbindlich sin
 
 | Was | Wo |
 | --- | --- |
-| Felder mit Typ und Zweck, Statuswerte, Regeln 1 bis 29, Config-Schlüssel | [`airtable/schema.md`](../../airtable/schema.md) |
+| Felder mit Typ und Zweck, Statuswerte, Regeln, Config-Schlüssel | [`airtable/schema.md`](../../airtable/schema.md) |
 | Alle Tabellen- und Feld-IDs, maschinenlesbar | [`airtable/schema.json`](../../airtable/schema.json) |
 | Texte der Mail-Vorlagen | [`airtable/mail-vorlagen.md`](../../airtable/mail-vorlagen.md) |
 
-`schema.json` enthält 24 Tabellen mit 426 Feldern (gezählt aus der Datei). Je Feld stehen dort ID, Name und Typ. Wo es zutrifft, kommen dazu: `primary` (Primärfeld), `linksTo` (Zieltabelle eines Link-Felds, 60 Felder), `choices` (Auswahlwerte, 50 Felder), `symbol` (Währung), `formula` und `note`. Zweck und Regeln eines Felds stehen nur in `schema.md`.
+`schema.json` enthält 24 Tabellen mit 426 Feldern (gezählt aus der Datei). Je Feld stehen dort ID, Name und Typ. Wo es zutrifft, kommen dazu: `primary` (Primärfeld), `linksTo` (Zieltabelle eines Link-Felds, 66 Felder), `choices` (Auswahlwerte, 54 Felder), `symbol` (Währung), `formula` und `note`. Zweck und Regeln eines Felds stehen nur in `schema.md`.
 
-Seit PR #292 (nach `cb51c8f`, über GitHub gelesen) gibt es zwei weitere Tabellen: `Suchbegriff-Vorschläge` und `Berufsgruppen-Berichte` ([ADR-0031](../adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md)). Am 2026-12-14 zählt `schema.json` 23 Tabellen und 389 Felder. Seit PR #309 liest und schreibt der Workflow „Vorschlag umsetzen“ die Tabelle `Suchbegriff-Vorschläge` ([03 Workflows](03-workflows.md)); das Dashboard liest beide Tabellen für die Seite „Berufsgruppen“ (#284). Ob in der Base Zeilen stehen, ist hier nicht gelesen.
+Seit PR #292 (nach `cb51c8f`, über GitHub gelesen) gibt es zwei weitere Tabellen: `Suchbegriff-Vorschläge` und `Berufsgruppen-Berichte` ([ADR-0031](../adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md)). Seit PR #309 liest und schreibt der Workflow „Vorschlag umsetzen“ die Tabelle `Suchbegriff-Vorschläge` ([03 Workflows](03-workflows.md)); das Dashboard liest beide Tabellen für die Seite „Berufsgruppen“ (#284). Ob in der Base Zeilen stehen, ist hier nicht gelesen.
 
-Seit #438 (2026-12-21, [ADR-0038](../adr/0038-wissensdatenbank-kanaele.md)) gibt es die Tabelle `Marketing-Aussagen` (Primärfeld `Aussage`): Aussagen, die die Agentin zu einem Kanal sagen darf, je mit Quelle und Freigabe. Schreibt: Owner. Liest: Agent-Tools (`kanaele_empfehlen`), in n8n übernommen und aktiv. `Kanäle` hat dazu die Felder `Leistungen`, `Quelle Inhalt`, `Geprüft am` und das Gegenfeld `Marketing-Aussagen`. `schema.json` zählt damit 24 Tabellen und 405 Felder (gezählt aus der Datei).
+Seit #438 (2026-12-21, [ADR-0038](../adr/0038-wissensdatenbank-kanaele.md)) gibt es die Tabelle `Marketing-Aussagen` (Primärfeld `Aussage`): Aussagen, die die Agentin zu einem Kanal sagen darf, je mit Quelle und Freigabe. Schreibt: Owner. Liest: Agent-Tools (`kanaele_empfehlen`), in n8n übernommen und aktiv. `Kanäle` hat dazu die Felder `Leistungen`, `Quelle Inhalt`, `Geprüft am` und das Gegenfeld `Marketing-Aussagen`.
 
 ## Regeln, die man kennen muss
 
@@ -81,19 +81,19 @@ Die Link-Felder und ihre Zieltabellen sind aus `schema.json` gelesen (Typ `multi
 
 ## Je Tabelle: Zweck, wer schreibt, wer liest
 
-„Schreibt“ und „liest“ nennen die Workflows, deren Quelltext einen Airtable-Node auf diese Tabelle hat. Die Namen der Workflows stehen in [03 Workflows](03-workflows.md). „Owner“ heißt: Pflege von Hand in Airtable.
+„Schreibt“ und „liest“ nennen die Workflows, deren Quelltext einen Airtable-Node auf diese Tabelle hat. Die Namen der Workflows stehen in [03 Workflows](03-workflows.md). „Owner“ heißt: Pflege von Hand in Airtable. Das Dashboard liest inzwischen fast alle Tabellen und schreibt aus bearbeitbaren Seiten (Leads, Kampagnen, Termine, Texte, Preise); maßgeblich dafür ist [`dashboard/README.md`](../../dashboard/README.md).
 
 ### Verkauf
 
 | Tabelle | Primärfeld | Zweck | Schreibt | Liest (zusätzlich) |
 | --- | --- | --- | --- | --- |
-| `Leads` | `Firma` | Firma, Ansprechpartner, Status, Wähl-Steuerung, Eligibility, Kampagne, Rechnungsanschrift | Leads aus Firmen, Import Stichprobe, Inbound (anlegen); Dispatcher (Reservierung, Versuche); Agent-Tools (Qualifizierung, Status, Rechnungsanschrift, Ergebnisfolgen); Ergebnisabgleich und LiveKit-Ereignisse (sperren); Zahlung und Nach Zahlung (Status); Löschfrist (Personendaten leeren) | Follow-up-Sequenz, Mail senden, Dashboard, Tagesbericht (seit #223, nur `Kampagne`, `Testdaten`, `Versuche`, `Strategie`) |
-| `Anrufe` | `Call-ID` | Ein Datensatz je Anrufversuch | Dispatcher (anlegen vor dem Dispatch); Agent-Tools (Ergebnis; seit #313 die acht Qualitätsfelder); Inbound (eingehende Anrufe); Ergebnisabgleich und LiveKit-Ereignisse (`failed`) | Alert, Tagesbericht (seit #313 auch die Qualitätsfelder), Dashboard (dort nur die Kachel „Gesprächsqualität“ über `/api/quality`) |
+| `Leads` | `Firma` | Firma, Ansprechpartner, Status, Wähl-Steuerung, Eligibility, Kampagne, Rechnungsanschrift | Leads aus Firmen, Inbound (anlegen); Dispatcher (Reservierung, Versuche); Agent-Tools (Qualifizierung, Status, Rechnungsanschrift, Ergebnisfolgen); Ergebnisabgleich und LiveKit-Ereignisse (sperren); Zahlung und Nach Zahlung (Status); Löschfrist (Personendaten leeren) | Follow-up-Sequenz, Mail senden, Dashboard, Tagesbericht (seit #223, nur `Kampagne`, `Testdaten`, `Versuche`, `Strategie`) |
+| `Anrufe` | `Call-ID` | Ein Datensatz je Anrufversuch | Dispatcher (anlegen vor dem Dispatch); Agent-Tools (Ergebnis; seit #313 die acht Qualitätsfelder); Inbound (eingehende Anrufe); Ergebnisabgleich und LiveKit-Ereignisse (`failed`) | Alert, Tagesbericht (seit #313 auch die Qualitätsfelder), Transkript ablegen, Dashboard |
 | `Angebote` | `Angebot-ID` | Angebot mit Endpreis, den n8n gerechnet hat | Agent-Tools (`create_offer`, „gesendet“); Zahlung (Status) | Follow-up-Sequenz, Tagesbericht, Dashboard |
 | `Zahlungen` | `Zahlungs-Ref` | Eine Stripe-Rechnung mit Status | Zahlung | Nach Zahlung, Tagesbericht, Dashboard |
 | `Follow-ups` | `FU-ID` | Jede ausgehende Mail, auch der Rechnungsversand durch Stripe | Mail senden; Zahlung | Alert, Follow-up-Sequenz, Nach Zahlung |
 | `Termine` | `Termin-ID` | Zweittermine | Agent-Tools (`schedule_second_call`); Ergebnisabgleich (verpasste Termine) | Dispatcher |
-| `Einreichungen` | `Token` | Angaben des Kunden nach der Zahlung | Nach Zahlung; das Team setzt „veröffentlicht“ von Hand | – |
+| `Einreichungen` | `Token` | Angaben des Kunden nach der Zahlung | Nach Zahlung, Angaben-Formular; das Team setzt „veröffentlicht“ von Hand | Dashboard |
 
 ### Katalog und Texte
 
@@ -101,16 +101,16 @@ Die Link-Felder und ihre Zieltabellen sind aus `schema.json` gelesen (Typ `multi
 | --- | --- | --- | --- | --- |
 | `Pakete` | `Paket-ID` | Nur noch Altbestand ([ADR-0009](../adr/0009-pakete-in-airtable.md), abgelöst durch #440): kein Workflow liest die Tabelle mehr; Löschung erst nach ausdrücklicher Freigabe des Owners | Owner | kein Workflow |
 | `Einkaufspreise` | `Leistung` | Einkaufspreise je Leistung, nur intern | Owner | kein Workflow |
-| `Kanäle` | `Kanal` | Katalog einzelner Kanäle mit Einkaufspreis, Marktpreis und festem Verkaufspreis (`Verkaufspreis netto`); n8n rechnet ihn nicht (#460) | Owner | Agent-Tools (`kanaele_empfehlen`, `kanal_suchen`, `create_offer`); Dispatcher, Tagesbericht und Dashboard (anbietbarer Kanal, sonst Testbetrieb; #219) |
+| `Kanäle` | `Kanal` | Katalog einzelner Kanäle mit Einkaufspreis, Marktpreis und festem Verkaufspreis (`Verkaufspreis netto`); n8n rechnet ihn nicht (#460) | Owner | Agent-Tools (`kanaele_empfehlen`, `kanal_suchen`, `create_offer`); Dispatcher, Inbound, Tagesbericht und Dashboard (anbietbarer Kanal, sonst Testbetrieb; #219) |
 | `Mail-Vorlagen` | `Vorlagen-ID` | Betreff und Text mit Platzhaltern | Owner | Mail senden |
-| `Abfrageliste` | `Frage` | Fragen an den Kunden nach der Zahlung | Owner | Nach Zahlung |
+| `Abfrageliste` | `Frage` | Fragen an den Kunden nach der Zahlung | Owner | Nach Zahlung, Angaben-Formular |
 
 ### Lead-Beschaffung
 
 | Tabelle | Primärfeld | Zweck | Schreibt | Liest |
 | --- | --- | --- | --- | --- |
-| `Firmen` | `Name` | Eine Firma über alle Quellen: Abgleich-Schlüssel, Ausschlüsse, Signale, Firmen-DNC | Lead-Quellen (Apify), Lead-Quellen (TheirStack), TheirStack-Import | Leads aus Firmen |
-| `Stellenanzeigen` | `Anzeigen-Key` | Eine Anzeige je Quelle, mit Text und Adresse | Lead-Quellen (Apify), Lead-Quellen (TheirStack), TheirStack-Import; Löschfrist leert `TheirStack Datensatz` und `Hiring-Team (TheirStack)` | Leads aus Firmen, Dispatcher, Inbound |
+| `Firmen` | `Name` | Eine Firma über alle Quellen: Abgleich-Schlüssel, Ausschlüsse, Signale, Firmen-DNC | Lead-Quellen (Apify), Lead-Quellen (TheirStack), TheirStack-Import; Löschfrist leert `Telefone` (#153) | Leads aus Firmen, Dispatcher |
+| `Stellenanzeigen` | `Anzeigen-Key` | Eine Anzeige je Quelle, mit Text und Adresse | Lead-Quellen (Apify), Lead-Quellen (TheirStack), TheirStack-Import; Löschfrist leert `TheirStack Datensatz` und `Hiring-Team (TheirStack)`, seit #153 auch Anzeigentext und Kontakt | Leads aus Firmen, Dispatcher, Inbound |
 | `Quell-Läufe` | `Lauf-ID` | Ein Abruf je Quelle: Status, Mengen, Kosten | Lead-Quellen (Apify), Lead-Quellen (TheirStack), TheirStack-Import | Tagesbericht, Dashboard |
 
 Der Workflow „Lead-Quellen (TheirStack)“ (PR #287, nach `cb51c8f`) schreibt dieselben drei Tabellen und zusätzlich ins `Fehler-Log` (sechs schreibende Nodes). Er liest `Kampagnen` und `Lead-Regeln`.
@@ -123,10 +123,10 @@ Neben Airtable gibt es eine n8n-Data-Table „StepSales Lead-Stichprobe“. Sie 
 
 | Tabelle | Primärfeld | Zweck | Schreibt | Liest |
 | --- | --- | --- | --- | --- |
-| `Kampagnen` | `Kampagne` | Zeitraum, Status, Priorität, Grenzen, Produkt | Owner; Kampagnen-Import; Dashboard (nur `Status`: pausieren und fortsetzen) | Dispatcher, Inbound, Leads aus Firmen, Dashboard, Tagesbericht (seit #223) |
+| `Kampagnen` | `Kampagne` | Zeitraum, Status, Priorität, Grenzen, Produkt | Owner; Kampagnen-Import; Dashboard (`Status`; seit #831 auch weitere Felder) | Dispatcher, Inbound, Leads aus Firmen, Dashboard, Tagesbericht (seit #223) |
 | `Leitfäden` | `Leitfaden` | Vorgehen der Agentin je Kampagne und Einsatz | Owner; Kampagnen-Import | Dispatcher, Inbound, Tagesbericht (seit #223) |
-| `Lead-Regeln` | `Regel` | Welche Firmen in die Kampagne kommen und wie gesucht wird | Owner; Kampagnen-Import; Vorschlag umsetzen (`Suchbegriffe`); Dashboard (nur `Scraping aktiv`) | Leads aus Firmen |
-| `Aktionen` | `Aktion` | Benannte Rabatte mit Zeitraum | Owner; Kampagnen-Import | Agent-Tools, Dispatcher, Inbound, Tagesbericht (seit #223) |
+| `Lead-Regeln` | `Regel` | Welche Firmen in die Kampagne kommen und wie gesucht wird | Owner; Kampagnen-Import; Vorschlag umsetzen (`Suchbegriffe`); Dashboard (`Scraping aktiv`) | Leads aus Firmen, Lead-Quellen (TheirStack) |
+| `Aktionen` | `Aktion` | Benannte Rabatte mit Zeitraum | Owner; Kampagnen-Import | Agent-Tools, Dispatcher, Inbound, Mail senden, Follow-up-Sequenz, Tagesbericht (seit #223) |
 
 Mehr dazu: [06 Kampagnen](06-kampagnen.md).
 
@@ -134,8 +134,8 @@ Mehr dazu: [06 Kampagnen](06-kampagnen.md).
 
 | Tabelle | Primärfeld | Zweck | Schreibt | Liest |
 | --- | --- | --- | --- | --- |
-| `Config` | `Schlüssel` | Einstellungen als Schlüssel und Wert | Owner; Fehler-Stopp setzt `dial_enabled` auf `false`; Dashboard über die Schalter (`dial_enabled`, `max_parallel_calls`, `hormones_enabled`) | 15 Workflows und das Dashboard |
-| `Fehler-Log` | `Kurztext` | Fehler, Warnungen und wichtige Ereignisse | Alert, Ergebnisabgleich, LiveKit-Ereignisse, Zahlung, Nach Zahlung, Löschfrist, Tagesbericht (Hinweise je Kampagne, seit #223), Kampagnen-Import, Lead-Quellen (TheirStack), TheirStack-Eingang, TheirStack-Import, Vorschlag umsetzen; Dashboard (Protokoll der Schalter) | Alert, Tagesbericht, Dashboard |
+| `Config` | `Schlüssel` | Einstellungen als Schlüssel und Wert | Owner; Fehler-Stopp setzt `dial_enabled` auf `false`; Dispatcher schreibt `dispatcher_last_run`; Dashboard über die Schalter (`dial_enabled`, `max_parallel_calls`, `hormones_enabled`) und die Anrufzeiten (#846) | 17 Workflows und das Dashboard |
+| `Fehler-Log` | `Kurztext` | Fehler, Warnungen und wichtige Ereignisse | Agent-Tools (#697), Alert, Ergebnisabgleich, LiveKit-Ereignisse, Zahlung, Fehler-Meldung, Nach Zahlung, Angaben-Formular, Löschfrist, Tagesbericht (Hinweise je Kampagne, seit #223), Kampagnen-Import, Lead-Quellen (TheirStack), TheirStack-Eingang, TheirStack-Import, Vorschlag umsetzen; Dashboard (Protokoll jeder Änderung) | Alert, Tagesbericht, Dashboard |
 
 ## Schlüssel, die Doppeltes verhindern
 
@@ -169,7 +169,7 @@ Alle Statuswerte: `schema.md`, Abschnitt „Status-Werte“.
 
 ## Config
 
-`Config` hat je Einstellung eine Zeile mit `Schlüssel`, `Wert` und `Beschreibung`. Die Workflows lesen 74 Schlüssel (Zählung der Suche aus `test_config_keys.py` auf `main` `24751b8`; Aufteilung je Workflow in [03 Workflows](03-workflows.md)). Jeder Schlüssel, den ein Workflow liest, muss in `schema.md` im Abschnitt „Config-Schlüssel“ stehen; das prüft [`agent/tests/test_config_keys.py`](../../agent/tests/test_config_keys.py).
+`Config` hat je Einstellung eine Zeile mit `Schlüssel`, `Wert` und `Beschreibung`. Die Suche aus `test_config_keys.py` findet 80 gelesene Schlüssel (`main` `d73b34dd`, 2026-12-30; Aufteilung je Workflow in [03 Workflows](03-workflows.md)). Jeder Schlüssel, den ein Workflow liest, muss in `schema.md` im Abschnitt „Config-Schlüssel“ stehen; das prüft [`agent/tests/test_config_keys.py`](../../agent/tests/test_config_keys.py).
 
 Die wichtigsten Schalter:
 
@@ -191,7 +191,7 @@ Welcher Workflow welchen Schlüssel liest, steht je Workflow in [03 Workflows](0
 | Wer | Recht | Quelle |
 | --- | --- | --- |
 | n8n | Token nur für diese Base, lesen und schreiben (Credential „StepSales Airtable“) | [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Credentials“ |
-| Dashboard | zwei eigene Tokens: einer nur lesen, ein Schreib-Token (`AIRTABLE_WRITE_TOKEN`) nur für die Schalter und die Freigabe von Leads in Prüfung | [`dashboard/README.md`](../../dashboard/README.md) |
+| Dashboard | zwei eigene Tokens: einer nur lesen, ein Schreib-Token (`AIRTABLE_WRITE_TOKEN`) für die Schalter, die Freigabe von Leads in Prüfung und die bearbeitbaren Seiten | [`dashboard/README.md`](../../dashboard/README.md) |
 | Agent | kein Zugriff | [ADR-0011](../adr/0011-anrufablauf-und-dispatch-vertrag.md) |
 | Menschen | Airtable-Oberfläche; für Kampagnen ein Airtable-Interface ([ADR-0029](../adr/0029-verwaltung-airtable-interface-und-voice-control.md)) | – |
 
@@ -213,7 +213,7 @@ Stand: Quelltext auf `main`, 2026-12-14 (#257). Was davon in n8n läuft, steht i
 | `Stellenanzeigen`: `TheirStack Datensatz` (Anhang) | Der ganze Datensatz von TheirStack als JSON-Datei: Anzeigentext, Firmendaten, `hiring_team` | „Löschfrist Leads“, zusammen mit dem Lead, an dem die Anzeige hängt. Hängen mehrere Leads daran, erst wenn alle geleert sind | Anzeigen ohne Lead: siehe Zeile `Anzeigentext` (#153). Eine Anzeige an einem Kunden bleibt (Entscheidung von Denis, 2026-12-10) |
 | `Stellenanzeigen`: `Hiring-Team (TheirStack)` | Je Person Name, Rolle, LinkedIn-Adresse | wie oben, im selben Schritt | wie oben |
 | `Leads`: `TheirStack Datensatz (Anzeige)`, `Hiring-Team (Anzeige)` | Nachschlagefelder, zeigen den Inhalt der Anzeige | keine eigene Regel nötig: leer, sobald die Anzeige geleert ist | – |
-| `Stellenanzeigen`: `Anzeigentext`, `Kontakt Name`, `Kontakt Rolle`, `Kontakt Telefon`, `Kontakt E-Mail` | Text der Anzeige und der Ansprechpartner daraus. Keine Felder von TheirStack: Apify füllt dieselben | „Löschfrist Leads“ mit derselben Frist ab dem letzten Abruf, zusammen mit den TheirStack-Feldern; erst wenn die Frist jedes Leads der Anzeige und ihrer Firma abgelaufen ist (#153, ADR-0026 Punkt 10) | Nur mit `Config.loeschung_anzeigen_aktiv` = `true`; noch nicht in n8n |
+| `Stellenanzeigen`: `Anzeigentext`, `Kontakt Name`, `Kontakt Rolle`, `Kontakt Telefon`, `Kontakt E-Mail` | Text der Anzeige und der Ansprechpartner daraus. Keine Felder von TheirStack: Apify füllt dieselben | „Löschfrist Leads“ mit derselben Frist ab dem letzten Abruf, zusammen mit den TheirStack-Feldern; erst wenn die Frist jedes Leads der Anzeige und ihrer Firma abgelaufen ist (#153, ADR-0026 Punkt 10) | Nur mit `Config.loeschung_anzeigen_aktiv` = `true` (in n8n übernommen, noch nicht eingeschaltet, #180) |
 | `Firmen`: `Telefone` | Nummern aus den Anzeigen der Firma | wie `Anzeigentext`; eine gesperrte Firma behält sie | wie `Anzeigentext` |
 | `Stellenanzeigen`: `Anzahl Anzeigen 30 Tage`, `Anzahl Anzeigen Stand` (#499) | Firmenzahl aus TheirStack und Abrufdatum, keine Personendaten | keine Regel nötig (Firma bleibt) | – |
 | `Leads`: `Ansprechpartner`, `Rolle`, `E-Mail`, `Telefon`, `Notizen Team`, `Prüfung Notiz`, `Prüfung Voice Control`, Rechnungsempfänger und Rechnungsanschrift | Kontakt des Leads, aus der Anzeige übernommen oder im Gespräch erfasst | „Löschfrist Leads“ (bei DNC bleibt `Telefon`) | Frist: #154 |

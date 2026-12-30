@@ -18,6 +18,9 @@ Deutschsprachige KI-Telesales-Agents für **StepSales** (eine Marke der Step2Job
 | `docs/runbooks/` | Betrieb: Kill-Switch, Deploy, Kampagnen, Backup, Dashboard ([Liste](docs/runbooks/README.md)) |
 | `docs/contracts/` | Schnittstellen zwischen n8n, Agent und Stripe |
 | `docs/testing/` | Tester und Coach: Szenarien, Coach-Runbook, Regeln für Änderungen am Prompt ([Überblick](docs/testing/README.md)) |
+| `docs/handbuch/` | Handbuch für Nutzer, deutsch, bosnisch und englisch |
+| `docs/abnahme/` | Abnahmeliste vor dem Live-Gang |
+| `docs/wissensdatenbank/` | Recherche zu den Kanälen |
 | `docs/lead-intelligence/` | Lead-Beschaffung: Entwurf und Datenvertrag |
 | `docs/agent-pack/` | Fachliche Aufgabe (Stepsales Agent Pack 00–11) |
 | `docs/analysis.md` | Modell-Verifizierung, Lücken, Risiken |
@@ -25,11 +28,14 @@ Deutschsprachige KI-Telesales-Agents für **StepSales** (eine Marke der Step2Job
 | `n8n/workflows/` | n8n-Workflows als Quelltext; [README](n8n/workflows/README.md) mit IDs und Stand in n8n, [Chronik](n8n/workflows/CHRONIK.md) mit älteren Ständen, Regeln einzelner Workflows und Protokollen |
 | `airtable/` | Schema der Airtable-Base „StepSales“ |
 | `dashboard/` | Dashboard „Kommandozentrale“ (Voice Control), Cloudflare Worker auf `vc.activi.io` |
+| `website/` | Website stepsales.net als statische Seite auf Cloudflare ([README](website/README.md)) |
+| `telephony/` | Vorlagen für LiveKit SIP: Trunks und Dispatch-Regel |
+| `plugins/stepsales/` | Claude-Plugin mit den Skills aus `.claude/skills/`, erzeugt ([README](plugins/stepsales/README.md)) |
 | `SECURITY.md` | Secrets, Schutz von `main`, Sicherheitsprüfung |
 | `CHANGELOG.md` | Änderungen je Ticket |
 | `.env.example` | Benötigte Umgebungsvariablen (ohne Werte) |
 
-## Status (Stand 2026-12-24)
+## Status (Stand 2026-12-30)
 
 Die Spalte „Quelle“ sagt, woher die Zeile stammt. „Gelesen“ heißt: an dem genannten Tag im System selbst nachgesehen, nur lesend. Alles andere gibt wieder, was die genannte Datei sagt.
 
@@ -39,7 +45,7 @@ Die Spalte „Quelle“ sagt, woher die Zeile stammt. „Gelesen“ heißt: an d
 | LiveKit Cloud | Zwei Agents im Web-Test-Modus, die Tools sind dort simuliert. Zuletzt deployt am 2026-12-29 von `main` `4106d0f`, mit dem Kampagnen-Teil | [`docs/runbooks/deploy.md`](docs/runbooks/deploy.md) |
 | n8n | Welche Workflows aktiv sind, ihre Versionen und die Schalter aus `Config` stehen im [Live-Status (#806)](https://github.com/dsactivi-2/StepSales_v2/issues/806). Der Kampagnen-Aufbau ist übernommen; der Kampagnen-Import (#245) lief bisher nur mit Testdaten | [`n8n/workflows/README.md`](n8n/workflows/README.md) |
 | Airtable | Tabellen für Kampagnen angelegt. Kampagne 1 im Status „Test“ mit drei Leitfäden, Kampagne 2 „Entwurf“; `Aktionen` ist leer (gelesen am 2026-12-24). Grundbestand über TheirStack am 2026-12-10 geladen (260 Anzeigen, 117 neue Leads, keiner wählbar) | [`airtable/schema.md`](airtable/schema.md), [`n8n/workflows/README.md`](n8n/workflows/README.md) |
-| Dashboard | Läuft seit 2026-12-01 auf `vc.activi.io`. Zuletzt deployt am 2026-12-30, 01:28 Uhr, von `main` `93189e9f` (Version `e94069fe`, #895), mit Live-Status im Issue [#806](https://github.com/dsactivi-2/StepSales_v2/issues/806) (#794) und Karte „Kampagne aus Datei anlegen“ (#245; eingerichtet und mit Testdaten geprüft): Übersicht, die Seiten je Bereich (#222, #284), die Seite „Gespräche“ (#483) und fünf Schalter (#360), mit #401 (Rückmeldung der Schalter, #221) und #402 (Link zum Airtable-Interface, #288). `AIRTABLE_WRITE_TOKEN` ist seit dem 2026-12-14, 21:05 Uhr gesetzt; ob ein Schalten klappt, ist laut Runbook nicht geprüft | [`docs/runbooks/dashboard.md`](docs/runbooks/dashboard.md) |
+| Dashboard | Läuft seit 2026-12-01 auf `vc.activi.io`. Zuletzt deployt am 2026-12-30, 01:28 Uhr, von `main` `93189e9f` (Version `e94069fe`, #895), mit Live-Status im Issue [#806](https://github.com/dsactivi-2/StepSales_v2/issues/806) (#794) und Karte „Kampagne aus Datei anlegen“ (#245; eingerichtet und mit Testdaten geprüft): Übersicht, die Seiten je Bereich (#222, #284), die Seite „Gespräche“ (#483) und fünf Schalter (#360), mit #401 (Rückmeldung der Schalter, #221) und #402 (Link zum Airtable-Interface, #288). `AIRTABLE_WRITE_TOKEN` ist seit dem 2026-12-14, 21:05 Uhr gesetzt; das Freigeben eines Test-Leads mit demselben Token ist am 2026-12-22 geprüft, das Schalten laut Runbook nicht | [`docs/runbooks/dashboard.md`](docs/runbooks/dashboard.md) |
 | Telefonie | Die Agents laufen im Web-Test. Ob gewählt wird, sagt `Config.dial_enabled` im [Live-Status (#806)](https://github.com/dsactivi-2/StepSales_v2/issues/806). Das Ticket zum SIP-Trunk (#18) ist geschlossen; was vor dem Pilot fehlt, steht in #180 | [`docs/PLAN.md`](docs/PLAN.md) |
 
 Secrets gehören nie ins Repo. Wo sie liegen, steht in [`SECURITY.md`](SECURITY.md).

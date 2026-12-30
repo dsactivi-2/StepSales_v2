@@ -30,7 +30,8 @@ Eingabe: `{"angebot_id": "<Angebot-ID>", "email": "<E-Mail für die Rechnung>", 
 | Für denselben Lead gibt es ein später verschicktes Angebot, gleich welcher Status (Entscheidung Denis, 2026-12-26). Gilt auch, wenn zum älteren schon eine offene Rechnung besteht; diese bleibt in Stripe offen. Die Meldung nennt das neuere Angebot und fordert auf, den Kunden zu fragen; will er das ältere, wird es mit `send_followup` erneut verschickt und ist dann das neueste | `offer_superseded` |
 | Angebot nicht `sent`, `accepted`, `payment_pending`. Bei `draft` nennt die Meldung den fehlenden Schritt (erst mit `send_followup` verschicken), sonst den Status (#640) | `offer_not_open` |
 | `Gültig bis` vorbei | `offer_expired` |
-| `Endpreis` fehlt | `price_missing` |
+| `Endpreis` oder der Preis einer Position fehlt | `price_missing` |
+| `Endpreis` liegt über der Summe der Positionen | `price_mismatch` |
 | `Config.stripe_tax_rate_id` fehlt | `tax_rate_missing` |
 | `Rechnung Straße`, `Rechnung PLZ` (fünf Ziffern) oder `Rechnung Ort` am Lead fehlt (ADR-0025) | `billing_address_missing` |
 | In Stripe gibt es zum Angebot schon eine offene Rechnung mit anderer E-Mail oder Anschrift (#889); Eintrag im Fehler-Log (`error`) | `invoice_recipient_differs` |
@@ -121,8 +122,7 @@ Bucht nie. Einträge per Upsert über `Kurztext`, also einmal je Rechnung.
 ## Offen
 
 - Zahlungserinnerung an den Kunden: Stripe kann selbst erinnern (Einstellung im Stripe-Konto). Ob wir die nutzen oder eigene Mails, entscheidet #73 (Mahnstufen).
-- Nach `paid` die Abfrageliste schicken: #62.
-- Übernahme von #887, #888 und #889 nach n8n, nur nach „bestätige“: „Zahlung“ vor „Agent-Tools“ veröffentlichen; „Agent-Tools“ bleibt als Aufrufer zugelassen.
+- Nach `paid` die Abfrageliste schicken: gebaut (#62), der Workflow „Nach Zahlung“ ist in n8n noch inaktiv.
 - Eine fehlgeschlagene Rechnung nach dem Speichern der Zahlung wird nicht automatisch erneut verschickt.
 - Pflichtangaben der Step2Job GmbH auf der Rechnung (Entscheidung des Owners 2026-12-04, #134, #70): Name und Anschrift kommen aus dem Stripe-Konto (Public business information). Die **Steuernummer** steht in der Fußzeile (`Config.rechnung_fusszeile`); eine USt-IdNr. wird nicht eingetragen (§ 14 Abs. 4 Nr. 2 UStG: Steuernummer oder USt-IdNr.).
 - Rechnungsnummer: eigener Nummernkreis „SA“ im Stripe-Konto (Präfix `SA`, Zählung über das ganze Konto, Format `SA-0001`). n8n vergibt keine Nummern.

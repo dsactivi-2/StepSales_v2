@@ -170,7 +170,7 @@ Diese Felder sind optional. Fehlen sie oder sind sie ungültig, wird **nicht abg
 - Beide fehlen oder sind `null`: Der Agent wählt wie bisher über `LIVEKIT_SIP_OUTBOUND_TRUNK_ID` mit der Nummer des Trunks.
 - **Fail-closed:** Ist nur eines gesetzt oder ist eines ungültig, wählt der Dispatcher für die Kampagne nicht (`lineOk` in „Select calls“), und der Agent bricht vor dem Wählen ab. Er weicht nie auf die gemeinsame Nummer aus.
 - „Nicht mehr anrufen“ hängt an Lead, Firma und Telefonnummer des Kunden, nicht an unserer Nummer. Der Sperrwunsch gilt deshalb über alle Nummern.
-- Ausrollen: zuerst die zwei Felder in Airtable anlegen, dann beide Agents deployen, dann die Workflows übernehmen, zuletzt eine Nummer eintragen. Ein Agent vor #243 ignoriert die Felder und würde mit der gemeinsamen Nummer wählen. Stand: nur Quelltext.
+- Ausrollen: zuerst die zwei Felder in Airtable anlegen, dann beide Agents deployen, dann die Workflows übernehmen, zuletzt eine Nummer eintragen. Ein Agent vor #243 ignoriert die Felder und würde mit der gemeinsamen Nummer wählen. Stand 2026-12-29: alles ausgerollt bis auf die Nummer; beide Felder sind leer.
 - Einrichten: [`sip.md`](../runbooks/sip.md), Abschnitt „Eigene Nummer je Kampagne“. Geprüft in `agent/tests/test_rufnummer_je_kampagne.py`.
 
 ### Optional: Hormon-Modul (#360, ADR-0033)

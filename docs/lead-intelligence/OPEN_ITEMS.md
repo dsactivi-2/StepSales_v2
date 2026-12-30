@@ -1,6 +1,6 @@
 # Open Items – Lead Intelligence (#36)
 
-Status: 2026-12-01. Backlog IDs refer to [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
+Status: 2026-12-01, historical; #36 is closed. Open work is tracked in GitHub issues. Rows checked on 2026-12-30 are marked. Backlog IDs refer to [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
 
 ## 1. Findings from the first real test run (2026-12-01)
 
@@ -36,14 +36,14 @@ Second test run (2026-12-01 11:13): F1–F4 confirmed in Airtable (the tax advis
 | Item | Status | Needs |
 | --- | --- | --- |
 | Re-run test after F1–F4 | open | user clicks Execute |
-| Lead creation from Firmen/Stellenanzeigen with eligibility (`evaluateEligibility` → Leads: Status, Gründe, Rechtsgrundlage, Firma link, Wählbar = aus) | in progress: `buildLeadRows` (lead-core `2026-12-01.3`) + workflow "StepSales – Leads aus Firmen" (`templates/leads-aus-firmen.template.ts`), tests in `test_lead_creation.py`; new leads only eligible/needs_review, always Wählbar = aus; known leads only get eligibility/strategy/score/link | create in n8n (inactive), first manual run |
+| Lead creation from Firmen/Stellenanzeigen with eligibility (`evaluateEligibility` → Leads: Status, Gründe, Rechtsgrundlage, Firma link, Wählbar = aus) | in progress: `buildLeadRows` (lead-core `2026-12-01.3`) + workflow "StepSales – Leads aus Firmen" (`templates/leads-aus-firmen.template.ts`), tests in `test_lead_creation.py`; new leads only eligible/needs_review, always Wählbar = aus; known leads only get eligibility/strategy/score/link | built and in n8n, inactive (2026-12-30) |
 | T11 strategy/prompt version logged in Anrufe via `log_call_outcome` | open | local work + Agent-Tools workflow update (approval) |
 | Switch test mode off → normal run (~4 $) | open | after F1–F5 and owner OK |
 | Indeed: small test whether `misceres/indeed-scraper` supports DE | open | owner OK (cost) |
 | Other StepSales workflows still use "Airtable – Lina Outbound" → "StepSales Airtable" | done 2026-12-08 | all nodes switched |
-| Dispatcher: company-level DNC (`Firmen.DNC`) | open | lookup field + dispatcher change (approval) |
+| Dispatcher: company-level DNC (`Firmen.DNC`) | done (#518, #687) | – |
 | Dispatcher sends `strategy_id` / `lead_context` | on hold (owner: not now) | – |
 | T6 extra sources (Arbeitsagentur, career pages) | on hold | owner decision |
 | T12 live simulations per strategy | on hold | approval (inference cost) |
-| D5 retention period + GDPR Art. 14 notice | open | owner / legal |
-| Push local branches + PRs | blocked | GitHub write access to `dsactivi-2/StepSales_v2` |
+| D5 retention period + GDPR Art. 14 notice | period decided: 6 months ([ADR-0026](../adr/0026-loeschfrist-leads-ueber-config.md)); Art. 14 notice not checked here | owner / legal |
+| Push local branches + PRs | done | – |
