@@ -1,6 +1,6 @@
 # Agentenverzeichnis zum Testen
 
-Stand: 2026-12-13, geprüft am 2026-12-30. Wer welchen Agenten wie testet, mit den Befehlen zum Einfügen. Neue Agenten, Versionen und Tester kommen hier dazu.
+Stand: 2026-12-13, geprüft am 2026-12-30. Wer welchen Agenten wie testet, mit den Befehlen zum Einfügen. Neue Agenten, Versionen und Tester kommen hier dazu. Die zentrale Übersicht über Varianten, Deployments, Modelle und belegte Tests samt Bewertungskatalog steht in der [Agentenübersicht](../agenten-uebersicht.md); dieses Verzeichnis bleibt die Testanleitung.
 
 Alle lokalen Befehle gehen davon aus, dass das Repo unter `~/StepSales_v2` liegt und dort eine `.env` mit `LIVEKIT_URL`, `LIVEKIT_API_KEY` und `LIVEKIT_API_SECRET` steht ([Runbook](../runbooks/hormon-lokal-testen.md), „Voraussetzungen“). Alle Tests laufen im Web-Test: echtes Modell, simulierte Tools, kein Telefon, nichts in n8n oder Airtable.
 
