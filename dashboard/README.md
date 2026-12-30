@@ -219,7 +219,7 @@ Die Navigation (am Rechner links, am Handy unten; seit #826 nach Bereichen geord
 | Seite | Inhalt | Quelle in Airtable | Adresse im Worker |
 | --- | --- | --- | --- |
 | Übersicht | wie bisher (Tabelle oben) | wie bisher | `/api/summary`, `/api/live` |
-| Kampagnen | je Kampagne: Zustand, Zeitraum, Leads, Anrufe, Abgehoben, Angebote, Zahlungen; dazu Anrufe heute gegen das Tageslimit, Anteil Leitungen, offene Angebote und Zahlungen mit Summen, Aktionen. Eine Zeile „Ohne Kampagne“ zeigt den Rest | `Kampagnen`, `Leads`, `Anrufe`, `Angebote`, `Zahlungen`, `Aktionen` | `/api/campaigns` |
+| Kampagnen | je Kampagne: Zustand, Zeitraum, Leads, Anrufe, Abgehoben, Angebote, Zahlungen; dazu Anrufe heute gegen das Tageslimit, Anteil Leitungen, offene Angebote und Zahlungen mit Summen, Aktionen, Gesprächsminuten und Kosten, je Zeile „gemessen“ oder „gerechnet“ ([Quelle jeder Zahl](../docs/runbooks/kosten-und-budget.md)). Eine Zeile „Ohne Kampagne“ zeigt den Rest, ohne Kosten. Dazu Kosten und Budget im Monat je Anbieter (#233) | `Kampagnen`, `Leads`, `Anrufe`, `Angebote`, `Zahlungen`, `Aktionen`, `Quell-Läufe`, `Config` | `/api/campaigns` |
 | Leads (Suche nach Nummer, Anlegen, Bearbeiten, Herkunft: #832) | Suche nach Firma, Nummer oder E-Mail, Auswahl nach Status und Kampagne, höchstens 100 Zeilen. Ein Klick auf die Firma öffnet die Historie: Anrufe (Zeit, Art, Ergebnis, Dauer, Agent, Kampagne), Angebote, Zahlungen | `Leads`, `Anrufe`, `Angebote`, `Zahlungen`, `Kampagnen`, `Firmen`, `Stellenanzeigen` | `/api/leads`, `/api/lead?id=…`, `/api/lead/edit?id=…` |
 | Lead-Suche (bis #826 „Scraping“) | Läufe des Monats, Anzeigen gelesen und gültig, Kosten in US-Dollar bzw. Credits, je Quelle; Lead-Regeln mit Limit je Lauf und Kostendeckeln; die neuesten 50 Läufe | `Quell-Läufe`, `Lead-Regeln`, `Kampagnen` | `/api/scraping` |
 | Fehler und Alerts | offene Einträge nach Stufe, Quelle und Workflow; „Alert steht aus“ und „Alert gesendet“; erledigte Einträge der letzten 7 Tage | `Fehler-Log` | `/api/alerts` |
@@ -331,6 +331,7 @@ Deployt am 2026-12-30, nicht eingerichtet. `src/login.ts`, aufgerufen von `authe
 - **Sperren:** Adresse aus `ALLOWED_EMAILS` entfernen wirkt mit der nächsten Anfrage, sobald das Secret gesetzt ist. Eine in WorkOS beendete Sitzung wirkt nach höchstens rund fünf Minuten.
 - **Abmelden:** Knopf oben (`public/logout.js`, nur mit eigener Anmeldung sichtbar), `POST /auth/logout` nur vom eigenen Ursprung; löscht das Cookie und beendet die Sitzung bei WorkOS. `__Host-vc_logout` merkt sich die ID der beendeten Sitzung, damit eine gerade laufende Erneuerung sie nicht wieder öffnet. Wurde das Cookie vorher kopiert, gilt es noch bis zu rund fünf Minuten.
 - **Unverändert über Access-Service-Tokens:** `/api/status` (`STATUS_CLIENT_ID`) und `/mcp` (`AGENT_CLIENT_IDS`); dafür bleiben `TEAM_DOMAIN` und `POLICY_AUD` nötig.
+- **Ohne Access (#847, vorgeschlagen, nicht deployt):** eigene Schlüssel in `AGENT_KEYS`, Header `Authorization: Bearer …`. Der Name `live-status` gilt nur auf `/api/status`, jeder andere nur auf `/mcp` (`opencode` auch auf `/api/engineer`). Ohne `AGENT_KEYS` zählt der Header nicht. Kommt ein Schlüssel mit, entscheidet nur er, auch hinter Access. Umschalten: Runbook, „Cloudflare Access ablösen“.
 
 ## MCP-Zugang für Agenten (#835)
 
@@ -564,6 +565,7 @@ Schalter und Knöpfe lokal ausprobieren: `npm run dev -- --var AIRTABLE_WRITE_TO
 | `WORKOS_CLIENT_ID`, `WORKOS_API_KEY`, `WORKOS_ISSUER`, `WORKOS_COOKIE_KEY` | Secret, nur mit `LOGIN_PROVIDER` | Client-ID, API-Schlüssel, Aussteller laut OpenID-Konfiguration, eigener Zufallswert für die Cookies (32 Byte, base64url). Fehlt eines: alles zu |
 | `STATUS_CLIENT_ID` | Secret, optional | Client-ID des Service-Tokens für `/api/status` (#794); fehlt sie, gilt dort kein Service-Token |
 | `AGENT_CLIENT_IDS` | Secret, optional | Agenten für `/mcp` (#835): `name=client-id`, kommagetrennt. Name: Kleinbuchstaben, Ziffern, Bindestrich, keine Personennamen. Fehlt es oder ist ein Eintrag falsch oder doppelt: `/mcp` ist zu |
+| `AGENT_KEYS` | Secret, optional | Eigene Schlüssel ohne Access (#847): `name=<SHA-256 des Schlüssels, hex>`, kommagetrennt, Namen wie bei `AGENT_CLIENT_IDS`; `live-status` ist der Live-Status. Fehlt es: kein Schlüssel gilt. Ein Eintrag falsch oder doppelt: 503 für alle, die mit Schlüssel kommen |
 | `ALLOWED_EMAILS` | Secret | Kommagetrennte Adressen, die zugreifen dürfen; je Adresse optional die voreingestellte Sprache (`adresse=bs`, `=en`, `=de`) |
 | `TRANSKRIPT_PERSONEN` | Secret, optional | Kommagetrennte Adressen, die Transkripte lesen dürfen (#180), zusätzlich zu `ALLOWED_EMAILS`. Fehlt es: niemand |
 | `AIRTABLE_WRITE_TOKEN` | Secret, optional | Eigener Token mit `data.records:read` und `data.records:write`, nur Base „StepSales“; für alles, was Voice Control in Airtable ändert (Schalter, Leads in Prüfung und die Seiten mit Bearbeiten). Fehlt er: nur Anzeige |

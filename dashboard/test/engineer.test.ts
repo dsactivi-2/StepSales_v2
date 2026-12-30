@@ -1,5 +1,6 @@
 // Ingenieur-Agent OpenCode (#844, ADR-0048). Alle Dienste, Schlüssel und Antworten sind nachgestellt und fiktiv.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -159,6 +160,21 @@ test('Testfehler: Webhook, Start nur mit Kennung, Diagnose am Eintrag und Freiga
   await t.watch();
   assert.deepEqual(t.w.telegram.filter((m) => m.includes('OpenCode')), []);
   assert.ok(!printed.some((line) => line.includes(DIAGNOSE.slice(0, 20)) || line.includes(BACK_SECRET)));
+});
+
+test('#847 ohne Access: derselbe Lauf mit eigenem Schlüssel; der Schlüssel eines anderen Agenten bucht nichts', async () => {
+  const [own, other] = ['TEST-a', 'TEST-b'].map((start) => start.padEnd(64, 'x'));
+  const hash = (key: string) => createHash('sha256').update(key).digest('hex');
+  const t = world({ TEAM_DOMAIN: undefined, POLICY_AUD: undefined, AGENT_CLIENT_IDS: undefined, AGENT_KEYS: `opencode=${hash(own)},bericht=${hash(other)}` });
+  t.w.errors = [errorRow('recTESTERR1', new Date(t.base.getTime() - 5 * MIN).toISOString())];
+  await t.watch();
+  const run = t.runner(t.w.dispatches[0].body.inputs.auftrag);
+  const env = { ...run.env, ACCESS_CLIENT_ID: '', ACCESS_CLIENT_SECRET: '' };
+  await assert.rejects(holen({ ...env, AGENT_KEY: other }, t.voiceControl), /nicht angenommen/);
+  await assert.rejects(holen(env, t.voiceControl), /nicht angenommen/);
+  assert.equal(await holen({ ...env, AGENT_KEY: own }, t.voiceControl), true);
+  assert.match(readFileSync(join(run.folder, 'auftrag.md'), 'utf8'), /"offeneFehler": \{/);
+  assert.deepEqual([...new Set(t.w.access)], [null]);
 });
 
 test('kein Codefehler oder ein Patch mit internen Angaben: Diagnose ja, Pull Request nein', async () => {

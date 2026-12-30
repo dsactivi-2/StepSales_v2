@@ -3,7 +3,7 @@
 - **Status:** Akzeptiert (Denis, Fragenboard 2026-12-29); Zugang nur für OpenCode und Claude, ohne Kampagnennamen und Beträge; Steuern erst nach dem Pilot; Einrichtung und Deploy brauchen eine eigene Freigabe
 - **Datum:** 2026-12-29
 - **Issue:** #835, nur die Stufe „Lesen (Start)“
-- **Verwandt:** nutzt die Service-Tokens wie der Live-Status (#794); ergänzt [ADR-0019](0019-monitoring-dashboard-und-alerts.md) und [ADR-0029](0029-verwaltung-airtable-interface-und-voice-control.md), ändert dort nichts.
+- **Verwandt:** nutzt die Service-Tokens wie der Live-Status (#794); ergänzt [ADR-0019](0019-monitoring-dashboard-und-alerts.md) und [ADR-0029](0029-verwaltung-airtable-interface-und-voice-control.md), ändert dort nichts. Zugang ohne Cloudflare Access: vorgeschlagen im Nachtrag zu [ADR-0045](0045-eigener-login-mit-workos.md) (#847).
 
 ## Kontext
 

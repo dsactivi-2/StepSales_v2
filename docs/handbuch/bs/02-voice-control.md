@@ -144,6 +144,8 @@ Da li kampanja ima **važeći vodič**, stranica **ne** pokazuje; to provjerava 
 
 Kartica pokazuje i: današnje pozive prema dnevnom limitu („11 od 40 danas“), udio linija, otvorene ponude i uplate sa zbirovima te **akcije** kampanje uz „važi danas“, „van perioda“ ili „isključena“. Pozivi, ponude i uplate broje se za cijelo trajanje. Dnevni limit broji sve pozive tog dana, i testne podatke.
 
+**Troškovi (#233):** Kartica pokazuje minute razgovora, troškove poziva, troškove leadova i troškove po leadu. U svakom redu stoji „mjereno“ (stoji tako u Airtableu) ili „izračunato“ (ova podjela dolazi sa sljedećim deployom). Ako podaci nedostaju, to je navedeno, na primjer „nema postavljenih cijena“ ili crtica, nikad „0“. Dok cijene nisu unesene, nema troškova poziva.
+
 ## Stranica „Leadovi“
 
 ![Stranica Leadovi s otvorenom historijom](../bilder/08-leads.png)

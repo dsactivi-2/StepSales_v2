@@ -33,6 +33,7 @@ def _fake_tools(tmp_path: Path, status_text: str) -> tuple[Path, Path, Path]:
         '  if [ "$prev" = "-o" ]; then out="$arg"; fi\n'
         '  prev="$arg"\n'
         "done\n"
+        'if [ -n "${FAKE_HEADERS:-}" ]; then { echo "$*"; cat; } > "$FAKE_HEADERS"; fi\n'
         'printf "%s" "$FAKE_STATUS" > "$out"\n',
     )
     _write_executable(
@@ -114,7 +115,6 @@ def _run_script(
     pages.write_text(json.dumps(issues[:3]) + json.dumps(issues[3:]), encoding="utf-8")
     env = {
         **os.environ,
-        **extra,
         "FAKE_GH_ISSUES": str(pages),
         "PATH": f"{bin_dir}:{os.environ['PATH']}",
         "GH_TOKEN": "test",
@@ -125,6 +125,7 @@ def _run_script(
         "FAKE_STATUS": status_text,
         "FAKE_GH_STATE": str(state),
         "FAKE_GH_LOG": str(log),
+        **extra,
     }
     result = subprocess.run(
         ["bash", str(SCRIPT)], env=env, capture_output=True, text=True, check=False
@@ -152,6 +153,7 @@ def test_workflow_hat_knoepfe_zeitplan_und_fester_issue_nummer() -> None:
     assert "cron: '0 */8 * * *'" in text
     assert "issues: write" in text
     assert "CF_ACCESS_CLIENT_ID" in text and "CF_ACCESS_CLIENT_SECRET" in text
+    assert "VC_STATUS_KEY: ${{ secrets.VC_STATUS_KEY }}" in text
     assert "bash dashboard/scripts/live-status.sh" in text
     assert "issue comment" not in text and "gh pr" not in text
     assert '-H "CF-Access' not in SCRIPT.read_text(encoding="utf-8")
@@ -192,6 +194,37 @@ def test_zwei_laeufe_aktualisieren_dasselbe_issue(tmp_path: Path) -> None:
     assert not any("issue comment" in line for line in entries)
     text = body.read_text(encoding="utf-8")
     assert text == GOOD2 + GITHUB_TEXT + PRUEFUNG
+
+
+CF = ["CF-Access-Client-Id: client.access", "CF-Access-Client-Secret: secret"]
+KEY = "Authorization: Bearer TEST-KEY"
+OHNE_ACCESS = {"CF_ACCESS_CLIENT_ID": "", "CF_ACCESS_CLIENT_SECRET": ""}
+
+
+@pytest.mark.parametrize(
+    ("extra", "erwartet"),
+    [
+        ({}, CF),
+        ({"VC_STATUS_KEY": "TEST-KEY"}, [KEY, *CF]),
+        ({"VC_STATUS_KEY": "TEST-KEY", **OHNE_ACCESS}, [KEY]),
+        (OHNE_ACCESS, None),
+        ({"VC_STATUS_KEY": "TEST-KEY", "CF_ACCESS_CLIENT_SECRET": ""}, None),
+    ],
+)
+def test_zugang_ueber_access_oder_eigenen_schluessel(
+    tmp_path: Path, extra: dict[str, str], erwartet: list[str] | None
+) -> None:
+    headers = tmp_path / "headers"
+    result, state, _ = _run_script(tmp_path, GOOD, FAKE_HEADERS=str(headers), **extra)
+    assert "TEST-KEY" not in result.stdout + result.stderr
+    if erwartet is None:
+        assert result.returncode != 0
+        assert not headers.exists() and not state.exists()
+        return
+    assert result.returncode == 0, result.stderr
+    args, *lines = headers.read_text(encoding="utf-8").splitlines()
+    assert "TEST-KEY" not in args and "secret" not in args
+    assert [line for line in lines if line] == erwartet
 
 
 def test_main_nicht_lesbar_steht_als_nicht_gelesen(tmp_path: Path) -> None:
