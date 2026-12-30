@@ -174,7 +174,7 @@ const subject = 'StepSales: ' + alerts.length + ' Fehler' + (critical ? ' (' + c
 const text = subject + '\\n\\n' + lines.join('\\n') + '\\n\\nDashboard: ' + (val('dashboard_url') || 'https://vc.activi.io');
 // Telegram parst den Text als HTML: <, > und & aus Fehlermeldungen würden die Nachricht sonst zum Scheitern bringen
 // Gekürzt wird nur am Zeilenende: Ein Link steht ganz da oder gar nicht (#895).
-const short = text.length <= 3900 ? text : text.slice(0, 3900).replace(/\\n.*$/, '');
+const short = text.length <= 3900 ? text : text.slice(0, text.slice(0, 3900).lastIndexOf('\\n'));
 const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 return [{ json: {
   send: alerts.length > 0,
