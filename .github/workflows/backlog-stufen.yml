@@ -1,7 +1,8 @@
 name: Backlog-Stufen
 
 # Ist das letzte Issue mit „Jetzt dran“ zu, rückt die niedrigste offene Stufe „Backlog N“ nach
-# und OpenCode startet für jedes ihrer Issues. workflow_dispatch kommt von pr-close-issue.yml,
+# und OpenCode startet für jedes ihrer Issues. Issues mit „blocked“ bleiben unverändert in ihrer Stufe;
+# sind alle Issues einer Stufe gesperrt, kommt die nächste dran (#1066). workflow_dispatch kommt von pr-close-issue.yml,
 # wenn ein Teil-PR ein offenes Epic, Ticket mit owner:denis oder eine Entscheidung entlastet hat.
 'on':
   issues:
@@ -40,7 +41,8 @@ jobs:
             exit 0
           fi
           for stufe in $(seq 1 20); do # shortcut: höchstens 20 Stufen, Zahl erhöhen, wenn es mehr werden
-            issues=$(offen "Backlog $stufe")
+            issues=$(gh issue list --state open --limit 200 --label "Backlog $stufe" --json number,labels \
+              --jq '.[] | select(any(.labels[]; .name == "blocked") | not) | .number')
             [ -n "$issues" ] || continue
             fehler=0 # ein Fehler hält den Rest der Stufe nicht auf, der Lauf wird am Ende rot
             for nr in $issues; do

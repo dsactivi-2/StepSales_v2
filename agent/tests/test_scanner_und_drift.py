@@ -27,6 +27,8 @@ def test_scanner_skips_automated_and_owned_issues() -> None:
         issue(3, "[Task] Live-Status erweitern"),
         issue(4, "[Task] Entscheidung", "owner:denis"),
         issue(5, "[Task] Läuft schon", "in-work"),
+        issue(6, "[Task] Gesperrt", "blocked"),
+        issue(7, "[Task] Gesperrt und eilig", "blocked", "prio:sofort"),
     ]
     out = subprocess.run(
         ["jq", "-c", match[1]], input=json.dumps(issues), capture_output=True, text=True, check=True

@@ -37,7 +37,7 @@ function build() {
   const config = Object.entries({
     dial_enabled: 'true', test_mode: 'true', timezone: 'Europe/Berlin', call_days: '1,2,3,4,5,6,7',
     call_window_start: '00:00', call_window_end: '23:59', max_parallel_calls: '3', max_parallel_hard_limit: '3', max_attempts: '12', max_call_seconds: '600',
-    retry_slots: '00:00-23:59', anzeigenummer: '', livekit_api_key: 'APIMOCKKEY0001',
+    retry_slots: '00:00-23:59', anzeigenummer: '', hormones_enabled: 'false', livekit_api_key: 'APIMOCKKEY0001',
   }).map(([k, v], i) => ({ id: id('CFG', i), fields: { Schlüssel: k, Wert: v } }));
 
   const leads = [];
@@ -112,8 +112,8 @@ function build() {
 
   const legal = 'uwg7_b2b_presumed_consent_job_ad';
   const campaigns = [
-    { Kampagne: 'TEST Kampagne Multiposting', 'Kampagnen-ID': 'TEST_K1_MULTIPOSTING', Status: 'Test', Start: day(-30), 'Priorität': 2, 'Tageslimit Anrufe': 40, 'Anteil Leitungen %': 50, Rechtsgrundlage: legal },
-    { Kampagne: 'TEST Kampagne Reposting', 'Kampagnen-ID': 'TEST_K2_REPOSTING', Status: 'Test', Start: day(-10), Ende: day(20), 'Priorität': 1, Rechtsgrundlage: legal },
+    { Kampagne: 'TEST Kampagne Multiposting', 'Kampagnen-ID': 'TEST_K1_MULTIPOSTING', Status: 'Test', Produkt: 'TEST Produkt', Start: day(-30), 'Priorität': 2, 'Tageslimit Anrufe': 40, 'Anteil Leitungen %': 50, Rechtsgrundlage: legal },
+    { Kampagne: 'TEST Kampagne Reposting', 'Kampagnen-ID': 'TEST_K2_REPOSTING', Status: 'Test', Produkt: 'TEST Produkt', Start: day(-10), Ende: day(20), 'Priorität': 1, Rechtsgrundlage: legal },
     { Kampagne: 'TEST Kampagne Frühjahr', 'Kampagnen-ID': 'TEST_K3_FRUEHJAHR', Status: 'Entwurf', 'Priorität': 3 },
     { Kampagne: 'TEST Kampagne Herbst', 'Kampagnen-ID': 'TEST_K4_HERBST', Status: 'Aktiv', Start: day(14), 'Priorität': 4, Rechtsgrundlage: legal },
   ].map((fields, i) => ({ id: id('KAMP', i + 1), fields: { Testdaten: true, ...fields } }));

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import textwrap
@@ -12,8 +13,14 @@ import pytest
 WORKFLOW = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "backlog-stufen.yml"
 FAKE_GH = """#!/usr/bin/env bash
 if [ "$2" = list ]; then
-  while [ "$1" != --label ]; do shift; done
-  cat "$FAKE/$2" 2>/dev/null || true
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --label) label=$2 ;;
+      --jq) filter=$2 ;;
+    esac
+    shift
+  done
+  [ ! -f "$FAKE/$label" ] || jq -r "$filter" "$FAKE/$label"
 elif [ "$3" = 13 ]; then
   exit 1
 elif [ "$2 $5" = "run issue=15" ]; then
@@ -30,7 +37,12 @@ def run_script(tmp_path: Path, open_issues: dict[str, str]) -> tuple[int, list[s
     gh.write_text(FAKE_GH, encoding="utf-8")
     gh.chmod(0o755)
     for label, numbers in open_issues.items():
-        (tmp_path / label).write_text(numbers + "\n", encoding="utf-8")
+        # „7!“ steht für ein Issue mit dem Label blocked
+        issues = [
+            {"number": int(nr.rstrip("!")), "labels": [{"name": "blocked"}] if "!" in nr else []}
+            for nr in numbers.split()
+        ]
+        (tmp_path / label).write_text(json.dumps(issues), encoding="utf-8")
     env = {"PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}", "FAKE": str(tmp_path)}
     result = subprocess.run(["bash", "-c", script], env=env, check=False)  # noqa: S603, S607
     log = tmp_path / "log"
@@ -62,6 +74,12 @@ def test_workflow_dispatch_rueckt_nach_wenn_ein_teil_pr_jetzt_dran_entfernt_hat(
     [
         ({"Jetzt dran": "5", "Backlog 1": "6"}, []),
         ({"Backlog 2": "7\n8", "Backlog 3": "9"}, [("7", 2), ("8", 2)]),
+        # gesperrte bleiben in ihrer Stufe, eine nur gesperrte Stufe wird übersprungen (#1066)
+        ({"Backlog 2": "7!\n8"}, [("8", 2)]),
+        ({"Backlog 3": "7!", "Backlog 4": "8!\n9"}, [("9", 4)]),
+        ({"Backlog 20": "7!"}, []),
+        # gesperrt mit „Jetzt dran“ hält die nächste Stufe weiter an
+        ({"Jetzt dran": "5!", "Backlog 1": "6"}, []),
         ({}, []),
         ({"Backlog 12": "9"}, [("9", 12)]),
         # 13 scheitert: der Rest der Stufe rückt trotzdem nach, der Lauf meldet den Fehler
