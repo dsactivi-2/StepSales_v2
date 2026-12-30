@@ -5,12 +5,14 @@ Deutschsprachige KI-Telesales-Agents für **StepSales** (eine Marke der Step2Job
 - Outbound: Agent `stepsales-gptlive`, Modell OpenAI `gpt-live-1.2` (seit #580, direkt über OpenAI über den globalen Endpunkt; Backend-Modell `gpt-6-luna`, #578; [ADR-0039](docs/adr/0039-gpt-live-1-2-und-gpt-6-luna.md))
 - Inbound: Agent `stepsales-inbound`, Modell GPT-Live ([ADR-0021](docs/adr/0021-inbound-rolle-und-deployments.md))
 - Google `gemini-3.8-live` ist nur noch als Test-Deployment vorgesehen; der A/B-Vergleich ist pausiert (ADR-0021)
+- Zentrale Übersicht: [Agentenübersicht](docs/agenten-uebersicht.md)
 
 ## Inhalt
 
 | Pfad | Inhalt |
 | --- | --- |
 | `AGENTS.md` | Regeln für Coding-Agents und Mitarbeit |
+| [`docs/agenten-uebersicht.md`](docs/agenten-uebersicht.md) | Zentrale Übersicht über Agentenvarianten, Deployments, Modelle und belegte Tests; Katalog zur Bewertung |
 | `docs/PLAN.md` | Bauplan, Entscheidungen, Stufen; ältere Stände und Tickettabellen in [`docs/PLAN-ARCHIV.md`](docs/PLAN-ARCHIV.md) |
 | `docs/technik/` | Technische Dokumentation für Neue ([Einstieg](docs/technik/README.md)) |
 | `docs/adr/` | Architekturentscheidungen |
@@ -45,7 +47,7 @@ Die Spalte „Quelle“ sagt, woher die Zeile stammt. „Gelesen“ heißt: an d
 | LiveKit Cloud | Zwei Agents im Web-Test-Modus, die Tools sind dort simuliert. Zuletzt deployt am 2026-12-29 von `main` `4106d0f`, mit dem Kampagnen-Teil | [`docs/runbooks/deploy.md`](docs/runbooks/deploy.md) |
 | n8n | Welche Workflows aktiv sind, ihre Versionen und die Schalter aus `Config` stehen im [Live-Status (#806)](https://github.com/dsactivi-2/StepSales_v2/issues/806). Der Kampagnen-Aufbau ist übernommen; der Kampagnen-Import (#245) lief bisher nur mit Testdaten | [`n8n/workflows/README.md`](n8n/workflows/README.md) |
 | Airtable | Tabellen für Kampagnen angelegt. Kampagne 1 im Status „Test“ mit drei Leitfäden, Kampagne 2 „Entwurf“; `Aktionen` ist leer (gelesen am 2026-12-24). Grundbestand über TheirStack am 2026-12-10 geladen (260 Anzeigen, 117 neue Leads, keiner wählbar) | [`airtable/schema.md`](airtable/schema.md), [`n8n/workflows/README.md`](n8n/workflows/README.md) |
-| Dashboard | Läuft seit 2026-12-01 auf `vc.activi.io`. Zuletzt deployt am 2026-12-30, 01:28 Uhr, von `main` `93189e9f` (Version `e94069fe`, #895), mit Live-Status im Issue [#806](https://github.com/dsactivi-2/StepSales_v2/issues/806) (#794) und Karte „Kampagne aus Datei anlegen“ (#245; eingerichtet und mit Testdaten geprüft): Übersicht, die Seiten je Bereich (#222, #284), die Seite „Gespräche“ (#483) und fünf Schalter (#360), mit #401 (Rückmeldung der Schalter, #221) und #402 (Link zum Airtable-Interface, #288). `AIRTABLE_WRITE_TOKEN` ist seit dem 2026-12-14, 21:05 Uhr gesetzt; das Freigeben eines Test-Leads mit demselben Token ist am 2026-12-22 geprüft, das Schalten laut Runbook nicht | [`docs/runbooks/dashboard.md`](docs/runbooks/dashboard.md) |
+| Dashboard | Läuft seit 2026-12-01 auf `vc.activi.io`. Zuletzt deployt am 2026-12-30, 02:43 Uhr, von `main` `6ec30480` (Version `98b96080`, #895), mit Live-Status im Issue [#806](https://github.com/dsactivi-2/StepSales_v2/issues/806) (#794) und Karte „Kampagne aus Datei anlegen“ (#245; eingerichtet und mit Testdaten geprüft): Übersicht, die Seiten je Bereich (#222, #284), die Seite „Gespräche“ (#483) und fünf Schalter (#360), mit #401 (Rückmeldung der Schalter, #221) und #402 (Link zum Airtable-Interface, #288). `AIRTABLE_WRITE_TOKEN` ist seit dem 2026-12-14, 21:05 Uhr gesetzt; das Freigeben eines Test-Leads mit demselben Token ist am 2026-12-22 geprüft, das Schalten laut Runbook nicht | [`docs/runbooks/dashboard.md`](docs/runbooks/dashboard.md) |
 | Telefonie | Die Agents laufen im Web-Test. Ob gewählt wird, sagt `Config.dial_enabled` im [Live-Status (#806)](https://github.com/dsactivi-2/StepSales_v2/issues/806). Das Ticket zum SIP-Trunk (#18) ist geschlossen; was vor dem Pilot fehlt, steht in #180 | [`docs/PLAN.md`](docs/PLAN.md) |
 
 Secrets gehören nie ins Repo. Wo sie liegen, steht in [`SECURITY.md`](SECURITY.md).
