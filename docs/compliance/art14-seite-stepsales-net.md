@@ -1,6 +1,6 @@
 # Entwurf: feste Seite „Datenschutzhinweis für Ansprechpartner“ auf stepsales.net
 
-> **UNGEPRÜFTER ENTWURF. Keine Rechtsberatung.** Keine Fachperson hat diesen Text gelesen. Die Seite ist seit 2026-12-25 online ([`website/README.md`](../../website/README.md)); maßgeblich für ihren Wortlaut ist `website/public/datenschutz-kontakte.html`. Die Änderungen vom 2026-12-29 (#903) sind noch nicht veröffentlicht. Die Stellen in `<…>` sind auf der Seite ausgefüllt, aber fachlich nicht geprüft.
+> **UNGEPRÜFTER ENTWURF. Keine Rechtsberatung.** Keine Fachperson hat diesen Text gelesen. Die Seite ist seit 2026-12-25 online ([`website/README.md`](../../website/README.md)); maßgeblich für ihren Wortlaut ist `website/public/datenschutz-kontakte.html`. Die Änderungen vom 2026-12-29 (#903) sind seit 2026-12-30 online. Die Stellen in `<…>` sind auf der Seite ausgefüllt, aber fachlich nicht geprüft.
 
 - **Stand:** 2026-12-22, #155, [ADR-0027](../adr/0027-information-nach-art-14.md)
 - **Entschieden (Denis, 2026-12-22):** Der Hinweis steht als feste Seite auf stepsales.net (13:30 Uhr). Eine Fachperson prüft die Rechtsfragen nach dem Pilot (13:31 Uhr).
