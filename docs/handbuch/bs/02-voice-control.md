@@ -5,7 +5,7 @@
 
 „Voice Control“ je naziv dashboarda. To **nije upravljanje glasom**. Prikazuje ono što stoji u Airtableu i ima pet prekidača. Od deploya 2026-12-29 ovdje se mogu mijenjati i tekstovi (vodiči, mail šabloni, marketinške izjave), prodajne cijene kanala te termini i follow-upovi. Od 2026-12-30 mogu se kreirati i uređivati i kampanje (uvijek kao nacrt) i leadovi te mijenjati vrijeme poziva. Pravila za leadove, akcije, pravni osnov i pokretanje kampanje ostaju u Airtable interfejsu ([01 Kampanje](01-kampagnen.md)).
 
-> **Stanje na `vc.activi.io`** (historija deploya u [runbooku](../../runbooks/dashboard.md)): posljednji deploy 2026-12-30 u 15:39, s grane `main` `5116667c`, verzija `095d6f71-f8ca-466e-801d-0b9d716d13b4`. Sadrži početnu stranicu s novom navigacijom (#826), sve stranice (među njima „Razgovori“, #483), pet prekidača, „Odobri“ i „Odbij“ (#288), nadzornika (#696), pločicu „Kvalitet razgovora“ (#313; još bez vrijednosti dok agenti rade u web-testu), alarmni centar (#829), termine (#833), analizu (#834, #837, #838), webhookove kod smetnji (#836, isključeni bez secreta), tekstove (#839) te cijene i tok (#840, #896). Kartica „Kreiraj kampanju iz datoteke“ (#245) je podešena i provjerena s testnim podacima. Od 2026-12-30 dodatno: kreiranje i uređivanje kampanja (#831), kreiranje i uređivanje leadova (#832), veze (#845), vrijeme poziva i linije (#846) i verzije agenta (#843); poslijepodne Activi dizajn (#826), odvojeni izmjereni i izračunati troškovi po kampanji (#233) i napomena o pozivima koji nedostaju u analizi (#841). U kodu su, ali **još nisu podešeni ili odobreni**: vraćanje agenta na prethodnu verziju (#843), uključivanje n8n workflowa (#842), pitanja o analizi (#841), pristup za agente (#835) i vlastita prijava (#830). Token za pisanje `AIRTABLE_WRITE_TOKEN` postavljen je od 2026-12-14 u 21:05; prekidači više nisu ograničeni na prikaz. Prema runbooku nije provjereno da li promjena prekidača uspijeva; odobravanje je provjereno na testnom leadu, odbijanje i DNC nisu. Nadzornik je provjeren u logu i poslana je probna poruka; sve stranice su nakon prijave otvorene 2026-12-30, prekidači pritom nisu korišteni. Slike ispod prikazuju ranije stanje grane `main` s izmišljenim testnim podacima; natpisi na njima su na njemačkom.
+> **Stanje na `vc.activi.io`** (historija deploya u [runbooku](../../runbooks/dashboard.md)): posljednji deploy 2026-12-30 u 15:39, s grane `main` `5116667c`, verzija `095d6f71-f8ca-466e-801d-0b9d716d13b4`. Sadrži početnu stranicu s novom navigacijom (#826), sve stranice (među njima „Razgovori“, #483), pet prekidača, „Odobri“ i „Odbij“ (#288), nadzornika (#696), pločicu „Kvalitet razgovora“ (#313; još bez vrijednosti dok agenti rade u web-testu), alarmni centar (#829), termine (#833), analizu (#834, #837, #838), webhookove kod smetnji (#836, isključeni bez secreta), tekstove (#839) te cijene i tok (#840, #896). Kartica „Kreiraj kampanju iz datoteke“ (#245) je podešena i provjerena s testnim podacima. Od 2026-12-30 dodatno: kreiranje i uređivanje kampanja (#831), kreiranje i uređivanje leadova (#832), veze (#845), vrijeme poziva i linije (#846) i verzije agenta (#843); poslijepodne Activi dizajn (#826), odvojeni izmjereni i izračunati troškovi po kampanji (#233) i napomena o pozivima koji nedostaju u analizi (#841). U kodu su, ali **još nisu podešeni ili odobreni**: vraćanje agenta na prethodnu verziju (#843), uključivanje n8n workflowa (#842), pitanja o analizi (#841), pristup za agente (#835) i vlastita prijava (#830). Token za pisanje `AIRTABLE_WRITE_TOKEN` postavljen je od 2026-12-14 u 21:05; prekidači više nisu ograničeni na prikaz. Prema runbooku nije provjereno da li promjena prekidača uspijeva; odobravanje je provjereno na testnom leadu, odbijanje i DNC nisu. Nadzornik je provjeren u logu i poslana je probna poruka; sve stranice su nakon prijave otvorene 2026-12-30, prekidači pritom nisu korišteni. Slike ispod prikazuju `main` `d9d82208` od 2026-12-30 s još nedeployanim tabelama iz #180 i izmišljenim testnim podacima; natpisi na njima su na njemačkom.
 
 ## Prijava
 
@@ -29,6 +29,7 @@ Ako kod ne stigne ili piše „Kein Zugriff“ (nema pristupa; ovaj tekst postoj
 | Jezik | njemački, engleski, bosanski. Sadržaji iz Airtablea (nazivi firmi, napomene o greškama) ne prevode se |
 | Tamni prikaz / Svijetli prikaz | izgled |
 | Napomena „Testni rad.“ s petrol rubom | Dispečer zove samo testne leadove, uz razlog: `test_mode` nije „false“, nijedan kanal nije moguće ponuditi (aktivan, s nabavnom i listinskom cijenom), ili je `anzeigenummer` (broj za pozive) prazan |
+| Crvena traka „Važne greške nisu riješene“ | Otvorene važne greške, jedan klik vodi u alarmni centar. Pogledajte „Stranica ‚Greške i alarmi‘“ |
 | Crvena napomena | Airtable se nije mogao čitati. Brojevi ispod su stariji; napomena kaže od kada. Pogledajte [05 Problemi](05-fehlerfaelle.md) |
 
 Šta Voice Control **nikad** ne prikazuje: brojeve telefona, e-mail adrese, kontakt osobe. Sadržaj razgovora prikazuje samo stranica „Razgovori“, i to samo ako je transkript spremljen (odjeljak „Stranica ‚Razgovori‘“).
@@ -70,6 +71,8 @@ Stanje sistema LiveKit (razgovori sada, aktivna verzija po agentu), n8n (aktivni
 ### Pločice
 
 ![Pločice na početnoj stranici](../bilder/03-kacheln.png)
+
+Pozivanje i linije stoje na samom vrhu početne stranice, ostale pločice pod „Brojevi za danas“.
 
 | Pločica | Značenje |
 | --- | --- |
@@ -113,19 +116,19 @@ Blokirani leadovi s napomenom o grešci. **Ovdje mora odlučiti čovjek.** Klik 
 
 ### Ponude, Uplate, Nakon uplate, Leadovi po statusu
 
-Brojevi po statusu, onako kako stoje u Airtableu. Napomene kao „ističe za 2 dana“, „sa isteklim rokom još otvoreno“ ili „sa odstupanjem iznosa“ razlog su da pogledate zapis. O povratu novca odlučuje Denis ([`incident.md`](../../runbooks/incident.md)).
+Na početnoj stranici otvorite „Ostali brojevi“. Brojevi po statusu, onako kako stoje u Airtableu. Napomene kao „ističe za 2 dana“, „sa isteklim rokom još otvoreno“ ili „sa odstupanjem iznosa“ razlog su da pogledate zapis. O povratu novca odlučuje Denis ([`incident.md`](../../runbooks/incident.md)).
 
 ### Dnevnik grešaka
 
 ![Dnevnik grešaka na početnoj stranici](../bilder/06-fehler-log.png)
 
-Otvoreni unosi, najnoviji prvo, s nivoom, izvorom, workflowom, porukom i podatkom da li je poslan alarm. Značenje i postupak: [03 Alarmi i dnevni izvještaj](03-alerts-und-tagesbericht.md).
+Nalazi se također pod „Ostali brojevi“. Otvoreni unosi, najnoviji prvo, s nivoom, izvorom, workflowom, porukom i podatkom da li je poslan alarm. Značenje i postupak: [03 Alarmi i dnevni izvještaj](03-alerts-und-tagesbericht.md).
 
 ## Stranica „Kampanje“
 
 ![Stranica Kampanje](../bilder/07-kampagnen.png)
 
-Gore je tabela svih kampanja, ispod po jedna kartica za svaku kampanju. Red „Bez kampanje“ pokazuje leadove, pozive, ponude i uplate bez kampanje.
+Gore je tabela svih kampanja, zatim „Nova kampanja“ i „Kreiraj kampanju iz datoteke“, ispod po jedna kartica za svaku kampanju, a na samom dnu „Troškovi i budžet u mjesecu“. Red „Bez kampanje“ pokazuje leadove, pozive, ponude i uplate bez kampanje.
 
 **Stanje** znači: Smije li dispečer sada zvati leadove ove kampanje?
 
@@ -142,9 +145,9 @@ Gore je tabela svih kampanja, ispod po jedna kartica za svaku kampanju. Red „B
 
 Da li kampanja ima **važeći vodič**, stranica **ne** pokazuje; to provjerava samo dispečer. „Traje“ bez poziva može biti zbog toga ([05 Problemi](05-fehlerfaelle.md)).
 
-Kartica pokazuje i: današnje pozive prema dnevnom limitu („11 od 40 danas“), udio linija, otvorene ponude i uplate sa zbirovima te **akcije** kampanje uz „važi danas“, „van perioda“ ili „isključena“. Pozivi, ponude i uplate broje se za cijelo trajanje. Dnevni limit broji sve pozive tog dana, i testne podatke.
+Kartica pokazuje i: današnje pozive prema dnevnom limitu („9 od 40 danas“), udio linija, otvorene ponude i uplate sa zbirovima te **akcije** kampanje uz „važi danas“, „van perioda“ ili „isključena“. Pozivi, ponude i uplate broje se za cijelo trajanje. Dnevni limit broji sve pozive tog dana, i testne podatke.
 
-**Troškovi (#233):** Kartica pokazuje minute razgovora, troškove poziva, troškove leadova i troškove po leadu. U svakom redu stoji „mjereno“ (stoji tako u Airtableu) ili „izračunato“ (ova podjela dolazi sa sljedećim deployom). Ako podaci nedostaju, to je navedeno, na primjer „nema postavljenih cijena“ ili crtica, nikad „0“. Dok cijene nisu unesene, nema troškova poziva.
+**Troškovi (#233):** Kartica pokazuje minute razgovora, troškove poziva, troškove leadova i troškove po leadu. U svakom redu stoji „mjereno“ (stoji tako u Airtableu) ili „izračunato“ (ova podjela je deployana 2026-12-30). Ako podaci nedostaju, to je navedeno, na primjer „nema postavljenih cijena“ ili crtica, nikad „0“. Dok cijene nisu unesene, nema troškova poziva.
 
 ## Stranica „Leadovi“
 
@@ -193,7 +196,7 @@ Koliko je pravilo potrošilo od svoje mjesečne granice, ne može se prikazati. 
 
 Ispod: otvoreno po izvoru i po workflowu, lista otvorenih i riješenih unosa. **Unos u dnevniku grešaka rješava se u Airtableu** (tabela `Fehler-Log`, kvačica `Erledigt`), ne ovdje.
 
-**Alarmni centar (#829):** Poruke nadzornika (n8n, LiveKit, Stripe, Apify, alarmni workflow) stoje gore s početkom, trajanjem, krajem i stanjem. Klik na „Riješi“, „Dodijeli“ ili „Napomena“ sprema promjenu u dashboardu; zapisnik navodi prijavljenu osobu. Telegram-link `#alerts?entry=…` vodi direktno na unos. Ispod su dnevni izvještaji nadzornika; stariji dani se i dalje mogu čitati.
+**Alarmni centar (#829):** Poruke nadzornika (n8n, LiveKit, Stripe, Apify, alarmni workflow) stoje u kartici „Alarmni centar“ ispod pločica, s početkom, trajanjem, krajem i stanjem. Klik na „Riješi“, „Dodijeli“ ili „Napomena“ sprema promjenu u dashboardu; zapisnik navodi prijavljenu osobu. Telegram-link `#alerts?entry=…` vodi direktno na unos. Ispod su dnevni izvještaji nadzornika; stariji dani se i dalje mogu čitati.
 
 **Crvena traka na svakoj stranici (#895, deployano 2026-12-30):** Pokazuje koliko važnih grešaka nije riješeno (kritične i greške iz dnevnika grešaka te poruke nadzornika) i jednim klikom vodi u alarmni centar. Nestaje tek kada je sve riješeno. Tokom dana dodatno podsjeća poruka u Telegramu svaka 4 sata.
 

@@ -130,6 +130,20 @@ test('am Handy liegt die Navigation unten, Tabellen werden zu Karten, hell und d
   assert.ok(read('import.js').includes("if (typeof labelTables === 'function') labelTables();"));
 });
 
+test('Wörter brechen in Tabellen nicht mitten im Wort, und die Prüfliste zeigt alle Spalten (#180)', () => {
+  const css = read('styles.css');
+  // anywhere verkleinert die Mindestbreite der Spalte, break-word nicht. Nur ab 901 px, weil dort .table-wrap scrollt.
+  assert.match(mediaBlock(css, 'min-width: 901px'), /\.table-wrap td, \.table-wrap \.badge \{ overflow-wrap: break-word; \}/);
+  // Karten am Handy und Tabellen ohne .table-wrap: Lange IDs dürfen weiter überall brechen, sonst wird die Seite breiter.
+  assert.match(css, /\ntd \{[^}]*overflow-wrap: anywhere;/);
+  // Eine spätere, gleich starke Regel würde break-word am Desktop wieder aufheben.
+  assert.doesNotMatch(css, /\ntd\.wide \{[^}]*overflow-wrap/);
+  const th = /\nth \{([^}]*)\}/.exec(css)?.[1] ?? '';
+  assert.ok(th && !th.includes('nowrap'), 'Spaltenköpfe dürfen zwischen Wörtern umbrechen');
+  assert.match(css, /\n#needs-tables \{ grid-template-columns: repeat\(auto-fit, minmax\(min\(100%, 640px\), 1fr\)\); \}/);
+  assert.match(mediaBlock(css, 'max-width: 900px'), /\.bottom-nav \{[^}]*grid-template-columns: repeat\(6, auto\);/);
+});
+
 /** Farbrollen eines :root-Blocks als RGB; kennt nur Hex, white und color-mix aus zwei solchen Farben. */
 function roles(css: string, selector: string): Record<string, number[]> {
   const body = css.slice(css.indexOf(`\n${selector} {`)).split('}')[0];
