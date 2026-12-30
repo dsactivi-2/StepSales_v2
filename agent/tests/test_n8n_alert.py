@@ -179,14 +179,45 @@ def test_telegram_text_is_html_safe(src: str) -> None:
     assert "json.telegram_text }}" in src
 
 
-@pytest.mark.parametrize("text", ["Kurz.", "x" * 150, "x" * 400])
-def test_link_at_the_end_of_a_long_message_stays_whole(src: str, text: str) -> None:
-    link = "https://n8n.activi.io/workflow/abc/executions/250450"
-    row = {"id": "recLOG1", "Kurztext": "k", "Stufe": "critical", "Meldung": f"{text} {link}"}
+LINK = "https://n8n.activi.io/workflow/abc/executions/250450"
+
+
+@pytest.mark.parametrize("text", ["Kurz.", "x" * 150 + ".", "x" * 400 + "."])
+@pytest.mark.parametrize("label", ["", "Ursache in n8n: "])
+def test_link_stands_whole_above_the_text(src: str, text: str, label: str) -> None:
+    row = {
+        "id": "recLOG1",
+        "Kurztext": "k",
+        "Stufe": "critical",
+        "Meldung": f"{text} {label}{LINK}",
+    }
     out = first_json(_collect(src, Find_recent_log=[row]))
-    expected = f"k – {text[:200]} {link}\n"
+    expected = f"🔴 k\n{label}{LINK}\n{text[:200]}\n"
     assert expected in out["text"]
     assert expected in out["telegram_text"]
+
+
+def test_message_that_is_only_a_link(src: str) -> None:
+    row = {"id": "recLOG1", "Kurztext": "k", "Stufe": "error", "Meldung": LINK}
+    out = first_json(_collect(src, Find_recent_log=[row]))
+    assert f"🟠 k\n{LINK}\n" in out["text"]
+
+
+def test_telegram_never_cuts_inside_a_link(src: str) -> None:
+    for pad in range(0, 80, 7):  # verschiebt die Grenze von 3900 Zeichen durch die Zeilen
+        rows = [
+            {
+                "id": f"r{i}",
+                "Kurztext": f"k{i}" + "p" * pad,
+                "Stufe": "error",
+                "Meldung": f"{'x' * 199}. {LINK}",
+            }
+            for i in range(20)
+        ]
+        out = first_json(_collect(src, Find_recent_log=rows))
+        assert 3000 < len(out["telegram_text"]) <= 3900
+        links = [line for line in out["telegram_text"].split("\n") if line.startswith("http")]
+        assert links and set(links) == {LINK}
 
 
 def test_long_message_without_link_is_still_cut(src: str) -> None:
