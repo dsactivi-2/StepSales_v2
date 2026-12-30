@@ -47,6 +47,7 @@ Zehn Fragen, je 1 bis 5 Sterne. Denis bewertet nach Gesprächen bzw. nach der Co
 
 ## Offene Punkte
 
+- Nach dem Deploy vom 2026-12-29 geändert, noch nicht deployt und nicht getestet: Preis-Einwand (#902) und Antwort auf die Frage nach Aufzeichnung (#504), für alle drei Varianten.
 - Der Deploy vom 2026-12-29 hat noch keinen Pflichttest; offen sind alle B-Szenarien sowie V08, V10, V11, V12 und V15.
 - Für Inbound und Gemini ist kein ausgeführter Gesprächs-Test dokumentiert.
 - Die finale Benotung der drei Varianten durch Denis steht aus.

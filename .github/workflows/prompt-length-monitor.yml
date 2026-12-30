@@ -39,10 +39,8 @@ jobs:
         run: |
           set -euo pipefail
 
-          # tiktoken installieren (für GPT-Token-Zählung)
-          uv pip install --system tiktoken 2>/dev/null || pip install tiktoken
-
-          python3 -I <<'PYEOF' > "$RUNNER_TEMP/token-bericht.md"
+          # uv run statt pip: pip installierte ins Benutzerverzeichnis, das python -I nicht liest.
+          uv run --no-project --with tiktoken python -I - <<'PYEOF' > "$RUNNER_TEMP/token-bericht.md"
           import glob, tiktoken, os
 
           enc = tiktoken.get_encoding("cl100k_base")
