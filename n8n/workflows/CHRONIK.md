@@ -17,7 +17,9 @@ Freigabe Adel im Chat, 2026-12-30 („bestätige“); Entscheidung Denis, 2026-1
 - **Umgestellt:** „Zahlung“ `w3giwJuK4l2xNV4D`, Error-Workflow von „Fehler-Stopp“ `uXKc4PcGND3EImxI` auf „Fehler-Meldung“. Vorher und nachher verglichen: Nur diese Einstellung ist anders, die Version bleibt `f5ca1249-22f1-4a82-b8c4-e006878b8290`.
 - **Rückweg:** in den Einstellungen von „Zahlung“ wieder „Fehler-Stopp“ eintragen.
 - **Geprüft:** `validate_workflow` gültig, `compare_export.mjs` gleich, `dial_enabled` und `payment_enabled` = `false`, `test_mode` = `true` (Airtable, vor der Änderung gelesen).
-- **Nicht geprüft:** ein echter Abbruch von „Zahlung“, also Eintrag im `Fehler-Log`, Mail und Telegram.
+- **Alarmweg geprüft** (Auftrag Adel im Chat, 12:06 bis 12:10 Uhr): Ein Wegwerf-Workflow mit „Fehler-Meldung“ als Error-Workflow brach absichtlich ab (Lauf 250450). „Fehler-Meldung“ (250451) schrieb nach einer Sekunde den Eintrag `critical`; „Alert“ (250464) verschickte ihn um 12:10 Uhr per Gmail und Telegram, beide Nodes ohne Fehler. „Fehler-Stopp“ lief nicht, `dial_enabled` blieb `false` ohne AUTO-STOP. Danach Wegwerf-Workflow archiviert, Eintrag auf `Erledigt` und `Testdaten` gesetzt.
+- **Dabei gefunden:** „Alert“ kürzt jede Meldung auf 200 Zeichen. Der Link zum Lauf steht am Ende und ist in Mail und Telegram abgeschnitten; vollständig steht er im `Fehler-Log`.
+- **Nicht geprüft:** ein Abbruch in „Zahlung“ selbst, die Erinnerung alle 4 Stunden in Voice Control.
 
 ## Stand in n8n: Übernahme von `main` `4106d0f` (2026-12-29)
 

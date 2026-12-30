@@ -139,7 +139,7 @@ Erneut gelesen am 2026-12-14, 14:44 Uhr (#335, `main` `450a081`): `list_credenti
 6. Tools mit echtem Aufruf prüfen (Testdaten-Lead).
 7. Ergebnisabgleich und Follow-up-Sequenz veröffentlichen.
 8. Dispatcher veröffentlichen – `dial_enabled` bleibt `false`, bis der erste Testanruf freigegeben ist ([Kill-Switch-Runbook](../../docs/runbooks/kill-switch.md)).
-9. „Fehler-Meldung“ (#895): erledigt am 2026-12-30, Protokoll in [`CHRONIK.md`](CHRONIK.md). Sie ist der Error-Workflow von „Zahlung“, alle anderen behalten „Fehler-Stopp“. Offen vor `payment_enabled` = `true`: einmal einen echten Abbruch auslösen und Eintrag, Mail und Telegram prüfen.
+9. „Fehler-Meldung“ (#895): erledigt am 2026-12-30, Protokoll in [`CHRONIK.md`](CHRONIK.md). Sie ist der Error-Workflow von „Zahlung“, alle anderen behalten „Fehler-Stopp“. Der Alarmweg ist am selben Tag mit einem Wegwerf-Workflow geprüft (Eintrag, Mail, Telegram); ein Abbruch in „Zahlung“ selbst wurde nicht ausgelöst.
 
 ## Wo steht was in der Chronik
 
