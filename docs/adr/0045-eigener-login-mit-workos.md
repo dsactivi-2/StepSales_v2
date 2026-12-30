@@ -61,7 +61,7 @@ Voice Control steht hinter Cloudflare Access (Einmal-Code per Mail, kein zweiter
 
 ## Offen (Owner)
 
-- **Speicherort:** Die Daten liegen laut WorkOS in den USA (AWS us-east-1, Sicherungen us-west-2). Dürfen Name, Mail, IP-Adresse und Anmeldezeiten der Mitarbeitenden dort liegen? Vor dem Einschalten zu entscheiden, samt Vertrag zur Auftragsverarbeitung.
+- **Speicherort:** Die Daten liegen laut WorkOS in den USA (AWS us-east-1, Sicherungen us-west-2). Dürfen Name, Mail, IP-Adresse und Anmeldezeiten der Mitarbeitenden dort liegen? **Entschieden: ja** (Denis, 2026-12-30, Fragenboard). Der Vertrag zur Auftragsverarbeitung bleibt vor dem Einschalten zu klären.
 - Längste Sitzung und Abmeldung bei Untätigkeit in WorkOS.
 - Wann eingeschaltet wird und wer eingeladen ist.
 - Ob fremde Konten (Google, Microsoft) später erlaubt sein sollen.

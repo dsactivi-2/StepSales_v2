@@ -20,6 +20,22 @@ Stand: 2026-12-14 · Dashboard deployt (16:03 Uhr, `main` `28e22bf`), Tagesberic
   | `kosten_telefonie_usd_je_min` | offen | sipgate: hängt vom Tarif ab, der nicht im Repo steht |
 - Rundet ein Anbieter auf ganze Minuten auf, ist die gerechnete Zahl eine Untergrenze (die Rechnung nimmt die Sekunden genau).
 
+## Was der Pilot etwa kostet
+
+Gerechnet am 2026-12-30 für die Höchstbeträge bei den Anbietern (Denis entscheidet danach über die Beträge). Keine Messung.
+
+| Gesprächsminuten im Monat | OpenAI | LiveKit | sipgate |
+| --- | --- | --- | --- |
+| 500 | 25 $ | 50 $ | 12 bis 35 € |
+| 2.000 | 100 $ | 50 $ | 20 bis 110 € |
+| 5.000 | 250 $ | 50 $ | 35 bis 260 € |
+| 10.560 (eine Leitung, 8 Stunden an 22 Tagen ohne Pause) | 528 $ | etwa 156 $ | 63 bis 538 € |
+
+- **OpenAI:** 0,05 $ je aktive Minute `gpt-live-1.2` ([Preisliste](https://developers.openai.com/api/docs/pricing), gelesen 2026-12-30). `gpt-6-luna` kommt dazu (0,10 $ je Million Token Eingabe, 0,50 $ Ausgabe) und ist nicht gemessen.
+- **LiveKit:** Annahme Tarif Ship, 50 $ im Monat mit je 5.000 Minuten für Agent, SIP und Aufzeichnung, danach 0,019 $ je Minute ([Preisliste](https://livekit.com/pricing), gelesen 2026-12-30). Log-Einträge über 500.000 kommen dazu. Der gebuchte Tarif ist nicht geprüft.
+- **sipgate:** „ab“ 0,5 ct je Minute ins Festnetz und „ab“ 5 ct ins Mobilfunknetz, Grundpreis 9,95 € (Tarif mit zwei Kanälen, [Preisliste](https://www.sipgatetrunking.de/tarife), gelesen 2026-12-30). Untere Zahl nur Festnetz, obere nur Mobilfunk. Der gebuchte Tarif ist nicht geprüft.
+- Klingeln, Mailbox und Testgespräche zählen bei den Anbietern mit; die Minuten hier sind deshalb nicht nur Verkaufsgespräche.
+
 ## Quelle jeder Zahl
 
 | Zahl | Wo | gemessen oder gerechnet | Grundlage |
