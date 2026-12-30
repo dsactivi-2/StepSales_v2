@@ -22,7 +22,7 @@ jobs:
       (github.event.comment.body == '/oc run' ||
        github.event.comment.body == '/ocb run' ||
        github.event.comment.body == '/oce run')
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
       actions: write
