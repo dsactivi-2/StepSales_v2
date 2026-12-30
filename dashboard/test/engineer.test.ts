@@ -417,6 +417,35 @@ test('Rückweg: nur OpenCode, nur gültig signiert, nur Buchung und Diagnose', a
   assert.equal((await send('/api/control', agent)).status, 403);
 });
 
+test('abgelehnte Diagnose zählt nicht als Antwort; gleichzeitige und wiederholte Diagnosen: nur die erste gilt', async () => {
+  const t = world();
+  t.w.errors = [errorRow('recTESTERR1', t.base.toISOString())];
+  await t.watch();
+  const id = t.w.dispatches[0].body.inputs.auftrag;
+  const claims = await Promise.all([1, 2, 3].map(() => t.post({ op: 'claim', id })));
+  assert.deepEqual(claims.map((c) => c.status).sort(), [200, 409, 409]);
+  assert.equal((await t.post({ op: 'diagnosis', id, text: `${DIAGNOSE} https://example.com` })).body.code, 'link');
+  t.later(65 * MIN);
+  await t.watch();
+  assert.equal(t.w.telegram.filter((m) => m.includes('OpenCode hat nicht geantwortet')).length, 1);
+
+  const texts = [DIAGNOSE, `${DIAGNOSE} Zweite Fassung.`];
+  const answers = await Promise.all(texts.map((text) => t.post({ op: 'diagnosis', id, text })));
+  assert.deepEqual(answers.map((x) => x.body.code ?? 'ok'), ['ok', 'already_answered']);
+  assert.equal((await t.post({ op: 'diagnosis', id, text: texts[0] })).body.code, 'already_answered');
+  assert.equal((await t.alerts()).engineer[0].text, DIAGNOSE);
+});
+
+test('eine Diagnose mehr als 24 Stunden nach der Buchung wird nicht mehr angenommen', async () => {
+  const t = world();
+  t.w.errors = [errorRow('recTESTERR1', t.base.toISOString())];
+  await t.watch();
+  const id = t.w.dispatches[0].body.inputs.auftrag;
+  await t.post({ op: 'claim', id });
+  t.later(24 * 60 * MIN + MIN);
+  assert.equal((await t.post({ op: 'diagnosis', id, text: DIAGNOSE })).body.code, 'expired');
+});
+
 test('Inhalt der Diagnose: keine Nummern, Mails, Schlüssel, Links; Codeverweise und Zeiten sind erlaubt', () => {
   const pad = (text: string) => `Ursache siehe hier im Text: ${text}`;
   for (const good of ['dashboard/src/watch.ts Zeile 504 bis 533', 'um 2026-12-29T09:00:00.000Z und am 2026-12-28', 'Version 1.19.6, Fassung 2026-07-28', 'actions/checkout@v7 und\nzweite Zeile', 'HTTP 502 nach 8000 ms (Zeilen 12, 340, 1200)',

@@ -238,14 +238,14 @@ export type AskPart = { text: string } | { figure: string; previous: boolean } |
  * Zu streng ist erlaubt, dann fehlt nur die Erklärung.
  */
 const NUMBER_STEMS = new RegExp([
-  'zwei|zwo|drei|vier|fuenf|funf|sech[sz]|sieb(?:en|z)|achtz|undacht|neun|zehn|zwanzig|hundert|tausend|milli|haelfte|halfte|anderthalb|einhalb|doppe?l|drittel|prozent|dutzend',
+  'zwei|zwo|drei|vier|fuenf|funf|sech[sz]|sieb(?:en|z)|achtz|undacht|neun|zehn|zwanzig|hundert|tausend|milli|haelfte|halfte|anderthalb|einhalb|doppe?l|drittel|prozent|dutzend|einstell|promill',
   'teen|twent|thirt|fort(?:y|ie)|fift|sixt|sevent|eight|ninet|hundred|thousand|billi|trilli|percent|doubl|tripl|quadrupl|quintupl|dozen|quarter|\\p{L}fold ',
-  'deset|devet|naest|stotin|hiljad|tisuc|milij|milion|polovin|prepolov|ostru[kc]|dupl|cetvrt|trecin|postot|procen|(?:dvi|dve|dvje|tri|ceti?ri|pet|sest|sedam|osam)st[oa] ',
+  'deset|devet|naest|stotin|hiljad|tisuc|milij|milion|polovin|prepolov|ostru[kc]|dupl|cetvrt|trecin|postot|procen|promil|(?:dvo|tro|jedno)[cz]|(?:dvo|tro)jic|stotk|(?:dvi|dve|dvje|tri|ceti?ri|pet|sest|sedam|osam)st[oa] ',
 ].join('|'), 'u');
 const NUMBER_WORDS = new RegExp(` (?:${[
-  'null\\p{L}*|eins|einmal\\p{L}*|einzig\\p{L}*|acht\\p{L}*|elf\\p{L}*|halb\\p{L}*|kein\\p{L}*|paar|zig|euro',
-  'zero|nil|none|one|ones|once|single|two|twos|twice|three|threefold|thrice|four|fourths?|fours|five|fives|six|sixes|seven|sevens|nine|nines|ninths?|ten|tens|tenths?|eleven|elevenths?|twelve|twelfths?|hal(?:f|ves|ved|ving)|thirds?|couple|pair|euros',
-  'nul[aeiuo]\\p{L}*|jedan|jedanput|jedn(?:a|o|og|oga|om|ome|u|im|e|i|ih|oj)|dva|dvaju|dvije|dvjema|dvoje|dvaput|tri|triju|trima|troje|triput|cet(?:i?ri|ver|vor)\\p{L}*|pet|pet(?:i|a|o|oro|ero|orica|in[aeu]|put)|sest\\p{L}*|sedam\\p{L}*|osam\\p{L}*|pola|nijed\\p{L}*|par|tuce|eura',
+  'null\\p{L}*|eins|einmal\\p{L}*|einzig\\p{L}*|acht\\p{L}*|elf\\p{L}*|halb\\p{L}*|kein\\p{L}*|paar|zig|euro|erste[mnrs]?|dritte[mnrs]?|mio|mrd|tsd|duo|trio',
+  'zero|nil|none|first|second|one|ones|once|single|two|twos|twice|three|threefold|thrice|four|fourths?|fours|five|fives|six|sixes|seven|sevens|nine|nines|ninths?|ten|tens|tenths?|eleven|elevenths?|twelve|twelfths?|hal(?:f|ves|ved|ving)|thirds?|couple|pair|euros',
+  'nul[aeiuo]\\p{L}*|jedan|jedanput|jedn(?:a|o|og|oga|om|ome|u|im|e|i|ih|oj)|dva|dvaju|dvije|dvjema|dvoje|dvaput|tri|triju|trima|troje|triput|cet(?:i?ri|ver|vor)\\p{L}*|pet|pet(?:i|a|o|oro|ero|orica|in[aeu]|put)|sest\\p{L}*|sedam\\p{L}*|osam\\p{L}*|prv(?:i|a|o|e|u|og|oga|om|ome|im|ih)|drug(?:i|a|o|e|u|og|oga|om|ome|im|ih)|trec(?:i|a|e|u|eg|ega|em|oj|im|ih)|pola|nijed\\p{L}*|par|tuce|eura',
   'i{2,3}|iv|vi{2,3}|ix|x[ivx]+',
 ].join('|')}) `, 'u');
 /** „što“ und „pošto“ sind keine Zahlen, deshalb mit Akzenten verglichen. */

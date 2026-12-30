@@ -9,7 +9,7 @@ import {
 } from './airtable.ts';
 import { INFLIGHT_WAIT_MS, resetInflightForTests, shareInflight } from './inflight.ts';
 import {
-  buildAlerts, buildCallQuality, buildCalls, buildCampaigns, buildEvaluation, buildEvaluationCallDetail, buildEvaluationDrill, buildJobGroups, buildLeadDetail, buildLeads, buildSchedule,
+  buildAlerts, buildCallQuality, buildCalls, buildCampaigns, buildEvaluation, buildEvaluationCallDetail, buildEvaluationDrill, buildEvaluationMonthSnapshot, buildJobGroups, buildLeadDetail, buildLeads, buildSchedule, evaluationFromArchive,
   buildScraping, findCall, parseEvaluationDrillQuery, parseEvaluationMonth, parseLeadsQuery, transcriptBase,
 } from './pages.ts';
 import { loadEvaluationMonths, syncEvaluationMonths } from './evaluation-store.ts';
@@ -351,7 +351,13 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
     const selection = search === undefined ? null : parseEvaluationQuestion(search, { campaigns: raw.campaigns, agents }, fallbackMonth);
     if (selection && 'code' in selection) return { status: 422, body: { ok: false, code: selection.code } };
     const month = selection?.month ?? parseEvaluationMonth(monthParam, fallbackMonth) as string;
-    if (name === 'evaluationdrill') return done(buildEvaluationDrill(raw, extra.data, month, drillQuery as NonNullable<typeof drillQuery>, now), extra.error);
+    if (name === 'evaluationdrill') {
+      const drill = buildEvaluationDrill(raw, extra.data, month, drillQuery as NonNullable<typeof drillQuery>, now);
+      // Kommt die Zahl aus dem Monatsspeicher, kann die Liste kürzer sein; ohne Hinweis widerspräche sie der Zahl (#841).
+      const saved = await loadEvaluationMonths(env.WATCH_STATE, [month]).catch((): Record<string, EvaluationMonthSnapshot> => ({}));
+      const archived = evaluationFromArchive(raw, extra.data, buildEvaluationMonthSnapshot(raw, extra.data, month, now), saved[month]);
+      return done(archived ? { ...drill, archived } : drill, extra.error);
+    }
     const livePage = buildEvaluation(raw, extra.data, month, now, {}, selection);
     // Eine Frage (#841) braucht nur zwei Monate und schreibt den Speicher nicht fort.
     const months = [month, livePage.previousMonth, ...(selection ? [] : livePage.trend.map((entry) => entry.month))];
@@ -362,6 +368,8 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
     try {
       stored = await loadEvaluationMonths(env.WATCH_STATE, months);
     } catch {
+      // Eine Antwort (#841) würde sonst „keine Daten“ oder eine 0 behaupten, obwohl nur der Speicher nicht lesbar ist.
+      if (selection) return { status: 503, body: { ok: false, code: 'source_unavailable' } };
       archiveReadable = false; // Lesefehler schon geloggt: Seite mit Live-Stand zeigen, Archiv nicht überschreiben.
     }
     const page = Object.keys(stored).length ? buildEvaluation(raw, extra.data, month, now, stored, selection) : livePage;

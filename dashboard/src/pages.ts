@@ -647,6 +647,13 @@ export const evaluationSnapshotHasActivity = (snapshot: EvaluationMonthSnapshot)
   snapshot.groups.some((g) => g.calls > 0 || g.closed > 0 || moneyHas(g.paid) || moneyHas(g.refunded) || moneyHas(g.mismatch))
   || moneyHas(snapshot.unassigned.paid) || moneyHas(snapshot.unassigned.refunded) || moneyHas(snapshot.unassigned.mismatch);
 
+/**
+ * Gilt für diesen Monat der gespeicherte Stand? Ja, wenn live nichts mehr da ist (Daten gelöscht) oder die Live-Daten
+ * (Anrufe, Angebote oder Zahlungen) gekürzt und damit unvollständig sind.
+ */
+export const evaluationFromArchive = (raw: Raw, extra: EvaluationExtra, live: EvaluationMonthSnapshot, stored: EvaluationMonthSnapshot | undefined): stored is EvaluationMonthSnapshot =>
+  stored !== undefined && (extra.truncated.length > 0 || raw.truncated.some((label) => label === 'Angebote' || label === 'Zahlungen') || !evaluationSnapshotHasActivity(live));
+
 /** Nur eine Richtung, ein Agent oder eine Kampagne (#841). Zahlungen ohne Anruf gehören zu keiner Auswahl. */
 function narrowSnapshot(snapshot: EvaluationMonthSnapshot, filter: EvaluationFilter | null): EvaluationMonthSnapshot {
   if (!filter || (!filter.direction && !filter.agent && !filter.campaign)) return snapshot;
@@ -744,14 +751,9 @@ export function buildEvaluation(
   const trendMonths = Array.from({ length: EVALUATION_TREND_MONTHS }, (_, index) => shiftMonth(ctx.currentMonth, -index));
   // Denselben Kontext für alle Monate nutzen (nicht je Monat alle Zahlungen und Anrufe neu scannen).
   const liveSnapshots = snapshotsFromContext(ctx, [month, previousMonth, ...trendMonths]);
-  const liveSnapshot = (m: string): EvaluationMonthSnapshot => liveSnapshots[m];
-  // Gekürzte Live-Daten (Anrufe, Angebote oder Zahlungen) sind unvollständig: Wo ein Archivstand existiert, gilt er.
-  const liveIncomplete = extra.truncated.length > 0 || raw.truncated.some((label) => label === 'Angebote' || label === 'Zahlungen');
   const snapshotOf = (m: string): EvaluationMonthSnapshot => {
-    const liveSnap = liveSnapshot(m);
-    if (liveIncomplete && stored[m]) return stored[m];
-    if (evaluationSnapshotHasActivity(liveSnap)) return liveSnap;
-    return stored[m] ?? liveSnap;
+    const archived = stored[m];
+    return evaluationFromArchive(raw, extra, liveSnapshots[m], archived) ? archived : liveSnapshots[m];
   };
   const summary = (m: string): EvaluationPeriodSummary => summaryFromSnapshot(narrowSnapshot(snapshotOf(m), filter), m, ctx.today);
   const current = summary(month);
