@@ -1178,6 +1178,7 @@ function renderEvaluationDrill() {
     ]);
   }) : [emptyRow(11, t('eval.drillEmpty'))]);
   const notes = [];
+  if (d.archived) notes.push(t('eval.drill.archived'));
   if (d.metric === 'unassigned' || d.withoutCall > 0) notes.push(t('eval.drill.withoutCall', { n: int.format(d.withoutCall ?? 0) }));
   if (d.transactions !== d.rows.length && d.rows.length > 0) notes.push(t('eval.drill.transactions', { n: int.format(d.transactions), rows: int.format(d.rows.length) }));
   setText('evaluation-drill-note', notes.join(' · '));

@@ -179,6 +179,7 @@ test('Modell erfindet Zahlen: der Text wird verworfen, die Zahlen des Servers bl
     + 'hundert hundertacht achthundert tausend fuenf zwoelf fuenfzig sechzigtausend zweifach achtfach zehnfach verdoppelt Verdopplung halbiert anderthalb Hälfte Haelfte Achtel Viertel Dutzend paar IV XII V iii '
     + 'zero one two three four five six seven eight nine ten eleven twelve thirteen twenty forty fifty sixty seventy eighty ninety hundred twofold fourfold tenfold hundredfold doubled tripled quadrupled halved tenth couple single '
     + 'nula jedan jedna jednog jednu dva dvije tri četiri pet šest sedam osam devet deset jedanaest dvanaest dvadeset trideset četrdeset pedeset šezdeset sedamdeset osamdeset devedeset sto dvjesto dvjesta tristo trista '
+    + 'dvocifren trocifren dvojica trojica stotka prvi prvoj drugog drugoj treći petog sedmi osmog siebten first second erste dritten einstellig Mio Mrd promil '
     + 'četiristo petsto šeststo šesto sedamsto osamsto devetsto hiljadu cetiri sest cetrdeset duplo dvostruko petostruko udvostručen polovina četvrtina trećina desetak шест 三').split(' ')) {
     assert.equal(checkText(`{{calls}} x, ${word} x.`, figures, page), null, word);
   }
@@ -233,6 +234,38 @@ test('ohne Daten sagt die Antwort das offen, ohne Modellaufruf und ohne Buchung'
   broken.airtable.failWith = 500;
   assert.deepEqual(await broken.ask('Wie lief es im November?'), { status: 503, body: { ok: false, code: 'source_unavailable' } });
   assert.equal(broken.sent.length, 0);
+});
+
+/** KV-Ersatz mit einem Monat, dessen Anrufe in Airtable schon gelöscht sind. */
+const archive = (get?: () => Promise<string | null>) => ({ get: get ?? (async (key: string) => (key === 'evaluation_month:2026-08' ? JSON.stringify({
+  month: '2026-08', groups: [{ agent: 'stepsales-gptlive', direction: 'outbound', campaign: CAMPAIGN, calls: 7, closed: 0 }], unassigned: {},
+}) : null)), put: async () => {}, delete: async () => {}, list: async () => ({ keys: [], list_complete: true }) });
+
+test('Zahl aus dem Monatsspeicher: die Liste hinter dem Knopf sagt, dass die einzelnen Anrufe fehlen', async () => {
+  const w = world(undefined, { WATCH_STATE: archive() });
+  const { body } = await w.ask('Wie viele Anrufe im August?');
+  assert.equal(body.figures[0].value, 7);
+  const drill = await w.get('/api/evaluation/drill?month=2026-08&metric=calls');
+  assert.deepEqual([drill.rows.length, drill.archived], [0, true]);
+  // Monate mit vorhandenen Anrufen und Monate ohne Speicher brauchen den Hinweis nicht.
+  for (const month of ['2026-11', '2026-07']) assert.equal((await w.get(`/api/evaluation/drill?month=${month}&metric=calls`)).archived, undefined, month);
+
+  const nodes: Record<string, any> = {};
+  const context: any = vm.createContext({
+    $: (id: string) => (nodes[id] ??= {}), setText: (id: string, text: string) => { nodes[id] = { text }; }, fill: () => {}, emptyRow: () => null, t: (key: string) => key,
+    evalMetricText: String, monthLabel: String, inBrackets: String, int: { format: String }, view: { evaluationDrillKey: 'x', evaluationDrill: drill },
+  });
+  vm.runInContext(`${/function renderEvaluationDrill\(\)[\s\S]*?\n}\n/.exec(read('../public/pages.js'))![0]}renderEvaluationDrill();`, context);
+  assert.equal(nodes['evaluation-drill-note'].text, 'eval.drill.archived');
+});
+
+test('Monatsspeicher nicht lesbar: die Antwort behauptet nicht „keine Daten“', async () => {
+  const w = world(undefined, { WATCH_STATE: archive(async () => { throw new Error('TEST-KV'); }) });
+  assert.deepEqual(await w.ask('Wie viele Anrufe im August?'), { status: 503, body: { ok: false, code: 'source_unavailable' } });
+  assert.equal(w.sent.length, 0);
+  // Die Liste kann dann nicht wissen, ob Anrufe fehlen, und sagt es; bei vollständigen Live-Daten bleibt sie ohne Hinweis.
+  assert.equal((await w.get('/api/evaluation/drill?month=2026-08&metric=calls')).archived, true);
+  assert.equal((await w.get('/api/evaluation/drill?month=2026-11&metric=calls')).archived, undefined);
 });
 
 test('fehlt Schlüssel, Modell oder Konto: 503 ohne Abruf, die Seite sagt es und bleibt sonst gleich', async () => {
