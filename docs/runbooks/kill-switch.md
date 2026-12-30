@@ -13,6 +13,7 @@ Gilt für den n8n-Workflow „StepSales – Dispatcher“ (`24V2NkLhWgBrSgWW`). 
 1. Airtable-Base **StepSales** → Tabelle **Config** → Zeile `dial_enabled` → **Wert** auf `false`.
 2. Wirkung: Der nächste Dispatcher-Lauf (spätestens nach 2 Minuten) startet keinen neuen Anruf. Ein Lauf, der in diesem Moment schon läuft, kann noch wenige Sekunden lang einen Anruf starten. Nach #59 liest er den Schalter dafür kurz vor dem Wählen ein zweites Mal; seine Reservierung bleibt dann bis zu ihrem Ablauf stehen.
 3. **Laufende Gespräche** stoppt das nicht. Notfalls im LiveKit-Dashboard (Projekt StepSales → Rooms) den Raum `call-…` beenden.
+4. **Eingehende Anrufe** stoppt das auch nicht: [`sip.md`](sip.md), Abschnitt 3, „Rückweg, auch im Notfall“.
 
 Härter, falls Airtable nicht erreichbar ist: in n8n den Dispatcher deaktivieren (Unpublish).
 
