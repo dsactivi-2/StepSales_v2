@@ -66,7 +66,7 @@ flowchart LR
   STOP["Fehler-Stopp"] -.->|"Error-Workflow von"| DISP
   STOP -.->|"Error-Workflow von"| TOOLS
   STOP -.->|"Error-Workflow von"| ABG["Ergebnisabgleich"]
-  MELD["Fehler-Meldung"] -.->|"Error-Workflow von (in n8n offen)"| PAY
+  MELD["Fehler-Meldung"] -.->|"Error-Workflow von"| PAY
 ```
 
 n8n veröffentlicht einen Workflow nur, wenn alle aufgerufenen Sub-Workflows veröffentlicht sind und jeder Node sein Pflicht-Credential hat. Daraus folgt die Reihenfolge beim Aktivieren (README, „Aktivierung“; Chronik (`n8n/workflows/CHRONIK.md`), „Prüfungen vor der Aktivierung“).
@@ -182,12 +182,12 @@ Der Code, der die Kampagne auswählt, ist eine wörtliche Kopie aus `dispatcher.
 
 ### Fehler-Meldung
 
-Nur Quelltext, noch nicht in n8n (#895).
+In n8n seit 2026-12-30 (#895).
 
 | | |
 | --- | --- |
 | **Zweck** | Meldet einen Abbruch von „Zahlung“ als starken Alarm, ohne das Wählen zu stoppen |
-| **Auslöser** | Error-Trigger; vorgesehen nur für „Zahlung“ |
+| **Auslöser** | Error-Trigger; nur für „Zahlung“ eingetragen |
 | **Eingaben** | Name des Workflows, letzter Node, Ausführungs-ID und Link |
 | **Ausgaben** | Ein Eintrag im `Fehler-Log`, Stufe `critical`, ohne Fehlertext (er kann Kundendaten enthalten). Mail und Telegram schickt „Alert“ |
 | **Fehlerfall** | Drei Schreibversuche, danach endet der Lauf rot; der Wächter in Voice Control meldet abgestürzte Workflows unabhängig davon |
