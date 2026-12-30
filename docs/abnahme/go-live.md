@@ -18,7 +18,7 @@ Stand: 2026-12-30 (mit Code, Tickets und Live-Status #806 abgeglichen: T1, T2, T
 | Telefonie | 2 | 0 | 1 | 4 |
 | Zahlung | 3 | 0 | 0 | 5 |
 | Angebot und Kampagne | 2 | 1 | 1 | 1 |
-| Datenschutz und Recht | 6 | 1 | 0 | 3 |
+| Datenschutz und Recht | 5 | 1 | 0 | 4 |
 | Sicherheit | 1 | 1 | 0 | 6 |
 | Doku und Handbuch | 2 | 0 | 0 | 3 |
 
@@ -31,7 +31,7 @@ Stand: 2026-12-30 (mit Code, Tickets und Live-Status #806 abgeglichen: T1, T2, T
 | T3 | Airtable-Felder vollständig | erledigt, auch `Kampagnen.Rufnummer` und `SIP-Trunk` | Adel (angelegt), Claude (IDs gelesen), 2026-12-24 und 2026-12-29 | #281, #895, `airtable/schema.json` |
 | T4 | Audit-Befunde 1 bis 14 im Quelltext behoben oder verworfen | erledigt | Adel, 2026-12-23 | #639, #640 |
 | T5 | „Agent-Tools“ mit beiden Fixes für das Auflegen (Zweittermin bleibt, kein Kaltanruf nach Rechnung) in n8n | erledigt | Adel, 2026-12-24 | #640, `n8n/workflows/README.md` |
-| T6 | „Angaben zur Anzeige“ (#499) deployen | erledigt; Dashboard zuletzt am 2026-12-30 deployt (`93189e9f`) | Adel (Deploy), 2026-12-24 | PR #771, #895, `docs/runbooks/dashboard.md` |
+| T6 | „Angaben zur Anzeige“ (#499) deployen | erledigt; Dashboard zuletzt am 2026-12-30 deployt (`6ec30480`) | Adel (Deploy), 2026-12-24 | PR #771, #895, `docs/runbooks/dashboard.md` |
 | T7 | „Leads aus Firmen“: Testlauf, danach `leads_nur_testdaten` = `false` | offen; Testlauf bestanden, Schalter folgt beim Go-Live | n8n-Ausführung `225366`, 2026-12-25, 10:30 Uhr | #651, #180 |
 | T8 | Webhook in LiveKit eintragen, „LiveKit-Ereignisse“ veröffentlichen | erledigt; mit Testräumen geprüft, der echte Anruf mit Sperrwunsch folgt in #180, Abschnitt 1 | Claude (Live-Schritte mit „bestätige“ Adel), 2026-12-25 | #532, Ausführungen `226369`, `226373`; `n8n/workflows/CHRONIK.md` |
 | T9 | Telegram-Meldung bei „mit einem Menschen sprechen“ im echten Ablauf | entfällt als eigener Test, nie im echten Ablauf geprüft | Denis, 2026-12-24 | #637 |
@@ -93,7 +93,7 @@ Stand: 2026-12-30 (mit Code, Tickets und Live-Status #806 abgeglichen: T1, T2, T
 
 | Nr. | Punkt | Status | Geprüft von, Datum | Beleg |
 | --- | --- | --- | --- | --- |
-| R1 | Aufzeichnung: Zugriff, Frist, Ansage im Dialer | entschieden und erledigt; Langfuse bleibt unverändert, ohne belegte Löschfrist | Denis, 2026-12-17, 2026-12-21 und 2026-12-30 | #4, #504, #505 |
+| R1 | Aufzeichnung: Zugriff, Frist, Ansage im Dialer | entschieden (Zugriff, Frist, Ansage vor dem Gespräch). **Offen vor dem ersten echten Anruf:** Beleg, dass die Ansage aus- und eingehend wirklich läuft (Hörprobe), und die Antwort der Agentin auf Nachfrage: Sie nennt nur „schriftlich mitprotokolliert“, aufgezeichnet wird auch der Ton. Langfuse bleibt unverändert, ohne belegte Löschfrist | Denis, 2026-12-17, 2026-12-21 und 2026-12-30 | #4, #504, #505 |
 | R2 | Löschfrist für Leads ohne Kauf: 6 Monate, aktiv | erledigt | Claude (Airtable gelesen), 2026-12-24 | #466, #640 Punkt 9 |
 | R3 | Hinweis, dass eine KI spricht, in der Eröffnung | erledigt | Test im Repo | AGENTS.md §5 |
 | R4 | „Nicht mehr anrufen“ sperrt den Lead dauerhaft | erledigt im Quelltext | Tests im Repo | #640 Punkt 7, #532 |
