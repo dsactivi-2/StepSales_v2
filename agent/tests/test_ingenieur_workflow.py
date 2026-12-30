@@ -116,14 +116,20 @@ def test_off_without_secrets_and_the_id_is_masked(tmp_path: Path) -> None:
     script = _script(READ, "Kennung maskieren und Einrichtung prüfen")
     names = ("ACCESS_CLIENT_ID", "ACCESS_CLIENT_SECRET", "ENGINEER_DIAGNOSIS_SECRET")
     keys = dict.fromkeys((*names, "OPENROUTER_API_KEY"), "TEST")
-    off = _bash(script, tmp_path, **{**keys, "ENGINEER_DIAGNOSIS_SECRET": ""})
+    off = _bash(script, tmp_path, **{**keys, "AGENT_KEY": "", "ENGINEER_DIAGNOSIS_SECRET": ""})
     assert off.returncode == 0, off.stderr
     assert off.stdout.startswith(f"::add-mask::{ORDER}\n")
     assert not (tmp_path / "output").exists()
     assert READ.count("if: steps.bereit.outputs.ja == 'true'") == 4
-    on = _bash(script, tmp_path, **keys)
-    assert on.returncode == 0, on.stderr
-    assert (tmp_path / "output").read_text() == "ja=true\n"
+    no_access = {**keys, "ACCESS_CLIENT_ID": "", "ACCESS_CLIENT_SECRET": ""}
+    assert _bash(script, tmp_path, **no_access, AGENT_KEY="").returncode == 0
+    assert not (tmp_path / "output").exists()
+    # Service-Token von Access oder eigener Schlüssel (#847).
+    for env in ({**keys, "AGENT_KEY": ""}, {**no_access, "AGENT_KEY": "TEST"}):
+        on = _bash(script, tmp_path, **env)
+        assert on.returncode == 0, on.stderr
+        assert (tmp_path / "output").read_text() == "ja=true\n"
+        (tmp_path / "output").unlink()
 
 
 def test_model_output_stays_out_of_the_log(tmp_path: Path) -> None:

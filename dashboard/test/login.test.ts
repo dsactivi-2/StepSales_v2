@@ -1,5 +1,6 @@
 // Eigene Anmeldung mit WorkOS (#830). WorkOS ist hier ein kleiner Ersatz mit selbst erzeugten Schlüsseln; keine Verbindung nach außen.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { before, beforeEach, test } from 'node:test';
 import vm from 'node:vm';
@@ -19,6 +20,8 @@ const STATUS_CLIENT_ID = 'status-test.access';
 const LOGIN_ENV = {
   LOGIN_PROVIDER: 'workos', WORKOS_CLIENT_ID: CLIENT, WORKOS_API_KEY: API_KEY, WORKOS_ISSUER: ISSUER, WORKOS_COOKIE_KEY: 'A'.repeat(43),
 };
+const KEY = 'TEST-kein-echter-Schluessel-'.padEnd(64, 'x');
+const KEY_HASH = createHash('sha256').update(KEY).digest('hex');
 const NOW = () => Math.floor(Date.now() / 1000);
 
 type Pair = Awaited<ReturnType<typeof generateKeyPair>>;
@@ -358,7 +361,7 @@ test('unerwartete Antworten von WorkOS mit Status 200: zu (503), nichts daraus i
 test('Schreibwege bleiben mit gültiger Sitzung gegen fremde Seiten geschützt', async () => {
   const w = setup();
   await w.login();
-  for (const path of ['/api/control', '/api/leads', '/api/campaign-import']) {
+  for (const path of ['/api/control', '/api/leads', '/api/campaign-import', '/api/evaluation/ask']) {
     for (const origin of [undefined, 'https://fremd.example.com', 'null']) {
       const response = await w.get(path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(origin && { Origin: origin }) }, body: '{}' });
       assert.deepEqual([response.status, (await response.json() as { code: string }).code], [403, 'bad_origin'], path);
@@ -373,9 +376,9 @@ test('eingeschaltet, aber unvollständig oder falsch: alles zu (503)', async () 
     { LOGIN_PROVIDER: 'WorkOS' }, { LOGIN_PROVIDER: 'aus' }, { WORKOS_COOKIE_KEY: 'zu-kurz' }, { WORKOS_ISSUER: 'http://api.workos.com' },
   ];
   for (const over of broken) {
-    const w = setup(over);
+    const w = setup({ AGENT_KEYS: `live-status=${KEY_HASH}`, ...over });
     for (const path of ['/', '/api/me', '/api/status', '/mcp', '/auth/login', '/auth/callback']) {
-      const response = await w.get(path, { headers: { 'Cf-Access-Jwt-Assertion': service, 'Sec-Fetch-Mode': 'navigate' } });
+      const response = await w.get(path, { headers: { Authorization: `Bearer ${KEY}`, 'Cf-Access-Jwt-Assertion': service, 'Sec-Fetch-Mode': 'navigate' } });
       assert.equal(response.status, 503, `${JSON.stringify(over)} ${path}`);
     }
   }
@@ -394,6 +397,21 @@ test('Live-Status und Agenten kommen weiter mit ihrem Access-Service-Token herei
   await w.login();
   assert.equal((await w.get('/api/status')).status, 200);
   assert.equal((await w.get('/mcp', { method: 'POST', body: '{}' })).status, 403);
+});
+
+test('#847 Betrieb ohne Access: Personen über WorkOS, Live-Status mit eigenem Schlüssel, alles andere zu', async () => {
+  const w = setup({ TEAM_DOMAIN: undefined, POLICY_AUD: undefined, STATUS_CLIENT_ID: undefined, AGENT_KEYS: `live-status=${KEY_HASH}` });
+  const key = { headers: { Authorization: `Bearer ${KEY}` } };
+  assert.equal((await w.get('/api/status', key)).status, 200);
+  for (const path of ['/', '/api/me', '/api/summary', '/mcp']) assert.equal((await w.get(path, key)).status, 403, path);
+  assert.equal((await w.get('/api/status')).status, 403);
+  assert.equal((await w.login()).status, 303);
+  assert.equal((await w.get('/api/me')).status, 200);
+  // Eine Sitzung rettet keinen falschen Schlüssel.
+  assert.equal((await w.get('/api/status', { headers: { Authorization: `Bearer ${'z'.repeat(64)}` } })).status, 403);
+  // Rückweg in falscher Reihenfolge (LOGIN_PROVIDER gelöscht, Access noch aus): zu, nicht offen.
+  const open = setup({ LOGIN_PROVIDER: undefined });
+  for (const path of ['/', '/api/me', '/api/summary', '/api/status', '/mcp']) assert.notEqual((await open.get(path)).status, 200, path);
 });
 
 test('ohne LOGIN_PROVIDER: unverändert Cloudflare Access, die neuen Adressen gibt es nicht', async () => {
