@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/live-status.yml"
@@ -129,8 +132,17 @@ def _run_script(
     return result, state, log
 
 
-GOOD = "# Live-Status\n\nStand: 2026-12-25T06:00:00.000Z\n"
-GOOD2 = "# Live-Status\n\nStand: 2026-12-25T07:00:00.000Z\n"
+DEPLOY = (ROOT / "docs/runbooks/deploy.md").read_text(encoding="utf-8")
+LETZTER = next(line for line in DEPLOY.splitlines() if line.startswith("- **Zuletzt deployt"))
+VERSIONEN = dict(re.findall(r"`(stepsales-\w+)` Version `(\w+)`", LETZTER))
+SYSTEME = (
+    "\n## n8n\nAktiv (1):\n- Alert — aaaaaaaa\n\nInaktiv (0):\n- keine\n"
+    "\n## Config\n- payment_enabled: false\n- test_mode: true\n\n## LiveKit\n"
+    + "".join(f"- {name} — {version} — Running\n" for name, version in VERSIONEN.items())
+    + "\n## Stripe\n- Modus: Test\n"
+)
+GOOD = "# Live-Status\n\nStand: 2026-12-25T06:00:00.000Z\n" + SYSTEME
+GOOD2 = "# Live-Status\n\nStand: 2026-12-25T07:00:00.000Z\n" + SYSTEME
 
 
 def test_workflow_hat_knoepfe_zeitplan_und_fester_issue_nummer() -> None:
@@ -152,7 +164,8 @@ def test_zwei_laeufe_aktualisieren_dasselbe_issue(tmp_path: Path) -> None:
     assert state.read_text(encoding="utf-8") == "42"
     assert log.read_text(encoding="utf-8").count("issue create") == 1
     body = Path(f"{state}.body")
-    assert body.read_text(encoding="utf-8") == GOOD + GITHUB_TEXT
+    text = body.read_text(encoding="utf-8")
+    assert text.startswith(GOOD + GITHUB_TEXT + "\n## Prüfung\n") and "❌" not in text
 
     second, state2, log2 = _run_script(tmp_path, GOOD2, state=state, log=log)
     assert second.returncode == 0, second.stderr
@@ -162,7 +175,8 @@ def test_zwei_laeufe_aktualisieren_dasselbe_issue(tmp_path: Path) -> None:
     assert sum(1 for line in entries if line.startswith("issue create")) == 1
     assert sum(1 for line in entries if line.startswith("issue edit 42 ")) == 1
     assert not any("issue comment" in line for line in entries)
-    assert body.read_text(encoding="utf-8") == GOOD2 + GITHUB_TEXT
+    text = body.read_text(encoding="utf-8")
+    assert text.startswith(GOOD2 + GITHUB_TEXT + "\n## Prüfung\n") and "❌" not in text
 
 
 def test_main_nicht_lesbar_steht_als_nicht_gelesen(tmp_path: Path) -> None:
@@ -184,3 +198,26 @@ def test_kein_status_kein_schreibzugriff(tmp_path: Path) -> None:
     assert "kein Live-Status" in result.stderr
     assert not state.exists()
     assert not log.exists()
+
+
+@pytest.mark.parametrize(
+    ("alt", "neu", "meldung"),
+    [
+        ("- test_mode: true", "- test_mode: false", "❌ Airtable: test_mode = false"),
+        ("- payment_enabled: false\n", "", "❌ Airtable: payment_enabled = (fehlt)"),
+        (VERSIONEN["stepsales-inbound"], "fremd", "❌ LiveKit: stepsales-inbound fremd"),
+        ("— Running", "— CrashLoop", "❌ LiveKit: stepsales-gptlive ist CrashLoop"),
+        ("- Modus: Test", "- Modus: ECHT", "❌ Stripe: Modus: ECHT"),
+        ("- Modus: Test", "nicht gelesen (auth)", "❌ Stripe: nicht gelesen (auth)"),
+        ("## LiveKit", "## Anderes", "❌ LiveKit: nicht gelesen (Abschnitt fehlt)"),
+        ("Aktiv (1)", "Aktiv (0)", "❌ n8n: 0 Workflows aktiv"),
+    ],
+)
+def test_pruefung_wird_rot_und_schreibt_trotzdem(
+    tmp_path: Path, alt: str, neu: str, meldung: str
+) -> None:
+    assert alt in GOOD
+    result, state, _ = _run_script(tmp_path, GOOD.replace(alt, neu))
+    assert result.returncode == 1
+    assert "::error::Live-Prüfung" in result.stdout
+    assert meldung in Path(f"{state}.body").read_text(encoding="utf-8")

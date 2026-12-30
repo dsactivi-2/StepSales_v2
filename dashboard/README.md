@@ -55,7 +55,7 @@ Die Seite **Auswertung** (`#evaluation`, Bereich „Auswertung") zeigt bezahlte 
 
 **Anrufdetails (#837):** Ein Klick auf „Anruf öffnen" ruft `/api/evaluation/call?id=rec…&scope=real`. Erst dann werden Zusammenfassung, `Langfuse Trace` und `Call-ID` am Anruf sowie die verknüpften `Termine` (`Erstgespräch`, ohne Testdaten) gelesen; die Vorschau liest diese Felder nie. Die Antwort zeigt Zusammenfassung, Transkript aus der R2-Ablage (wie bei „Gespräche"), Langfuse-Link (nur `https`/`http`, sonst „fehlt"), Angebote des Anrufs (ohne Testdaten), Termine und alle erklärenden Werte; fehlende Zusammenfassung, fehlende Antworten oder ein fehlender Link stehen als „fehlt"/„… fehlt." Jeder Aufruf protokolliert `evaluation_call_read` mit Person, Anruf-ID, Transkript-Zustand und ob eine Zusammenfassung da ist – nie den Inhalt. Testdaten und unbekannte IDs antworten 404 vor der Detailabfrage.
 
-**Fragen in normaler Sprache (#841, nur Quelltext; nicht deployt).** Karte „Frage zur Auswertung“ (`public/evaluation-ask.js`, `src/evaluation-ask.ts`), Rahmen: [ADR-0046](../docs/adr/0046-fragen-an-die-auswertung.md).
+**Fragen in normaler Sprache (#841, deployt am 2026-12-30).** Karte „Frage zur Auswertung“ (`public/evaluation-ask.js`, `src/evaluation-ask.ts`), Rahmen: [ADR-0046](../docs/adr/0046-fragen-an-die-auswertung.md).
 
 - **Abbildung statt Freitext:** `POST /api/evaluation/ask` mit `{ question, lang }` (nur eigener Ursprung, höchstens 300 Zeichen). Der Server sucht in der Frage einen Monat (ohne Jahr der letzte solche, ohne Angabe der laufende), Richtung, Agent, Kampagne (Name oder Kampagnen-ID) und Kennzahl. Die Karte zeigt „Verstanden als …“; nicht Erkanntes steht dort als „alle“. Mit 422 und Hinweis lehnt er ab: andere Zeiträume (Tage, Wochen, Quartale, Jahre, „seit“, „Anfang“, mehrere Monate), eine unbekannte Kampagne und einen genannten Agenten, der in den geladenen Anrufen nicht vorkommt. Erkannt wird der Agent am Wort „Agent“ oder an `stepsales-…`; ein bloßer unbekannter Name („Wie lief Sari?“) wählt nichts aus. „Inbound“ und „outbound“ meinen immer die Richtung. Steht der Vormonat nur als Vergleich da („im Vergleich zum Vormonat“), gilt der laufende oder genannte Monat. Der Text der Frage geht weder an das Modell noch ins Log.
 - **Zahlen:** aus `buildEvaluation()` mit Filter; `/api/evaluation/drill` kennt dafür zusätzlich `campaign=rec…`. Das Modell schreibt nur Platzhalter wie `{{calls}}`; der Server setzt die Zahl ein. Text mit Ziffer, Zahlwort, Monatsname oder unbekanntem Platzhalter wird verworfen, dann stehen nur die Zahlen da.
@@ -92,7 +92,7 @@ Unter **Einstellungen → Texte** (`#texts`, Daten von `/api/texts`) lassen sich
 
 ## Seite „Anrufzeiten und Leitungen“ (#846)
 
-Stand: im Code, **noch nicht deployt**. Unter **Einstellungen → Anrufzeiten und Leitungen** (`#settings`, Daten von `/api/settings`) lassen sich sechs Werte aus Airtable `Config` lesen und ändern. Welche das sind, entscheidet nur die Liste `SETTING_KEYS` in `src/settings.ts`; in `Config` liegen auch Zugangswerte. `dial_enabled`, `test_mode`, `payment_enabled`, `max_parallel_hard_limit`, `timezone` und alle Zugangswerte sind hier weder les- noch änderbar (Test mit Köder-Zeilen).
+Deployt am 2026-12-30. Unter **Einstellungen → Anrufzeiten und Leitungen** (`#settings`, Daten von `/api/settings`) lassen sich sechs Werte aus Airtable `Config` lesen und ändern. Welche das sind, entscheidet nur die Liste `SETTING_KEYS` in `src/settings.ts`; in `Config` liegen auch Zugangswerte. `dial_enabled`, `test_mode`, `payment_enabled`, `max_parallel_hard_limit`, `timezone` und alle Zugangswerte sind hier weder les- noch änderbar (Test mit Köder-Zeilen).
 
 | Schlüssel | Angenommen wird | Grund |
 | --- | --- | --- |
@@ -111,7 +111,7 @@ Stand: im Code, **noch nicht deployt**. Unter **Einstellungen → Anrufzeiten un
 
 ## Leads suchen, anlegen, bearbeiten (#832)
 
-Stand 2026-12-29: im Code, **nicht deployt**. Auf der Seite „Leads“ (`src/lead-edit.ts`, `public/lead-edit.js`), ohne Airtable zu öffnen. Rahmen: [ADR-0029](../docs/adr/0029-verwaltung-airtable-interface-und-voice-control.md); Airtable bleibt die Datenbank.
+Deployt am 2026-12-30. Auf der Seite „Leads“ (`src/lead-edit.ts`, `public/lead-edit.js`), ohne Airtable zu öffnen. Rahmen: [ADR-0029](../docs/adr/0029-verwaltung-airtable-interface-und-voice-control.md); Airtable bleibt die Datenbank.
 
 - **Suche:** Firma, Nummer (ab fünf Ziffern) oder E-Mail. Mit Suchbegriff fragt die Seite per `POST /api/leads` (JSON `{q}`, nur vom eigenen Ursprung); der Begriff steht nie in Adresse oder Log. Nummer und E-Mail sucht Airtable selbst, je Suche eine Anfrage; die Antwort enthält nur die Leads, nicht die Kontaktdaten. Gelesen werden höchstens 100 Treffer; gibt es mehr, steht `incomplete` in der Antwort und ein Hinweis auf der Seite.
 - **Herkunft:** `GET /api/lead/edit?id=…` liest Lead, Firma und die Stellenanzeigen frisch (höchstens drei Anfragen, höchstens 20 Anzeigen). Gezeigt wird `Leads.Anzeige`, sonst die Anzeigen der Firma. Telefon, E-Mail und Ansprechpartner kommen nur als „vorhanden“ oder „fehlt“.
@@ -128,7 +128,7 @@ Grenzen: Ein Import in n8n oder eine Handänderung in Airtable im selben Augenbl
 
 ## Kampagnen anlegen und bearbeiten (#831)
 
-Stand: im Code, **noch nicht deployt**. Karte „Kampagne anlegen oder bearbeiten“ und Knöpfe je Kampagnenkarte auf der Seite **Verkauf → Kampagnen** (`public/campaign-edit.js`, `src/campaign-edit.ts`). Leitfäden (#839) und Preise (#840) haben eigene Seiten; das Formular verlinkt dorthin.
+Deployt am 2026-12-30. Karte „Kampagne anlegen oder bearbeiten“ und Knöpfe je Kampagnenkarte auf der Seite **Verkauf → Kampagnen** (`public/campaign-edit.js`, `src/campaign-edit.ts`). Leitfäden (#839) und Preise (#840) haben eigene Seiten; das Formular verlinkt dorthin.
 
 | Vorgang | Weg |
 | --- | --- |
@@ -148,7 +148,7 @@ Stand: im Code, **noch nicht deployt**. Karte „Kampagne anlegen oder bearbeite
 
 ## Seite „Verbindungen“ (#845)
 
-**Noch nicht deployt.** Unter **Technik → Verbindungen** (`#setup`, Daten von `/api/setup`, `src/setup.ts`) steht je System „Verbunden“ oder der nächste Schritt in einfachen Worten. „Verbunden“ heißt nur: Ein lesender Abruf hat gerade geklappt. Schreiben, Anrufe und Zahlungen prüft die Seite nicht.
+Deployt am 2026-12-30. Unter **Technik → Verbindungen** (`#setup`, Daten von `/api/setup`, `src/setup.ts`) steht je System „Verbunden“ oder der nächste Schritt in einfachen Worten. „Verbunden“ heißt nur: Ein lesender Abruf hat gerade geklappt. Schreiben, Anrufe und Zahlungen prüft die Seite nicht.
 
 | System | Prüfung (nur lesend) |
 | --- | --- |
@@ -287,23 +287,23 @@ Karte „Systeme live“, Quelle `/api/live` (`src/live.ts`), zwischengespeicher
 | Quelle | Zeigt | Nötig |
 | --- | --- | --- |
 | LiveKit | aktive Räume, Teilnehmer, seit wann | `LIVEKIT_URL` (Variable), `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` |
-| LiveKit-Agents (#843, noch nicht deployt) | je Agent laufende Version, Deploy-Zeitpunkt und Zustand der Produktion, in der LiveKit-Karte | dieselben drei Werte |
+| LiveKit-Agents (#843, deployt am 2026-12-30) | je Agent laufende Version, Deploy-Zeitpunkt und Zustand der Produktion, in der LiveKit-Karte | dieselben drei Werte |
 | n8n | Workflows mit Namen ab `N8N_NAME_PREFIX`: aktiv oder inaktiv, letzter Lauf, Fehler in 24 Stunden (`status=error` und `crashed`, geblättert) | `N8N_API_URL` (Variable), `N8N_API_KEY` |
 | Apify | Verbrauch des Monats gegen das Limit | `APIFY_TOKEN` |
 | Stripe | offene, überfällige und diesen Monat (nach Zahlungsdatum) bezahlte Rechnungen; Testmodus erkennbar | `STRIPE_API_KEY` |
 
 Geblättert wird höchstens über 10 Seiten je Liste (2.500 Ausführungen, 1.000 bezahlte Rechnungen). Gibt es mehr, steht „mindestens“ vor der Zahl (#640).
 
-**n8n-Workflows schalten und wiederholen (#842, nur Quelltext; noch nicht deployt).** Die n8n-Karte zeigt „Einschalten“/„Ausschalten“ und „Fehlerlauf wiederholen“ nur bei Workflows aus `RELEASED_WORKFLOWS` (`src/workflows.ts`: ID, genauer Name, `switchable`, `retryable`; ohne Angabe nein). **Die Liste ist leer, die Auswahl ist eine offene Entscheidung des Owners;** bis dahin zeigt die Karte alle Workflows nur an und sagt das. „Fehler-Stopp“, „Zahlung“, „Löschfrist Leads“ und alles außerhalb von `N8N_NAME_PREFIX` lehnt der Server auch dann ab, wenn sie in der Liste stünden.
+**n8n-Workflows schalten und wiederholen (#842, deployt am 2026-12-30).** Die n8n-Karte zeigt „Einschalten“/„Ausschalten“ und „Fehlerlauf wiederholen“ nur bei Workflows aus `RELEASED_WORKFLOWS` (`src/workflows.ts`: ID, genauer Name, `switchable`, `retryable`; ohne Angabe nein). **Die Liste ist leer, die Auswahl ist eine offene Entscheidung des Owners;** bis dahin zeigt die Karte alle Workflows nur an und sagt das. „Fehler-Stopp“, „Zahlung“, „Löschfrist Leads“ und alles außerhalb von `N8N_NAME_PREFIX` lehnt der Server auch dann ab, wenn sie in der Liste stünden.
 
 - **Weg:** `POST /api/control` mit `workflow_toggle` (`id`, `value`, `seen`: gesehener Zustand und Fassung) oder `workflow_retry` (`id`, `run`), immer mit `confirm: true`. Gelesen wird mit `N8N_API_KEY`, geschrieben nur mit dem eigenen `N8N_WRITE_API_KEY`; fehlt er, 503. Reihenfolge: frisch lesen (Abweichung: 409 `conflict`), Eintrag im Fehler-Log, Änderung, beim Schalten nachlesen. Einschalten veröffentlicht den zuletzt gespeicherten Stand, auch einen Entwurf. Ist das Ergebnis nicht belegt, heißt es `change_unclear`; die Karte zeigt das auch, wenn n8n gerade nicht lesbar ist.
 - **Wiederholen:** nur ein fehlgeschlagener Lauf der letzten 24 Stunden genau dieses Workflows, kein Absturz (n8n begänne wieder beim Trigger), kein Handstart, keine Wiederholung und nur, solange der Workflow seitdem nicht wieder gelaufen ist (409 `newer_run`). Das Durable Object `WORKFLOW_LOCK` (`src/workflow-lock.ts`, eine Instanz je Workflow) merkt sich den Lauf dauerhaft vor dem Aufruf: Doppelklick, zwei Personen und eine verlorene Antwort lösen keinen zweiten Aufruf aus ([ADR-0044](../docs/adr/0044-durable-object-sperre-fuer-n8n-workflows.md)). Restrisiken: Runbook, „n8n-Workflows schalten“.
 - **„Starten“ fehlt bewusst:** Die Doku der n8n-Schnittstelle nennt dafür keine Adresse.
 - **Aufwand:** je Aktion höchstens 35 Subrequests im Durable Object, davon zwei an Airtable (nur das Fehler-Log).
 
-**Versionen der Agents (#843, nur Quelltext; noch nicht deployt).** `src/agent-versions.ts` ruft genau eine lesende Methode auf, `CloudAgent.ListAgents`, und liefert sie in `/api/live` als `agents`: ein Subrequest mehr (höchstens 36), keine Airtable-Anfrage. Es ist eine eigene Quelle neben denen des Wächters: Fehlt das Recht oder scheitert der Abruf, bleibt die LiveKit-Karte auf OK und zeigt nur „nicht lesbar“; Telegram, Alarmzentrale und Webhooks erfahren davon nichts. Die Version stammt aus den Produktions-Deployments, sonst vom Agent; Platzhalter von LiveKit gelten als unbekannt. Nicht am Live-Projekt geprüft. Recht, Quellen und Kontrolle: Runbook, „Stufe 2“.
+**Versionen der Agents (#843, deployt am 2026-12-30).** `src/agent-versions.ts` ruft genau eine lesende Methode auf, `CloudAgent.ListAgents`, und liefert sie in `/api/live` als `agents`: ein Subrequest mehr (höchstens 36), keine Airtable-Anfrage. Es ist eine eigene Quelle neben denen des Wächters: Fehlt das Recht oder scheitert der Abruf, bleibt die LiveKit-Karte auf OK und zeigt nur „nicht lesbar“; Telegram, Alarmzentrale und Webhooks erfahren davon nichts. Die Version stammt aus den Produktions-Deployments, sonst vom Agent; Platzhalter von LiveKit gelten als unbekannt. Nicht am Live-Projekt geprüft. Recht, Quellen und Kontrolle: Runbook, „Stufe 2“.
 
-**Agent auf die vorige Version zurücksetzen (#843, nur Quelltext; noch nicht deployt, noch nicht freigegeben).** `src/agent-rollback.ts`, [ADR-0047](../docs/adr/0047-livekit-agenten-zuruecksetzen.md). Der Knopf erscheint erst, wenn der Owner das eigene Paar `LIVEKIT_ROLLBACK_API_KEY`/`LIVEKIT_ROLLBACK_API_SECRET` hinterlegt. Fehlt es oder ist es gleich dem Lese-Schlüssel: kein Knopf, 503 `not_configured`.
+**Agent auf die vorige Version zurücksetzen (#843, deployt am 2026-12-30, noch nicht freigegeben).** `src/agent-rollback.ts`, [ADR-0047](../docs/adr/0047-livekit-agenten-zuruecksetzen.md). Der Knopf erscheint erst, wenn der Owner das eigene Paar `LIVEKIT_ROLLBACK_API_KEY`/`LIVEKIT_ROLLBACK_API_SECRET` hinterlegt. Fehlt es oder ist es gleich dem Lese-Schlüssel: kein Knopf, 503 `not_configured`.
 
 - **Weg:** `GET /api/agent-rollback?id=…` liest frisch laufende Version, Ziel und Gespräche; die Rückfrage nennt alles drei. Dann `POST /api/control` mit `agent_rollback` (`id`, `seen`: beide Versionen, `confirm: true`). Laufen Gespräche oder ist ihre Zahl nicht lesbar, fragt die Karte ein zweites Mal, und der Server verlangt `confirmCalls` (`running` oder `unreadable`), sonst 409. Die Zahl gilt für das ganze Projekt, nicht je Agent.
 - **Ziel:** nur die beiden Agents der festen Liste, nur die unmittelbar vorige erfolgreiche, schon ausgerollte Version. 409 bei veraltetem Stand (`conflict`), laufendem Deploy (`rollout_running`: Zustand `Setting Up`, `Building` oder `Scheduling`, oder eine neuere, noch nicht ausgerollte Version), schon älterer Version (`already_rolled_back`) und jedem erkennbaren Zweifel (`previous_unclear`, auch bei Non-Production-Deployments). Ein früheres Zurücksetzen außerhalb von Voice Control ist nicht sicher erkennbar (ADR-0047, Restrisiko); die Rückfrage sagt das.
@@ -322,7 +322,7 @@ GitHub Actions `live-status.yml` (Knopf, `gh workflow run live-status.yml`, alle
 
 ## Eigene Anmeldung mit WorkOS (#830)
 
-Nur Quelltext, nicht deployt und nicht eingerichtet. `src/login.ts`, aufgerufen von `authenticate` in `src/access.ts` ([ADR-0045](../docs/adr/0045-eigener-login-mit-workos.md)). Einrichten, Personen sperren, Störungen: Runbook, „Eigene Anmeldung mit WorkOS“.
+Deployt am 2026-12-30, nicht eingerichtet. `src/login.ts`, aufgerufen von `authenticate` in `src/access.ts` ([ADR-0045](../docs/adr/0045-eigener-login-mit-workos.md)). Einrichten, Personen sperren, Störungen: Runbook, „Eigene Anmeldung mit WorkOS“.
 
 - **Umschalter `LOGIN_PROVIDER`:** fehlt er, gilt Cloudflare Access wie bisher. `workos` schaltet um. Jeder andere Wert oder eine fehlende bzw. falsche `WORKOS_…`-Einstellung sperrt alles (503). Cloudflare Access bleibt vorerst davor (Abschalten: #847).
 - **Ablauf:** `/auth/login` → AuthKit (Autorisierungscode, `state`, PKCE) → `/auth/callback` → immer `/`. Einen Parameter für ein anderes Ziel gibt es nicht. Nach der Anmeldung öffnet sich deshalb die Übersicht, nicht die zuletzt gewählte Seite.
@@ -334,7 +334,7 @@ Nur Quelltext, nicht deployt und nicht eingerichtet. `src/login.ts`, aufgerufen 
 
 ## MCP-Zugang für Agenten (#835)
 
-Nur Quelltext, nicht deployt. Adresse `/mcp` (`src/mcp.ts`), nur lesend, nach MCP 2026-07-28 ohne SDK ([ADR-0043](../docs/adr/0043-mcp-zugang-fuer-agenten.md)). Einrichten, sperren, Störungen: Runbook, „MCP-Zugang für Agenten“.
+Deployt am 2026-12-30. Adresse `/mcp` (`src/mcp.ts`), nur lesend, nach MCP 2026-07-28 ohne SDK ([ADR-0043](../docs/adr/0043-mcp-zugang-fuer-agenten.md)). Einrichten, sperren, Störungen: Runbook, „MCP-Zugang für Agenten“.
 
 | Werkzeug | Inhalt |
 | --- | --- |
@@ -373,7 +373,7 @@ Jede gemeldete Störung steht im selben KV-Speicher unter `incidents` als Eintra
 - Telegram meldet weiter wie bisher und hängt an jede rote und grüne Meldung den Link `https://vc.activi.io/#alerts?entry=<id>`. Die Seite blendet die Seite zuerst ein, hebt den Eintrag aus `?entry=` hervor und scrollt beim Ankommen einmal dorthin.
 - **Tagesberichte** (`reports`) entstehen beim Wächterlauf für den Berliner Kalendertag (begonnen, beendet, offen, Zeilen je Störung) und werden nur bei inhaltlicher Änderung neu geschrieben; höchstens 60 Tage bleiben unter „Tagesberichte“ nachlesbar, neueste zuerst. Die Tests stehen in `test/watch.test.ts` und `test/watch-center.test.ts`.
 
-### Offene wichtige Fehler: Hinweis auf jeder Seite und Erinnerung (#895, nur Quelltext; nicht deployt)
+### Offene wichtige Fehler: Hinweis auf jeder Seite und Erinnerung (#895, deployt am 2026-12-30)
 
 „Wichtig“ sind offene Einträge im Fehler-Log mit Stufe `critical` oder `error` (dieselbe Schwelle wie bei „Alert“) und nicht erledigte Wächter-Einträge, auch wenn die Störung vorbei ist.
 
@@ -398,7 +398,7 @@ Jede gemeldete Störung steht im selben KV-Speicher unter `incidents` als Eintra
 
 ## Steuerung (Stufe 3, #221)
 
-Karte „Steuerung“ (`src/control.ts`). Fünf Schalter: Wählbetrieb (`Config.dial_enabled`, ein und aus seit #510; ein gleichzeitiges Ausschalten gewinnt), Leitungen (`Config.max_parallel_calls`, 0 bis zur wirksamen Obergrenze), Kampagne (`Kampagnen.Status`, nur `Aktiv` ↔ `Pausiert`), Scraping (`Lead-Regeln.Scraping aktiv`), Hormon-Modul (`Config.hormones_enabled`, an und aus, nur wenn der Schlüssel genau einmal in Airtable steht; sonst zeigt die Karte nur einen Hinweis; #360; im Quelltext, noch nicht deployt, Issue #367). Jede Änderung fragt im Browser nach und steht danach im Fehler-Log (Stufe `info`, schon als erledigt markiert). Was nicht eindeutig geprüft werden kann, wird nicht geschrieben.
+Karte „Steuerung“ (`src/control.ts`). Fünf Schalter: Wählbetrieb (`Config.dial_enabled`, ein und aus seit #510; ein gleichzeitiges Ausschalten gewinnt), Leitungen (`Config.max_parallel_calls`, 0 bis zur wirksamen Obergrenze), Kampagne (`Kampagnen.Status`, nur `Aktiv` ↔ `Pausiert`), Scraping (`Lead-Regeln.Scraping aktiv`), Hormon-Modul (`Config.hormones_enabled`, an und aus, nur wenn der Schlüssel genau einmal in Airtable steht; sonst zeigt die Karte nur einen Hinweis; #360; deployt am 2026-12-30, Issue #367). Jede Änderung fragt im Browser nach und steht danach im Fehler-Log (Stufe `info`, schon als erledigt markiert). Was nicht eindeutig geprüft werden kann, wird nicht geschrieben.
 
 **Kill-Switch immer erreichbar (#524, M20).** „Ausschalten“ steht in der Zeile „Wählbetrieb“ immer da: bei „an“, bei „aus“ (neben „Einschalten“) und auch, wenn die Auswahl der Karte (`/api/control/options`) nicht lesbar ist. Dann zeigt die Karte nur diese Zeile mit dem Stand „unbekannt“. Die Karte lädt beim Start, nach jedem Klick, über „Aktualisieren“ und wenn der Tab wieder sichtbar wird. Im 60-Sekunden-Takt lädt sie nur, wenn die Übersicht eine Änderung an Wählbetrieb oder Leitungen zeigt oder der letzte Abruf der Auswahl gescheitert ist (`watchControl` in `public/app.js`): Ein fremder Kill-Switch steht so nach spätestens einem Takt in der Karte, ohne dass jeder Takt drei weitere Airtable-Anfragen kostet. Eine fremde Änderung an Kampagne, Scraping oder Hormon-Modul erscheint erst bei Tab-Rückkehr oder „Aktualisieren“. Steht `dial_enabled` doppelt in Config, setzt „Ausschalten“ jede Zeile auf `false` (vorher 409, G14); „Einschalten“ bleibt dann gesperrt (`config_key_duplicate`). Bei doppeltem Schlüssel liest der Worker nach dem Schreiben neu und schreibt, was dann noch nicht aus ist, ein zweites Mal (auch eine Zeile, die inzwischen dazukam). Erfolg meldet er nur, wenn jede Zeile auf `false` steht; sonst steht im Fehler-Log „nur zum Teil ausgeführt“, „nicht ausgeführt“ oder, nach einer Zeitüberschreitung, „Ausführung unklar“. Beim Teilstand antwortet der Worker mit `change_partial`, und die Karte fordert auf, „Ausschalten“ noch einmal zu drücken und Config zu prüfen.
 

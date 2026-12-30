@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 
+import { resetAgentVersionsForTests } from '../src/agent-versions.ts';
 import { resetPacingForTests } from '../src/airtable.ts';
 import { buildStatus, STATUS_CONFIG_KEYS } from '../src/status.ts';
 
@@ -13,13 +14,22 @@ const ENV = {
   N8N_API_URL: 'https://n8n.test',
   N8N_API_KEY: 'n8n-test-key',
   N8N_NAME_PREFIX: 'StepSales',
+  LIVEKIT_URL: 'wss://livekit.test',
+  LIVEKIT_API_KEY: 'lk-key',
+  LIVEKIT_API_SECRET: 'lk-secret-mindestens-32-zeichen-lang',
+  STRIPE_API_KEY: 'rk_test_beispiel',
 };
 
-beforeEach(() => resetPacingForTests(() => Date.now()));
+beforeEach(() => {
+  resetPacingForTests(() => Date.now());
+  resetAgentVersionsForTests();
+});
 
 interface World {
   n8n?: number | 'throw';
   airtable?: number | 'throw';
+  livekit?: number;
+  stripe?: number;
 }
 
 function mockFetch(world: World = {}) {
@@ -47,6 +57,14 @@ function mockFetch(world: World = {}) {
         ['absender_adresse', 'geheim@example.com'], ['max_parallel_calls', '1'],
       ].map(([key, value], i) => ({ id: `recCFG${i}`, fields: { Schlüssel: key, Wert: value } })) });
     }
+    if (url.host === 'agents.livekit.cloud') {
+      if (world.livekit) return new Response('nein', { status: world.livekit });
+      return Response.json({ agents: [{ agent_name: 'stepsales-inbound', secrets: [{ name: 'GEHEIM' }], agent_deployments: [{ version: 'abc123', status: 'Running' }] }] });
+    }
+    if (url.host === 'api.stripe.com') {
+      if (world.stripe) return new Response('nein', { status: world.stripe });
+      return Response.json({ data: [{ id: 'in_1', customer_email: 'kunde@example.com', amount_remaining: 987654, currency: 'eur' }] });
+    }
     return new Response('nicht gefunden', { status: 404 });
   }) as unknown as typeof fetch;
   return { fetchImpl, calls };
@@ -61,8 +79,9 @@ test('Live-Status enthält die festen Werte, ohne verbotene Daten', async () => 
   for (const key of STATUS_CONFIG_KEYS) assert.ok(text.includes(`- ${key}:`), key);
   assert.match(text, /- dial_enabled: false/);
   assert.match(text, /- leads_nur_testdaten: \(fehlt\)/);
+  assert.match(text, /## LiveKit\n- stepsales-inbound — abc123 — Running\n\n## Stripe\n- Modus: Test\n$/);
   assert.ok(text.split('\n').length <= 60, 'höchstens 60 Zeilen');
-  for (const secret of ['airtable-test-token', 'n8n-test-key', 'geheim@example.com', 'absender_adresse', 'max_parallel_calls']) {
+  for (const secret of ['GEHEIM', 'kunde@example.com', '9876', 'rk_test', 'lk-secret', 'airtable-test-token', 'n8n-test-key', 'geheim@example.com', 'absender_adresse', 'max_parallel_calls']) {
     assert.ok(!text.includes(secret), secret);
   }
 });
@@ -72,10 +91,12 @@ test('Ausfall eines Systems ergibt „nicht gelesen“, nie einen alten Wert', a
   const first = await buildStatus(ENV, fetchImpl, NOW);
   assert.match(first, /- Dispatcher — 1de0ab9f/);
 
-  const broken = mockFetch({ n8n: 'throw', airtable: 403 });
+  const broken = mockFetch({ n8n: 'throw', airtable: 403, livekit: 403, stripe: 500 });
   const text = await buildStatus(ENV, broken.fetchImpl, new Date(NOW.getTime() + 60_000));
   assert.match(text, /## n8n\nnicht gelesen \(unreachable\)/);
   assert.match(text, /## Config\nnicht gelesen \(auth\)/);
+  assert.match(text, /## LiveKit\nnicht gelesen \(auth\)/);
+  assert.match(text, /## Stripe\nnicht gelesen \(error\)/);
   assert.ok(!text.includes('- Dispatcher'));
   assert.ok(!text.includes('1de0ab9f'));
 });
@@ -92,6 +113,8 @@ test('nicht eingerichtete Quellen stehen als nicht gelesen im Text', async () =>
   const text = await buildStatus({ AIRTABLE_API_URL: 'https://airtable.test' }, fetchImpl, NOW);
   assert.match(text, /## n8n\nnicht gelesen \(not_configured\)/);
   assert.match(text, /## Config\nnicht gelesen \(not_configured\)/);
+  assert.match(text, /## LiveKit\nnicht gelesen \(not_configured\)/);
+  assert.match(text, /## Stripe\nnicht gelesen \(not_configured\)/);
 });
 
 test('Airtable: der Live-Status hält den gemeinsamen Mindestabstand ein', async () => {
@@ -113,4 +136,9 @@ test('n8n: weitere Seiten werden gelesen; endet die Liste nicht, steht dort nich
   const serve = (endless: boolean) => (async (raw: string) => Response.json(page(new URL(raw).searchParams.get('cursor'), endless))) as unknown as typeof fetch;
   assert.match(await buildStatus(only, serve(false), NOW), /Aktiv \(2\):\n- Erste — aaaabbbb\n- Zweite — aaaabbbb/);
   assert.match(await buildStatus(only, serve(true), NOW), /## n8n\nnicht gelesen \(error\)/);
+});
+
+test('Stripe mit echtem Schlüssel steht als ECHT im Text', async () => {
+  const { fetchImpl } = mockFetch();
+  assert.match(await buildStatus({ ...ENV, STRIPE_API_KEY: 'rk_live_beispiel' }, fetchImpl, NOW), /## Stripe\n- Modus: ECHT/);
 });

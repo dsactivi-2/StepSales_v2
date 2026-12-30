@@ -5,7 +5,7 @@
 
 „Voice Control“ je naziv dashboarda. To **nije upravljanje glasom**. Prikazuje ono što stoji u Airtableu i ima pet prekidača. Od deploya 2026-12-29 ovdje se mogu mijenjati i tekstovi (vodiči, mail šabloni, marketinške izjave), prodajne cijene kanala te termini i follow-upovi. Kampanje, pravila za leadove i akcije i dalje se održavaju u Airtable interfejsu ([01 Kampanje](01-kampagnen.md)); ovdje se može napraviti samo nacrt iz datoteke.
 
-> **Stanje na `vc.activi.io`** (historija deploya u [runbooku](../../runbooks/dashboard.md)): posljednji deploy 2026-12-29 u 16:01, s grane `main` `6b82e75d`, verzija `83732e19-3415-49f3-9f77-bb10f257f40f`. Sadrži početnu stranicu s novom navigacijom (#826), sve stranice (među njima „Razgovori“, #483), pet prekidača, „Odobri“ i „Odbij“ (#288), nadzornika (#696), pločicu „Kvalitet razgovora“ (#313; još bez vrijednosti dok agenti rade u web-testu), alarmni centar (#829), termine (#833), analizu (#834, #837, #838), webhookove kod smetnji (#836, isključeni bez secreta), tekstove (#839) te cijene i tok (#840, #896). Kartica „Kreiraj kampanju iz datoteke“ (#245) je podešena i provjerena s testnim podacima. Još nije deployano: kreiranje i uređivanje kampanja (#831), kreiranje i uređivanje leadova (#832), veze (#845), vrijeme poziva i linije (#846), verzije agenta (#843), uključivanje n8n workflowa (#842), pitanja o analizi (#841), pristup za agente (#835) i vlastita prijava (#830). Token za pisanje `AIRTABLE_WRITE_TOKEN` postavljen je od 2026-12-14 u 21:05; prekidači više nisu ograničeni na prikaz. Prema runbooku nije provjereno da li promjena prekidača uspijeva; odobravanje je provjereno na testnom leadu, odbijanje i DNC nisu. Nadzornik je provjeren u logu i poslana je probna poruka; stranica nakon prijave nije provjerena. Slike ispod prikazuju ranije stanje grane `main` s izmišljenim testnim podacima; natpisi na njima su na njemačkom.
+> **Stanje na `vc.activi.io`** (historija deploya u [runbooku](../../runbooks/dashboard.md)): posljednji deploy 2026-12-30 u 01:28, s grane `main` `93189e9f`, verzija `e94069fe-64ee-405c-a52d-88c3d51cc5b9`. Sadrži početnu stranicu s novom navigacijom (#826), sve stranice (među njima „Razgovori“, #483), pet prekidača, „Odobri“ i „Odbij“ (#288), nadzornika (#696), pločicu „Kvalitet razgovora“ (#313; još bez vrijednosti dok agenti rade u web-testu), alarmni centar (#829), termine (#833), analizu (#834, #837, #838), webhookove kod smetnji (#836, isključeni bez secreta), tekstove (#839) te cijene i tok (#840, #896). Kartica „Kreiraj kampanju iz datoteke“ (#245) je podešena i provjerena s testnim podacima. Od 2026-12-30 dodatno: kreiranje i uređivanje kampanja (#831), kreiranje i uređivanje leadova (#832), veze (#845), vrijeme poziva i linije (#846), verzije agenta (#843), uključivanje n8n workflowa (#842), pitanja o analizi (#841), pristup za agente (#835) i vlastita prijava (#830). Token za pisanje `AIRTABLE_WRITE_TOKEN` postavljen je od 2026-12-14 u 21:05; prekidači više nisu ograničeni na prikaz. Prema runbooku nije provjereno da li promjena prekidača uspijeva; odobravanje je provjereno na testnom leadu, odbijanje i DNC nisu. Nadzornik je provjeren u logu i poslana je probna poruka; stranica nakon prijave nije provjerena. Slike ispod prikazuju ranije stanje grane `main` s izmišljenim testnim podacima; natpisi na njima su na njemačkom.
 
 ## Prijava
 
@@ -23,7 +23,7 @@ Ako kod ne stigne ili piše „Kein Zugriff“ (nema pristupa; ovaj tekst postoj
 | --- | --- |
 | Stanje podataka | vrijeme kada su brojevi očitani. Dashboard čita Airtable najviše jednom u minuti |
 | Zaustavi pozive | Odmah isključuje pozivanje, na vrhu svake stranice. Isti prekidač kao „Isključi“ u kartici „Upravljanje“ |
-| Navigacija | Od #826 poredana po oblastima: Start, Prodaja (Kampanje, Leadovi, Termini, Cijene i tok), Razgovori, Analiza (#834), Tehnika (Pretraga leadova, Greške i alarmi, Grupe zanimanja, Veze (#845, još nije deployano); Grupe zanimanja su samo prikaz: mjesečni izvještaj, prijedlozi za pojmove pretrage, pojmovi pretrage po pravilu za leadove), Postavke (Tekstovi, #839; Vrijeme poziva i linije, #846, još nije deployano). Na mobitelu je navigacija dolje, s podstavkama za Prodaju i Tehniku |
+| Navigacija | Od #826 poredana po oblastima: Start, Prodaja (Kampanje, Leadovi, Termini, Cijene i tok), Razgovori, Analiza (#834), Tehnika (Pretraga leadova, Greške i alarmi, Grupe zanimanja, Veze (#845, deployano 2026-12-30); Grupe zanimanja su samo prikaz: mjesečni izvještaj, prijedlozi za pojmove pretrage, pojmovi pretrage po pravilu za leadove), Postavke (Tekstovi, #839; Vrijeme poziva i linije, #846, deployano 2026-12-30). Na mobitelu je navigacija dolje, s podstavkama za Prodaju i Tehniku |
 | Sve / Stvarni podaci / Testni podaci | Filter prema kvačici `Testdaten`. Ne važi za linije, a ni na stranicama „Analiza“, „Grupe zanimanja“ i „Tekstovi“ |
 | Osvježi | ponovo učitaj brojeve |
 | Jezik | njemački, engleski, bosanski. Sadržaji iz Airtablea (nazivi firmi, napomene o greškama) ne prevode se |
@@ -138,7 +138,7 @@ Gore je tabela svih kampanja, ispod po jedna kartica za svaku kampanju. Red „B
 | Još nije počela | ne, početak je u budućnosti. I kod statusa `Aktiv` |
 | Period je istekao | ne, kraj je prošao. Status ostaje dok ga neko ne promijeni |
 
-**Kreiranje i uređivanje (#831, još nije deployano):** „Nova kampanja“ uvijek pravi nacrt; on nikoga ne zove. „Uredi“ otvara vrijednosti kampanje, i polje „Odgovorna osoba“. „Pauziraj“ i „Nastavi“ stoje i na kartici kampanje. Svaka promjena traži potvrdu i prije toga se upisuje u dnevnik grešaka. Ako kampanja upravo zove, pitanje navodi posljedicu: razgovori u toku se normalno nastavljaju, nove vrijednosti važe od sljedećeg pokretanja dispečera.
+**Kreiranje i uređivanje (#831, deployano 2026-12-30):** „Nova kampanja“ uvijek pravi nacrt; on nikoga ne zove. „Uredi“ otvara vrijednosti kampanje, i polje „Odgovorna osoba“. „Pauziraj“ i „Nastavi“ stoje i na kartici kampanje. Svaka promjena traži potvrdu i prije toga se upisuje u dnevnik grešaka. Ako kampanja upravo zove, pitanje navodi posljedicu: razgovori u toku se normalno nastavljaju, nove vrijednosti važe od sljedećeg pokretanja dispečera.
 
 Da li kampanja ima **važeći vodič**, stranica **ne** pokazuje; to provjerava samo dispečer. „Traje“ bez poziva može biti zbog toga ([05 Problemi](05-fehlerfaelle.md)).
 
@@ -154,7 +154,7 @@ Kartica pokazuje i: današnje pozive prema dnevnom limitu („11 od 40 danas“)
 - Strelica pored firme otvara zapis u Airtableu. Mijenja se tamo.
 - Historija prati filter: ako je na „Stvarni podaci“, a lead je testni, pojavljuje se „Ovaj lead nije u trenutnim podacima ili ne pripada odabranom filteru“.
 
-Uz #832 (još nije deployano) leadovi se ovdje mogu tražiti i po broju ili e-mailu, kreirati i uređivati; otvoren lead pokazuje svoje porijeklo (oglasi za posao). Kontakt podaci prikazuju se samo kao „postoji“. Novi lead i lead s novim brojem ili firmom ne može se zvati i prvo se mora provjeriti. „Otključaj“ vraća samo odbijeni lead nazad na provjeru. Kod isključene firme ili bez oglasa lead ostaje blokiran. Tokom poziva broj, e-mail i firma ne mogu se mijenjati. Leadovi s oznakom „ne zvati“ (DNC) ovdje se ne mogu ni mijenjati ni otključati.
+Uz #832 (deployano 2026-12-30) leadovi se ovdje mogu tražiti i po broju ili e-mailu, kreirati i uređivati; otvoren lead pokazuje svoje porijeklo (oglasi za posao). Kontakt podaci prikazuju se samo kao „postoji“. Novi lead i lead s novim brojem ili firmom ne može se zvati i prvo se mora provjeriti. „Otključaj“ vraća samo odbijeni lead nazad na provjeru. Kod isključene firme ili bez oglasa lead ostaje blokiran. Tokom poziva broj, e-mail i firma ne mogu se mijenjati. Leadovi s oznakom „ne zvati“ (DNC) ovdje se ne mogu ni mijenjati ni otključati.
 
 ## Stranica „Razgovori“
 
@@ -215,11 +215,11 @@ Pod **Prodaja → Cijene i tok** stoje aktivni kanali, stari paketi i nabavne ci
 
 ## Stranica „Vrijeme poziva i linije“ (#846)
 
-Još nije deployano. Pod **Postavke → Vrijeme poziva i linije** mogu se čitati i mijenjati dani za pozive, vremenski okvir, blokirani dani, istovremeni pozivi i pokušaji po leadu. Svaka promjena prvo traži potvrdu i stoji u dnevniku grešaka sa starom i novom vrijednošću. Stranica odbija neispravne vrijednosti, na primjer subotu i nedjelju ili kraj vremenskog okvira prije početka. Ako je neko u međuvremenu promijenio vrijednost, vaše spremanje se odbija i vidite novo stanje. Pozivanje, testni rad, plaćanje i gornja granica linija ovdje se ne mijenjaju. Dozvoljene vrijednosti: [`dashboard/README.md`](../../../dashboard/README.md), odjeljak „Seite ‚Anrufzeiten und Leitungen‘“.
+Deployano 2026-12-30. Pod **Postavke → Vrijeme poziva i linije** mogu se čitati i mijenjati dani za pozive, vremenski okvir, blokirani dani, istovremeni pozivi i pokušaji po leadu. Svaka promjena prvo traži potvrdu i stoji u dnevniku grešaka sa starom i novom vrijednošću. Stranica odbija neispravne vrijednosti, na primjer subotu i nedjelju ili kraj vremenskog okvira prije početka. Ako je neko u međuvremenu promijenio vrijednost, vaše spremanje se odbija i vidite novo stanje. Pozivanje, testni rad, plaćanje i gornja granica linija ovdje se ne mijenjaju. Dozvoljene vrijednosti: [`dashboard/README.md`](../../../dashboard/README.md), odjeljak „Seite ‚Anrufzeiten und Leitungen‘“.
 
 ## Stranica „Veze“ (#845)
 
-Još nije deployano. Pod **Tehnika → Veze** za svaki sistem stoji „Povezano“ ili sljedeći korak. „Povezano“ znači samo da je čitanje upravo uspjelo. Stranica ništa ne mijenja i ne šalje.
+Deployano 2026-12-30. Pod **Tehnika → Veze** za svaki sistem stoji „Povezano“ ili sljedeći korak. „Povezano“ znači samo da je čitanje upravo uspjelo. Stranica ništa ne mijenja i ne šalje.
 
 ## Stranica „Tekstovi“ (#839)
 
@@ -227,7 +227,7 @@ Pod **Postavke → Tekstovi** mogu se čitati i uz pregled uređivati vodiči, m
 
 ## Šta Voice Control ne može
 
-- Testirati, pokrenuti ili završiti kampanje, postaviti pravni osnov, mijenjati akcije: u Airtable interfejsu. Kreiranje i uređivanje u Voice Controlu stiže uz #831 (još nije deployano).
+- Testirati, pokrenuti ili završiti kampanje, postaviti pravni osnov, mijenjati akcije: u Airtable interfejsu. Kreiranje i uređivanje u Voice Controlu moguće je od #831 (deployano 2026-12-30).
 - Prihvatiti ili odbiti prijedloge za pojmove pretrage: u Airtableu. Početna stranica pokazuje karticu „Prijedlozi za pojmove pretrage“ s brojem otvorenih prijedloga (#284); broj može biti star do 3 sata, kartica navodi svoje stanje i vodi na stranicu „Grupe zanimanja“.
 - Odobriti ili blokirati leadove koji nisu na provjeri: u Airtableu ([04](04-leads-rueckrufe-dnc.md)). Ovdje se mogu odobriti ili odbiti samo leadovi na provjeri (odjeljak „Leadovi na provjeri“, #288).
 - Pokrenuti preuzimanje oglasa: samo ručno u n8n-u.

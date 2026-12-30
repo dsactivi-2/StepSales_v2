@@ -1,10 +1,11 @@
-// Live-Status für das feste GitHub-Issue (#794). Nur lesend: n8n-Workflows mit Version und
-// ausgewählte Config-Schalter. main-Commit und offene Issues ergänzt die GitHub Action (scripts/live-status.sh).
+// Live-Status für das feste GitHub-Issue (#794). Nur lesend: n8n-Workflows mit Version, ausgewählte
+// Config-Schalter, laufende LiveKit-Agents und ob Stripe im Testmodus antwortet. main-Commit und offene Issues ergänzt die GitHub Action (scripts/live-status.sh).
 // Jede Quelle scheitert für sich und erscheint dann als „nicht gelesen“, nie als alter Wert.
 // Es werden nur diese festen Werte ausgegeben: keine Secrets, Firmen, Umsätze, Nummern oder Gesprächsdaten.
 
 import { createClient, TABLES } from './airtable.ts';
-import { loadN8nWorkflowList, type LiveEnv, type N8nWorkflowVersion } from './live.ts';
+import { loadAgentVersions, type AgentVersion } from './agent-versions.ts';
+import { loadN8nWorkflowList, loadStripe, run, type LiveEnv, type N8nWorkflowVersion, type SourceState } from './live.ts';
 
 /** Derselbe Mindestabstand wie bei allen anderen Airtable-Anfragen (index.ts, page-routes.ts). */
 const SPACING_MS = 350;
@@ -28,6 +29,9 @@ export type Loaded<T> = { ok: true; data: T } | { ok: false; code: string };
 export interface StatusParts {
   n8n: Loaded<N8nWorkflowVersion[]>;
   config: Loaded<Record<string, string>>;
+  livekit: SourceState<AgentVersion[]>;
+  /** Nur der Modus; Beträge und Rechnungen kommen nie in den öffentlichen Text. */
+  stripe: SourceState<{ testMode: boolean }>;
 }
 
 function errorCode(error: unknown): string {
@@ -110,10 +114,23 @@ export function renderStatus(now: Date, parts: StatusParts): string {
     for (const key of STATUS_CONFIG_KEYS) lines.push(`- ${key}: ${parts.config.data[key]}`);
   }
 
+  lines.push('', '## LiveKit');
+  if (!parts.livekit.data) lines.push(`nicht gelesen (${parts.livekit.code})`);
+  else if (!parts.livekit.data.length) lines.push('- keine Agents');
+  else lines.push(...parts.livekit.data.map((a) => `- ${a.name} — ${a.version || 'Version unbekannt'} — ${a.status || 'Zustand unbekannt'}`));
+
+  lines.push('', '## Stripe');
+  lines.push(parts.stripe.data ? `- Modus: ${parts.stripe.data.testMode ? 'Test' : 'ECHT'}` : `nicht gelesen (${parts.stripe.code})`);
+
   return `${lines.join('\n')}\n`;
 }
 
 export async function buildStatus(env: StatusEnv, fetchImpl: typeof fetch, now: Date, sleep?: (ms: number) => Promise<void>): Promise<string> {
-  const [n8n, config] = await Promise.all([loadN8n(env, fetchImpl), loadConfigSwitches(env, fetchImpl, sleep)]);
-  return renderStatus(now, { n8n, config });
+  const [n8n, config, livekit, stripe] = await Promise.all([
+    loadN8n(env, fetchImpl),
+    loadConfigSwitches(env, fetchImpl, sleep),
+    loadAgentVersions(env, fetchImpl, now, 0),
+    run(!!env.STRIPE_API_KEY, now, () => loadStripe(env, fetchImpl, now)),
+  ]);
+  return renderStatus(now, { n8n, config, livekit, stripe });
 }

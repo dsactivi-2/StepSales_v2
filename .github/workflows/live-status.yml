@@ -1,6 +1,7 @@
 name: Live-Status
 
 # Aktualisiert das feste GitHub-Issue „Live-Status“ mit dem Stand aus Voice Control (#794).
+# Prüft dabei n8n, Airtable, LiveKit und Stripe (dashboard/scripts/live_pruefung.py); rot = ein Punkt stimmt nicht.
 # Knopf: Actions → Live-Status → Run workflow; Befehl: gh workflow run live-status.yml
 # Alle 8 Stunden (00:00, 08:00, 16:00 UTC). Kein Schreibzugriff auf n8n, Airtable, LiveKit oder Stripe.
 'on':
@@ -25,7 +26,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: dashboard/scripts
+          sparse-checkout: |
+            dashboard/scripts
+            docs/runbooks/deploy.md
           sparse-checkout-cone-mode: false
       - name: Status lesen und Live-Status-Issue aktualisieren
         env:

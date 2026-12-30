@@ -5,6 +5,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Added
+- #895 (2026-12-30, live, Freigabe Denis): Dashboard von `main` `93189e9f` deployt, Version `e94069fe-64ee-405c-a52d-88c3d51cc5b9`.
+- #794 (2026-12-30): Der Live-Status liest auch LiveKit und Stripe und prüft alle vier Systeme (`dashboard/scripts/live_pruefung.py`). Ein Fehler macht den Lauf rot. LiveKit und Stripe brauchen dafür noch einen Dashboard-Deploy.
 - #897 (2026-12-30, nur Doku): Vertrag zur Auftragsverarbeitung mit OpenAI laut Denis abgeschlossen, Abnahmepunkt R10 erledigt.
 - #806, #851 (2026-12-30): Der Auto-Scanner startet OpenCode nicht mehr für „Live-Status“ und „Dependency Dashboard“.
 - #1030 (2026-12-30): Der tägliche n8n-Abgleich vergleicht jetzt wirklich, und zwar die Version jedes Workflows mit der Tabelle in `n8n/workflows/README.md`; höchstens ein offenes Ticket. Bisher meldete er „Kein Drift“, ohne etwas zu vergleichen.
