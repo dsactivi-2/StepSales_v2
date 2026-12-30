@@ -354,7 +354,7 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
     if (name === 'evaluationdrill') {
       const drill = buildEvaluationDrill(raw, extra.data, month, drillQuery as NonNullable<typeof drillQuery>, now);
       // Kommt die Zahl aus dem Monatsspeicher, kann die Liste kürzer sein; ohne Hinweis widerspräche sie der Zahl (#841).
-      // Ist der Speicher nicht lesbar, gilt derselbe Hinweis: Ob die Zahl von dort kam, ist dann offen.
+      // Ist der Speicher nicht lesbar, steht der Hinweis nur, wenn die Zahl von dort käme (live leer oder gekürzt); sonst zählt die Seite selbst live.
       const live = buildEvaluationMonthSnapshot(raw, extra.data, month, now);
       const saved = await loadEvaluationMonths(env.WATCH_STATE, [month]).catch((): Record<string, EvaluationMonthSnapshot> => ({ [month]: live }));
       return done(evaluationFromArchive(raw, extra.data, live, saved[month]) ? { ...drill, archived: true } : drill, extra.error);

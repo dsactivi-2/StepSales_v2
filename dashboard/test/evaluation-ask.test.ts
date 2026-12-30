@@ -179,7 +179,7 @@ test('Modell erfindet Zahlen: der Text wird verworfen, die Zahlen des Servers bl
     + 'hundert hundertacht achthundert tausend fuenf zwoelf fuenfzig sechzigtausend zweifach achtfach zehnfach verdoppelt Verdopplung halbiert anderthalb Hälfte Haelfte Achtel Viertel Dutzend paar IV XII V iii '
     + 'zero one two three four five six seven eight nine ten eleven twelve thirteen twenty forty fifty sixty seventy eighty ninety hundred twofold fourfold tenfold hundredfold doubled tripled quadrupled halved tenth couple single '
     + 'nula jedan jedna jednog jednu dva dvije tri četiri pet šest sedam osam devet deset jedanaest dvanaest dvadeset trideset četrdeset pedeset šezdeset sedamdeset osamdeset devedeset sto dvjesto dvjesta tristo trista '
-    + 'dvocifren trocifren dvojica trojica stotka prvi drugog treći first second erste dritten einstellig Mio Mrd promil '
+    + 'dvocifren trocifren dvojica trojica stotka prvi prvoj drugog drugoj treći petog sedmi osmog siebten first second erste dritten einstellig Mio Mrd promil '
     + 'četiristo petsto šeststo šesto sedamsto osamsto devetsto hiljadu cetiri sest cetrdeset duplo dvostruko petostruko udvostručen polovina četvrtina trećina desetak шест 三').split(' ')) {
     assert.equal(checkText(`{{calls}} x, ${word} x.`, figures, page), null, word);
   }
