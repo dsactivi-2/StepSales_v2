@@ -87,7 +87,7 @@ Agentica smije navesti listinsku cijenu i uštedu tek kada su unesene stvarne ci
 ## Provjera nakon toga
 
 1. U tabeli **Kanäle** još jednom pročitajte promijenjeni red: jesu li broj i kvačica tačni? Nula viška primijeti se u `Rabatt zum Marktpreis %`.
-2. U Voice Controlu otvorite početnu stranicu: plava napomena „Testni rad“ ne smije navoditi „nijedan kanal nije moguće ponuditi“. Drugi razlozi za testni rad nemaju veze s cijenama ([02](02-voice-control.md)).
+2. U Voice Controlu otvorite početnu stranicu: napomena „Testni rad“ ne smije navoditi „nijedan kanal nije moguće ponuditi“. Drugi razlozi za testni rad nemaju veze s cijenama ([02](02-voice-control.md)).
 3. Kod sljedeće nove ponude u tabeli **Angebote** (ponude) pogledajte polje `Positionen`: tamo stoji korištena cijena po kanalu.
 
 Testni razgovor u pregledniku (web-test) **ne** pokazuje vaše cijene: radi sa simuliranim podacima, ne s Airtableom.

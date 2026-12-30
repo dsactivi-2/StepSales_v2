@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
+import { handle } from '../src/index.ts';
+import { makeEnv, makeKeys } from './helpers.ts';
+
 await import('../public/i18n.js');
 const I18N = (globalThis as any).STEPSALES_I18N as Record<string, Record<string, string>>;
 const read = (name: string) => readFileSync(new URL(`../public/${name}`, import.meta.url), 'utf8');
@@ -100,12 +103,9 @@ test('am Handy liegt die Navigation unten, Tabellen werden zu Karten, hell und d
   assert.ok(hasRule('.bottom-nav', /(?:^|;)\s*position:\s*fixed;[\s\S]*?(?:^|;)\s*bottom:\s*0;/), '.bottom-nav muss im 900px-Block fest unten stehen');
   assert.ok(hasRule('table[data-cards="true"]', /(?:^|;)\s*display:\s*block;/), 'table[data-cards="true"] muss im 900px-Block display: block setzen');
   assert.ok(hasRule('.table-wrap', /(?:^|;)\s*overflow-x:\s*visible;/), '.table-wrap muss im 900px-Block overflow-x: visible setzen');
-  assert.match(css, /@media \(prefers-color-scheme: dark\)/);
+  // Ohne eigene Wahl gilt die Standardansicht, auch auf einem dunkel eingestellten Gerät (Vorgabe Denis, 2026-12-29).
+  assert.ok(!css.includes('prefers-color-scheme'));
   assert.match(css, /:root\[data-theme="dark"\]/);
-  // Der dunkle Hover des Stopp-Knopfs gilt nur im dunklen Design, nicht im hellen Systemdesign.
-  assert.ok(!/^:root:not\(\[data-theme="light"\]\) \.button-stop:hover\s*\{/m.test(css));
-  assert.match(css, /@media \(prefers-color-scheme: dark\) \{\s*:root:not\(\[data-theme="light"\]\) \.button-stop:hover/);
-  assert.match(css, /:root\[data-theme="dark"\] \.button-stop:hover/);
   assert.match(css, /:focus-visible/);
   assert.match(css, /overflow-wrap:\s*anywhere/);
   assert.match(css, /\.skip-link/);
@@ -128,4 +128,56 @@ test('am Handy liegt die Navigation unten, Tabellen werden zu Karten, hell und d
   assert.ok(pages.includes('const AREA_HOME =') && pages.includes("link.setAttribute('href', `#${view.page}`)"));
   // Die Fehlertabelle des Imports bekommt am Handy ebenfalls Kartenbeschriftungen.
   assert.ok(read('import.js').includes("if (typeof labelTables === 'function') labelTables();"));
+});
+
+/** Farbrollen eines :root-Blocks als RGB; kennt nur Hex, white und color-mix aus zwei solchen Farben. */
+function roles(css: string, selector: string): Record<string, number[]> {
+  const body = css.slice(css.indexOf(`\n${selector} {`)).split('}')[0];
+  const rgb = (value: string): number[] => {
+    const hex = value === 'white' ? 'ffffff' : value.slice(1);
+    return [0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16));
+  };
+  const out: Record<string, number[]> = {};
+  for (const [, name, value] of body.matchAll(/--([a-z0-9-]+): ([^;]+);/g)) {
+    const mix = /^color-mix\(in srgb, (#[0-9a-f]{6}|white) (\d+)%, (#[0-9a-f]{6}|white)\)$/.exec(value);
+    if (mix) out[name] = rgb(mix[1]).map((c, k) => (c * Number(mix[2]) + rgb(mix[3])[k] * (100 - Number(mix[2]))) / 100);
+    else if (/^#[0-9a-f]{6}$/.test(value)) out[name] = rgb(value);
+  }
+  return out;
+}
+const luminance = (c: number[]) => c.map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, k) => sum + v * [0.2126, 0.7152, 0.0722][k], 0);
+const contrast = (a: number[], b: number[]) => { const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+
+test('Farben aus CI-Desings: Schrift hat hell und dunkel mindestens 4,5:1', () => {
+  const css = read('styles.css');
+  const light = roles(css, ':root');
+  assert.deepEqual(['plane', 'surface', 'series-wash', 'border'].map((name) => light[name].map(Math.round)), [[194, 220, 228], [239, 246, 248], [215, 232, 237], [166, 204, 216]]);
+  const pairs = [['text', 'plane'], ['text', 'surface'], ['text', 'surface-2'], ['text', 'series-wash'], ['text-2', 'plane'], ['text-2', 'surface'], ['text-2', 'surface-2'],
+    ['series', 'surface'], ['series', 'series-wash'], ['serious', 'surface'], ['on-series', 'series'], ['on-accent', 'accent'],
+    ['on-status', 'good'], ['on-status', 'critical'], ['on-status', 'critical-hover'], ['on-warning', 'warning'], ['on-serious', 'serious']];
+  for (const [theme, set] of Object.entries({ hell: light, dunkel: { ...light, ...roles(css, ':root[data-theme="dark"]') } })) {
+    for (const [front, back] of pairs) assert.ok(contrast(set[front], set[back]) >= 4.5, `${theme}: ${front} auf ${back} ${contrast(set[front], set[back]).toFixed(2)}`);
+  }
+});
+
+test('Schriften liegen samt Lizenz im Projekt, und der Server erlaubt sie', async () => {
+  const css = read('styles.css');
+  const fonts = [...css.matchAll(/url\("(\/fonts\/[a-z-]+)\.woff2"\)/g)].map((m) => m[1]);
+  assert.equal(fonts.length, 3);
+  for (const font of fonts) {
+    assert.equal(readFileSync(new URL(`../public${font}.woff2`, import.meta.url)).subarray(0, 4).toString(), 'wOF2');
+    assert.match(read(`${font.slice(1)}-LICENSE.txt`), /SIL OPEN FONT LICENSE/i);
+  }
+  const keys = await makeKeys();
+  const page = await handle(new Request('https://dashboard.example.com/', { headers: { 'Cf-Access-Jwt-Assertion': await keys.sign() } }), makeEnv().env, { keyResolver: keys.resolver });
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('Content-Security-Policy') ?? '', /; font-src 'self';/);
+  // Diese Schriften haben kein č, ć, đ, š, ž.
+  assert.match(css, /:root:lang\(bs\) \{\s*--font: system-ui/);
+});
+
+test('Hauptaktion reagiert auf die Maus, Icons erscheinen auch in Browsern ohne „mask“', () => {
+  const css = read('styles.css');
+  assert.match(css, /\.need:first-child \.button:hover \{ background:/);
+  assert.match(css, /-webkit-mask: var\(--icon\)[^;]*;\s*mask: var\(--icon\)/);
 });

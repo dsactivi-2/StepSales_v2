@@ -115,6 +115,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 - docs: zweiten Dashboard-Deploy vom 2026-12-30 eingetragen (#794) (#1041)
 - (2026-12-30, nur Doku und Vorlagen) Alle Unterlagen am Code geprüft und nachgezogen (Auftrag Denis): `AGENTS.md`, README, Skills und Plugin (0.2.7), `docs/agent-pack` 00–07 (Kanäle statt Pakete, Stripe-Rechnung, Rabattregel #460), ADR-Verweise, Runbooks, Verträge, Technik-Doku, Tests, Lead-Doku und Handbuch in drei Sprachen. LiveKit-Vorlagen um `destination_country` (Pflicht laut SIP-API) und `max_call_duration` (2070 s, #911) ergänzt; am laufenden Outbound-Trunk ist seit dem 2026-12-30 das Zielland `DE` gesetzt (Freigabe Denis), der Inbound-Trunk ist unverändert.
 - test(handbuch): Codeblock endet nur an einer Zeile ohne weiteren Text (#180) (#1026)
+- #826 (2026-12-30, nur Quelltext/Doku; nicht deployt): Voice Control trägt das Activi-Design aus `dsactivi-2/CI-Desings`, Variante Helltürkis und eine Stufe dunkler (Vorgabe Denis): neue Farben hell und dunkel, eigene Schriften, Linien-Icons in der Seitenleiste, gemeinsame Zahlenleiste. Ohne eigene Wahl startet die helle Ansicht statt der des Geräts. Funktionen und Schnittstellen bleiben gleich; die `Content-Security-Policy` erlaubt zusätzlich Schriften vom eigenen Server.
 - docs(runbook): Fehlerfall Entwurfs-PR beim Ingenieur-Agenten erklären (#1022) (#1024)
 - docs(adr): Fehler-Meldung für Zahlung statt Fehler-Stopp beschließen (#1023) (#1025)
 - docs: Entscheidungen vom 29.12. in Go-Live-Liste und ADRs eintragen (#180, #238, #897) (#1006)
