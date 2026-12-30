@@ -26,7 +26,7 @@ Stand: 2026-12-30 (mit Code, Tickets und Live-Status #806 abgeglichen: T1, T2, T
 
 | Nr. | Punkt | Status | Geprüft von, Datum | Beleg |
 | --- | --- | --- | --- | --- |
-| T1 | Beide Agents laufen auf dem Kampagnen-Stand, Web-Test | erledigt; seit 2026-12-29 `main` `4106d0f`. Danach kamen kleine Korrekturen in `agent/src` auf `main` (z. B. `d0788dc8`), die noch nicht deployt sind | Live-Status (LiveKit gelesen), 2026-12-30 | #895, #806, [`deploy.md`](../runbooks/deploy.md) |
+| T1 | Beide Agents laufen auf dem Kampagnen-Stand, Web-Test | erledigt; seit 2026-12-30 `main` `ac08fe43` | LiveKit gelesen, 2026-12-30 | #895, #806, [`deploy.md`](../runbooks/deploy.md) |
 | T2 | Workflows in n8n auf dem Stand von `main` | erledigt für die aktiven Workflows, Abgleich mit `4106d0f`; bei „Agent-Tools“ fehlt nur eine ungenutzte Hilfsfunktion. „Lead-Quellen (Apify)“ und „TheirStack-Import“ (inaktiv) sind älter | Claude, 2026-12-29 | #895, `n8n/workflows/README.md` |
 | T3 | Airtable-Felder vollständig | erledigt, auch `Kampagnen.Rufnummer` und `SIP-Trunk` | Adel (angelegt), Claude (IDs gelesen), 2026-12-24 und 2026-12-29 | #281, #895, `airtable/schema.json` |
 | T4 | Audit-Befunde 1 bis 14 im Quelltext behoben oder verworfen | erledigt | Adel, 2026-12-23 | #639, #640 |
@@ -93,7 +93,7 @@ Stand: 2026-12-30 (mit Code, Tickets und Live-Status #806 abgeglichen: T1, T2, T
 
 | Nr. | Punkt | Status | Geprüft von, Datum | Beleg |
 | --- | --- | --- | --- | --- |
-| R1 | Aufzeichnung: Zugriff, Frist, Ansage im Dialer | entschieden (Zugriff, Frist, Ansage vor dem Gespräch). **Offen vor dem ersten echten Anruf:** Beleg, dass die Ansage aus- und eingehend wirklich läuft (Hörprobe), und ein Agent-Deploy: Die laufende Version sagt auf Nachfrage noch „schriftlich mitprotokolliert“, der neue Satz nennt auch die Aufnahme (Wortlaut freigegeben, 2026-12-30). Langfuse bleibt unverändert, ohne belegte Löschfrist | Denis, 2026-12-17, 2026-12-21 und 2026-12-30 | #4, #504, #505 |
+| R1 | Aufzeichnung: Zugriff, Frist, Ansage im Dialer | entschieden (Zugriff, Frist, Ansage vor dem Gespräch). **Offen vor dem ersten echten Anruf:** Beleg, dass die Ansage aus- und eingehend wirklich läuft (Hörprobe). Auf Nachfrage nennt die Agentin seit dem Deploy vom 2026-12-30 auch die Aufnahme (Wortlaut freigegeben, 2026-12-30). Langfuse bleibt unverändert, ohne belegte Löschfrist | Denis, 2026-12-17, 2026-12-21 und 2026-12-30 | #4, #504, #505 |
 | R2 | Löschfrist für Leads ohne Kauf: 6 Monate, aktiv | erledigt | Claude (Airtable gelesen), 2026-12-24 | #466, #640 Punkt 9 |
 | R3 | Hinweis, dass eine KI spricht, in der Eröffnung | erledigt | Test im Repo | AGENTS.md §5 |
 | R4 | „Nicht mehr anrufen“ sperrt den Lead dauerhaft | erledigt im Quelltext | Tests im Repo | #640 Punkt 7, #532 |

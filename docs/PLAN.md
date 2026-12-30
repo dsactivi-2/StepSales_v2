@@ -1,6 +1,6 @@
 # StepSales v2 – Bauplan
 
-Stand: **2026-12-29** · Status: **Stufen 0 bis 3 gebaut. Stufe 4: beide Agents (`stepsales-gptlive`, `stepsales-inbound`) von `main` `4106d0f` deployt und im Web-Test (Versionen `LP9BRjJhxnQn` / `6TTRpWNMtamM`), ohne Telefonie. Stufe 5: Zahlung im Stripe-Testmodus geprüft. Der Kampagnen-Aufbau liegt auf `main` und ist in n8n übernommen; aktive Workflows und Schalter stehen im [Live-Status (#806)](https://github.com/dsactivi-2/StepSales_v2/issues/806), der Stand von Voice Control in [`runbooks/dashboard.md`](runbooks/dashboard.md). Der Hormon-Schalter (#360) steht im Dispatcher in n8n. Offen vor dem Pilot: Nachtrag unten und #180.**
+Stand: **2026-12-30** · Status: **Stufen 0 bis 3 gebaut. Stufe 4: beide Agents (`stepsales-gptlive`, `stepsales-inbound`) von `main` `ac08fe43` deployt und im Web-Test (Versionen `us4doWxC5Nb6` / `egc2inEjdsGh`), ohne Telefonie. Stufe 5: Zahlung im Stripe-Testmodus geprüft. Der Kampagnen-Aufbau liegt auf `main` und ist in n8n übernommen; aktive Workflows und Schalter stehen im [Live-Status (#806)](https://github.com/dsactivi-2/StepSales_v2/issues/806), der Stand von Voice Control in [`runbooks/dashboard.md`](runbooks/dashboard.md). Der Hormon-Schalter (#360) steht im Dispatcher in n8n. Offen vor dem Pilot: Nachtrag unten und #180.**
 
 **Nachtrag 2026-12-24** (n8n und Airtable `Config` an diesem Tag gelesen; Einzelheiten in [`n8n/workflows/README.md`](../n8n/workflows/README.md) und [`runbooks/deploy.md`](runbooks/deploy.md)).
 
