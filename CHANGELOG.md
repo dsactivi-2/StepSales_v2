@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Added
+- #794 (2026-12-30, live, Freigabe Denis): Dashboard von `main` `6ec30480` deployt, Version `98b96080-5054-4057-a9e2-f84c5b61a181`. Die Live-Prüfung liest jetzt auch LiveKit und Stripe; alle zwölf Punkte grün.
 - #895 (2026-12-30, live, Freigabe Denis): Dashboard von `main` `93189e9f` deployt, Version `e94069fe-64ee-405c-a52d-88c3d51cc5b9`.
 - #847, #830, #835 (2026-12-30, nur Quelltext/Doku; nicht deployt, nicht eingerichtet): Live-Status, `/mcp` und der Ingenieur-Agent können sich ohne Cloudflare Access ausweisen, mit einem eigenen, einzeln sperrbaren Schlüssel je Agent (`AGENT_KEYS`, im Worker nur als Hash). Ohne das Secret bleibt alles wie bisher. Runbook „Cloudflare Access ablösen“ mit Reihenfolge, Prüfung je System und Rückweg; Nachtrag zu ADR-0045 vorgeschlagen.
 - #794 (2026-12-30): Der Live-Status liest auch LiveKit und Stripe und prüft alle vier Systeme (`dashboard/scripts/live_pruefung.py`). Ein Fehler macht den Lauf rot. LiveKit und Stripe brauchen dafür noch einen Dashboard-Deploy.
