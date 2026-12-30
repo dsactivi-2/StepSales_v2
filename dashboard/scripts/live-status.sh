@@ -10,10 +10,12 @@ status_file="$(mktemp)"
 issues_file="$(mktemp)"
 trap 'rm -f "$status_file" "$issues_file"' EXIT
 
-curl --fail --silent --show-error --max-time 30 \
-  -H "CF-Access-Client-Id: ${CF_ACCESS_CLIENT_ID:?CF_ACCESS_CLIENT_ID fehlt}" \
-  -H "CF-Access-Client-Secret: ${CF_ACCESS_CLIENT_SECRET:?CF_ACCESS_CLIENT_SECRET fehlt}" \
-  "${STATUS_URL:?STATUS_URL fehlt}" -o "$status_file"
+# Zugangsdaten über stdin: Argumente von curl wären in der Prozessliste sichtbar.
+curl --fail --silent --show-error --max-time 30 -H @- \
+  "${STATUS_URL:?STATUS_URL fehlt}" -o "$status_file" <<EOF
+CF-Access-Client-Id: ${CF_ACCESS_CLIENT_ID:?CF_ACCESS_CLIENT_ID fehlt}
+CF-Access-Client-Secret: ${CF_ACCESS_CLIENT_SECRET:?CF_ACCESS_CLIENT_SECRET fehlt}
+EOF
 
 # Access-Leiterseiten oder leere Antworten dürfen das Issue nicht überschreiben.
 head -n 1 "$status_file" | grep -qx '# Live-Status' || {

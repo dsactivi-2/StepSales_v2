@@ -154,6 +154,7 @@ def test_workflow_hat_knoepfe_zeitplan_und_fester_issue_nummer() -> None:
     assert "CF_ACCESS_CLIENT_ID" in text and "CF_ACCESS_CLIENT_SECRET" in text
     assert "bash dashboard/scripts/live-status.sh" in text
     assert "issue comment" not in text and "gh pr" not in text
+    assert '-H "CF-Access' not in SCRIPT.read_text(encoding="utf-8")
     assert "dashboard/scripts/live-status.sh" in text
 
 
