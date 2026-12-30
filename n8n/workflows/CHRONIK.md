@@ -1304,7 +1304,7 @@ Der Alert meldete beide Fälle um 15:00 Uhr mit `[TEST]` in Telegram (Ausführun
 
 Der Agent legt bei jedem erkannten Sperrwunsch `dnc_pending` in den Raum-Metadaten ab ([Vertrag](../../docs/technik/04-vertraege.md#livekit-webhook-livekit--n8n)). „Check event“ lässt damit auch Inbound-Räume durch; ihr Name (enthält die Rufnummer) wird nicht weitergegeben. Nach der Signaturprüfung und 15 Sekunden Wartezeit verzweigt „DNC pending?“:
 
-1. „DNC: find call“ und „DNC: find leads“ lesen den Anruf und den Lead aus Merkmal und Anruf. Nennen beide verschiedene Leads, werden beide gesperrt.
+1. „DNC: find call“ und „DNC: find leads“ lesen den Anruf und den Lead aus Merkmal und Anruf. Nennen beide verschiedene Leads, werden beide gesperrt. Seit 2026-12-30 im Quelltext, nicht in n8n (#180): Nennt keiner einen Lead, zählen alle Leads mit `Anrufe.Anrufer-Nummer` (z. B. zwei Leads mit derselben Nummer, die „Inbound“ nicht zuordnet).
 2. „DNC: decide“: `DNC` am Lead und `dnc_requested` am Anruf vorhanden → nichts. Liegt `Ende` 24 Stunden oder länger zurück → nichts, damit eine von Hand aufgehobene Sperre bleibt.
 3. Sonst zuerst der Lead (`DNC` an, `Wählbar` aus, Rückruf und nächster Versuch leer, Status `dnc` außer bei zahlenden Kunden), dann der Anruf (`dnc_requested`, Hinweis in der Zusammenfassung), dann `Fehler-Log` mit Stufe `error`, dann der Dispatcher. Der Alert meldet jeden offenen `error`-Eintrag; `alert.ts` ist unverändert.
 4. Scheitert das Sperren, bricht der Lauf ab, und der Fehler-Stopp schaltet das Wählen ab.

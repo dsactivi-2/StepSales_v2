@@ -84,7 +84,7 @@ Pravila iz [AGENTS.md](../../../AGENTS.md) §5 (Denisova odluka od 2026-12-17, #
 
 **U razgovoru** to radi sama agentica: ishod „Zahtjev za blokadu poziva“ (`dnc_requested`) postavlja kod leada `DNC` = uključeno i `Wählbar` = isključeno. „Nema interesa“ i „Ne odgovara“ postavljaju `Wählbar` = isključeno ([ugovor o sučelju](../../contracts/tools-webhook.md), `log_call_outcome`). Za lead s DNC alati agentice odbijaju i ponudu, drugi termin, mail i račun (`lead_dnc`).
 
-**Ako prijava agentice nije stigla** (#532, aktivno od 2026-12-25): workflow „LiveKit-Ereignisse“ sam blokira lead ubrzo nakon poziva, a alarm javlja „Sperrwunsch nachgetragen · <Call-ID>“ (zahtjev za blokadu naknadno upisan). Pogledajte poziv. Kod „Sperrwunsch ohne Lead · <Call-ID>“ (zahtjev za blokadu bez leada) pozivalac nije bio povezan ni s jednim leadom: pronađite lead i blokirajte ga ručno.
+**Ako prijava agentice nije stigla** (#532, aktivno od 2026-12-25): workflow „LiveKit-Ereignisse“ sam blokira lead ubrzo nakon poziva, a alarm javlja „Sperrwunsch nachgetragen · <Call-ID>“ (zahtjev za blokadu naknadno upisan). Pogledajte poziv. Kod „Sperrwunsch ohne Lead · <Call-ID>“ (zahtjev za blokadu bez leada) pozivalac nije bio povezan ni s jednim leadom: pronađite lead i blokirajte ga ručno. Leadove s istim brojem workflow će ubuduće blokirati sam (napravljeno, još nije uključeno). Ako nema leada, ništa nije blokirano.
 
 **Ručno** (zahtjev je stigao mailom, telefonom ili kao žalba):
 

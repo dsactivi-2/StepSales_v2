@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from types import SimpleNamespace
 from typing import Any
 
@@ -16,10 +17,12 @@ import pytest
 from conftest import make_metadata, make_settings
 from n8n_code import extract_js, load_src, run_node
 from test_main_lifecycle import FakeCtx, FakeSession, Recorder, fakes  # noqa: F401 - Fixture
+from test_n8n_anzeige import _formula
 
 from stepsales_agent import dnc_marker, main
 from stepsales_agent.dnc_marker import DncMarker
 from stepsales_agent.n8n_client import ToolsUnavailable
+from stepsales_agent.sales_agent import CallState
 
 LEAD = "recTESTLEAD000001"
 ROOM = "call-TESTLEAD000001-mabc12xyz"
@@ -143,6 +146,23 @@ async def test_marker_is_off_in_web_test() -> None:
     assert room_api.updates == []
 
 
+async def test_caller_without_lead_leaves_only_the_marker() -> None:
+    """Inbound ohne Zuordnung (#180, F6): keine Meldung an die Tools, nur das Merkmal ohne Lead."""
+
+    async def call(tool: str, args: dict[str, Any]) -> dict[str, Any]:
+        raise AssertionError(f"{tool} ohne Lead")
+
+    room_api, client = RoomApi(), SimpleNamespace(lead_id="", call=call)
+    marker = DncMarker(_ctx(room_api, "inbound"), client, call_id="inbound-abc")
+    # das Modell wollte speichern, der Code hat es ohne Lead abgelehnt
+    state, technical = CallState(dnc_requested=True), {"outcome": "no_answer", "reason": "x"}
+    await main._report_technical_outcome(client, state, *main.fallback_outcome(technical, state))
+    await marker.ensure(technical)
+    assert room_api.updates == [
+        ("inbound", {"dnc_pending": {"call_id": "inbound-abc", "lead_id": ""}})
+    ]
+
+
 async def _call_with_failed_upgrade(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     """Rückruf gespeichert, dann Sperrwunsch, dann fällt n8n aus. Gibt die Raum-Metadaten zurück."""
     handlers: dict[str, Any] = {}
@@ -202,6 +222,13 @@ def _check(src: str, room: str, metadata: Any) -> list[dict[str, Any]]:
         binary={"data": json.dumps(body)},
     )
     return [i["json"] for i in out]
+
+
+def _last_expression_only(src: str) -> str:
+    """``_formula`` wertet nur einen Ausdruck aus: die beiden davor durch Text ersetzen."""
+    start = src.index("name: 'DNC: find leads'")
+    head, node = src[:start], src[start:]
+    return head + re.sub(r"\{\{.*?\}\}", "none", node, count=2)
 
 
 def _decide(
@@ -319,6 +346,48 @@ def test_no_lead_is_reported_for_manual_locking(src: str) -> None:
     assert out["leads"] == [] and out["call"] is None
     assert out["log"]["Stufe"] == "error"
     assert out["log"]["Kurztext"] == "Sperrwunsch ohne Lead · stepsales-inbound-abc"
+
+
+@pytest.mark.parametrize(
+    ("lead_id", "call", "by_number"),
+    [
+        ("", {"Anrufer-Nummer": "+4900000000000"}, True),
+        # zugeordnet: nur dieser Lead, sonst käme nach jedem gespeicherten Sperrwunsch ein Alarm
+        (LEAD, {"Anrufer-Nummer": "+4900000000000"}, False),
+        ("", {"Anrufer-Nummer": "+4900000000000", "Lead": [LEAD]}, False),
+        # unterdrückt, unbrauchbar oder kein Anruf: nie alle Leads ohne Nummer treffen
+        ("", {"Anrufer-Nummer": ""}, False),
+        ("", {"Anrufer-Nummer": "x' OR 1=1"}, False),
+        ("", {}, False),
+    ],
+)
+def test_unlinked_caller_is_searched_by_number(
+    src: str, lead_id: str, call: dict[str, Any], by_number: bool
+) -> None:
+    mark = {"call_id": "inbound-abc", "lead_id": lead_id}
+    nodes = {"Check event": [{"dnc": mark}], "DNC: find call": [call]}
+    # der erste Teil der Formel (Merkmal, Lead am Anruf) bleibt Text; geprüft wird der letzte
+    formula = _formula(_last_expression_only(src), "DNC: find leads", nodes)
+    assert ("{Telefon normalisiert}='+4900000000000'" in formula) is by_number
+    assert ("Telefon normalisiert" in formula) is by_number
+    fields = src[src.index("name: 'DNC: find call'") :]
+    assert "'Anrufer-Nummer'" in fields[: fields.index("credentials")]
+
+
+def test_all_leads_with_the_callers_number_are_locked(src: str) -> None:
+    """Zwei Leads mit derselben Nummer: „Lookup: build“ ordnet keinen zu, gesperrt werden beide."""
+    dnc = {"call_id": "inbound-abc", "lead_id": ""}
+    call = {"id": "recCALL0000000001", "Call-ID": "inbound-abc", "Anrufer-Nummer": "+4900000000000"}
+    leads = [{"id": LEAD, "Status": "new", "Wählbar": True}, {"id": "recOTHERLEAD00001"}]
+    out = _decide(src, leads, call, dnc)
+    assert out is not None
+    assert [(u["id"], u["DNC"], u["Wählbar"]) for u in out["leads"]] == [
+        (LEAD, True, False),
+        ("recOTHERLEAD00001", True, False),
+    ]
+    assert out["call"]["Ergebnis"] == "dnc_requested"
+    assert "ohne Zuordnung" in out["log"]["Meldung"]
+    assert "+49" not in json.dumps(out["log"])
 
 
 def test_old_event_does_not_restore_a_cleared_dnc(src: str) -> None:

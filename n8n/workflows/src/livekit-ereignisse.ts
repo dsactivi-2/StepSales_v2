@@ -386,7 +386,7 @@ const dncFindCall = node({
     name: 'DNC: find call',
     executeOnce: true,
     alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: true, filterByFormula: expr("{Call-ID}='{{ $('Check event').first().json.dnc.call_id }}'"), options: { fields: ['Call-ID', 'Ergebnis', 'Zusammenfassung', 'Ende', 'Lead', 'Testdaten'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: true, filterByFormula: expr("{Call-ID}='{{ $('Check event').first().json.dnc.call_id }}'"), options: { fields: ['Call-ID', 'Ergebnis', 'Zusammenfassung', 'Ende', 'Lead', 'Anrufer-Nummer', 'Testdaten'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recCALL0000000001', 'Call-ID': 'call-TESTLEAD000001-abc123', Ergebnis: 'callback_agreed', Lead: ['recTESTLEAD000001'] } }]
@@ -397,10 +397,10 @@ const dncFindLeads = node({
   version: 2.2,
   config: {
     name: 'DNC: find leads',
-    notes: 'Lead aus dem Merkmal und Lead am Anruf. Weichen sie voneinander ab, werden beide gesperrt (im Zweifel sperren).',
+    notes: 'Lead aus dem Merkmal und Lead am Anruf. Weichen sie voneinander ab, werden beide gesperrt (im Zweifel sperren). Ohne Zuordnung (z. B. zwei Leads mit derselben Nummer): alle Leads mit der Anrufer-Nummer.',
     executeOnce: true,
     alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true, filterByFormula: expr("OR(RECORD_ID()='{{ $('Check event').first().json.dnc.lead_id || 'none' }}', RECORD_ID()='{{ String([].concat((($('DNC: find call').first().json.fields || $('DNC: find call').first().json)['Lead']) || [])[0] || '').replace(/[^A-Za-z0-9]/g, '') || 'none' }}')"), options: { fields: ['Status', 'DNC', 'Testdaten'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true, filterByFormula: expr("OR(RECORD_ID()='{{ $('Check event').first().json.dnc.lead_id || 'none' }}', RECORD_ID()='{{ String([].concat((($('DNC: find call').first().json.fields || $('DNC: find call').first().json)['Lead']) || [])[0] || '').replace(/[^A-Za-z0-9]/g, '') || 'none' }}'{{ ((c, lead) => (!lead && ![].concat(c['Lead'] || [])[0] && /^[+][1-9][0-9]{6,14}$/.test(String(c['Anrufer-Nummer'] || '')) ? \", {Telefon normalisiert}='\" + c['Anrufer-Nummer'] + \"'\" : ''))($('DNC: find call').first().json.fields || $('DNC: find call').first().json, $('Check event').first().json.dnc.lead_id) }})"), options: { fields: ['Status', 'DNC', 'Testdaten'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recTESTLEAD000001', Status: 'reached' } }]
@@ -441,13 +441,17 @@ if (call && prev !== 'dnc_requested') {
 }
 const test = leads.concat(call ? [call] : []).some((r) => r['Testdaten'] === true);
 const found = leads.length > 0;
+// Anrufer nicht zugeordnet: „DNC: find leads“ hat über seine Nummer gesucht.
+const byNumber = found && !dnc.lead_id && !(call && [].concat(call['Lead'] || [])[0]);
 return [{ json: { leads: leadUpdates, call: callUpdate, log: {
   'Kurztext': (found ? 'Sperrwunsch nachgetragen · ' : 'Sperrwunsch ohne Lead · ') + dnc.call_id,
   'Zeit': now.toUTC().toISO(),
   'Stufe': 'error',
   'Quelle': 'n8n',
   'Workflow': 'StepSales – LiveKit-Ereignisse',
-  'Meldung': found
+  'Meldung': byNumber
+    ? 'Sperrwunsch eines Anrufers ohne Zuordnung. Alle Leads mit seiner Nummer stehen jetzt auf DNC (' + leads.map((l) => l.id).join(', ') + '). Bitte Anruf prüfen (#532).'
+    : found
     ? 'Sperrwunsch im Gespräch erkannt, die Meldung des Agenten kam nicht an (Ergebnis am Anruf: ' + (prev || 'keins') + '). Lead steht jetzt auf DNC. Bitte Anruf prüfen (#532).' + (leads.length > 1 ? ' Merkmal und Anruf nennen verschiedene Leads (' + leads.map((l) => l.id).join(', ') + '); beide gesperrt.' : '')
     : 'Sperrwunsch im Gespräch erkannt, aber kein Lead zugeordnet: nichts gesperrt. Bitte Anruf prüfen und von Hand sperren (#532).',
   'Lead-ID': found ? leads[0].id : '',
