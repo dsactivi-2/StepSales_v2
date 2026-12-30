@@ -40,9 +40,19 @@ SELECT = extract_js(DISPATCHER, "Select calls")
 # ---- ausgehend --------------------------------------------------------------------------------
 
 
-def test_each_campaign_dials_with_its_own_number_and_trunk() -> None:
+@pytest.mark.parametrize(
+    ("number", "trunk"),
+    [
+        (NUM_2, TRUNK_2),
+        (NUM_2, TRUNK_1),  # ein Trunk mit mehreren Nummern
+        (NUM_1, TRUNK_1),  # gleiche Nummer an zwei Kampagnen
+        (f" {NUM_2} ", f"{TRUNK_2}\n"),  # Leerraum am Rand aus Airtable
+    ],
+)
+def test_each_campaign_dials_with_its_own_number_and_trunk(number: str, trunk: str) -> None:
     leads = [lead(1), lead(2, Kampagne=[REC_2])]
-    picked = pick(SELECT, leads, campaigns=[ROW_1, ROW_2], guides=GUIDES)
+    row_2 = dict(ROW_2, **{"Rufnummer": number, "SIP-Trunk": trunk})
+    picked = pick(SELECT, leads, campaigns=[ROW_1, row_2], guides=GUIDES)
     rows = [{"id": s["lead_id"], "Firma": "TEST GmbH", "Testdaten": True} for s in picked]
     nodes = {
         "Select calls": picked,
@@ -54,8 +64,15 @@ def test_each_campaign_dials_with_its_own_number_and_trunk() -> None:
     calls = [parse_metadata(o["json"]["_metadata"], room_name=o["json"]["Call-ID"]) for o in out]
     assert {(c.campaign.id, c.sip_number, c.sip_trunk_id) for c in calls if c.campaign} == {
         ("TEST_KAMPAGNE_1", NUM_1, TRUNK_1),
-        ("TEST_KAMPAGNE_2", NUM_2, TRUNK_2),
+        ("TEST_KAMPAGNE_2", number.strip(), trunk.strip()),
     }
+
+
+def test_dispatcher_reads_number_and_trunk_from_airtable() -> None:
+    """Fehlt ein Feld in der Abfrage, sähe die Kampagne leer aus und wählte mit der gemeinsamen."""
+    node = DISPATCHER[DISPATCHER.index("name: 'Find campaigns'") :]
+    fields = node[node.index("fields: [") : node.index("] }")]
+    assert "'Rufnummer'" in fields and "'SIP-Trunk'" in fields
 
 
 def test_campaign_without_own_number_uses_the_shared_one() -> None:
@@ -69,6 +86,9 @@ BAD_LINES: list[tuple[Any, Any]] = [
     (NUM_1, None),
     (None, TRUNK_1),
     ("030 0000001", TRUNK_1),
+    ("+49 30 0000001", TRUNK_1),
+    ("004930000001", TRUNK_1),
+    ("4930000000001", TRUNK_1),
     ("+41440000001", TRUNK_1),
     (NUM_1, "TRUNK"),
     (" ", TRUNK_1),
@@ -96,10 +116,11 @@ async def test_agent_dials_through_the_line_of_the_campaign(
     assert (ctx.requests[0][0].sip_trunk_id, ctx.requests[0][0].sip_number) == (TRUNK_2, NUM_2)
 
 
-def test_do_not_call_holds_across_all_numbers() -> None:
-    """Sperrwunsch aus Kampagne 1, Lead derselben Firma in Kampagne 2 mit eigener Nummer."""
-    blocked = lead(1, DNC=True, **{"Firma (Datensatz)": ["recTESTFIRMA00001"]})
+@pytest.mark.parametrize("same", ["Firma (Datensatz)", "Telefon"])
+def test_do_not_call_holds_across_all_numbers(same: str) -> None:
+    """Sperrwunsch aus Kampagne 1, gleiche Firma oder Telefonnummer in Kampagne 2."""
     other = lead(2, Kampagne=[REC_2], **{"Firma (Datensatz)": ["recTESTFIRMA00001"]})
+    blocked = lead(1, DNC=True, **{same: other[same]})
     nodes = {
         "Gate": [{"max_parallel": 4, "max_call_seconds": 600, "ab_split": 100, "retry_slots": ""}],
         "Find active calls": [],
@@ -140,6 +161,9 @@ def test_called_number_decides_the_campaign() -> None:
     # Lead aus Kampagne 1 ruft die Nummer von Kampagne 2 an
     assert _lookup(NUM_2)["id"] == "TEST_KAMPAGNE_2"
     assert _lookup("0" + NUM_2[3:])["id"] == "TEST_KAMPAGNE_2"
+    assert _lookup("0049 " + NUM_2[3:])["id"] == "TEST_KAMPAGNE_2"
+    # LiveKit reicht die Nummer unverändert durch, sipgate schreibt E.164 ohne Plus
+    assert _lookup(NUM_2[1:])["id"] == "TEST_KAMPAGNE_2"
 
 
 @pytest.mark.parametrize("called", [None, "", "unbekannt", SHARED, "+4930000000009"])
@@ -160,6 +184,21 @@ def test_ambiguous_numbers_leave_the_campaign_of_the_lead() -> None:
         assert _lookup(SHARED, REC_2, **nodes)["id"] == "TEST_KAMPAGNE_2", spelling
 
 
+def test_new_caller_on_an_ambiguous_number_gets_no_campaign() -> None:
+    twice = [ROW_1, dict(ROW_2, Rufnummer=NUM_1)]
+    decide, _, data = _create(NUM_1, [], **{"Find campaigns": twice})
+    assert "Kampagne" not in decide and data["kampagne"] is None
+
+
+def test_do_not_call_holds_when_another_number_is_called() -> None:
+    args = {"caller_number": "+4930123456789", "called_number": NUM_2}
+    leads = [dict(LEAD, Kampagne=[CAMPAIGN_REC], DNC=True)]
+    out = _inbound("Lookup: build", "lookup_caller", args, **{"Lookup: find leads": leads})
+    data = out["response"]["data"]
+    assert data["matches"][0]["dnc"] is True and "nicht verkaufen" in data["hint"]
+    assert "Strategie" not in out["callRec"]
+
+
 def test_foreign_campaign_announces_no_action() -> None:
     """create_offer rechnet mit der Kampagne des Leads: keine fremde Aktion zusagen."""
     act = {"id": "recAKT1", "Aktiv": True, "Kampagne": [REC_2], "Info für die Agentin": "TEST X"}
@@ -174,9 +213,11 @@ def test_link_uses_the_called_number() -> None:
     assert out["response"]["data"]["kampagne"]["id"] == "TEST_KAMPAGNE_2"
 
 
-def _create(called: str | None, found: list[dict[str, Any]]) -> tuple[dict, dict, dict]:
+def _create(
+    called: str | None, found: list[dict[str, Any]], **extra: Any
+) -> tuple[dict, dict, dict]:
     args = {"firma": "TEST Neu GmbH", "caller_number": "+4930123456789", "called_number": called}
-    nodes: dict[str, Any] = {"Create: find by phone": found}
+    nodes: dict[str, Any] = {"Create: find by phone": found, **extra}
     decide = _inbound("Create: decide", "create_inbound_lead", args, **nodes)
     nodes |= {"Create: decide": [decide]}
     if decide["_action"] == "create":
