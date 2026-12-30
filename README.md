@@ -5,12 +5,14 @@ Deutschsprachige KI-Telesales-Agents für **StepSales** (eine Marke der Step2Job
 - Outbound: Agent `stepsales-gptlive`, Modell OpenAI `gpt-live-1.2` (seit #580, direkt über OpenAI über den globalen Endpunkt; Backend-Modell `gpt-6-luna`, #578; [ADR-0039](docs/adr/0039-gpt-live-1-2-und-gpt-6-luna.md))
 - Inbound: Agent `stepsales-inbound`, Modell GPT-Live ([ADR-0021](docs/adr/0021-inbound-rolle-und-deployments.md))
 - Google `gemini-3.8-live` ist nur noch als Test-Deployment vorgesehen; der A/B-Vergleich ist pausiert (ADR-0021)
+- Zentrale Übersicht: [Agentenübersicht](docs/agenten-uebersicht.md)
 
 ## Inhalt
 
 | Pfad | Inhalt |
 | --- | --- |
 | `AGENTS.md` | Regeln für Coding-Agents und Mitarbeit |
+| [`docs/agenten-uebersicht.md`](docs/agenten-uebersicht.md) | Zentrale Übersicht über Agentenvarianten, Deployments, Modelle und belegte Tests; Katalog zur Bewertung |
 | `docs/PLAN.md` | Bauplan, Entscheidungen, Stufen; ältere Stände und Tickettabellen in [`docs/PLAN-ARCHIV.md`](docs/PLAN-ARCHIV.md) |
 | `docs/technik/` | Technische Dokumentation für Neue ([Einstieg](docs/technik/README.md)) |
 | `docs/adr/` | Architekturentscheidungen |

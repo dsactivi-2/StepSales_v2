@@ -44,7 +44,7 @@ lk sip inbound list; lk sip dispatch list
 
 - `allowed_numbers` lässt bis zum Pilot nur Testnummern durch. Zusätzlich lehnt der Agent jede Nummer außerhalb von `STEPSALES_INBOUND_TEST_NUMBERS` ab (`main.py`, `inbound_allowed`). Für den Pilot `allowed_numbers` entfernen.
 - Vorher prüfen, ob `allowed_addresses` wirkt: Bei manchen älteren Projekten speichert LiveKit die Liste nur und nimmt Anrufe von jeder Adresse an. Dann steht im LiveKit-Dashboard am Inbound-Trunk eine Warnung unter „Allowed addresses“, und der LiveKit-Support muss die Prüfung einschalten ([Doku](https://docs.livekit.io/telephony/accepting-calls/inbound-trunk/), gelesen 2026-12-30).
-- **Reihenfolge beim Öffnen für alle Nummern (Ziel: Denis, 2026-12-30):** erst den Inbound-Agent auf Telefonie umstellen (Abschnitt 3), dann `allowed_numbers` leeren. Im Web-Test prüft der Agent keine Nummer und simuliert alle Tools: Fremde Anrufer kämen durch, aber Leads, Termine und Sperrwünsche würden nicht gespeichert. Für alle Nummern braucht der Agent außerdem `STEPSALES_TEST_CALLS_ONLY=false`. `allowed_addresses` bleibt gesetzt.
+- **Reihenfolge beim Öffnen für alle Nummern (Ziel: Denis, 2026-12-30):** erst den Inbound-Agent auf Telefonie umstellen, dann `allowed_numbers` leeren; Schritte, Rückweg und Folgen in Abschnitt 3. Im Web-Test prüft der Agent keine Nummer und simuliert alle Tools: Fremde Anrufer kämen durch, aber Leads, Termine und Sperrwünsche würden nicht gespeichert. Für alle Nummern braucht der Agent außerdem `STEPSALES_TEST_CALLS_ONLY=false`. `allowed_addresses` bleibt gesetzt.
 - **Zielland:** `destination_country` = `DE` ist am laufenden Outbound-Trunk seit dem 2026-12-30 gesetzt (Freigabe Denis, danach zurückgelesen; übrige Felder unverändert).
 - `agent_name` muss `stepsales-inbound` sein (geprüft in `agent/tests/test_sip_templates.py`).
 
@@ -59,9 +59,49 @@ Rücknahme: die gesicherte Fassung mit demselben Befehl zurückspielen.
 
 ## 3. Deployments umstellen (nur nach „bestätige“)
 
-**Outbound `stepsales-gptlive`** (`agent/livekit.toml`): Secret `STEPSALES_WEB_TEST` entfernen, `LIVEKIT_SIP_OUTBOUND_TRUNK_ID=ST_…` setzen. Beide zusammen sind verboten (`config.py`), der Agent startet sonst nicht.
+Jeder Schritt braucht ein eigenes „bestätige“. Bis Schritt 5 bleiben `dial_enabled` = `false`, `test_mode` = `true` und die Sperre des Inbound-Trunks auf Testnummern. Befehle aus `agent/`; bei Inbound immer `--config livekit.inbound.toml`, sonst trifft der Befehl den Outbound-Agent.
 
-**Inbound `stepsales-inbound`** (`agent/livekit.inbound.toml`): `STEPSALES_WEB_TEST` entfernen, `STEPSALES_INBOUND_TEST_NUMBERS=+49…,+49…` setzen, `N8N_TOOLS_WEBHOOK_URL`/`_SECRET` prüfen. Ablauf: [`deploy.md`](deploy.md), Rücknahme: [`rollback.md`](rollback.md).
+| Secret (Telefonie) | Outbound `stepsales-gptlive` | Inbound `stepsales-inbound` |
+| --- | --- | --- |
+| `STEPSALES_WEB_TEST` | `false` | `false` |
+| `LIVEKIT_SIP_OUTBOUND_TRUNK_ID` | `ST_…` des Outbound-Trunks | nicht setzen |
+| `N8N_TOOLS_WEBHOOK_URL` | Pflicht: `https://…/webhook/stepsales-tools` | Pflicht, gleicher Wert; daraus entsteht die Inbound-Adresse |
+| `N8N_TOOLS_WEBHOOK_SECRET` | Pflicht: Wert aus „StepSales Tools Secret“ | Pflicht, gleicher Wert |
+| `STEPSALES_INBOUND_TEST_NUMBERS` | – | alle Testnummern, E.164, kommagetrennt |
+| `STEPSALES_TEST_CALLS_ONLY` | bleibt `true` | bleibt `true` |
+
+`STEPSALES_WEB_TEST=false` genügt (`config.py`: nur `true` schaltet den Web-Test ein). `lk agent update-secrets` ergänzt und ändert einzelne Secrets; ein einzelnes löschen kann es nicht, und `--overwrite` löscht alle anderen, auch `OPENAI_API_KEY` ([Doku](https://docs.livekit.io/deploy/agents/secrets/), gelesen 2026-12-30). Deshalb hier nie `--overwrite`.
+
+1. **Vorher lesen:** `lk agent secrets` für beide Agents (zeigt nur Namen), `lk agent versions` (Version für den Rückweg). `lk sip inbound list --json` außerhalb des Repos sichern. Ist `main` in `agent/` neuer als die laufende Version ([`deploy.md`](deploy.md), „Stand“), zuerst im Web-Test deployen: Neue Secrets ändern den Code nicht.
+2. **Inbound:** Die Werte trägt die Person mit Zugang in eine Datei außerhalb des Repos ein, danach `lk agent update-secrets --config livekit.inbound.toml --secrets-file <Datei>` und die Datei löschen. Alle Werte in einem Befehl: Jede Änderung startet den Agent neu, und ohne die beiden Tools-Secrets startet er in der Telefonie nicht.
+3. **Prüfen:** `lk agent status` → `Running`; `lk agent logs` → `registered worker` mit `stepsales-inbound`, kein `ConfigError`. Dann Test 4 und 5 aus Abschnitt 5. Wird eine Testnummer mit „Inbound nur für Testnummern“ abgewiesen, kommt sie in anderer Schreibweise an: Der Agent vergleicht genau, ohne umzurechnen. Kommt aus n8n 403, stimmt das Tools-Secret nicht.
+4. **Outbound:** ebenso mit `lk agent update-secrets --secrets-file <Datei>`, Web-Test aus und Trunk-ID zusammen: Web-Test und Trunk gleichzeitig ist ein Startfehler. Prüfen wie in Schritt 3 mit `stepsales-gptlive`.
+5. **Erster Anruf über den Dispatcher:** #905, Test 1 aus Abschnitt 5.
+
+**Rückweg.** Outbound: `dial_enabled` = `false` genügt, dann wählt niemand. Zurück in den Web-Test nur, wenn `LIVEKIT_SIP_OUTBOUND_TRUNK_ID` vorher entfernt ist (im LiveKit-Dashboard; ob das dort einzeln geht, ist nicht geprüft). Inbound: `STEPSALES_WEB_TEST=true` setzen, aber nur, solange der Trunk auf Testnummern beschränkt ist. Fehler im Code: [`rollback.md`](rollback.md).
+
+### Für alle Nummern öffnen (Ziel: Denis, 2026-12-30)
+
+Erst nach bestandenem Test 4 und 5, jeweils mit eigenem „bestätige“:
+
+1. Inbound: `lk agent update-secrets --config livekit.inbound.toml --secrets STEPSALES_TEST_CALLS_ONLY=false`, Status und Log prüfen.
+2. Trunk: gesicherte JSON-Datei nehmen, `allowed_numbers` leeren, `max_call_duration` = `2070s` ergänzen, alles andere lassen (Abschnitt 2). `allowed_addresses` muss gesetzt sein und wirken, sonst nimmt der Trunk Anrufe von jeder Adresse an.
+3. Von einer fremden Nummer anrufen: Die Agentin meldet sich, der Anruf steht in `Anrufe`.
+
+**Rückweg, auch im Notfall:** die gesicherte Trunk-Datei mit `allowed_numbers` zurückspielen, dann `STEPSALES_TEST_CALLS_ONLY=true`. `dial_enabled` stoppt eingehende Anrufe nicht.
+
+Was dann gilt (am Code gelesen 2026-12-30, nicht am echten Anruf geprüft):
+
+| Thema | Verhalten |
+| --- | --- |
+| `test_mode` | Solange es `true` ist, legt `create_inbound_lead` auch echte unbekannte Anrufer mit `Testdaten` = an ab. Für sie gelten Testpreise und Stripe-Testmodus, und Mails an sie sind erlaubt. Mails an bekannte echte Leads sind gesperrt. **Offen für Denis:** vor oder erst mit `test_mode` = `false` öffnen |
+| Aufzeichnung | Bei allen Anrufern an (LiveKit 30 Tage, dazu Langfuse). Die Ansage aus [ADR-0037](../adr/0037-aufzeichnung-von-gespraechen.md) ist für den Dialer beschrieben; im Agent gibt es für eingehende Anrufe keine. **Offen für Denis** |
+| Transkript in R2 | Wird es eingerichtet: nur Anrufe von `STEPSALES_INBOUND_TEST_NUMBERS`, solange `STEPSALES_TRANSCRIPT_TEST_ONLY` nicht `false` ist |
+| Gesperrter Lead | Der Anruf wird angenommen; die Agentin nimmt das Anliegen auf und verkauft nicht |
+| Unbekannt oder unterdrückt | Angenommen. Verkaufs-Tools erst nach Zuordnung oder neuem Lead |
+| Sperrwunsch ohne Zuordnung | Es wird nichts gesperrt. „LiveKit-Ereignisse“ schreibt „Sperrwunsch ohne Lead“ ins Fehler-Log; ein Mensch muss sperren |
+| Gleichzeitige Anrufe | `max_parallel_calls` zählt nur ausgehende. Eingehend begrenzen nur sipgate, FusionPBX und der LiveKit-Tarif (Ship: 20 Agent-Sitzungen für beide Agents zusammen, [Preisliste](https://livekit.com/pricing), gelesen 2026-12-30) |
+| Kosten | Je Anruf höchstens `Config.max_call_seconds` plus 90 Sekunden Abschluss. Keine Grenze je Anrufer oder Tag, keine Kostenwarnung vor dem Pilot (#233) |
 
 ## 4. n8n und Airtable (nach „bestätige“)
 
@@ -114,4 +154,4 @@ Zurück: beide Felder an der Kampagne leeren, dann gilt wieder die gemeinsame Nu
 
 ## Rücknahme
 
-`lk sip dispatch delete <id>`, `lk sip inbound delete <id>`, `lk sip outbound delete <id>` (nur mit Freigabe), Deployments mit `STEPSALES_WEB_TEST=true` zurück, `dial_enabled=false`.
+`lk sip dispatch delete <id>`, `lk sip inbound delete <id>`, `lk sip outbound delete <id>` (nur mit Freigabe), `dial_enabled=false`; Deployments: Rückweg in Abschnitt 3.
