@@ -447,9 +447,11 @@ test('abgelehnte Diagnose zählt nicht als Antwort; gleichzeitige und wiederholt
 
   const texts = [DIAGNOSE, `${DIAGNOSE} Zweite Fassung.`];
   const answers = await Promise.all(texts.map((text) => t.post({ op: 'diagnosis', id, text })));
-  assert.deepEqual(answers.map((x) => x.body.code ?? 'ok'), ['ok', 'already_answered']);
-  assert.equal((await t.post({ op: 'diagnosis', id, text: texts[0] })).body.code, 'already_answered');
-  assert.equal((await t.alerts()).engineer[0].text, DIAGNOSE);
+  // Gleichzeitig gesendet: Welche zuerst ankommt, ist nicht festgelegt. Genau eine gilt, und sie bleibt stehen.
+  assert.deepEqual(answers.map((x) => x.body.code ?? 'ok').sort(), ['already_answered', 'ok']);
+  const winner = texts[answers.findIndex((x) => !x.body.code)];
+  for (const text of texts) assert.equal((await t.post({ op: 'diagnosis', id, text })).body.code, 'already_answered');
+  assert.equal((await t.alerts()).engineer[0].text, winner);
 });
 
 test('eine Diagnose mehr als 24 Stunden nach der Buchung wird nicht mehr angenommen', async () => {
