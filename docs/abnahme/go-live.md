@@ -31,7 +31,7 @@ Stand: 2026-12-30 (mit Code, Tickets und Live-Status #806 abgeglichen: T1, T2, T
 | T3 | Airtable-Felder vollständig | erledigt, auch `Kampagnen.Rufnummer` und `SIP-Trunk` | Adel (angelegt), Claude (IDs gelesen), 2026-12-24 und 2026-12-29 | #281, #895, `airtable/schema.json` |
 | T4 | Audit-Befunde 1 bis 14 im Quelltext behoben oder verworfen | erledigt | Adel, 2026-12-23 | #639, #640 |
 | T5 | „Agent-Tools“ mit beiden Fixes für das Auflegen (Zweittermin bleibt, kein Kaltanruf nach Rechnung) in n8n | erledigt | Adel, 2026-12-24 | #640, `n8n/workflows/README.md` |
-| T6 | „Angaben zur Anzeige“ (#499) deployen | erledigt; Dashboard zuletzt am 2026-12-30 deployt (`6ec30480`) | Adel (Deploy), 2026-12-24 | PR #771, #895, `docs/runbooks/dashboard.md` |
+| T6 | „Angaben zur Anzeige“ (#499) deployen | erledigt; Dashboard zuletzt am 2026-12-30 deployt (`5116667c`) | Adel (Deploy), 2026-12-24 | PR #771, #895, `docs/runbooks/dashboard.md` |
 | T7 | „Leads aus Firmen“: Testlauf, danach `leads_nur_testdaten` = `false` | offen; Testlauf bestanden, Schalter folgt beim Go-Live | n8n-Ausführung `225366`, 2026-12-25, 10:30 Uhr | #651, #180 |
 | T8 | Webhook in LiveKit eintragen, „LiveKit-Ereignisse“ veröffentlichen | erledigt; mit Testräumen geprüft, der echte Anruf mit Sperrwunsch folgt in #180, Abschnitt 1 | Claude (Live-Schritte mit „bestätige“ Adel), 2026-12-25 | #532, Ausführungen `226369`, `226373`; `n8n/workflows/CHRONIK.md` |
 | T9 | Telegram-Meldung bei „mit einem Menschen sprechen“ im echten Ablauf | entfällt als eigener Test, nie im echten Ablauf geprüft | Denis, 2026-12-24 | #637 |
