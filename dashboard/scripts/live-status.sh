@@ -46,6 +46,7 @@ main="$(gh api "repos/$GH_REPO/commits/main" --jq '.sha[0:8]')" || main=""
 hier="$(cd "$(dirname "$0")" && pwd)"
 pruefung=0
 bericht="$(python3 -I "$hier/live_pruefung.py" "$status_file" "$hier/../../docs/runbooks/deploy.md")" || pruefung=$?
+[ -n "$bericht" ] || bericht=$'\n## Prüfung\n- ❌ Das Prüfskript ist abgebrochen, Grund im Protokoll des Laufs'
 printf '%s\n' "$bericht" | tee -a "$status_file"
 
 if [ -n "$nr" ]; then

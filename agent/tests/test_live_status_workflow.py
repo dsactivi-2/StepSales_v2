@@ -158,6 +158,20 @@ def test_workflow_hat_knoepfe_zeitplan_und_fester_issue_nummer() -> None:
     assert "dashboard/scripts/live-status.sh" in text
 
 
+PRUEFUNG = (
+    "\n## Prüfung\n"
+    "- ✅ n8n: gelesen\n- ✅ Config: gelesen\n- ✅ LiveKit: gelesen\n- ✅ Stripe: gelesen\n"
+    "- ✅ n8n: 1 Workflows aktiv\n"
+    "- ✅ Airtable: test_mode = true, erwartet true\n"
+    "- ✅ Airtable: payment_enabled = false, erwartet false\n"
+    + "".join(
+        f"- ✅ LiveKit: {agent} {v}, eingetragen {v}\n- ✅ LiveKit: {agent} ist Running\n"
+        for agent, v in VERSIONEN.items()
+    )
+    + "- ✅ Stripe: Modus Test, erwartet Test\n"
+)
+
+
 def test_zwei_laeufe_aktualisieren_dasselbe_issue(tmp_path: Path) -> None:
     first, state, log = _run_script(tmp_path, GOOD)
     assert first.returncode == 0, first.stderr
@@ -166,7 +180,7 @@ def test_zwei_laeufe_aktualisieren_dasselbe_issue(tmp_path: Path) -> None:
     assert log.read_text(encoding="utf-8").count("issue create") == 1
     body = Path(f"{state}.body")
     text = body.read_text(encoding="utf-8")
-    assert text.startswith(GOOD + GITHUB_TEXT + "\n## Prüfung\n") and "❌" not in text
+    assert text == GOOD + GITHUB_TEXT + PRUEFUNG
 
     second, state2, log2 = _run_script(tmp_path, GOOD2, state=state, log=log)
     assert second.returncode == 0, second.stderr
@@ -177,7 +191,7 @@ def test_zwei_laeufe_aktualisieren_dasselbe_issue(tmp_path: Path) -> None:
     assert sum(1 for line in entries if line.startswith("issue edit 42 ")) == 1
     assert not any("issue comment" in line for line in entries)
     text = body.read_text(encoding="utf-8")
-    assert text.startswith(GOOD2 + GITHUB_TEXT + "\n## Prüfung\n") and "❌" not in text
+    assert text == GOOD2 + GITHUB_TEXT + PRUEFUNG
 
 
 def test_main_nicht_lesbar_steht_als_nicht_gelesen(tmp_path: Path) -> None:
@@ -208,8 +222,9 @@ def test_kein_status_kein_schreibzugriff(tmp_path: Path) -> None:
         ("- payment_enabled: false\n", "", "❌ Airtable: payment_enabled = (fehlt)"),
         (VERSIONEN["stepsales-inbound"], "fremd", "❌ LiveKit: stepsales-inbound fremd"),
         ("— Running", "— CrashLoop", "❌ LiveKit: stepsales-gptlive ist CrashLoop"),
-        ("- Modus: Test", "- Modus: ECHT", "❌ Stripe: Modus: ECHT"),
+        ("- Modus: Test", "- Modus: ECHT", "❌ Stripe: Modus ECHT, erwartet Test"),
         ("- Modus: Test", "nicht gelesen (auth)", "❌ Stripe: nicht gelesen (auth)"),
+        ("- stepsales-gptlive —", "- anders —", "❌ LiveKit: stepsales-gptlive fehlt in LiveKit"),
         ("## LiveKit", "## Anderes", "❌ LiveKit: nicht gelesen (Abschnitt fehlt)"),
         ("Aktiv (1)", "Aktiv (0)", "❌ n8n: 0 Workflows aktiv"),
     ],
@@ -222,3 +237,12 @@ def test_pruefung_wird_rot_und_schreibt_trotzdem(
     assert result.returncode == 1
     assert "::error::Live-Prüfung" in result.stdout
     assert meldung in Path(f"{state}.body").read_text(encoding="utf-8")
+
+
+def test_abgestuerztes_pruefskript_steht_im_issue(tmp_path: Path) -> None:
+    (tmp_path / "bin").mkdir()
+    _write_executable(tmp_path / "bin/python3", "#!/usr/bin/env bash\nexit 1\n")
+    result, state, _ = _run_script(tmp_path, GOOD)
+    assert result.returncode == 1
+    text = Path(f"{state}.body").read_text(encoding="utf-8")
+    assert text.startswith(GOOD + GITHUB_TEXT + "\n## Prüfung\n- ❌ Das Prüfskript ist abgebrochen")
