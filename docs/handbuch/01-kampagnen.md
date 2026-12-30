@@ -7,7 +7,7 @@
 
 Gearbeitet wird im Airtable-Interface **„Kampagnen-Verwaltung“** der Base StepSales. Es hat fünf Seiten: Kampagnen, Leitfäden, Lead-Regeln, Aktionen, Leads ([`kampagnen-verwaltung.md`](../runbooks/kampagnen-verwaltung.md), „Seiten“). Das Interface sperrt falsche Eingaben nicht. Das Feld `Prüfhinweis` zeigt bei Kampagnen, Aktionen und Lead-Regeln, was fehlt (seit 2026-12-24); leer = in Ordnung.
 
-Die Texte eines Leitfadens lassen sich seit dem 2026-12-29 auch in Voice Control ändern: Seite „Texte“ ([02](02-voice-control.md)). Für freigegebene Leitfäden bitte trotzdem Schritt 6 beachten.
+Die Texte eines Leitfadens lassen sich seit dem 2026-12-29 auch in Voice Control ändern: Seite „Texte“ ([02](02-voice-control.md)). Für freigegebene Leitfäden bitte trotzdem Schritt 6 beachten. Kampagnen lassen sich seit dem 2026-12-30 auch dort anlegen (immer als Entwurf) und bearbeiten: Seite „Kampagnen“, „Neue Kampagne“ (#831). Rechtsgrundlage, Test, Start und Beenden bleiben im Airtable-Interface.
 
 ## Überblick: Lebenslauf einer Kampagne
 

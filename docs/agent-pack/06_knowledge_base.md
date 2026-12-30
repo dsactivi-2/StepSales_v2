@@ -5,7 +5,7 @@
 The knowledge base should give the agent enough factual grounding to:
 
 - explain the product clearly
-- position packages correctly
+- position channels correctly
 - answer objections
 - explain payment and next steps
 - avoid hallucinating details
@@ -19,14 +19,14 @@ The knowledge base should give the agent enough factual grounding to:
 - the value of multiposting
 - typical buyer profiles
 
-### 2. Package Catalog
+### 2. Channel Catalog
 
-For each package:
-- package name
-- included portals
+Replaces the package catalog (#136, #440). Content lives in Airtable (`Kanäle`, `Marketing-Aussagen`), [ADR-0038](../adr/0038-wissensdatenbank-kanaele.md). For each channel:
+- channel name
+- portal
 - duration
-- list price
-- add-ons
+- price (`Verkaufspreis netto`)
+- services
 - ideal customer profile
 - when to recommend it
 
@@ -50,7 +50,7 @@ For each package:
 ### 5. Discount Policy
 
 - when discount is allowed
-- max 10%
+- limit from Airtable: the lower of `Aktionen.Prozent` and `Kanäle.Max Rabatt %` (#460)
 - how to frame it
 - when not to use it
 
@@ -71,7 +71,7 @@ For each package:
 
 Use short, structured docs:
 
-- one package per document
+- one channel per record in Airtable
 - one objection family per document
 - one payment/process document
 - one fulfillment checklist document

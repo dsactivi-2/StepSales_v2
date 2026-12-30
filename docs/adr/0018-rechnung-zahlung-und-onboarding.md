@@ -2,6 +2,7 @@
 
 - **Status:** Akzeptiert für die fachlichen Entscheidungen (Denis im Chat 2026-12-01; Bestätigung durch Merge von #74). Bau-Stand 2026-12-29: „Zahlung“ in n8n aktiv, Stripe im Testmodus; „Nach Zahlung“ in n8n, inaktiv.
 - **Datum:** 2026-12-01
+- **Geändert und ergänzt durch:** [ADR-0024](0024-rechnungsversand-durch-stripe.md) (Rechnungsversand durch Stripe), [ADR-0025](0025-rechnungsanschrift-im-gespraech.md) (Rechnungsanschrift), [ADR-0049](0049-eigenes-formular-nach-dem-kauf.md) (Formular, vorgeschlagen), [ADR-0050](0050-fehler-meldung-statt-fehler-stopp.md) (Fehler-Meldung)
 - **Issue:** #20 (Stripe), #62 (Ablauf nach Zahlung), #61 und #72 (Abfrageliste), #70 (Rechnungsangaben)
 
 ## Kontext

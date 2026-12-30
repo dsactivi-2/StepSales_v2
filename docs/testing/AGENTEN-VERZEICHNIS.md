@@ -1,6 +1,6 @@
 # Agentenverzeichnis zum Testen
 
-Stand: 2026-12-13. Wer welchen Agenten wie testet, mit den Befehlen zum Einfügen. Neue Agenten, Versionen und Tester kommen hier dazu.
+Stand: 2026-12-13, geprüft am 2026-12-30. Wer welchen Agenten wie testet, mit den Befehlen zum Einfügen. Neue Agenten, Versionen und Tester kommen hier dazu.
 
 Alle lokalen Befehle gehen davon aus, dass das Repo unter `~/StepSales_v2` liegt und dort eine `.env` mit `LIVEKIT_URL`, `LIVEKIT_API_KEY` und `LIVEKIT_API_SECRET` steht ([Runbook](../runbooks/hormon-lokal-testen.md), „Voraussetzungen“). Alle Tests laufen im Web-Test: echtes Modell, simulierte Tools, kein Telefon, nichts in n8n oder Airtable.
 
@@ -17,7 +17,7 @@ Alle lokalen Befehle gehen davon aus, dass das Repo unter `~/StepSales_v2` liegt
 <a id="a1"></a>
 ## A1 – Outbound ohne Hormon-Modul, lokal
 
-- **Was:** `stepsales-gptlive` (GPT-Live), Stand `main`, Hormon-Modul aus. Verhält sich wie der Agent vor #360.
+- **Was:** `stepsales-gptlive` (GPT-Live), Stand `main`, über LiveKit Inference mit `openai/gpt-live-1` (die Cloud fährt `gpt-live-1.2` direkt über OpenAI), Hormon-Modul aus. Verhält sich wie der Agent vor #360.
 - **Wofür:** Vergleichslauf zu A2; alle B- und V-Szenarien.
 - **Starten:**
   ```
@@ -40,7 +40,7 @@ Alle lokalen Befehle gehen davon aus, dass das Repo unter `~/StepSales_v2` liegt
 <a id="c1"></a>
 ## C1 – Outbound in LiveKit Cloud
 
-- **Was:** deployter `stepsales-gptlive` im Web-Test-Modus ([deploy.md](../runbooks/deploy.md)). **Ohne** Hormon-Modul: #360 ist nicht deployt.
+- **Was:** deployter `stepsales-gptlive` im Web-Test-Modus ([deploy.md](../runbooks/deploy.md)). **Ohne** Hormon-Modul: Der Code (#360) ist deployt; im Web-Test ist er aus, solange `STEPSALES_WEB_TEST_HORMONES` nicht `true` ist (Wert in LiveKit nicht gelesen).
 - **Starten:** im Browser öffnen:
   ```
   https://cloud.livekit.io/projects/d_stepsalesv2-walghbs5/agents/console?agentName=stepsales-gptlive&autoStart=false
@@ -62,8 +62,8 @@ Alle lokalen Befehle gehen davon aus, dass das Repo unter `~/StepSales_v2` liegt
 | Agent | Grund |
 | --- | --- |
 | Inbound mit Hormon-Modul, lokal | kein Startskript; das Skript startet nur Outbound |
-| Gemini-Deployment `gemini` von `stepsales-gptlive` | in LiveKit noch nicht angelegt ([deploy.md](../runbooks/deploy.md)) |
-| Hormon-Modul in LiveKit Cloud | erst nach „bestätige“ und Deploy (#360) |
+| Gemini-Deployment `gemini` von `stepsales-gptlive` | nicht angelegt; für Gemini gibt es das eigene LiveKit-Projekt `stepsales-gemini-test` ([deploy.md](../runbooks/deploy.md)) |
+| Hormon-Modul in LiveKit Cloud | Code deployt; der Web-Test braucht dafür `STEPSALES_WEB_TEST_HORMONES=true` als Secret, das erst nach „bestätige“ |
 
 <a id="tester"></a>
 ## Tester und Coach
@@ -85,7 +85,7 @@ Tipp: Spricht der Tester aus einem Lautsprecher in das Mikrofon des Browsers, fi
    ```
    for t in uv lk gh; do command -v $t >/dev/null || brew install $([ $t = lk ] && echo livekit-cli || echo $t); done
    ```
-2. Repo (privat, deshalb über `gh`):
+2. Repo (über `gh`):
    ```
    gh auth status || gh auth login; [ -d ~/StepSales_v2/.git ] || gh repo clone dsactivi-2/StepSales_v2 ~/StepSales_v2
    ```

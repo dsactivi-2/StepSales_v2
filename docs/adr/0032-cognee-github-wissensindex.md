@@ -3,6 +3,7 @@
 - **Status:** Vorgeschlagen; Weg A vom Owner am 2026-12-10 gewählt (#310), Ergebnisentscheidung offen
 - **Datum:** 2026-12-11
 - **Issue:** #310
+- **Nachtrag 2026-12-30:** Denis hat als Besitzer die GitHub-Auswahl geprüft, laut Denis nur `StepSales_v2`. Die drei Testfragen sind offen, weil der Name des GitHub-Datasets fehlt ([Protokoll](../cognee/README.md)).
 
 ## Kontext
 

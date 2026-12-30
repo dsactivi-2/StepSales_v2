@@ -2,7 +2,7 @@
 
 - **Stand:** 2026-12-10. Nachzug am 2026-12-14 auf `main` `450a081`: siehe [README](README.md), „Seit Commit `cb51c8f` auf `main` dazugekommen“. Berichtigungen aus der Gegenprobe am 2026-12-15 auf `main` `24751b8` (#236).
 - **Quelle:** [`docs/contracts/`](../contracts/) auf `main`, Commit `cb51c8f`, abgeglichen mit dem Quelltext: [`call_context.py`](../../agent/src/stepsales_agent/call_context.py), [`campaign.py`](../../agent/src/stepsales_agent/campaign.py), [`n8n_client.py`](../../agent/src/stepsales_agent/n8n_client.py), [`dispatcher.ts`](../../n8n/workflows/src/dispatcher.ts), [`agent-tools.ts`](../../n8n/workflows/src/agent-tools.ts), [`inbound.ts`](../../n8n/workflows/src/inbound.ts), [`zahlung.ts`](../../n8n/workflows/src/zahlung.ts), [`livekit-ereignisse.ts`](../../n8n/workflows/src/livekit-ereignisse.ts).
-- **Nicht geprüft:** Ob n8n und die deployten Agents diesen Stand haben. Teile der Verträge stehen bisher nur im Quelltext. Siehe [`n8n/workflows/README.md`](../../n8n/workflows/README.md) („Stand in n8n“), [`docs/runbooks/deploy.md`](../runbooks/deploy.md) und die Tickets #281 und #283. Gegen Live-Webhooks wurde nichts aufgerufen.
+- **Nicht geprüft:** Ob n8n und die deployten Agents diesen Stand haben. Siehe [`n8n/workflows/README.md`](../../n8n/workflows/README.md) („Stand in n8n“), [`docs/runbooks/deploy.md`](../runbooks/deploy.md) und den [Live-Status](https://github.com/dsactivi-2/StepSales_v2/issues/806). Gegen Live-Webhooks wurde nichts aufgerufen.
 
 [Zurück zum Inhalt](README.md)
 
@@ -29,7 +29,7 @@ Diese Seite fasst zusammen, was man sich merken muss. Felder, Regeln und Fehlerc
 
 | Thema | Regel |
 | --- | --- |
-| Authentifizierung | Tools- und Inbound-Webhook: Header `X-StepSales-Secret`. Das Secret steht beim Agent als `N8N_TOOLS_WEBHOOK_SECRET` und in n8n als Credential „StepSales Tools Secret“. LiveKit-Webhook: Signatur von LiveKit. Stripe-Webhook: kein Secret; n8n fragt das Ereignis selbst bei Stripe ab |
+| Authentifizierung | Tools- und Inbound-Webhook: Header `X-StepSales-Secret`. Das Secret steht beim Agent als `N8N_TOOLS_WEBHOOK_SECRET` und in n8n als Credential „StepSales Tools Secret“. LiveKit-Webhook: Signatur von LiveKit. Stripe-Webhook: Signatur von Stripe (Credential „StepSales Stripe Webhook Test“, #232); danach fragt n8n das Ereignis selbst bei Stripe ab |
 | Antwortform | `{"ok": true, "data": {…}}` oder `{"ok": false, "error": {"code": "…", "message": "…"}}` |
 | Drei Arten von Fehlern | Fachliche Ablehnung: HTTP 200 mit `ok: false`; die Agentin bekommt sie als Fakt. Ungültige Anfrage: 4xx; der Agent wiederholt nicht. Technischer Fehler: 5xx oder Zeitüberschreitung; der Agent wiederholt einmal (`send_payment_link` nie) und behandelt den Ausgang dann als unklar (#639) |
 | Idempotenz | Tools-Webhook: `Idempotency-Key` = `<call_id>:<tool>:<seq>`; er wird zur ID des Datensatzes. Inbound-Webhook: Upsert des Anrufs über `Call-ID`. Stripe: Idempotency-Key je Schritt aus der Angebot-ID; Buchung über die Stripe-Event-ID |
@@ -78,7 +78,7 @@ Drei Regeln aus dem Vertrag, die man kennen muss:
 
 - **Rabatt.** Die Agentin schickt einen Prozentwert und eine Begründung. Der Agent prüft gegen den Wert aus dem JSON (`campaign.angebot`), n8n noch einmal gegen Airtable: der kleinere Wert aus `Aktionen.Prozent` (Kampagne des Leads) und `Kanäle.Max Rabatt %`, der kleinste bei mehreren Kanälen, nie unter Einkauf (#460). n8n rechnet den Endpreis; Paketangebote und `package_id` gibt es seit #440 nicht mehr.
 - **Rückruf.** `callback_iso` darf Zeitpunkt, Tag oder Woche sein. n8n legt die Zeit in die Anrufzeiten. Der Lead bleibt wählbar.
-- **Ergebnis.** Genau ein Ergebnis je `call_id`. `dnc_requested` setzt `DNC`. `no_answer` und `voicemail` planen den nächsten Versuch nach [ADR-0016](../adr/0016-wiederwahl-bei-nichterreichen.md). `failed` und `wrong_person` sperren den Lead zur Prüfung; war nur die Leitung gestört (`line_failure`, #909, nur Quelltext), folgt ein neuer Versuch. Ruft ein Lead selbst an und legt auf (`no_answer` an einem Anruf vom Typ `inbound`), bleibt seine Planung unverändert (#639).
+- **Ergebnis.** Genau ein Ergebnis je `call_id`. `dnc_requested` setzt `DNC`. `no_answer` und `voicemail` planen den nächsten Versuch nach [ADR-0016](../adr/0016-wiederwahl-bei-nichterreichen.md). `failed` und `wrong_person` sperren den Lead zur Prüfung; war nur die Leitung gestört (`line_failure`, #909), folgt ein neuer Versuch. Ruft ein Lead selbst an und legt auf (`no_answer` an einem Anruf vom Typ `inbound`), bleibt seine Planung unverändert (#639).
 - **Anruf auf Wunsch des Anrufers (#639).** Vereinbart ein Lead in einem eingehenden Anruf einen Rückruf oder Zweittermin, bekommt er ohne Prüfung die Freigabe (`Eligibility Status` = `eligible`, Grund `inbound_requested`) und, falls er keine hat oder seine beendet ist oder vor dem vereinbarten Anruf endet, die Kampagne aus `Config.inbound_kampagne` (Entscheidung Denis, 2026-12-22). `lead-core` lässt diese Freigabe bis zum vereinbarten Anruf stehen. Ausnahmen, dann mit Fehlernotiz an einen Menschen: Sperrwunsch, Ablehnung in der Prüfung, Bestandskunde, ausgeschlossene Firma, keine Telefonnummer, keine Kampagne. „Ausgeschlossen“ (Entscheidung Denis, 2026-12-22, 18:38 Uhr) heißt `excluded_…` oder `size_out_of_range`: „Agent-Tools“ prüft gespeicherte Gründe und den Firmennamen, Größe und Zahl der Anzeigen erst der nächste Lauf von „Leads aus Firmen“. Ein zu altes Inserat oder ein früheres „kein Interesse“ hält den Rückruf nicht auf.
 
 ## Inbound-Webhook (Inbound-Agent → n8n)
@@ -119,7 +119,7 @@ LiveKit meldet Ereignisse eines Raums an `POST /webhook/stepsales-livekit`. Der 
 
 ## Webhook bei Störungen (Voice Control → Ingenieur-Agent, #836)
 
-Ist der optionale Webhook konfiguriert, schickt der Wächterlauf in Voice Control bei Ausfällen, Abstürzen, Fehlern der Stufe `error`/`critical`, Alarm-Workflow-Ausfall und Entwarnung einen signierten Auftrag an den Empfänger (#844). Inhalt nur Kennung, Art, Stufe, System, Zeit und Link; Signatur `X-StepSales-Signature` (HMAC-SHA256 über Zeitstempel und Rohtext, 5 Minuten gültig). Vertrag: [`engineer-webhook.md`](../contracts/engineer-webhook.md). Der Rückweg der Diagnose (`/api/engineer`) steht im selben Vertrag; Empfänger und Rückweg sind gebaut, aber nicht deployt ([ADR-0048](../adr/0048-ingenieur-agent-opencode.md)).
+Ist der optionale Webhook konfiguriert, schickt der Wächterlauf in Voice Control bei Ausfällen, Abstürzen, Fehlern der Stufe `error`/`critical`, Alarm-Workflow-Ausfall und Entwarnung einen signierten Auftrag an den Empfänger (#844). Inhalt nur Kennung, Art, Stufe, System, Zeit und Link; Signatur `X-StepSales-Signature` (HMAC-SHA256 über Zeitstempel und Rohtext, 5 Minuten gültig). Vertrag: [`engineer-webhook.md`](../contracts/engineer-webhook.md). Der Rückweg der Diagnose (`/api/engineer`) steht im selben Vertrag; der Rückweg im Dashboard ist seit dem 2026-12-30 deployt, aber nicht eingerichtet; der Empfänger wird erst beim Einrichten deployt ([`dashboard.md`](../runbooks/dashboard.md), „Ingenieur-Agent OpenCode“; [ADR-0048](../adr/0048-ingenieur-agent-opencode.md)).
 
 ## Einen Vertrag ändern
 

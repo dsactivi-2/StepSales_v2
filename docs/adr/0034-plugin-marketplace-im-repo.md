@@ -2,6 +2,7 @@
 
 - **Status:** Akzeptiert (Denis, Sprachchat, 2026-12-14, 21:55 Uhr, #413)
 - **Datum:** 2026-12-14
+- **Nachtrag 2026-12-30:** Das Repo ist seit 2026-12-15 öffentlich, bis nach dem Pilot (#467, `SECURITY.md`). „Privates Repo“ unten gilt erst danach wieder.
 
 ## Kontext
 

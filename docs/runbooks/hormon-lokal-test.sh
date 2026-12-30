@@ -21,7 +21,7 @@ need lk  "brew install livekit-cli"
 
 # 1. Repo holen bzw. auf main aktualisieren
 if [ ! -d "$REPO/.git" ]; then
-  # Repo ist privat: über gh klonen; ohne gh bricht git sofort ab statt still auf eine Anmeldung zu warten
+  # Mit gh klonen, sonst mit git; git bricht sofort ab, statt still auf eine Anmeldung zu warten
   echo "Klone Repo nach $REPO ..."
   if command -v gh >/dev/null 2>&1; then
     gh auth status >/dev/null 2>&1 || { echo "Erst anmelden: gh auth login"; exit 1; }

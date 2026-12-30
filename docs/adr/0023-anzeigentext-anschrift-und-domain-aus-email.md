@@ -3,7 +3,8 @@
 - **Status:** Akzeptiert für die Owner-Entscheidungen (Denis im Chat, 2026-12-05 und 2026-12-06, eingetragen in #149, #143, #153). Feldnamen, Grenzwerte und die Technik unten sind Vorschlag von Claude und gelten mit dem Merge von #149.
 - **Datum:** 2026-12-06
 - **Issue:** #149 (Folge: #152, #153, #154, #155)
-- **Geltung:** Quelltext im Repo. In n8n läuft bis zu einer eigenen Freigabe („bestätige“) der alte Stand; „Lead-Quellen“ und „Leads aus Firmen“ sind inaktiv. Die neuen Airtable-Felder sind seit 2026-12-06, 01:53 Uhr angelegt und leer (Freigabe des Owners im Chat, 01:50 Uhr); Feld-IDs in `airtable/schema.md` und `schema.json`.
+- **Nachtrag 2026-12-29:** Die Löschfristen sind entschieden (6 Monate, [ADR-0026](0026-loeschfrist-leads-ueber-config.md), Punkt 10).
+- **Geltung (Stand 2026-12-06):** Quelltext im Repo. In n8n läuft bis zu einer eigenen Freigabe („bestätige“) der alte Stand; „Lead-Quellen“ und „Leads aus Firmen“ sind inaktiv. Die neuen Airtable-Felder sind seit 2026-12-06, 01:53 Uhr angelegt und leer (Freigabe des Owners im Chat, 01:50 Uhr); Feld-IDs in `airtable/schema.md` und `schema.json`.
 
 ## Kontext
 

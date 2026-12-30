@@ -2,6 +2,8 @@
 
 Date 2026-11-30. Prices: **V** verified on vendor page this session, **R** reported by third parties, **?** unknown. See [MCP_RESEARCH.md](MCP_RESEARCH.md) for sources.
 
+> Note 2026-12-30: research snapshot. TheirStack is not compared here; it was chosen as provider later ([ADR-0030](../adr/0030-theirstack-als-lieferant.md)).
+
 | Criterion | Apify (REST) | Firecrawl | Playwright MCP | Bright Data | Tavily | BA Jobsuche API | Custom MCP |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Main use | job-board lists | career pages | dev debugging | unblocking / datasets | enrichment search | public job board | chat access |

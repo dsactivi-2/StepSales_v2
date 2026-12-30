@@ -109,8 +109,8 @@ Anrufstart durch n8n: [docs/contracts/dispatch-metadata.md](contracts/dispatch-m
 ### Airtable-Base „StepSales“ (Entwurf)
 
 `Leads` · `Anrufe` · `Angebote` · `Zahlungen` · `Follow-ups` · `Termine` · `Config` (Tabelle `Pakete` nur noch Altbestand).
-Das war der Entwurf vom 2026-11-25. Stand 2026-12-10 laut [`airtable/schema.md`](../airtable/schema.md): 23 Tabellen, darunter `Kanäle`, `Kampagnen`, `Leitfäden`, `Lead-Regeln`, `Aktionen`, `Firmen`, `Stellenanzeigen`, `Quell-Läufe`, `Einreichungen` und `Fehler-Log`.
-Lead-Status aus `docs/agent-pack/05`: new → reached → qualified → proposal_pending → second_call_scheduled → negotiating → verbally_closed → payment_pending → paid → onboarding_pending → fulfilled · closed_lost · no_fit · dnc.
+Das war der Entwurf vom 2026-11-25. Stand 2026-12-10 laut [`airtable/schema.md`](../airtable/schema.md): 23 Tabellen, darunter `Kanäle`, `Kampagnen`, `Leitfäden`, `Lead-Regeln`, `Aktionen`, `Firmen`, `Stellenanzeigen`, `Quell-Läufe`, `Einreichungen` und `Fehler-Log`. Heute stehen 24 Tabellen in `airtable/schema.json`; dazugekommen ist `Marketing-Aussagen` (ADR-0038).
+Lead-Status aus `docs/agent-pack/05`: new → reached → qualified → proposal_pending → second_call_scheduled → negotiating → verbally_closed → payment_pending → paid → onboarding_pending → fulfilled · closed_lost · no_fit · dnc · inactive (ADR-0016).
 
 ## Stufen (jede nur nach „bestätige“)
 
@@ -181,11 +181,11 @@ Einstieg: Epic #207. Modell: [ADR-0028](adr/0028-kampagnen-modell.md). Verwaltun
 | 40 | Speicher (17:04 und 17:23) | Airtable bleibt für den Pilot. Aufwand für den Pilot begrenzen, kein Technologiewechsel |
 | 41 | Zuordnung (17:23) | Ein Lead ist in genau einer Kampagne. Die von Denis gesetzte Priorität entscheidet, in welche |
 | 42 | Rabatte (17:23) | Benannte Aktionen (zum Beispiel Weihnachtsrabatt) mit Name, Info, Prozent und Zeitraum, jederzeit anpassbar |
-| 43 | Verwaltung (17:23 und 17:58) | Inhalte im Airtable-Interface. Steuerung der Systeme in „Voice Control“; das ist das Dashboard `vc.activi.io`, keine Sprachsteuerung (ADR-0029) |
+| 43 | Verwaltung (17:23 und 17:58) | Inhalte im Airtable-Interface. Steuerung der Systeme in „Voice Control“; das ist das Dashboard `vc.activi.io`, keine Sprachsteuerung (ADR-0029). Seit 2026-12-29 werden dort auch Kampagnen und Leads gepflegt (ADR-0029, Ergänzung) |
 | 44 | Später (17:23) | Rechtsgrundlage für Kampagne 2 ([Discussion #432](https://github.com/dsactivi-2/StepSales_v2/discussions/432)); Kampagne 2 (#638). Rabatt als Aufhänger und Auftritt je Kampagne sind seit dem 2026-12-22 entschieden (#229) |
 | 45 | Zuständigkeit (17:58) | Technik und Code bei Claude; Prompts, Recht und Verwaltung bei Denis. Bei Adel bleiben #18 und #122 (#207, Nachtrag) |
 | 46 | Doku und Pakete für AI-Agents (17:58) | Technische Dokumentation, Handbuch für Nutzer, Abnahme; Pakete für Claude, ChatGPT und Hermes (Epic #235) |
-| 47 | Rufnummern (17:58) | Getrennt je Projekt (#243). Offen ist, ob „Projekt“ eine Kampagne oder ein eigenes Projekt neben StepSales meint |
+| 47 | Rufnummern (17:58) | Getrennt je Projekt (#243). „Projekt“ heißt Kampagne innerhalb von StepSales (Denis, 2026-12-09, 18:05, ADR-0028) |
 | 48 | TheirStack (2026-12-09, 22:02, bis 2026-12-10, 13:00) | Lieferant neben Apify. Die Quelle bleibt das Portal; TheirStack wird dem Kunden nie genannt. Firmendaten werden voll genutzt (über 249 sortiert aus, unter 10 gilt als unbekannt). Telefon und Ansprechpartner kommen nur aus dem Anzeigentext. Der ganze Datensatz wird abgelegt, `hiring_team` gespeichert und nie für den Anruf benutzt. Fundorte je Kampagne, Start: Indeed, StepStone, stellenanzeigen.de. Grundbestand statt Leads je Tag. Töpfe in Airtable, Grenzen im Repo (ADR-0030, Punkte 1 bis 11) |
 | 49 | Suchbegriffe (2026-12-09 und 2026-12-10) | Suchbegriffe als Daten in Airtable. Jeder Vorschlag ist eine Zeile und wird erst nach der Freigabe in Airtable aktiv. Abschnitt im Dashboard nur als Anzeige. Fünf Leitplanken (ADR-0031, #205, #284) |
 | 50 | Reihenfolge der Live-Nahme (2026-12-10, 14:03) | Erst der Ausgangswert B01 bis B06 (#112), dann die Agents deployen, dann n8n übernehmen, „Inbound“ zuletzt. Das legt die Reihenfolge fest und gibt keinen Schritt frei (#281, [`runbooks/deploy.md`](runbooks/deploy.md)) |
@@ -198,8 +198,8 @@ Entscheidung 35 ersetzt die Paketfrage hinter Entscheidung 5; „leicht änderba
 
 Nicht von Denis, im Repo oder in Tickets als Entscheidung von Adel eingetragen:
 
-- Apify wird nicht mehr genutzt und bleibt nur Reserve; alle Lead-Quellen laufen über TheirStack (Kommentar in #217, 2026-12-10). In keinem ADR nachgezogen: ADR-0030 sagt „Lieferant neben Apify“.
-- Voice Control schaltet den Wählbetrieb nur aus; eingeschaltet wird in Airtable ([`runbooks/dashboard.md`](runbooks/dashboard.md), „Stufe 3“, 2026-12-10).
+- Überholt: „Apify bleibt nur Reserve“ (Kommentar in #217, 2026-12-10). Denis hat am 2026-12-30 entschieden: Apify und TheirStack werden beide genutzt, wie in ADR-0030.
+- Voice Control schaltet den Wählbetrieb aus und seit #510 (Entscheidung Denis, 2026-12-17) auch ein ([`runbooks/dashboard.md`](runbooks/dashboard.md), „Stufe 3“).
 - Pakete sind mit #440 aus Code und Prompt entfernt; die Tabelle `Pakete` bleibt nur als Altbestand bis zur Freigabe der Löschung. Seit #460 (Entscheidung Denis, 2026-12-16): Kanal-Preis fest in `Kanäle.Verkaufspreis netto`; seit 2026-12-22 Rabatt je Kanal bis `Max Rabatt %`, nie unter Einkauf, seit 2026-12-24 zusätzlich höchstens `Aktionen.Prozent` der Kampagne; `aufschlag_prozent` und `kanal_max_rabatt_prozent` liest kein Workflow mehr. Im Piloten stehen bei allen 11 aktiven Kanälen Testpreise (Marktpreis 3.500 €, Verkaufspreis 3.000 €; Entscheidung Denis 2026-12-16). Offen: echte Verkaufs- und Marktpreise der aktiven Kanäle vor dem Echtbetrieb eintragen (Denis).
 
 ## Offene Punkte

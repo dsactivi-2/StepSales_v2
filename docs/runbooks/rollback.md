@@ -10,7 +10,7 @@ Gilt für die produktiven LiveKit-Agents `stepsales-gptlive` (`CA_hsZnEzmbGUk9`,
 ## Zuerst eindämmen
 
 1. **Outbound:** Wählen stoppen – [Kill-Switch](kill-switch.md) (`Config.dial_enabled = false`).
-2. **Inbound:** in LiveKit die Dispatch-Regel des Inbound-Trunks deaktivieren (sobald es sie gibt, #18). Ohne Regel erreicht kein Anruf den Agent.
+2. **Inbound:** in LiveKit die Dispatch-Regel des Inbound-Trunks deaktivieren (besteht seit dem 2026-12-15, #18). Ohne Regel erreicht kein Anruf den Agent.
 
 ## Zurückrollen
 

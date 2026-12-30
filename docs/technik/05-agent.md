@@ -2,7 +2,7 @@
 
 - **Stand:** 2026-12-10. Nachzug am 2026-12-14 auf `main` `450a081`: siehe [README](README.md), „Seit Commit `cb51c8f` auf `main` dazugekommen“.
 - **Quelle:** [`agent/src/stepsales_agent/`](../../agent/src/stepsales_agent/), [`agent/pyproject.toml`](../../agent/pyproject.toml), [`agent/Dockerfile`](../../agent/Dockerfile), [`.env.example`](../../.env.example) auf `main`, Commit `cb51c8f`.
-- **Nicht geprüft:** Welche Version auf LiveKit Cloud läuft. Laut [`docs/runbooks/deploy.md`](../runbooks/deploy.md) sind beide Agents am 2026-12-29 von `4106d0f` deployt, mit dem Kampagnen-Teil (#281); der Abgleich von n8n mit dem Quelltext ist #283. Der Stand von n8n steht in [`n8n/workflows/README.md`](../../n8n/workflows/README.md) („Stand in n8n“).
+- **Nicht geprüft:** Welche Version auf LiveKit Cloud läuft. Laut [`docs/runbooks/deploy.md`](../runbooks/deploy.md) sind beide Agents am 2026-12-29 von `4106d0f` deployt, mit dem Kampagnen-Teil. Der Stand von n8n steht in [`n8n/workflows/README.md`](../../n8n/workflows/README.md) („Stand in n8n“).
 
 [Zurück zum Inhalt](README.md)
 
@@ -38,6 +38,11 @@ Produktiv vorgesehen sind `stepsales-gptlive` und `stepsales-inbound`; der A/B-V
 | [`auto_hangup.py`](../../agent/src/stepsales_agent/auto_hangup.py) | Legt auf, wenn das Ergebnis gespeichert ist und einige Sekunden niemand spricht |
 | [`telemetry.py`](../../agent/src/stepsales_agent/telemetry.py) | Langfuse-Tracing über OpenTelemetry, für ausgehende und eingehende Gespräche (#14). Inbound startet es nach der Zuordnung des Anrufers; ohne erkannten Lead bleibt `stepsales.lead_id` leer, auch wenn der Lead erst im Gespräch zugeordnet wird. Sitzungs-ID ist die Call-ID, ebenso das Protokollfeld `call_id`; der LiveKit-Raumname (bei Inbound mit Anrufernummer) steht nicht darin (#910) |
 | [`session_tags.py`](../../agent/src/stepsales_agent/session_tags.py) | Session Tags in LiveKit (#327) und Hook am Gesprächsende (#313): Etiketten und Qualitätsmeldung, siehe [Session Tags](#session-tags) |
+| [`human_guard.py`](../../agent/src/stepsales_agent/human_guard.py) | Merkt sich den Wunsch nach einem Menschen, falls das Modell ihn nicht speichert (#637) |
+| [`open_questions.py`](../../agent/src/stepsales_agent/open_questions.py) | Bereinigt und begrenzt offene Fragen aus dem Gespräch (#611) |
+| [`error_report.py`](../../agent/src/stepsales_agent/error_report.py) | Sammelt technische Fehler und meldet sie nach dem Gespräch an n8n (#697) |
+| [`transcript.py`](../../agent/src/stepsales_agent/transcript.py) | Schickt das Transkript am Gesprächsende an n8n, nur mit gesetzter Adresse (#483) |
+| [`hormones.py`](../../agent/src/stepsales_agent/hormones.py) | Optionales Hormon-Modul (#360), siehe [08 Hormon-Modul](08-hormone.md) |
 | [`call_quality.py`](../../agent/src/stepsales_agent/call_quality.py) | Kennzahlen zur Gesprächsqualität (#313) aus Session-Bericht und Code-Zustand, siehe [Gesprächsqualität](#gesprächsqualität-313) |
 | [`web_test.py`](../../agent/src/stepsales_agent/web_test.py) | Browser-Test: fiktiver Lead, simulierte Tools, kein n8n, kein SIP |
 
@@ -72,7 +77,7 @@ Ergebnis-Rückfall (`fallback_outcome`, #639), wenn die Agentin kein Ergebnis ge
 2. Zusage im Gespräch schon festgehalten: Zweittermin eingetragen (`second_appointment_booked`), Rückruf bestätigt (`callback_agreed`), Rechnung gesendet (`closed`), Angebot gesendet (`offer_promised`).
 3. Absage oder falsche Person vom Modell gemeldet, Speichern aber gestört (`no_interest`, `no_fit`, `wrong_person`). Eine bewusste Ablehnung durch n8n (`ToolRejected`) zählt nicht dazu (#906).
 4. Person hat aufgelegt: `no_answer`, neuer Versuch nach [ADR-0016](../adr/0016-wiederwahl-bei-nichterreichen.md) (Entscheidung Denis, 2026-12-22). Das gilt auch, wenn sie schon während der Mailbox-Erkennung auflegt. Ausnahme: Die Agentin war dran und blieb stumm, dann `failed`, damit der Fehler-Stopp greift. Die Ausnahme gilt nur ausgehend: Bei Inbound bleibt es `no_answer`, weil `failed` den Lead sperren und einen vereinbarten Rückruf stoppen würde; der Fehler-Stopp zählt eingehende Anrufe nicht. Hat die Inbound-Agentin in mindestens 8 Sekunden ab dem Verbinden (`SILENT_AGENT_AFTER_S`, Annahme; Zuordnung und Start der Session zählen mit) nichts gesagt, beginnt die Zusammenfassung stattdessen mit „Agentin blieb stumm“; daraus macht „Alert“ einen Eintrag im Fehler-Log (#669). Legt der Anrufer schon während der Zuordnung auf, meldet das SDK (livekit-agents 1.8.13) das nicht. Der Agent prüft deshalb nach dem Start der Session, ob der Anrufer noch im Raum ist, und beendet den Job sonst sofort nach denselben Regeln (#675).
-5. Sonst der technische Grund (`failed`, `no_answer`, `voicemail`). Bei gestörter Leitung (SIP 5xx, LiveKit nicht erreichbar) geht zu `failed` das Merkmal `line_failure` mit; n8n plant dann einen neuen Versuch, statt den Lead zu sperren (#909, nicht deployt).
+5. Sonst der technische Grund (`failed`, `no_answer`, `voicemail`). Bei gestörter Leitung (SIP 5xx, LiveKit nicht erreichbar) geht zu `failed` das Merkmal `line_failure` mit; n8n plant dann einen neuen Versuch, statt den Lead zu sperren (#909).
 
 **Eröffnung abgelehnt (#908):** Muss die Agentin zuerst sprechen (eingehend, Schweigen nach dem Abnehmen, Web-Test im Browser), ist `generate_reply()` bei GPT-Live nur eine Bitte. Beginnt das Modell nicht binnen zehn Sekunden, gilt sie als abgelehnt ([LiveKit-Doku](https://docs.livekit.io/agents/models/realtime/gpt-live/), gelesen am 2026-12-29; `livekit-agents` 1.9.7). Der Code (`_open_conversation`) bittet dann genau einmal neu, mit gleichem Wortlaut. Hat die Person inzwischen gesprochen, bittet er nicht neu, sondern wartet noch `ANSWER_WAIT_S` (10 Sekunden) auf eine Antwort des Modells. Solange die Person spricht, läuft diese Frist nicht; sie beginnt nach jeder Äußerung neu. Bleibt die Agentin stumm, endet der Anruf: ausgehend `failed` (zählt für den Fehler-Stopp), eingehend `no_answer`, damit der Lead nicht gesperrt wird. Die Zusammenfassung beginnt mit „Agentin blieb stumm“. Den Abschluss an der Höchstdauer erbittet der Code ebenfalls höchstens zweimal; das Ende setzt dort weiter der Wächter.
 
@@ -138,7 +143,7 @@ Neun Tools der Agentin gehen über den Tools-Webhook an n8n. Dazu kommen die zwe
 
 | Tool | Zweck | Prüfung schon im Agent |
 | --- | --- | --- |
-| `kanaele_empfehlen` | bis zu drei Kanäle aus dem Katalog mit Preis und Begründung; seit #438 liefert n8n je Kanal zusätzlich `leistungen` und `aussagen` (der Agent-Code reicht das Ergebnis unverändert durch; Tool-Beschreibung und Prompt nennen die Schlüssel noch nicht) | `dringlichkeit` nur niedrig, mittel, hoch; `budget` endlich und positiv; `berufsfeld` nur einer von 13 Werten |
+| `kanaele_empfehlen` | bis zu drei Kanäle aus dem Katalog mit Preis und Begründung; seit #438 liefert n8n je Kanal zusätzlich `leistungen` und `aussagen` (der Agent-Code reicht das Ergebnis unverändert durch; der Prompt nennt `aussagen` als einzige Quelle für Herstellerangaben) | `dringlichkeit` nur niedrig, mittel, hoch; `budget` endlich und positiv; `berufsfeld` nur einer von 13 Werten |
 | `kanal_suchen` | bestimmtes Portal oder Produkt im ganzen Katalog suchen; nicht im Angebot → klares Nein mit Alternative (ADR-0038) | `suchbegriff` 2 bis 80 Zeichen |
 | `qualify_lead` | Qualifizierung speichern (nur genannte Felder) | – |
 | `create_offer` | Angebot für ein bis drei Kanäle, keine Pakete (#440; n8n lehnt `package_id` ab) | ein bis drei verschiedene `kanal_ids`; Rabatt endlich, nicht negativ und höchstens der Wert aus dem JSON (#460); bei Rabatt Begründung Pflicht |

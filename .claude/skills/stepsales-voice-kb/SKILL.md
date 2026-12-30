@@ -1,6 +1,6 @@
 ---
 name: stepsales-voice-kb
-description: Regeln für den StepSales-Voice-Agenten (LiveKit, Outbound-Vertrieb von Stellenanzeigen-Kanälen). Verwenden, wenn Prompt, Tools, Angebotslogik oder Simulationen des Agenten in agent/ geändert werden, insbesondere beim Umbau von Paketen auf den Kanal-Katalog (Issue #136).
+description: Regeln für den StepSales-Voice-Agenten (LiveKit, Outbound-Vertrieb von Stellenanzeigen-Kanälen). Verwenden, wenn Prompt, Tools, Angebotslogik oder Simulationen des Agenten in agent/ geändert werden.
 ---
 
 # StepSales Voice-Agent: Wissensbasis
@@ -10,24 +10,25 @@ Quellen: Transkripte ausgewählter Videos des LiveKit-YouTube-Kanals (Stand 2026
 ## 1. Grundsatz: Katalog nicht in den Prompt
 
 - Der Kanal-Katalog (Airtable `Kanäle`, tblRCiOn7gjjChedo) wird **nicht** in den System-Prompt kopiert. Der Agent holt ihn per Tool, wenn er ihn braucht. Kontext klein halten = schneller und weniger erfundene Fakten [Doku: building-livekit-agents, „keep context small“].
-- Preise, Laufzeiten und Inhalte nennt der Agent **nur** aus dem Tool-Ergebnis. Fehlt etwas, sagt er das und bietet eine Nachricht per Mail an. Nie raten [V2: Agent behauptete Fähigkeiten, die er nicht hatte; erst die Simulation hat es gezeigt].
+- Preise, Laufzeiten und Inhalte nennt der Agent **nur** aus dem Tool-Ergebnis. Fehlt etwas, sagt er das und nennt genau einen möglichen nächsten Schritt: Unterlagen per Mail oder einen Rückruftermin; nichts versprechen, was kein Tool kann (`AGENTS.md` §5, #597, #598). Nie raten [V2: Agent behauptete Fähigkeiten, die er nicht hatte; erst die Simulation hat es gezeigt].
 - Einkaufspreise und Aufschlag verlassen nie den Server. Das Tool liefert nur den Verkaufspreis. Der Agent rechnet nichts selbst (wie heute beim Rabatt) [Code besitzt Zustand und Geld, Modell nur Bedeutung: building-livekit-agents].
 
-## 2. Tool `kanaele_empfehlen` (geplant, #136 Schritt 4)
+## 2. Tools `kanaele_empfehlen` und `kanal_suchen` (gebaut, #136)
 
-Eingabe: `branche`, `region`, `budget` (optional), `dringlichkeit` (niedrig/mittel/hoch). Ausgabe: höchstens 3 aktive Kanäle mit `kanal_id`, `name`, `laufzeit_tage`, `preis_netto`, `pitch`, `warum` (ein Satz aus „Empfehlen wenn“).
+`kanaele_empfehlen`, Eingabe: `branche`, `region`, `dringlichkeit` (niedrig/mittel/hoch), optional `budget` (Euro netto) und `berufsfeld`. Ausgabe: höchstens 3 aktive Kanäle, unter anderem mit `kanal_id`, `name`, `laufzeit_tage`, `preis_netto`, `max_rabatt_prozent`, `pitch`, `leistungen`, `aussagen`, `warum`, `aktion`. `kanal_suchen` prüft ein Portal, das der Kunde selbst nennt (`suchbegriff`), und liefert `gefunden`, `treffer` und `alternative`. Alle Felder: `docs/contracts/tools-webhook.md`.
 
 - **Höchstens 3 Optionen am Telefon.** Mehr kann ein Mensch akustisch nicht vergleichen. Erst die beste Option mit einem Satz Begründung, die anderen nur auf Nachfrage [V3: am Telefon kurz und gesprochen formulieren].
 - Erst qualifizieren (Branche, Region, Budget, Dringlichkeit), dann das Tool aufrufen. Nicht vorher Kanäle aufzählen.
-- Fragt der Kunde nach einem Portal, das nicht im Ergebnis ist: „Das schaue ich nach und schicke es Ihnen schriftlich“ → `send_followup`. Nicht behaupten, dass es das gibt oder nicht gibt.
+- Fragt der Kunde nach einem Portal, das nicht im Ergebnis ist: `kanal_suchen` aufrufen. Ist es buchbar, anbieten; sonst das offen sagen und die Alternative aus dem Ergebnis nennen. Ohne Tool-Ergebnis nicht behaupten, dass es das gibt oder nicht gibt.
 - „Ich will nur StepStone“: respektieren, StepStone anbieten, höchstens **eine** Ergänzung vorschlagen (meist Kleinanzeigen + Google for Jobs als günstige Basis).
-- Angebot: `create_offer` mit einer Liste von `kanal_id` statt einer `package_id`. Rabatt weiter nur serverseitig geprüft.
+- Angebot: `create_offer` mit `kanal_ids` (1 bis 3), ohne `package_id`. Den Rabatt prüfen Agent und n8n: Es gilt der kleinere Wert aus `Aktionen.Prozent` und `Kanäle.Max Rabatt %`, nie unter Einkauf (#460).
+- Versand: erst `confirm_email`, dann `send_followup` (`offer`, `recap`, `material`; `material` braucht 1 bis 3 `kanal_ids`, #627). Vor `send_payment_link` steht `save_billing_address` (ADR-0025).
 
 ## 3. Langsame Tools: keine Stille
 
 - n8n-Aufrufe (Katalog, Angebot, Stripe) können mehrere Sekunden dauern. Stille am Telefon wirkt wie ein abgebrochener Anruf; Kunden legen auf [V3].
-- Bei Tools, die länger als ca. 2 s brauchen können: sofort kurz ansagen („Moment, ich schaue kurz, was für Sie passt“) und Zwischenstände melden. In LiveKit Agents über asynchrone Function Tools (`ctx.update(...)` im Tool) bzw. Filler [V3]. API vor Umsetzung in der Doku prüfen.
-- Doppelte Aufrufe verhindern: Angebot und Zahlungslink dürfen nicht zweimal entstehen. Für schreibende Tools Duplikate ablehnen (`on_duplicate`-Modus „reject“) und schreibende Schritte nicht abbrechbar machen; lesende (Katalog) dürfen abbrechbar sein [V3].
+- Bei Tools, die länger als ca. 2 s brauchen können: sofort kurz ansagen („Moment, ich schaue kurz, was für Sie passt“) und Zwischenstände melden. LiveKit Agents bietet dafür asynchrone Function Tools (`ctx.update(...)` im Tool) bzw. Filler [V3]. Im Agenten ist das nicht eingebaut (Stand 2026-12-30); die Ansage steht nur im Prompt. API vor Umsetzung in der Doku prüfen.
+- Doppelte Aufrufe verhindern: Angebot und Zahlungslink dürfen nicht zweimal entstehen. Empfehlung aus dem Video, im Agenten nicht eingebaut: für schreibende Tools Duplikate ablehnen (`on_duplicate`-Modus „reject“) und schreibende Schritte nicht abbrechbar machen; lesende (Katalog) dürfen abbrechbar sein [V3].
 
 ## 4. Sprechen statt Vorlesen
 
@@ -42,28 +43,28 @@ Eingabe: `branche`, `region`, `budget` (optional), `dringlichkeit` (niedrig/mitt
 
 ## 5. Ablauf eines Outbound-Anrufs
 
-1. **Anrufbeantworter erkennen**, bevor der Agent pitcht. Bei Mailbox: auflegen, Ergebnis „nicht erreicht“, Wiederholung nach Retry-Regeln (#73 Punkt 5). Bei Telefonzentrale/IVR: nach der zuständigen Person fragen bzw. Menü navigieren. LiveKit bietet dafür Answering Machine Detection (AMD) [V7].
-2. **Hinweis KI und Protokollierung** am Anfang, klar und kurz; Ablehnung respektieren und dann ohne Aufzeichnung weiter (Session `record=False`) [V6; rechtlich #73 Punkt 7 / #4].
-3. **Qualifizieren** als feste Abfolge (Ansprechpartner, Stelle, Region, Budget, Dringlichkeit). Dafür eignen sich `AgentTask`/`TaskGroup`: jede Frage ein Schritt mit typisiertem Ergebnis, Korrektur früherer Antworten möglich [V8, V6]. Ergebnis landet über `qualify_lead` in Airtable.
+1. **Anrufbeantworter erkennen**, bevor der Agent pitcht. Gebaut mit der Answering Machine Detection (AMD) von LiveKit in `agent/src/stepsales_agent/main.py` [V7]: Bei Mailbox, Sprachmenü (IVR) oder Anruf-Vorprüfung legt der Agent ohne Nachricht auf (#495); wiederholt wird nach den Retry-Regeln (ADR-0016). Er navigiert kein Menü.
+2. **Hinweis KI und Protokollierung** am Anfang, klar und kurz; Ablehnung respektieren [V6]. Die Aufzeichnung der Sitzung schaltet `STEPSALES_RECORD` je Deployment (ADR-0037); mitten im Gespräch lässt sie sich im heutigen Code nicht abschalten.
+3. **Qualifizieren** als feste Abfolge (Ansprechpartner, Stelle, Region, Budget, Dringlichkeit). Heute führt der Prompt durch die Fragen. `AgentTask`/`TaskGroup` (jede Frage ein Schritt mit typisiertem Ergebnis [V8, V6]) sind nicht eingebaut. Ergebnis landet über `qualify_lead` in Airtable.
 4. **Empfehlung** über `kanaele_empfehlen` (Abschnitt 2).
-5. **Abschluss**: Angebot per Mail, Zahlungslink, oder Zweittermin.
-6. **Übergabe an Menschen**, wenn der Kunde es verlangt oder der Agent nicht weiterkommt: ansagen, nicht unterbrechbar, Lead auf „Rückruf Mensch“ + Telegram (#73 Punkt 1). Live-Weiterleitung per SIP erst später [V6].
+5. **Abschluss**: Angebot per Mail, Zahlungslink, oder Zweittermin. Einen Rückruf erst mit `confirm_callback` bestätigen lassen, dann `log_call_outcome` mit `callback_agreed` (#592).
+6. **Wunsch nach einem Menschen**: Der Agent sagt den festen Satz `HUMAN_PROMISE` aus `human_guard.py` und speichert `log_call_outcome` mit `human_requested=true`. Live weitergeleitet wird nicht (#637).
 
 ## 6. Leitplanken
 
-- Komplexe Regeln (Recht, Beschwerden, DNC-Wunsch, Beleidigung) nicht alle in den Haupt-Prompt. Muster „Observer“: ein zweites Modell liest das Transkript im Hintergrund mit und spielt bei Verstoß einen Hinweis in den Kontext des Agenten ein, ohne die Antwort zu blockieren [V9]. Für StepSales zuerst: DNC-Wunsch („rufen Sie nie wieder an“) erkennen → `log_call_outcome` mit DNC.
+- Komplexe Regeln (Recht, Beschwerden, DNC-Wunsch, Beleidigung) nicht alle in den Haupt-Prompt. Muster „Observer“: ein zweites Modell liest das Transkript im Hintergrund mit und spielt bei Verstoß einen Hinweis in den Kontext des Agenten ein, ohne die Antwort zu blockieren [V9]. Bei StepSales prüft heute Code statt eines zweiten Modells: `dnc_guard.py` und `dnc_marker.py` sichern den Wunsch „nicht mehr anrufen“ (`dnc_requested`), `human_guard.py` den Wunsch nach einem Menschen.
 - Ausgabe-Wächter vor dem Sprechen nur, wenn das Modell die Antwort vorher als Text erzeugt (Kaskade) [V1].
 
 ## 7. Testen
 
-- **Simulationen** mit `lk agent simulate`: simulierter Kunde + echter Agent + Bewerter. Text-Modus bei jedem PR (schnell, günstig), Audio-Modus vor Releases (echte Latenz, Unterbrechungen, Stille) [V2].
-- Im Audio-Modus muss der Agent zuerst sprechen (Outbound: er tut das ohnehin) [V2].
+- **Simulationen** mit `lk agent simulate`: simulierter Kunde + echter Agent + Bewerter. Text-Modus schnell und günstig, Audio-Modus für echte Latenz, Unterbrechungen und Stille [V2]. Bei jedem PR läuft nur `uv run pytest`. Die Szenarien in `agent/simulations/` laufen im Audio-Modus gegen ein Web-Test-Deployment, kosten Geld und brauchen ein „bestätige“ (`docs/runbooks/deploy.md`, „Sprach-Simulation“).
+- Im Audio-Modus muss der Agent zuerst sprechen [V2]. Im Web-Test und bei Inbound tut er das; am Telefon wartet der Outbound-Agent auf die Begrüßung (#495).
 - Audio mit Störungen testen (Hintergrundlärm, Paketverlust): Anrufer sitzen in der Werkstatt oder im Auto [V2].
 - Jede Persona braucht Ziel und klares Ende, sonst läuft das Gespräch endlos [V2].
 - Schreibende Tools (Airtable, Stripe, Mail) in Simulationen mocken [V2].
 - Simulationen ersetzen keine Unit-Tests (pytest prüft Tool-Aufrufe Zug für Zug) [V2].
 
-Pflicht-Szenarien für den Katalog (#136 Schritt 6): kleines Budget (< 300 €), „nur StepStone“, regionale Stelle mit einem Standort, dringende Besetzung, Vertriebsstelle, Kunde fragt nach einem Portal, das nicht im Katalog ist, Rabattwunsch über dem Maximum, Mailbox, Wunsch nach Menschen, DNC-Wunsch.
+Welche Szenarien gelten und wann sie laufen, steht in `docs/testing/SCENARIOS.md` und `docs/testing/CHANGE-RULES.md`. Für den Katalog immer dabei: kleines Budget (< 300 €), „nur StepStone“, regionale Stelle mit einem Standort, dringende Besetzung, Vertriebsstelle, Kunde fragt nach einem Portal, das nicht im Katalog ist, Rabattwunsch über dem Maximum, Mailbox, Wunsch nach Menschen, DNC-Wunsch.
 
 ## Quellen
 

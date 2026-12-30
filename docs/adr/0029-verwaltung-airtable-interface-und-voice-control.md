@@ -2,6 +2,7 @@
 
 - **Status:** Akzeptiert für die Punkte unter „Entschieden“ (Denis, Chat 2026-12-09; Punkte 4 bis 7 vom 2026-12-10). Die Technik unter „Vorschlag“ ist nicht entschieden. Ergänzt ADR-0019.
 - **Datum:** 2026-12-09
+- **Ergänzt durch:** [ADR-0041](0041-durable-object-sperre-fuer-texte.md), [ADR-0042](0042-durable-object-sperre-fuer-preise.md), [ADR-0044](0044-durable-object-sperre-fuer-n8n-workflows.md) (Sperren), [ADR-0043](0043-mcp-zugang-fuer-agenten.md) (MCP-Zugang), [ADR-0046](0046-fragen-an-die-auswertung.md) (Auswertung, vorgeschlagen)
 - **Issue:** #207 (Epic), #208 (dieses ADR), Umsetzung in #217, #220 bis #223, #233; Handbuch für Nutzer in #237; Freigabe von Leads in Prüfung: #289 (Ergänzung), #288 (Umsetzung)
 
 ## Kontext

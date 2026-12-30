@@ -3,6 +3,7 @@
 - **Status:** Vorgeschlagen (Owner-Entscheidungen F1–F3, Firmengröße und Ausschlüsse vom 2026-11-26 eingearbeitet; Suchbegriffe freigegeben 2026-11-27; erste Welle der Erweiterung freigegeben 2026-12-09, #204; Berufsliste geändert 2026-12-15, #204)
 - **Datum:** 2026-11-26
 - **Issue:** #36
+- **Ergänzt durch:** [ADR-0030](0030-theirstack-als-lieferant.md) (TheirStack als Lieferant), [ADR-0031](0031-suchbegriffe-vorschlaege-mit-freigabe.md) (Suchbegriffe)
 
 ## Kontext
 

@@ -105,6 +105,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 - #696 (2026-12-22, nur Quelltext, nicht deployt; Auftrag Denis, Sprachchat, 20:36 Uhr): Wächter im Dashboard-Worker (`dashboard/src/watch.ts`), alle 5 Minuten. Meldet Ausfälle von n8n, LiveKit, Stripe, Apify und „Alert“ direkt an Telegram, abgestürzte Workflows ins Fehler-Log. Neu: Zeitplan, KV-Speicher `WATCH_STATE`, Secrets `TELEGRAM_BOT_TOKEN` und `TELEGRAM_CHAT_ID`. Nebenbei: `dispatcher-compare.test.ts` kennt die zwei Abfragen aus #687; seit `5b70810` schlugen auf `main` 34 Dashboard-Tests fehl.
 
 ### Changed
+- (2026-12-30, nur Doku und Vorlagen) Alle Unterlagen am Code geprüft und nachgezogen (Auftrag Denis): `AGENTS.md`, README, Skills und Plugin (0.2.7), `docs/agent-pack` 00–07 (Kanäle statt Pakete, Stripe-Rechnung, Rabattregel #460), ADR-Verweise, Runbooks, Verträge, Technik-Doku, Tests, Lead-Doku und Handbuch in drei Sprachen. LiveKit-Vorlagen um `destination_country` (Pflicht laut SIP-API) und `max_call_duration` (2070 s, #911) ergänzt; am laufenden Outbound-Trunk ist seit dem 2026-12-30 das Zielland `DE` gesetzt (Freigabe Denis), der Inbound-Trunk ist unverändert.
 - test(handbuch): Codeblock endet nur an einer Zeile ohne weiteren Text (#180) (#1026)
 - docs(runbook): Fehlerfall Entwurfs-PR beim Ingenieur-Agenten erklären (#1022) (#1024)
 - docs(adr): Fehler-Meldung für Zahlung statt Fehler-Stopp beschließen (#1023) (#1025)

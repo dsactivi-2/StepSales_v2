@@ -61,7 +61,7 @@ Alle Seiten, die Daten und die Aktionen. Quelle: [`dashboard/README.md`](../../d
 
 **Auf jeder Seite:** „Anrufe stoppen“, Datenstand, angemeldete Person, Filter Alle/Echtdaten/Testdaten, Aktualisieren, Sprache (Deutsch, Englisch, Bosnisch), hell/dunkel, Hinweis „Testbetrieb“.
 
-**In Arbeit, Platz einplanen, nichts erfinden:** eigener Login (#830), Fragen an die Zahlen (#841), n8n-Workflows schalten (#842), Zurücksetzen auf eine ältere Version (#843), Diagnose durch einen Agenten (#844). Lies den aktuellen Code dazu.
+**In Arbeit, Platz einplanen, nichts erfinden:** eigener Login (#830), Fragen an die Zahlen (#841), n8n-Workflows schalten (#842), Zurücksetzen auf eine ältere Version (#843), Diagnose durch einen Agenten (#844). Lies den aktuellen Code dazu. Nachtrag 2026-12-30: Der Dashboard-Teil aller fünf ist deployt, aber noch nicht eingerichtet oder freigegeben.
 
 ### Woher die Daten kommen
 

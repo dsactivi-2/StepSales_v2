@@ -2,7 +2,7 @@
 
 - **Stand:** 2026-12-10. Nachzug am 2026-12-14 auf `main` `450a081`: siehe [README](README.md), „Seit Commit `cb51c8f` auf `main` dazugekommen“. Berichtigungen aus der Gegenprobe am 2026-12-15 auf `main` `24751b8` (#236).
 - **Quelle:** Quelltext auf `main`, Commit `cb51c8f`: [`agent/src/stepsales_agent/`](../../agent/src/stepsales_agent/), [`n8n/workflows/src/`](../../n8n/workflows/src/), [`dashboard/src/`](../../dashboard/src/), [`docs/adr/`](../adr/README.md), [`docs/contracts/`](../contracts/).
-- **Nicht geprüft:** Was in n8n, Airtable und LiveKit tatsächlich läuft. Siehe [`n8n/workflows/README.md`](../../n8n/workflows/README.md) („Stand in n8n“) und die Tickets #281 und #283.
+- **Nicht geprüft:** Was in n8n, Airtable und LiveKit tatsächlich läuft. Siehe [`n8n/workflows/README.md`](../../n8n/workflows/README.md) („Stand in n8n“) und der [Live-Status](https://github.com/dsactivi-2/StepSales_v2/issues/806).
 
 [Zurück zum Inhalt](README.md)
 
@@ -21,11 +21,11 @@ Der Agent führt nur das Gespräch. Alles andere liegt außerhalb: Wen er anruft
 | **Airtable** (Base „StepSales“) | Datenspeicher für alles: Leads, Anrufe, Angebote, Zahlungen, Kampagnen, Einstellungen | [`airtable/`](../../airtable/) | [ADR-0004](../adr/0004-airtable-und-n8n-als-system-of-record.md) |
 | **Stripe** | Rechnung mit Zahlungsziel und Bezahlseite. Meldet die Zahlung per Webhook | [`n8n/workflows/src/zahlung.ts`](../../n8n/workflows/src/zahlung.ts) | [ADR-0006](../adr/0006-zahlungsstatus-nur-per-stripe-webhook.md), [ADR-0018](../adr/0018-rechnung-zahlung-und-onboarding.md), [ADR-0024](../adr/0024-rechnungsversand-durch-stripe.md) |
 | **Lead-Lieferanten** | Liefern Stellenanzeigen: TheirStack und Apify. [ADR-0030](../adr/0030-theirstack-als-lieferant.md) sagt: TheirStack wird Lieferant **neben** Apify. Ein Kommentar in Issue #217 vom 2026-12-10 (Entscheidung von Adel) sagt: Apify wird nicht mehr genutzt und bleibt nur als Reserve; alle Lead-Quellen laufen über TheirStack. Der ADR ist auf diesen Stand noch nicht nachgezogen; in einer Datei im Repo steht die Entscheidung nicht. Die Apify-Workflows stehen weiter im Repo | [`n8n/workflows/src/lib/`](../../n8n/workflows/src/lib/), [`n8n/workflows/config/`](../../n8n/workflows/config/) | [ADR-0030](../adr/0030-theirstack-als-lieferant.md), [ADR-0015](../adr/0015-lead-intelligence-architektur.md), [ADR-0014](../adr/0014-lead-pilot-quellen-und-berufsfilter.md) |
-| **Dashboard** „Kommandozentrale“ (`vc.activi.io`, auch „Voice Control“) | Sicht auf den Betrieb. Cloudflare Worker hinter Cloudflare Access. Liest Airtable und den Live-Zustand von LiveKit, n8n, Apify und Stripe. Schreibt nur über die Schalter der Karte „Steuerung“ (`POST /api/control`, eigener Schreib-Token): `Config`, `Kampagnen.Status`, `Lead-Regeln.Scraping aktiv` und das Protokoll im `Fehler-Log` ([06 Kampagnen](06-kampagnen.md)) | [`dashboard/`](../../dashboard/) | [ADR-0019](../adr/0019-monitoring-dashboard-und-alerts.md), [ADR-0029](../adr/0029-verwaltung-airtable-interface-und-voice-control.md) |
-| **Telefonie** | LiveKit SIP-Trunk, dann FusionPBX, dann sipgate, dann das Ziel | – (Einrichtung: Issue #18) | [ADR-0007](../adr/0007-telefonie-ueber-fusionpbx-und-sipgate.md) |
+| **Dashboard** „Kommandozentrale“ (`vc.activi.io`, auch „Voice Control“) | Sicht auf den Betrieb. Cloudflare Worker hinter Cloudflare Access. Liest Airtable und den Live-Zustand von LiveKit, n8n, Apify und Stripe. Schreibt nach Airtable nur nach Bestätigung und mit eigenem Schreib-Token: Schalter der Karte „Steuerung“, dazu seit Ende Dezember 2026 weitere Seiten (Leads, Kampagnen, Termine, Texte, Preise). Jede Änderung steht im `Fehler-Log`. Was genau: [`dashboard/README.md`](../../dashboard/README.md) | [`dashboard/`](../../dashboard/) | [ADR-0019](../adr/0019-monitoring-dashboard-und-alerts.md), [ADR-0029](../adr/0029-verwaltung-airtable-interface-und-voice-control.md) |
+| **Telefonie** | LiveKit SIP-Trunk, dann FusionPBX, dann sipgate, dann das Ziel | – (Einrichtung: [`sip.md`](../runbooks/sip.md), offene Schritte in #180) | [ADR-0007](../adr/0007-telefonie-ueber-fusionpbx-und-sipgate.md) |
 | **Gmail, Google Calendar, Telegram** | Mails an Kunden und Alarme (Gmail), Zweittermine (Calendar), Alerts und Tagesbericht (Telegram) | Nodes in den Workflows | [ADR-0010](../adr/0010-mail-und-kalender-konfigurierbar.md), [ADR-0019](../adr/0019-monitoring-dashboard-und-alerts.md) |
 | **Langfuse** | Tracing der Gespräche über OpenTelemetry, mit Transkripten. Optional: läuft nur, wenn die drei Langfuse-Variablen gesetzt sind | [`telemetry.py`](../../agent/src/stepsales_agent/telemetry.py) | [ADR-0008](../adr/0008-langfuse-tracing-mit-transkripten.md) |
-| **Sprachmodell** | GPT-Live über LiveKit Inference oder direkt über OpenAI mit eigenem Schlüssel | [`models.py`](../../agent/src/stepsales_agent/models.py) | [ADR-0013](../adr/0013-gptlive-direkt-ueber-openai.md) |
+| **Sprachmodell** | GPT-Live direkt über OpenAI mit eigenem Schlüssel (Standard seit #549); Rückfall über LiveKit Inference | [`models.py`](../../agent/src/stepsales_agent/models.py) | [ADR-0036](../adr/0036-gpt-live-1-1-direkt-ueber-openai.md), [ADR-0039](../adr/0039-gpt-live-1-2-und-gpt-6-luna.md) |
 
 ## Bild: wer wen aufruft
 
@@ -95,7 +95,7 @@ flowchart LR
 Wichtig am Bild:
 
 - Der Agent hat **keinen** Zugriff auf Airtable. Er spricht nur mit n8n (zwei Webhooks) und mit LiveKit.
-- In Airtable schreiben n8n und, nur über die Schalter der Karte „Steuerung“ und die Knöpfe der Karte „Leads in Prüfung“ (#288), das Dashboard (`Config`, `Kampagnen.Status`, `Lead-Regeln.Scraping aktiv`, Prüfung am Lead, Protokoll im `Fehler-Log`). Das Dashboard hat dafür zwei eigene Tokens: einen mit Leserecht und einen Schreib-Token (`AIRTABLE_WRITE_TOKEN`); ohne den Schreib-Token antwortet `/api/control` mit 503.
+- In Airtable schreiben n8n und, nur nach Bestätigung durch einen angemeldeten Menschen, das Dashboard (Schalter, Prüfung am Lead und die bearbeitbaren Seiten, siehe [`dashboard/README.md`](../../dashboard/README.md); Protokoll im `Fehler-Log`). Das Dashboard hat dafür zwei eigene Tokens: einen mit Leserecht und einen Schreib-Token (`AIRTABLE_WRITE_TOKEN`); ohne den Schreib-Token antwortet `/api/control` mit 503.
 - Stripe wird nur vom Workflow „Zahlung“ angesprochen.
 
 ## Die Aufrufe im Einzelnen
@@ -113,7 +113,7 @@ Wichtig am Bild:
 | Kunde | n8n „Nach Zahlung“ | Formular `/form/stepsales-angaben?token=…` | Angaben für die Veröffentlichung | [03 Workflows](03-workflows.md#nach-zahlung) |
 | Kunde über den Worker der Website | n8n „Angaben-Formular“ (#180, nur Quelltext, aus) | `POST /webhook/stepsales-angaben-eingang` mit eigenem Secret | Angaben für die Veröffentlichung, eigenes Formular | [`angaben-formular.md`](../runbooks/angaben-formular.md) |
 | n8n Lead-Workflows | TheirStack, Apify | HTTP bzw. Apify-Node | Stellenanzeigen abrufen | [03 Workflows](03-workflows.md#lead-beschaffung) |
-| Dashboard | Airtable, LiveKit, n8n, Apify, Stripe | HTTP, lesend; schreibend nur nach Airtable über `POST /api/control` | Zahlen und Live-Zustand anzeigen, Schalter der Karte „Steuerung“ | [`dashboard/README.md`](../../dashboard/README.md), [`dashboard.md`](../runbooks/dashboard.md) |
+| Dashboard | Airtable, LiveKit, n8n, Apify, Stripe | HTTP, lesend; schreibend nur nach Bestätigung | Zahlen und Live-Zustand anzeigen, Schalter und bearbeitbare Seiten | [`dashboard/README.md`](../../dashboard/README.md), [`dashboard.md`](../runbooks/dashboard.md) |
 
 ## Ablauf: ausgehender Anruf
 

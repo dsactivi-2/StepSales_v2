@@ -2,9 +2,9 @@
 
 ## Commercial Model
 
-- product is sold in fixed packages
-- list price is the default
-- max discount authority: 10%
+- product is sold as job board channels from the Airtable catalog (`Kanäle`), one to three per offer; the fixed packages were removed (#136, #440)
+- the channel price (`Verkaufspreis netto`) is the default (#460)
+- max discount authority: the lower of `Aktionen.Prozent` (campaign) and `Kanäle.Max Rabatt %`, never below purchase price; if one is missing, no discount (#460). n8n checks it, not the agent
 - discount should only be used when it is likely to unlock a close
 - no arbitrary discounting
 
@@ -36,7 +36,7 @@ Fallback:
 
 - do not pressure obviously uninterested contacts
 - do not fabricate job inventory or performance claims
-- do not lead with discount
+- do not lead with discount; only exception: the campaign's `Rabatt-Modus` is `aktion_darf_genannt_werden` and a promotion is valid (#229, `AGENTS.md` §5)
 - do not ask multiple stacked questions at once
 - do not leave a conversation without a clear next step
 
@@ -59,9 +59,10 @@ Recommended framing:
 
 Supported payment logic should include:
 
-- direct debit
 - credit card
 - bank transfer
+
+Direct debit (SEPA) stays disabled ([ADR-0018](../adr/0018-rechnung-zahlung-und-onboarding.md), addendum 2026-12-05).
 
 After payment:
 - immediate request for the data needed to publish the job ad(s)

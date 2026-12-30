@@ -29,7 +29,7 @@ Härter, falls Airtable nicht erreichbar ist: in n8n den Dispatcher deaktivieren
 
 Erst wenn die Ursache behoben ist:
 
-1. Betroffene Leads prüfen; nur korrekte wieder auf **Wählbar** = an, **Fehlernotiz** leeren. Leads nach einer Leitungsstörung bleiben wählbar und haben schon einen neuen Versuch (#909, nur Quelltext).
+1. Betroffene Leads prüfen; nur korrekte wieder auf **Wählbar** = an, **Fehlernotiz** leeren. Leads nach einer Leitungsstörung bleiben wählbar und haben schon einen neuen Versuch (#909, in n8n und im Agent seit 2026-12-29).
 2. **Beschreibung** auf „Kill-Switch (true/false)“ zurücksetzen, dann `Config.dial_enabled` → `true`: in Airtable oder in Voice Control mit „Einschalten“ (seit #510). Voice Control nimmt das Einschalten zurück, wenn gleichzeitig ausgeschaltet wird.
 3. Beim nächsten Lauf in n8n prüfen: Execution grün, im Gate Ausgabe vorhanden, ein Anruf angelegt (Tabelle **Anrufe**).
 
@@ -42,7 +42,7 @@ Erst wenn die Ursache behoben ist:
 
 | Ereignis | Wirkung |
 | --- | --- |
-| Fehler in Dispatcher, Ergebnisabgleich oder Agent-Tools | Fehler-Stopp: `dial_enabled = false` + Alarm-Mail (sobald als Error-Workflow verknüpft). Einen kurzen Airtable-Fehler fangen Dispatcher, Agent-Tools und Ergebnisabgleich seit #890 im Quelltext mit bis zu drei Versuchen je Node ab; ausgenommen sind „Create call record“, „Dispatch agent“, „Offer: create record“ und „Mark calls failed“ |
+| Fehler in Dispatcher, Ergebnisabgleich oder Agent-Tools | Fehler-Stopp: `dial_enabled = false` + Alarm-Mail (sobald als Error-Workflow verknüpft). Einen kurzen Airtable-Fehler fangen Dispatcher, Agent-Tools und Ergebnisabgleich seit #890 (in n8n seit 2026-12-29) mit bis zu drei Versuchen je Node ab; ausgenommen sind „Create call record“, „Dispatch agent“, „Offer: create record“ und „Mark calls failed“ |
 | Fehler in „Zahlung“ (Rechnung, Zahlungseingang) | **Kein Stopp**, nur Alarm der Stufe `critical` (Entscheidung Denis, 2026-12-29, #895). Gilt erst, wenn in n8n „Fehler-Meldung“ als Error-Workflow von „Zahlung“ eingetragen ist; bis dahin voraussichtlich Fehler-Stopp ([Vertrag](../contracts/zahlung.md)) |
 | Dispatch an LiveKit fehlgeschlagen | Lead gesperrt + Fehler-Stopp |
 | Drei abgeschlossene Anrufe in Folge mit `Ergebnis = failed` in den letzten 30 Minuten (z. B. Trunk-Störung, falsches Secret, Agent nimmt nur Testanrufe an; Reihenfolge nach Anrufende) | „Select calls“ bricht ab, auch wenn alle Leitungen belegt sind → Fehler-Stopp (#520). Ursache in den LiveKit-Agent-Logs und in **Anrufe** → Zusammenfassung prüfen. Erst **10 Minuten nach dem letzten Fehlschlag** wieder einschalten; früher stoppt die alte Folge sofort erneut. Schlägt danach der nächste Anruf fehl und liegen zwei weitere Fehlschläge in den letzten 30 Minuten, stoppt es wieder |
@@ -74,6 +74,6 @@ Nicht gemeldet wird außerhalb der Anrufzeit, am Wochenende, an Sperrtagen und b
 
 ## Eskalation
 
-Owner (Denis). Bei Verdacht auf Datenpanne (falsche Person angerufen, Daten an Dritte): zusätzlich `SECURITY.md` und später `incident.md` (Stufe 4).
+Owner (Denis). Bei Verdacht auf Datenpanne (falsche Person angerufen, Daten an Dritte): zusätzlich `SECURITY.md` und [`incident.md`](incident.md).
 
 Nur eine Kampagne stoppen, oder ein falscher Leitfaden oder Rabatt ist live: [`kampagnen-betrieb.md`](kampagnen-betrieb.md), Abschnitt 4. Laut Quelltext stoppt der Kill-Switch weder Follow-up-Mails noch den Rabatt einer Aktion in einem laufenden Gespräch.

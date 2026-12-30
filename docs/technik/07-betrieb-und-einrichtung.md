@@ -2,7 +2,7 @@
 
 - **Stand:** 2026-12-10. Nachzug am 2026-12-14 auf `main` `450a081`: siehe [README](README.md), „Seit Commit `cb51c8f` auf `main` dazugekommen“. Berichtigungen aus der Gegenprobe am 2026-12-15 auf `main` `24751b8` (#236).
 - **Quelle:** [`docs/runbooks/`](../runbooks/README.md), [`n8n/workflows/README.md`](../../n8n/workflows/README.md) (Abschnitte „Credentials“, „Neue Config-Schlüssel“, „Aktivierung“), [`n8n/workflows/CHRONIK.md`](../../n8n/workflows/CHRONIK.md) („Prüfungen vor der Aktivierung“), [`dashboard/README.md`](../../dashboard/README.md), [`SECURITY.md`](../../SECURITY.md), [`.env.example`](../../.env.example), [`AGENTS.md`](../../AGENTS.md) auf `main`, Commit `cb51c8f`.
-- **Nicht geprüft:** Der Zustand der Live-Systeme. Diese Seite sagt, **was** einzurichten ist und in welcher Reihenfolge, nicht, was schon eingerichtet ist. Den Stand führen [`n8n/workflows/README.md`](../../n8n/workflows/README.md) („Stand in n8n“), [`docs/runbooks/deploy.md`](../runbooks/deploy.md) und die Tickets #281 und #283. Die Einrichtung von Grund auf wurde nicht als Ganzes ausgeführt; sie ist aus den genannten Dateien zusammengetragen.
+- **Nicht geprüft:** Der Zustand der Live-Systeme. Diese Seite sagt, **was** einzurichten ist und in welcher Reihenfolge, nicht, was schon eingerichtet ist. Den Stand führen [`n8n/workflows/README.md`](../../n8n/workflows/README.md) („Stand in n8n“), [`docs/runbooks/deploy.md`](../runbooks/deploy.md) und der [Live-Status](https://github.com/dsactivi-2/StepSales_v2/issues/806). Die Einrichtung von Grund auf wurde nicht als Ganzes ausgeführt; sie ist aus den genannten Dateien zusammengetragen.
 
 [Zurück zum Inhalt](README.md)
 
@@ -27,6 +27,11 @@
 | Kosten je Anruf und je Lead, Monatsbudget je Anbieter; Quelle jeder Zahl | [`kosten-und-budget.md`](../runbooks/kosten-und-budget.md) (seit #233; Preise und Budgets offen) |
 | Zugänge tauschen: Reihenfolge, Stelle zum Eintragen, Kontrolle | [`rotation.md`](../runbooks/rotation.md) (seit #232; laut Liste der Runbooks nicht ausgeführt) |
 | Hormon-Modul lokal im Web-Test mit und ohne Modul vergleichen | [`hormon-lokal-testen.md`](../runbooks/hormon-lokal-testen.md) (seit #360) |
+| Telefonie: SIP-Trunks, Grenzen, Kontrolle | [`sip.md`](../runbooks/sip.md) |
+| Transkripte nach R2 ablegen und einrichten | [`transkripte.md`](../runbooks/transkripte.md) (seit #483) |
+| Eigenes Formular nach dem Kauf | [`angaben-formular.md`](../runbooks/angaben-formular.md) (seit #180) |
+| Abläufe im Pilot | [`pilot-ablaeufe.md`](../runbooks/pilot-ablaeufe.md) |
+| Unterlagen gegen den Quelltext prüfen | [`doku-pruefung.md`](../runbooks/doku-pruefung.md) |
 | Prompt oder Agent-Einstellungen ändern und testen | [`docs/testing/CHANGE-RULES.md`](../testing/CHANGE-RULES.md), [`docs/testing/COACH.md`](../testing/COACH.md) |
 
 Kampagnen-Betrieb und Notfall: [`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md). Backup und Wiederherstellung: [`backup-wiederherstellung.md`](../runbooks/backup-wiederherstellung.md). Beide kamen mit #227 nach Commit `cb51c8f` dazu; die Probe der Wiederherstellung ist dort noch offen.
@@ -66,7 +71,7 @@ Die vollständige Liste: [`kill-switch.md`](../runbooks/kill-switch.md), „Was 
 
 Ohne „bestätige“ des Owners oder von Adel nie: Deploy auf LiveKit Cloud, Deploy des Dashboards, Aktivieren eines n8n-Workflows, echte Anrufe an externe Nummern, Stripe-Live-Modus, Schreiben in die Produktions-Base, Löschen von Daten, Force-Push ([`AGENTS.md`](../../AGENTS.md) §4).
 
-Jede Übernahme nach n8n wird in [`n8n/workflows/README.md`](../../n8n/workflows/README.md) protokolliert: was, wann, mit welcher Freigabe, wie geprüft, was nicht geprüft, Rückweg. Laut dieser README bewahrt n8n alte Versionen nicht dauerhaft auf; der sichere Rückweg ist der Quelltext im Repo.
+Jede Übernahme nach n8n wird in [`n8n/workflows/CHRONIK.md`](../../n8n/workflows/CHRONIK.md) protokolliert, der Stand in der README der Workflows nachgezogen: was, wann, mit welcher Freigabe, wie geprüft, was nicht geprüft, Rückweg. Laut README bewahrt n8n alte Versionen nicht dauerhaft auf; der sichere Rückweg ist der Quelltext im Repo.
 
 ---
 
@@ -82,7 +87,7 @@ Dieser Teil nennt Konten, Credentials und Reihenfolge. Er nennt **keine Werte**.
 | Airtable | Base „StepSales“ | Tarif-Grenzen im Kopf von [`schema.md`](../../airtable/schema.md) |
 | n8n-Instanz | alle Workflows | Adresse in [`AGENTS.md`](../../AGENTS.md) §1 |
 | LiveKit Cloud | Projekt nur für StepSales, zwei produktiv vorgesehene Agents (laut `deploy.md` bisher im Web-Test-Modus) | Plan-Grenze und Agent-IDs in [`deploy.md`](../runbooks/deploy.md) |
-| Telefonie: FusionPBX und sipgate, Rufnummer | SIP-Trunk für aus- und eingehende Anrufe | [ADR-0007](../adr/0007-telefonie-ueber-fusionpbx-und-sipgate.md); Einrichtung in den Issues #18 und #9 |
+| Telefonie: FusionPBX und sipgate, Rufnummer | SIP-Trunk für aus- und eingehende Anrufe | [ADR-0007](../adr/0007-telefonie-ueber-fusionpbx-und-sipgate.md); Einrichtung: [`sip.md`](../runbooks/sip.md), offene Schritte in #180 |
 | Stripe | Rechnungen | Einstellungen im Konto: [`stripe-test.md`](../runbooks/stripe-test.md), Abschnitt 1 |
 | Google-Konto | Gmail (Versand) und Google Calendar (Zweittermine) | Konto und Kalender laut `Config.absender_adresse` und `Config.kalender_id` |
 | Telegram | Bot und Gruppe für Alerts | Gruppe in `Config.telegram_chat_id` |
@@ -90,7 +95,7 @@ Dieser Teil nennt Konten, Credentials und Reihenfolge. Er nennt **keine Werte**.
 | TheirStack | Lieferant der Stellenanzeigen | [ADR-0030](../adr/0030-theirstack-als-lieferant.md) |
 | Apify | zweiter Lieferant laut [ADR-0030](../adr/0030-theirstack-als-lieferant.md); laut Kommentar in Issue #217 vom 2026-12-10 nur noch Reserve (ADR noch nicht nachgezogen) | [ADR-0015](../adr/0015-lead-intelligence-architektur.md) |
 | Langfuse (optional) | Tracing | [ADR-0008](../adr/0008-langfuse-tracing-mit-transkripten.md) |
-| OpenAI (optional) | GPT-Live mit eigenem Schlüssel | [ADR-0013](../adr/0013-gptlive-direkt-ueber-openai.md) |
+| OpenAI | GPT-Live direkt mit eigenem Schlüssel (Standard; ohne ihn nur der Rückfall über LiveKit Inference) | [ADR-0036](../adr/0036-gpt-live-1-1-direkt-ueber-openai.md), [ADR-0039](../adr/0039-gpt-live-1-2-und-gpt-6-luna.md) |
 
 ### 2. Credentials und Secrets, nur Namen
 
@@ -99,21 +104,22 @@ Dieser Teil nennt Konten, Credentials und Reihenfolge. Er nennt **keine Werte**.
 | Name | Typ | Benutzt von |
 | --- | --- | --- |
 | „StepSales Airtable“ | Airtable Personal Access Token, nur für die Base StepSales, lesen und schreiben | alle Workflows mit Airtable-Nodes |
-| „StepSales Tools Secret“ | Header-Auth, Header `X-StepSales-Secret` | Agent-Tools, Inbound |
+| „StepSales Tools Secret“ | Header-Auth, Header `X-StepSales-Secret` | Agent-Tools, Inbound, Transkript ablegen |
 | „StepSales Gmail“ | Gmail OAuth2 | Mail senden, Fehler-Stopp, Alert, Tagesbericht |
 | „StepSales Google Calendar“ | Google Calendar OAuth2 | Agent-Tools (Zweittermin) |
 | „StepSales LiveKit“ | JWT (HS256) mit dem API-Secret des LiveKit-Projekts | Dispatcher (Token), LiveKit-Ereignisse (Signatur prüfen) |
 | „StepSales Stripe Test“ | Stripe API | Zahlung |
 | „StepSales Stripe Webhook Test“ (#232) | Crypto, Feld „Hmac Secret“ | Zahlung: Signatur des Stripe-Webhooks |
 | „StepSales Alerts (Telegram)“ | Telegram-Bot | Alert, Tagesbericht, Nach Zahlung |
-| „Theirstack“ | Header-Auth | Lead-Quellen (TheirStack) |
+| „Theirstack“ | Header-Auth | Lead-Quellen (TheirStack), TheirStack-Import |
+| „StepSales Scraping Secret“, „StepSales TheirStack Webhook Secret“, „StepSales Kampagnen-Import Secret“, „StepSales Formular Secret“, „StepSales R2 Transkripte“ | siehe README „Credentials“ | Lead-Quellen (TheirStack), TheirStack-Eingang, Kampagnen-Import, Angaben-Formular, Transkript ablegen |
 | „Apify account“ | Apify | Lead-Quellen (Apify) |
 
 Das Secret des Tools-Webhooks muss an zwei Stellen gleich sein: im Credential „StepSales Tools Secret“ und beim Agent als `N8N_TOOLS_WEBHOOK_SECRET`.
 
 **Beim Agent** (LiveKit-Secrets bzw. lokal `.env`): die Variablen aus [05 Agent](05-agent.md#umgebungsvariablen). Welche je Modus nötig sind: [`deploy.md`](../runbooks/deploy.md), „Secrets je Modus“.
 
-**Beim Dashboard** (Cloudflare-Secrets): `AIRTABLE_TOKEN` (eigener Token, nur lesen), `AIRTABLE_WRITE_TOKEN` (eigener Schreib-Token nur für die Schalter; fehlt er, antwortet `/api/control` mit 503), `TEAM_DOMAIN`, `POLICY_AUD`, `ALLOWED_EMAILS`; optional für die Live-Karten `N8N_API_KEY`, `APIFY_TOKEN`, `STRIPE_API_KEY`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` ([`dashboard.md`](../runbooks/dashboard.md)).
+**Beim Dashboard** (Cloudflare-Secrets): `AIRTABLE_TOKEN` (eigener Token, nur lesen), `AIRTABLE_WRITE_TOKEN` (eigener Schreib-Token für Schalter und bearbeitbare Seiten; fehlt er, antwortet `/api/control` mit 503), `TEAM_DOMAIN`, `POLICY_AUD`, `ALLOWED_EMAILS`; optional für die Live-Karten `N8N_API_KEY`, `APIFY_TOKEN`, `STRIPE_API_KEY`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`. Weitere optionale Secrets (Agent-Versionen, eigene Anmeldung, Webhooks): [`dashboard.md`](../runbooks/dashboard.md).
 
 **In Airtable `Config`** (keine Geheimnisse, aber ohne sie läuft nichts): unter anderem `livekit_api_key` (Kennung des Schlüssels, nicht das Secret), `anzeigenummer`, `absender_adresse`, `mail_signatur`, `kalender_id`, `telegram_chat_id`, `stripe_tax_rate_id`. Alle Schlüssel: [`schema.md`](../../airtable/schema.md), „Config-Schlüssel“.
 
@@ -163,4 +169,4 @@ Hinweis zu Schritt 7: Die Liste „Aktivierung“ in der README nennt „Agent-T
 
 Fünf Prüfungen sind vor einem Merge in `main` Pflicht. Eine ist Graphify (GitHub-App), die übrigen vier heißen in GitHub: „Secret-Scan (gitleaks)“, „Abhängigkeiten (pip-audit, npm audit)“, „Code-Prüfung (ruff, Regelgruppe S)“ und „Tests und ruff (agent, n8n-Code-Nodes)“ ([`SECURITY.md`](../../SECURITY.md)). Die Workflows dazu liegen in [`.github/workflows/`](../../.github/workflows/).
 
-Was die Tests **nicht** prüfen: n8n, Airtable und LiveKit selbst. Sie prüfen den Quelltext mit fiktiven Daten. Ob ein Workflow in n8n dem Quelltext entspricht, zeigt nur ein Vergleich mit dem Stand in n8n: [`n8n-abgleich.md`](../runbooks/n8n-abgleich.md) (#283; Ergebnis vom 2026-12-10 in [`n8n/workflows/README.md`](../../n8n/workflows/README.md)).
+Was die Tests **nicht** prüfen: n8n, Airtable und LiveKit selbst. Sie prüfen den Quelltext mit fiktiven Daten. Ob ein Workflow in n8n dem Quelltext entspricht, zeigt nur ein Vergleich mit dem Stand in n8n: [`n8n-abgleich.md`](../runbooks/n8n-abgleich.md) (#283; letztes Ergebnis vom 2026-12-29 in [`n8n/workflows/README.md`](../../n8n/workflows/README.md)).

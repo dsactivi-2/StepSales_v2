@@ -1,6 +1,6 @@
 # Plugin „stepsales“
 
-Version 0.2.0, Stand 2026-12-14. Bündelt die Arbeitsanleitungen (Skills) des Projekts StepSales, damit ein Kollege sie in Claude installieren kann. Quelle ist das Repo `dsactivi-2/StepSales_v2`, Ordner `.claude/skills/`; das Paket wird daraus gebaut und enthält die Skills unverändert.
+Version 0.2.7, Stand 2026-12-30. Bündelt die Arbeitsanleitungen (Skills) des Projekts StepSales, damit ein Kollege sie in Claude installieren kann. Quelle ist das Repo `dsactivi-2/StepSales_v2`, Ordner `.claude/skills/`; das Paket wird daraus gebaut und enthält die Skills unverändert.
 
 ## Was drin ist
 
@@ -29,14 +29,14 @@ Das Paket enthält nur Skills. Es bringt keine Verbindungen, keine Zugangsdaten 
 
 Empfohlen ist der Marketplace im Repo (#413, ADR-0034). Dann kommt jede neue Version von selbst, ohne neuen Upload.
 
-- **Claude-App (claude.ai, Desktop, Cowork):** Customize → Plugins → Add → Add marketplace, `dsactivi-2/StepSales_v2` eingeben. Das Repo ist privat: GitHub verbinden und der Claude-GitHub-App Zugriff auf das Repo geben, wenn der Dialog danach fragt. Dann das Plugin `stepsales` hinzufügen und beim Marketplace „Sync automatically“ einschalten.
+- **Claude-App (claude.ai, Desktop, Cowork):** Customize → Plugins → Add → Add marketplace, `dsactivi-2/StepSales_v2` eingeben. Das Repo ist derzeit öffentlich und soll nach dem Pilot privat werden (`SECURITY.md`); dann GitHub verbinden und der Claude-GitHub-App Zugriff auf das Repo geben. Dann das Plugin `stepsales` hinzufügen und beim Marketplace „Sync automatically“ einschalten.
 - **Claude Code außerhalb des Repos:**
 
 ```
 /plugin install stepsales --marketplace dsactivi-2/stepsales_v2
 ```
 
-  Für das private Repo braucht der Rechner Git-Zugang zu GitHub (z. B. `gh auth login`, dann `gh auth setup-git`). Automatische Updates unter `/plugin` → Marketplaces → `stepsales-v2` einschalten.
+  Ist das Repo wieder privat, braucht der Rechner Git-Zugang zu GitHub (z. B. `gh auth login`, dann `gh auth setup-git`). Automatische Updates unter `/plugin` → Marketplaces → `stepsales-v2` einschalten.
 - **Claude Code im Repo:** nichts zu tun. Die Skills liegen unter `.claude/skills/` und sind in jeder Session dort verfügbar.
 - **Ohne Marketplace:** `python .claude/plugin-src/build_plugin.py` baut `dist-plugin/stepsales.plugin` zum Hochladen. Ein neuer Upload ersetzt die alte Version nicht verlässlich; deshalb nur als Notweg.
 
@@ -44,7 +44,7 @@ Wer vorher die Datei hochgeladen oder einzelne StepSales-Skills von Hand angeleg
 
 ## Nach einer Änderung an einem Skill
 
-1. Version in `.claude/plugin-src/plugin.json` erhöhen. Ohne neue Version holt die App die Änderung nicht.
+1. Version in `.claude/plugin-src/plugin.json` erhöhen, oben in dieser Datei mitziehen. Ohne neue Version holt die App die Änderung nicht.
 2. `python .claude/plugin-src/build_plugin.py --repo` ausführen. Das schreibt `plugins/stepsales/` neu und den Fingerabdruck in `.claude/plugin-src/stand.json`.
 3. Beides im selben PR mitgeben. Die Tests in `agent/tests/test_plugin_paket.py` schlagen fehl, wenn der Ordner nicht zu `.claude/skills` passt oder der Inhalt sich ohne neue Version geändert hat.
 
@@ -52,6 +52,6 @@ Wer vorher die Datei hochgeladen oder einzelne StepSales-Skills von Hand angeleg
 
 - Skills für „neues Projekt aufbauen“, „Leitfaden schreiben“, „Prüfungen vor dem Start“ und „Betrieb“ gibt es nicht; laut Entscheidung von Denis vom 2026-12-14 vorerst nicht vorgesehen (Plan in `docs/kampagnen/PAKETE-PLAN.md`).
 - Probelauf vom 2026-12-14 (#240): Paket gebaut, `claude plugin validate` bestanden; mit dem Skill `stepsales-neue-kampagne` aus dem Paket, ohne Repo, eine Test-Kampagne (nur Testdaten) als Aufnahme-Datei erzeugt und gegen `kampagne.schema.json` geprüft: 0 Fehler, nachdem der Skill die Pflichtformate nennt (vorher fiel die Kampagnen-ID durch). Nicht geprüft: das Hinzufügen in der Claude-App selbst; das macht Denis auf seinem Rechner.
-- Umfang laut Entscheidung von Denis vom 2026-12-14 (#239): vorerst nur dieses Claude-Plugin; ChatGPT (#241) und Hermes (#242) sind zurückgestellt.
+- Umfang laut Entscheidung von Denis vom 2026-12-14 (#239): vorerst nur dieses Claude-Plugin; ChatGPT (#241) und Hermes (#242) sind zurückgestellt; beide Tickets sind seit 2026-12-22 geschlossen.
 - Für die drei TheirStack-Skills gab es keine Testläufe.
 - Marketplace (#413): `claude plugin validate` für Marketplace und Plugin bestanden; mit Claude Code aus dem Marketplace installiert (Version 0.2.0, fünf Skills). Nicht geprüft: Hinzufügen des Marketplace in der Claude-App und ob ein Update dort ohne Upload ankommt.

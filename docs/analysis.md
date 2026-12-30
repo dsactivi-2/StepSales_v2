@@ -1,5 +1,7 @@
 # Analyse & Verifizierung (2026-11-25)
 
+Momentaufnahme vom 2026-11-25. Heute gelten [PLAN.md](PLAN.md) und die [ADRs](adr/README.md), beim Modell [ADR-0039](adr/0039-gpt-live-1-2-und-gpt-6-luna.md).
+
 ## Modelle
 
 | Vorgabe | Befund | Quelle |

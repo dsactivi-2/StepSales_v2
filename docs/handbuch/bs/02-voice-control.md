@@ -1,11 +1,11 @@
 # 02 Voice Control (`vc.activi.io`)
 
-- **Stanje:** 2026-12-29, `main` `6b82e75d`.
+- **Stanje:** 2026-12-30, `main` `93189e9f`.
 - **Izvori:** [`dashboard/README.md`](../../../dashboard/README.md), [`docs/runbooks/dashboard.md`](../../runbooks/dashboard.md), [`docs/runbooks/transkripte.md`](../../runbooks/transkripte.md), tekstovi interfejsa u [`dashboard/public/i18n.js`](../../../dashboard/public/i18n.js), prekidači u [`dashboard/src/control.ts`](../../../dashboard/src/control.ts), nadzornik u [`dashboard/src/watch.ts`](../../../dashboard/src/watch.ts), komentari u #221 i #222. Odluka: [ADR-0029](../../adr/0029-verwaltung-airtable-interface-und-voice-control.md).
 
-„Voice Control“ je naziv dashboarda. To **nije upravljanje glasom**. Prikazuje ono što stoji u Airtableu i ima pet prekidača. Od deploya 2026-12-29 ovdje se mogu mijenjati i tekstovi (vodiči, mail šabloni, marketinške izjave), prodajne cijene kanala te termini i follow-upovi. Kampanje, pravila za leadove i akcije i dalje se održavaju u Airtable interfejsu ([01 Kampanje](01-kampagnen.md)); ovdje se može napraviti samo nacrt iz datoteke.
+„Voice Control“ je naziv dashboarda. To **nije upravljanje glasom**. Prikazuje ono što stoji u Airtableu i ima pet prekidača. Od deploya 2026-12-29 ovdje se mogu mijenjati i tekstovi (vodiči, mail šabloni, marketinške izjave), prodajne cijene kanala te termini i follow-upovi. Od 2026-12-30 mogu se kreirati i uređivati i kampanje (uvijek kao nacrt) i leadovi te mijenjati vrijeme poziva. Pravila za leadove, akcije, pravni osnov i pokretanje kampanje ostaju u Airtable interfejsu ([01 Kampanje](01-kampagnen.md)).
 
-> **Stanje na `vc.activi.io`** (historija deploya u [runbooku](../../runbooks/dashboard.md)): posljednji deploy 2026-12-30 u 01:28, s grane `main` `93189e9f`, verzija `e94069fe-64ee-405c-a52d-88c3d51cc5b9`. Sadrži početnu stranicu s novom navigacijom (#826), sve stranice (među njima „Razgovori“, #483), pet prekidača, „Odobri“ i „Odbij“ (#288), nadzornika (#696), pločicu „Kvalitet razgovora“ (#313; još bez vrijednosti dok agenti rade u web-testu), alarmni centar (#829), termine (#833), analizu (#834, #837, #838), webhookove kod smetnji (#836, isključeni bez secreta), tekstove (#839) te cijene i tok (#840, #896). Kartica „Kreiraj kampanju iz datoteke“ (#245) je podešena i provjerena s testnim podacima. Od 2026-12-30 dodatno: kreiranje i uređivanje kampanja (#831), kreiranje i uređivanje leadova (#832), veze (#845), vrijeme poziva i linije (#846), verzije agenta (#843), uključivanje n8n workflowa (#842), pitanja o analizi (#841), pristup za agente (#835) i vlastita prijava (#830). Token za pisanje `AIRTABLE_WRITE_TOKEN` postavljen je od 2026-12-14 u 21:05; prekidači više nisu ograničeni na prikaz. Prema runbooku nije provjereno da li promjena prekidača uspijeva; odobravanje je provjereno na testnom leadu, odbijanje i DNC nisu. Nadzornik je provjeren u logu i poslana je probna poruka; stranica nakon prijave nije provjerena. Slike ispod prikazuju ranije stanje grane `main` s izmišljenim testnim podacima; natpisi na njima su na njemačkom.
+> **Stanje na `vc.activi.io`** (historija deploya u [runbooku](../../runbooks/dashboard.md)): posljednji deploy 2026-12-30 u 01:28, s grane `main` `93189e9f`, verzija `e94069fe-64ee-405c-a52d-88c3d51cc5b9`. Sadrži početnu stranicu s novom navigacijom (#826), sve stranice (među njima „Razgovori“, #483), pet prekidača, „Odobri“ i „Odbij“ (#288), nadzornika (#696), pločicu „Kvalitet razgovora“ (#313; još bez vrijednosti dok agenti rade u web-testu), alarmni centar (#829), termine (#833), analizu (#834, #837, #838), webhookove kod smetnji (#836, isključeni bez secreta), tekstove (#839) te cijene i tok (#840, #896). Kartica „Kreiraj kampanju iz datoteke“ (#245) je podešena i provjerena s testnim podacima. Od 2026-12-30 dodatno: kreiranje i uređivanje kampanja (#831), kreiranje i uređivanje leadova (#832), veze (#845), vrijeme poziva i linije (#846) i verzije agenta (#843). U kodu su, ali **još nisu podešeni ili odobreni**: vraćanje agenta na prethodnu verziju (#843), uključivanje n8n workflowa (#842), pitanja o analizi (#841), pristup za agente (#835) i vlastita prijava (#830). Token za pisanje `AIRTABLE_WRITE_TOKEN` postavljen je od 2026-12-14 u 21:05; prekidači više nisu ograničeni na prikaz. Prema runbooku nije provjereno da li promjena prekidača uspijeva; odobravanje je provjereno na testnom leadu, odbijanje i DNC nisu. Nadzornik je provjeren u logu i poslana je probna poruka; stranica nakon prijave nije provjerena. Slike ispod prikazuju ranije stanje grane `main` s izmišljenim testnim podacima; natpisi na njima su na njemačkom.
 
 ## Prijava
 
@@ -23,7 +23,7 @@ Ako kod ne stigne ili piše „Kein Zugriff“ (nema pristupa; ovaj tekst postoj
 | --- | --- |
 | Stanje podataka | vrijeme kada su brojevi očitani. Dashboard čita Airtable najviše jednom u minuti |
 | Zaustavi pozive | Odmah isključuje pozivanje, na vrhu svake stranice. Isti prekidač kao „Isključi“ u kartici „Upravljanje“ |
-| Navigacija | Od #826 poredana po oblastima: Start, Prodaja (Kampanje, Leadovi, Termini, Cijene i tok), Razgovori, Analiza (#834), Tehnika (Pretraga leadova, Greške i alarmi, Grupe zanimanja, Veze (#845, deployano 2026-12-30); Grupe zanimanja su samo prikaz: mjesečni izvještaj, prijedlozi za pojmove pretrage, pojmovi pretrage po pravilu za leadove), Postavke (Tekstovi, #839; Vrijeme poziva i linije, #846, deployano 2026-12-30). Na mobitelu je navigacija dolje, s podstavkama za Prodaju i Tehniku |
+| Navigacija | Od #826 poredana po oblastima: Start, Prodaja (Kampanje, Leadovi, Termini, Cijene i tok), Razgovori, Analiza (#834), Tehnika (Pretraga leadova, Greške i alarmi, Grupe zanimanja, Veze (#845, deployano 2026-12-30); Grupe zanimanja su samo prikaz: mjesečni izvještaj, prijedlozi za pojmove pretrage, pojmovi pretrage po pravilu za leadove), Postavke (Tekstovi, #839; Vrijeme poziva i linije, #846, deployano 2026-12-30). Na mobitelu je navigacija dolje, s podstavkama za Prodaju, Postavke i Tehniku |
 | Sve / Stvarni podaci / Testni podaci | Filter prema kvačici `Testdaten`. Ne važi za linije, a ni na stranicama „Analiza“, „Grupe zanimanja“ i „Tekstovi“ |
 | Osvježi | ponovo učitaj brojeve |
 | Jezik | njemački, engleski, bosanski. Sadržaji iz Airtablea (nazivi firmi, napomene o greškama) ne prevode se |
@@ -65,7 +65,7 @@ Ako dvije osobe gotovo istovremeno mijenjaju linije, kampanju ili scraping, važ
 
 ### Kartica „Sistemi uživo“
 
-Stanje sistema LiveKit (razgovori sada), n8n (aktivni workflowi, greške u 24 h), Apify (potrošnja) i Stripe (otvoreni računi). „Nije podešeno“ znači: za ovaj izvor nije unesen ključ; to ne govori ništa o njegovom stanju.
+Stanje sistema LiveKit (razgovori sada, aktivna verzija po agentu), n8n (aktivni workflowi, greške u 24 h), Apify (potrošnja) i Stripe (otvoreni računi). „Nije podešeno“ znači: za ovaj izvor nije unesen ključ; to ne govori ništa o njegovom stanju.
 
 ### Pločice
 
@@ -151,7 +151,7 @@ Kartica pokazuje i: današnje pozive prema dnevnom limitu („11 od 40 danas“)
 - Pretraga po firmi, izbor po statusu i kampanji. Najviše 100 redova; ako ima više pogodaka, suzite pretragu.
 - Kolona **Biranje**: „biranje uključeno“, „biranje isključeno“ (ispod je napomena o grešci), „blokiran (DNC)“ ili „nema broja za biranje“.
 - Klik na firmu otvara **Historiju**: pozivi s vremenom, vrstom, ishodom, trajanjem, agentom, kampanjom; uz to ponude i uplate. Bez sadržaja razgovora.
-- Strelica pored firme otvara zapis u Airtableu. Mijenja se tamo.
+- Strelica pored firme otvara zapis u Airtableu.
 - Historija prati filter: ako je na „Stvarni podaci“, a lead je testni, pojavljuje se „Ovaj lead nije u trenutnim podacima ili ne pripada odabranom filteru“.
 
 Uz #832 (deployano 2026-12-30) leadovi se ovdje mogu tražiti i po broju ili e-mailu, kreirati i uređivati; otvoren lead pokazuje svoje porijeklo (oglasi za posao). Kontakt podaci prikazuju se samo kao „postoji“. Novi lead i lead s novim brojem ili firmom ne može se zvati i prvo se mora provjeriti. „Otključaj“ vraća samo odbijeni lead nazad na provjeru. Kod isključene firme ili bez oglasa lead ostaje blokiran. Tokom poziva broj, e-mail i firma ne mogu se mijenjati. Leadovi s oznakom „ne zvati“ (DNC) ovdje se ne mogu ni mijenjati ni otključati.
@@ -160,7 +160,7 @@ Uz #832 (deployano 2026-12-30) leadovi se ovdje mogu tražiti i po broju ili e-m
 
 Stranica navodi najnovije pozive (najviše 200, najnoviji prvo) s vremenom, firmom, vrstom, ishodom, trajanjem, agentom i kampanjom. Filter Sve / Stvarni podaci / Testni podaci važi i ovdje.
 
-Uz svaki poziv s Call-ID-om stoji „Čitaj“. Tamo se pojavljuje spremljeni transkript. Dok spremanje transkripata nije aktivno (#483), ništa se ne sprema i piše „Za ovaj poziv nema transkripta u spremištu.“ (stanje: workflow u n8n-u neaktivan, [`transkripte.md`](../../runbooks/transkripte.md)). Svako otvaranje bilježi se u logu Workera (`transcript_read`), bez sadržaja razgovora. Rok čuvanja, krug čitalaca i obavještenje u razgovoru još su otvoreni (#4); trenutno su dozvoljeni samo Denis i Adel.
+Uz svaki poziv s Call-ID-om stoji „Čitaj“. Tamo se pojavljuje spremljeni transkript. Dok spremanje transkripata nije aktivno (#483), ništa se ne sprema (stanje: workflow u n8n-u neaktivan, [`transkripte.md`](../../runbooks/transkripte.md)). Svako otvaranje bilježi se u logu Workera (`transcript_read`), bez sadržaja razgovora. Čitati smiju samo Denis i Adel, svi ostali vide „Nema pristupa“ (#180, deployano 2026-12-30). Lista čitalaca još nije postavljena; do tada i Denis i Adel vide „Nema pristupa“. Transkripti se čuvaju 90 dana; pravilo za brisanje još nije podešeno. Obavještenje u razgovoru još je otvoreno (#4).
 
 ## Stranica „Pretraga leadova“
 
@@ -193,6 +193,8 @@ Ispod: otvoreno po izvoru i po workflowu, lista otvorenih i riješenih unosa. **
 
 **Alarmni centar (#829):** Poruke nadzornika (n8n, LiveKit, Stripe, Apify, alarmni workflow) stoje gore s početkom, trajanjem, krajem i stanjem. Klik na „Riješi“, „Dodijeli“ ili „Napomena“ sprema promjenu u dashboardu; zapisnik navodi prijavljenu osobu. Telegram-link `#alerts?entry=…` vodi direktno na unos. Ispod su dnevni izvještaji nadzornika; stariji dani se i dalje mogu čitati.
 
+**Crvena traka na svakoj stranici (#895, deployano 2026-12-30):** Pokazuje koliko važnih grešaka nije riješeno (kritične i greške iz dnevnika grešaka te poruke nadzornika) i jednim klikom vodi u alarmni centar. Nestaje tek kada je sve riješeno. Tokom dana dodatno podsjeća poruka u Telegramu svaka 4 sata.
+
 ## Stranica „Termini“ (#833)
 
 Pod **Prodaja → Termini** termini i follow-upovi stoje na jednom mjestu. Termini se mogu kreirati s leadom, početkom, trajanjem i načinom provedbe te pomjeriti, označiti kao završeni ili otkazati; follow-upovi se mogu pomjeriti, označiti kao poslani ili otkazati. Svaka promjena traži potvrdu i stoji u dnevniku grešaka s osobom i starom/novom vrijednošću. Termini izvan vremena za pozive i novi termini za blokirane leadove (DNC) odbijaju se uz razumljivu poruku. Stranica ne prikazuje e-mail primaoca ni kontekst agenta.
@@ -207,7 +209,8 @@ Pod **Analiza** (`#evaluation`) bira se mjesec (zadano: tekući mjesec u vremens
 - **Tok:** posljednjih šest mjeseci poziva s pozivima, zaključcima i stopom po smjeru; noviji mjeseci označeni su kao „još otvoreno“.
 - **Mjesečna memorija (#838):** Voice Control za svaki mjesec pamti samo zbirove (pozivi, zaključci, plaćeno/vraćeno/pogrešan iznos) po agentu, smjeru i kampanji – bez imena, brojeva, e-mailova i sadržaja razgovora. Tako su poređenje i tok mogući i kada se kontakt podaci isprazne nakon roka za brisanje. Kasne uplate i povrati ispravljaju spremljeni mjesec pri sljedećem otvaranju analize.
 - **Pozivi iza broja (#837):** Na svaki broj u pločicama, tabeli agenata i toku može se kliknuti. Ispod se pojavljuje tačna lista ubrojanih poziva s trajanjem, prigovorom, vremenom odgovora, greškama alata, verzijom prompta i ponudama; mjerenja kojih nema stoje kao „nedostaje“, nikad kao 0. Kod brojeva uplata pored stoji koliko je uplata bez poziva.
-- **Detalji poziva (#837):** „Otvori poziv“ pokazuje sažetak, transkript, link na analizu u Langfuseu, ponude i termine poziva te sva mjerenja. Ti sadržaji učitavaju se tek pri otvaranju; sažetak i transkript mogu sadržavati sadržaj razgovora i lične podatke (svako otvaranje se bilježi).
+- **Detalji poziva (#837):** „Otvori poziv“ pokazuje sažetak, transkript, link na analizu u Langfuseu, ponude i termine poziva te sva mjerenja. Ti sadržaji učitavaju se tek pri otvaranju; sažetak i transkript mogu sadržavati sadržaj razgovora i lične podatke (svako otvaranje se bilježi). Transkript i ovdje vide samo Denis i Adel (#180, deployano 2026-12-30).
+- **Pitanje o analizi (#841):** Kartica postoji, ali još nije podešena; tamo piše „Ova funkcija još nije podešena.“
 
 ## Stranica „Cijene i tok“ (#840)
 

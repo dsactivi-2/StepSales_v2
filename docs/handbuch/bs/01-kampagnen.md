@@ -7,7 +7,7 @@
 
 Radi se u Airtable interfejsu **„Kampagnen-Verwaltung“** (upravljanje kampanjama) baze StepSales. Ima pet stranica: Kampagnen (kampanje), Leitfäden (vodiči), Lead-Regeln (pravila za leadove), Aktionen (akcije), Leads (leadovi) ([`kampagnen-verwaltung.md`](../../runbooks/kampagnen-verwaltung.md), „Seiten“). Interfejs ne sprječava pogrešne unose. Polje `Prüfhinweis` kod kampanja, akcija i pravila za leadove pokazuje šta nedostaje (od 2026-12-24); prazno = u redu.
 
-Tekstovi vodiča se od 2026-12-29 mogu mijenjati i u Voice Controlu: stranica „Tekstovi“ ([02](02-voice-control.md)). Za odobrene vodiče ipak se držite koraka 6.
+Tekstovi vodiča se od 2026-12-29 mogu mijenjati i u Voice Controlu: stranica „Tekstovi“ ([02](02-voice-control.md)). Za odobrene vodiče ipak se držite koraka 6. Od 2026-12-30 tamo se mogu i kreirati (uvijek kao nacrt) i uređivati kampanje: stranica „Kampanje“, „Nova kampanja“ (#831). Pravni osnov, test, pokretanje i završetak ostaju u Airtable interfejsu.
 
 ## Pregled: životni tok kampanje
 

@@ -10,8 +10,8 @@ Stand: 2026-12-10 (#260, Teil von #250). Drei Skills für Claude beschreiben, wi
 
 ## Welche Fassung gilt
 
-- Die Dateien im Repo sind Zeichen für Zeichen die Fassung, die am 2026-12-10 um 00:53 Uhr (Europe/Sarajevo) im Claude-Konto des Owners gespeichert war.
-- Entscheidungen des Owners gehen den Skills vor (`AGENTS.md` §2). Jeder Skill verweist dafür auf das Projekt-Dokument „StepSales – Entscheidungen von Denis“; ab #251 steht dasselbe im ADR zu TheirStack.
+- Es gilt die Fassung im Repo. Sie begann am 2026-12-10 als Kopie aus dem Claude-Konto des Owners und wurde seitdem im Repo geändert (z. B. #641); ob das Konto gleich ist, ist nicht geprüft.
+- Entscheidungen des Owners gehen den Skills vor (`AGENTS.md` §2). Jeder Skill verweist dafür auf das Projekt-Dokument „StepSales – Entscheidungen von Denis“; dasselbe steht in [ADR-0030](../adr/0030-theirstack-als-lieferant.md).
 - Ein Skill ist eine Arbeitsanleitung, keine Freigabe. Jeder Live-Schritt braucht weiter ein eigenes „bestätige“ (`AGENTS.md` §4).
 
 ## Konto und Repo gleich halten
@@ -29,10 +29,10 @@ Eine Änderung an einem Skill hat zwei Orte: das Claude-Konto (dort wird sie üb
 
 ## Plugin
 
-Seit 2026-12-10 gibt es das Plugin `stepsales` (Version 0.1.0, #240). Es bündelt diese drei Skills mit `stepsales-voice-kb` und `stepsales-neue-kampagne`. Quelle bleibt `.claude/skills/`; das Paket wird daraus gebaut und nicht eingecheckt:
+Seit 2026-12-10 gibt es das Plugin `stepsales` (#240; Version in [`plugin.json`](../../.claude/plugin-src/plugin.json)). Es bündelt diese drei Skills mit `stepsales-voice-kb` und `stepsales-neue-kampagne`. Quelle bleibt `.claude/skills/`; das Paket wird daraus gebaut und liegt gebaut unter `plugins/stepsales/` ([ADR-0034](../adr/0034-plugin-marketplace-im-repo.md)):
 
 ```
-python .claude/plugin-src/build_plugin.py
+python .claude/plugin-src/build_plugin.py --repo
 ```
 
 Inhalt, Installation und was nicht geprüft ist: [`.claude/plugin-src/README.md`](../../.claude/plugin-src/README.md). Der Test `agent/tests/test_plugin_paket.py` hält Paket und Skills zusammen.

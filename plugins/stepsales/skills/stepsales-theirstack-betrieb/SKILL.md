@@ -7,6 +7,8 @@ description: "Prüft und entstört die laufende TheirStack-Anbindung von StepSal
 
 Die Anbindung hat drei Stellen, an denen etwas hängen kann: TheirStack (findet und berechnet), n8n (nimmt an und importiert), Airtable (speichert). Eine Störung zeigt sich meist an einer anderen Stelle als ihre Ursache. Deshalb immer alle drei lesen, bevor etwas geändert wird.
 
+Stand 2026-12-30 (Live-Status #806, `n8n/workflows/README.md`): „TheirStack-Eingang“ ist aktiv, „TheirStack-Import“ und „Lead-Quellen (TheirStack)“ sind inaktiv, in TheirStack ist noch kein Webhook angelegt. Solange das so ist, kommt über den Webhook nichts an, und das ist keine Störung. Vor jeder Prüfung den heutigen Stand lesen.
+
 ## Grundsatz
 
 - **Erst lesen, dann vorschlagen, dann auf „bestätige“ warten.** Lesen kostet bei den Verwaltungs-Werkzeugen nichts. Jede Änderung (Webhook ändern, pausieren, Limit, Nachsenden, Workflow, Airtable) braucht die Freigabe von Denis im Chat (`AGENTS.md` §4).
@@ -22,16 +24,18 @@ Die Anbindung hat drei Stellen, an denen etwas hängen kann: TheirStack (findet 
 | Webhooks | `list_webhooks`, `get_webhook` | aktiv, `max_events_per_day` gesetzt, Adresse, Suche, Secret vorhanden |
 | Ereignisse | `count_webhook_events_per_day`, `list_webhook_events` (auch nur fehlgeschlagene) | Menge je Tag, Antwortcode und Antworttext von n8n |
 | Suche | `get_saved_search`, `count_jobs` (kostet 1 Credit) | trifft die Suche überhaupt Neues; LinkedIn ausgeschlossen |
-| n8n | `search_workflows`, `search_workflow_executions`, `get_workflow_execution` | Empfänger veröffentlicht, Läufe, Fehler, Dauer bis zur Antwort |
+| n8n | `search_workflows`, `search_workflow_executions`, `get_workflow_execution` | „TheirStack-Eingang“ veröffentlicht, „TheirStack-Import“ aktiv, offene Zeilen in der Data Table „StepSales TheirStack-Puffer“, Läufe, Fehler, Dauer bis zur Antwort |
 | Airtable (`appLXW1HK6fe213yO`) | `Quell-Läufe`, `Stellenanzeigen`, `Fehler-Log` | letzter Lauf, gelesen gegen gültig, Fehlerzeilen der Quelle n8n |
 
 Abgleich: Ereignisse von TheirStack an einem Tag ≈ Zeilen im Puffer ≈ „Anzeigen gelesen“ im Quell-Lauf. Die Lücke zwischen „gelesen“ und „gültig“ ist gewollt (Sprache, Ausschlüsse); eine Lücke zwischen TheirStack und Puffer ist eine Störung.
+
+Ist „TheirStack-Import“ aktiv, prüft er täglich Guthaben, fehlgeschlagene Zustellungen und Tage ohne Ereignis und meldet über das `Fehler-Log`. Jede Prüfung ist aus, solange ihr Schlüssel in `Config` leer ist (`theirstack_min_credits`, `theirstack_max_tage_ohne_ereignis`, `theirstack_webhook_id`).
 
 ## Symptom → Ursache → Maßnahme
 
 | Symptom | Wahrscheinliche Ursache | Maßnahme |
 | --- | --- | --- |
-| Es kommt nichts an | Webhook inaktiv oder archiviert; Guthaben leer; Tageslimit erreicht; Suche trifft nichts Neues; die Fundorte der Kampagne sind zu eng gewählt (von StepStone und stellenanzeigen.de kommt über TheirStack wenig); „einmal je Firma“ hat schon gefeuert; nächster Suchlauf steht noch aus (je nach Menge alle 10 Minuten, stündlich oder alle 3 Stunden) | in dieser Reihenfolge prüfen, dann `test_webhook` |
+| Es kommt nichts an | kein Webhook angelegt, inaktiv oder archiviert; „TheirStack-Import“ inaktiv (dann füllt sich nur der Puffer); Guthaben leer; Tageslimit erreicht; Suche trifft nichts Neues; die Fundorte der Kampagne sind zu eng gewählt (von StepStone und stellenanzeigen.de kommt über TheirStack wenig); „einmal je Firma“ hat schon gefeuert; nächster Suchlauf steht noch aus (je nach Menge alle 10 Minuten, stündlich oder alle 3 Stunden) | in dieser Reihenfolge prüfen, dann `test_webhook` |
 | `Request timed out` | n8n antwortet nicht in 5 Sekunden | Antwort im Empfänger direkt nach dem Speichern senden; langsame Schritte in den Sammel-Import |
 | `401` oder `403` | Webhook-Node verlangt einen Auth-Header, oder die Signatur stimmt nicht | Node ohne Auth, Signatur über den rohen Body; Secret in TheirStack und in der n8n-Credential vergleichen, ohne es auszugeben |
 | `404`, `405` | falscher Pfad, Workflow nicht veröffentlicht, Test-Adresse statt Produktions-Adresse | Adresse aus dem veröffentlichten Workflow |

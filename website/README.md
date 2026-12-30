@@ -59,7 +59,7 @@ Der Test prüft: keine Platzhalter, TheirStack auf keiner Seite, alle internen L
 1. Die DNS-Zone von `stepsales.net` liegt in Cloudflare (geprüft 2026-12-25); nur deshalb geht `custom_domain` in `wrangler.jsonc`.
 2. MX-, SPF- und DKIM-Einträge notieren. Der Deploy legt nur Einträge für `stepsales.net` und `www` an; die Mail-Einträge bleiben.
 3. `npx wrangler deploy --config website/wrangler.jsonc`
-4. Danach prüfen: alle vier Seiten ohne Anmeldung erreichbar, Testmail an `info@stepsales.net` kommt an.
+4. Danach prüfen: alle fünf Seiten (mit `/angaben`) ohne Anmeldung erreichbar, Testmail an `info@stepsales.net` kommt an.
 5. Rückweg: `npx wrangler delete --config website/wrangler.jsonc` entfernt die Seite und die beiden Einträge.
 
 ## Offen nach dem Veröffentlichen

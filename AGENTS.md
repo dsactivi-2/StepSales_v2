@@ -61,8 +61,9 @@ docs/testing/        Tester und Coach: Szenarien, Coach-Runbook, Änderungsregel
 .claude-plugin/      marketplace.json: dieses Repo als Plugin-Marketplace (ADR-0034, #413)
 plugins/stepsales/   Plugin-Ordner für den Marketplace, erzeugt aus .claude/skills mit build_plugin.py --repo; nicht von Hand ändern
 agent/               Python-Code LiveKit Agents (Outbound und Inbound, beide Modell-Varianten); Tests, auch für n8n-Quelltext, Schema und Doku
-docs/contracts/      Schnittstellen: Dispatch-Metadaten, Tools-Webhook, Inbound-Webhook, Zahlung
+docs/contracts/      Schnittstellen: Dispatch-Metadaten, Tools-Webhook, Inbound-Webhook, Zahlung, Kampagnen-Import, Transkript-Ablage, Ingenieur-Webhook
 n8n/workflows/       n8n-Workflows als SDK-Quelltext (src/, Bibliotheken in src/lib/), ohne Credentials; templates/ und scripts/ (Generator, Vergleich mit n8n), config/; README mit IDs, Stand in n8n und Aktivierung, CHRONIK mit Regeln einzelner Workflows und Protokollen der Übernahmen
+telephony/           Vorlagen für LiveKit SIP: Trunks und Dispatch-Regel, ohne Nummern und Zugangsdaten (#18)
 airtable/            Schema der Base „StepSales“ (schema.md + schema.json mit Feld-IDs), Mail-Vorlagen (mail-vorlagen.md)
 dashboard/           Dashboard „Kommandozentrale“ (Voice Control, vc.activi.io) als Cloudflare Worker: liest Airtable und den Live-Zustand der Systeme; fünf Schalter und die Freigabe von Leads in Prüfung mit eigenem Schreib-Token (ADR-0019, ADR-0029, #221, #288, #360)
 website/             Website stepsales.net als statische Seite auf Cloudflare: Startseite, Impressum, Datenschutz, Information nach Art. 14, Formular nach dem Kauf (aus, ADR-0049); Test mit `node --test website/test/*.test.mjs`; Deploy nur nach Freigabe (#761, website/README.md)
@@ -116,7 +117,7 @@ Neue Top-Level-Ordner nur mit ADR oder Freigabe im Issue.
 - Graphify beginnt erst, wenn 30 Minuten lang kein neuer Commit kam (laut Ausgabe des Check-Runs, Stand 2026-12-15). Der Kommentar `@graphify review` im PR startet die Prüfung sofort.
 - Entwurfs-PRs (Draft) prüft Graphify nicht, auch nicht auf `@graphify review` (Antwort von Graphify in PR #471, 2026-12-15). Vor dem Merge den PR auf „Ready for review“ setzen und die Prüfung abwarten.
 - **Ausnahme nur durch Owner oder Adel** (Entscheidung Denis, Chat, 2026-12-23; ersetzt die engere Doku-Ausnahme aus #475): Ohne grüne Graphify-Prüfung darf nur gemergt werden, wenn **Denis (`dsactivi-2`) oder Adel (`adelddev`)** im PR ausdrücklich eine Ausnahme freigibt und Datum, Umfang und Begründung dort stehen. Ohne diese Freigabe gibt es keine Ausnahme, auch nicht bei grünem CI, Doku-only oder Eile.
-- **GitHub setzt Graphify derzeit nicht technisch durch:** Der Regelsatz „main schutz“ enthält Graphify nicht als Pflicht-Check; die Regel gilt als verbindliche Arbeitsregel für alle, die in diesem Repo arbeiten. Der Owner kann den Regelsatz ändern.
+- **GitHub setzt Graphify technisch durch:** Im Regelsatz „main schutz“ ist Graphify ein Pflicht-Check (gelesen am 2026-12-30; [`SECURITY.md`](SECURITY.md), Abschnitt „Schutz von `main`“). Auch mit einer freigegebenen Ausnahme lässt GitHub den Merge deshalb erst zu, wenn der Owner den Regelsatz ändert.
 
 ### Tester, Coach und Änderungen am Prompt
 

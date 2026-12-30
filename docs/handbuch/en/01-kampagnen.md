@@ -7,7 +7,7 @@
 
 You work in the Airtable interface **“Kampagnen-Verwaltung”** (campaign management) of the StepSales base. It has five pages: Kampagnen (campaigns), Leitfäden (guides), Lead-Regeln (lead rules), Aktionen (promotions), Leads ([`kampagnen-verwaltung.md`](../../runbooks/kampagnen-verwaltung.md), “Seiten”). The interface does not block wrong entries. The field `Prüfhinweis` shows what is missing for campaigns, promotions and lead rules (since 2026-12-24); empty = everything is fine.
 
-Since 2026-12-29 the texts of a guide can also be changed in Voice Control: page “Texts” ([02](02-voice-control.md)). For approved guides, please still follow step 6.
+Since 2026-12-29 the texts of a guide can also be changed in Voice Control: page “Texts” ([02](02-voice-control.md)). For approved guides, please still follow step 6. Since 2026-12-30 campaigns can also be created (always as a draft) and edited there: page “Campaigns”, “New campaign” (#831). Legal basis, test, start and finish stay in the Airtable interface.
 
 ## Overview: life of a campaign
 

@@ -37,7 +37,7 @@ Poruka „Nije sačuvano (*kod*)“. **Ništa** nije promijenjeno.
 | `stopped_concurrently` | Pri uključivanju je neko ili zaustavljanje zbog greške istovremeno isključilo; dashboard je ponovo isključio | Pogledajte uzrok u dnevniku grešaka, zatim ponovo uključite |
 | `dial_on_revert_failed` | Uključivanje se moralo poništiti, a vraćanje nije uspjelo | **odmah** postavite `Config.dial_enabled` u Airtableu na `false` ([`kill-switch.md`](../../runbooks/kill-switch.md)) |
 | `not_configured` | Nedostaje token za pisanje (tako do 2026-12-14 u 21:05; od tada je postavljen, pročitano u Cloudflareu 2026-12-17) | Postavlja ga vlasnik ([`dashboard.md`](../../runbooks/dashboard.md), nivo 3). Do tada mijenjajte u Airtableu |
-| `bad_response` ili samo broj (na primjer `403`, `502`) | Dashboard nije potvrdio klik: odgovor je stigao bez potvrde Workera, na primjer jer je prijava istekla (od naknadne ispravke uz #221, važi nakon sljedećeg deploya; prije toga je u tom slučaju pisalo „Nema promjene“) | Ponovo učitajte stranicu i prijavite se. Kartica zatim pokazuje vrijednost koja stoji u Airtableu; tek tada ponovo kliknite |
+| `bad_response` ili samo broj (na primjer `403`, `502`) | Dashboard nije potvrdio klik: odgovor je stigao bez potvrde Workera, na primjer jer je prijava istekla (od naknadne ispravke uz #221, deployano 2026-12-14; prije toga je u tom slučaju pisalo „Nema promjene“) | Ponovo učitajte stranicu i prijavite se. Kartica zatim pokazuje vrijednost koja stoji u Airtableu; tek tada ponovo kliknite |
 | `record_not_found` | Zapis više ne postoji | ponovo učitajte stranicu |
 | `auth` | Token za pisanje odbijen | javite tehnici |
 | `rate_limit` | Airtable limit zahtjeva | sačekajte minutu |
@@ -85,6 +85,8 @@ Formular „Angaben für Ihre Stellenanzeige“ (podaci za vaš oglas; `/form/st
 | Kupac vidi „Diese Eingabe wurde nicht gespeichert …“ (ovaj unos nije sačuvan) | Formular je već bio završen ili je u istom trenutku spremljen na drugom mjestu | Provjerite u `Einreichungen`; ako stoji `eingereicht` (predano), sve je tu. Inače neka ponovo otvori link |
 | Kupac vidi „Ihre Angaben konnten gerade nicht gespeichert werden …“ (vaši podaci trenutno nisu mogli biti sačuvani) | Spremanje konačno nije uspjelo; rezervacija je oslobođena | Zamolite kupca da ponovo otvori link i pošalje jednom. Ako opet ne uspije: obavijestite tehniku i provjerite pokretanje u n8n-u |
 | Odgovori djeluju nepotpuno ili izmiješano, ili je zadatak u Telegramu stigao dvaput odnosno s drugim stanjem | Vrlo rijetko: dva istovremena slanja istog kupca (npr. dva taba) su se preklopila. Airtable nema uslovno pisanje; preostali razmak između provjere i spremanja svjesno je prihvaćen ([tehnika](../../technik/03-workflows.md), „Nach Zahlung“) | U `Einreichungen` i Telegramu razjasnite koja verzija važi; zamolite kupca za potvrdu; dvostruki zadatak ne objavljujte dvaput. Prije ponovnog spremanja razjasnite koji odgovori trebaju važiti. Obavijestite tehniku i zabilježite u issueu |
+
+Ako je uključen vlastiti formular `stepsales.net/angaben` (#180, danas isključen), važe poruke i koraci u [runbooku](../../runbooks/angaben-formular.md), na primjer za „Dieser Link ist abgelaufen“ (ovaj link je istekao).
 
 Različiti kupci imaju različite linkove za formular i ne smetaju jedni drugima; preostali rizik odnosi se samo na isti link.
 

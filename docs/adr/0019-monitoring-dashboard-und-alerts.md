@@ -2,6 +2,7 @@
 
 - **Status:** Akzeptiert für die Punkte unter „Entschieden“, darunter seit 2026-12-01, 21:59 CET der Aufbau des Dashboards in zwei Stufen (Owner im Chat). Die Punkte unter „Vorschlag“ sind weiter offen.
 - **Datum:** 2026-12-01
+- **Ergänzt durch:** [ADR-0029](0029-verwaltung-airtable-interface-und-voice-control.md) (Steuerung), [ADR-0043](0043-mcp-zugang-fuer-agenten.md) (MCP-Zugang), [ADR-0045](0045-eigener-login-mit-workos.md) (Login, vorgeschlagen), [ADR-0050](0050-fehler-meldung-statt-fehler-stopp.md) (Fehler-Meldung)
 - **Issue:** #63 (Dashboard Stufe 1), #64 (Alerts), #67 (Dashboard Stufe 2), #61 (Fehler-Log), #71 (Telegram-Bot)
 
 ## Kontext

@@ -1,6 +1,6 @@
-# Lead Data Contract v1 (proposal)
+# Lead Data Contract v1
 
-Date 2026-11-30. All examples are **fictional** (`example.com`, `+49 30 0000…`).
+Date 2026-11-30, checked 2026-12-30. Built in `lead-core.js` and `theirstack-core.js`; fields and tables: [`airtable/schema.md`](../../airtable/schema.md). All examples are **fictional** (`example.com`, `+49 30 0000…`).
 
 ## 1. RawPosting (adapter output)
 
@@ -20,7 +20,7 @@ Date 2026-11-30. All examples are **fictional** (`example.com`, `+49 30 0000…`
 | contact_phone | E.164 | – | only from ad text |
 | contact_email | string | – | only from ad text |
 | company_size_hint | string | – | e.g. StepStone size band |
-| raw_ref | string | – | dataset item ref; raw text **not** stored in Airtable |
+| raw_ref | string | – | dataset item ref; the ad text itself is stored in `Stellenanzeigen.Anzeigentext` (ADR-0023) |
 
 ### 1a. TheirStack as provider (ADR-0030, 2026-12-10)
 
@@ -67,7 +67,7 @@ eligible = has_phone_from_ad AND size_ok_or_unknown AND no_exclusion_flag
            AND not_in_dnc AND not_previously_objected AND active_recruiting
            AND source_permitted (sources.json) AND language == "de" AND data_age <= 30d
 ```
-Since #216 a Lead-Regel replaces `data_age <= 30d` with its own „Anzeige Alter bis Tage“; since #215 a rule with `Anrufbar Tage nach Abruf` uses that value for `data_age` and for `active_recruiting`, and measures the minimum ad age on the day it was last seen. The maximum ad age counts on the day of the evaluation (`anzeige_zu_alt`, owner decision 2026-12-22, #215; source only); for a lead with an agreed callback, second call, open offer or purchase it counts on the day the ad was last seen (assumption).
+Since #216 a Lead-Regel replaces `data_age <= 30d` with its own „Anzeige Alter bis Tage“; since #215 a rule with `Anrufbar Tage nach Abruf` uses that value for `data_age` and for `active_recruiting`, and measures the minimum ad age on the day it was last seen. The maximum ad age counts on the day of the evaluation (`anzeige_zu_alt`, owner decision 2026-12-22, #215; in n8n, workflow inactive); for a lead with an agreed callback, second call, open offer or purchase it counts on the day the ad was last seen (assumption).
 `needs_review` instead of `eligible` (a human decides): company match unclear, legal form AG/SE/KGaA without size, an ad without a publication date under a rule with `Anrufbar Tage nach Abruf` and a minimum ad age (`ad_age_unknown`, #215), or the ad text itself states more than 249 employees (`size_in_ad_text_above_max`, #279; a text pattern, so never a block). Since #518 also: the company has the name key of a DNC entry but another known postal code (`dnc_same_name_other_plz`), or its phone number already belongs to a lead of another company (`phone_of_other_company`). `not_in_dnc` covers the company: a DNC lead or a DNC company blocks every company with the same record, real website domain, phone number or name key.
 
 A human resolves `needs_review` (#288, ADR-0029 points 4 to 7): `Leads.Prüfung Entscheidung` = `freigegeben` makes the lead `eligible` for the reasons shown at the click (recorded in `Prüfung Gründe`); a reason that comes later sends it back to review. `abgelehnt` keeps it `blocked` (`review_rejected`). An approval never lifts a block.
@@ -79,6 +79,8 @@ Stored: `eligibility_status` (`eligible` / `blocked` / `needs_review`), `eligibi
 v1 additive, documented, versioned (`score_version`): active 30, multiple_openings 15, multi_platform 15, long_running 15, shortage 15, contact name present 10. Max 100. Weights are assumptions → owner review.
 
 ## 6. Dispatch extension (backward compatible)
+
+> Not used by the dispatcher (2026-12-30): it sends `campaign` instead ([ADR-0028](../adr/0028-kampagnen-modell.md), [`dispatch-metadata.md`](../contracts/dispatch-metadata.md)).
 
 Optional in `docs/contracts/dispatch-metadata.md`:
 ```json
@@ -93,7 +95,7 @@ Missing → today's behaviour (`default` strategy).
 
 ## 6a. Re-approach: a new ad of a known company (#501)
 
-Owner decision 2026-12-17 (#500 option B, E1 in #503): every new job ad of a known company brings a new call attempt, unless the company or the lead is DNC. Implemented in `buildLeadRows` (`lead-core` `2026-12-22.10`); source only, not in n8n.
+Owner decision 2026-12-17 (#500 option B, E1 in #503): every new job ad of a known company brings a new call attempt, unless the company or the lead is DNC. Implemented in `buildLeadRows` (since `lead-core` `2026-12-22.10`); in n8n, workflow inactive.
 
 | Term | Meaning |
 | --- | --- |
@@ -111,7 +113,7 @@ Rules:
 
 Known limits: a lead that ends without a dial attempt (inbound call, change by hand) keeps its old `Letzter Versuch`; ads linked while it was running do not restart it, later ones do. The 30-day window (#215) restarts by itself, because the new ad has a new `Zuletzt gesehen`. The deletion period (#154, ADR-0026) counts from `Neuanlauf am` after a restart (#629).
 
-## 7. Airtable mapping (proposal)
-- New tables: **Companies**, **Postings**, **Source runs**.
+## 7. Airtable mapping
+- Tables: `Firmen` (Companies), `Stellenanzeigen` (Postings), `Quell-Läufe` (Source runs).
 - `Leads` new fields: `Company` (link), `Signale` (multi-select), `Strategie`, `Eligibility Status`, `Eligibility Gründe`, `Rechtsgrundlage`, `Geprüft am`, `Score Version`.
 - `Quelle Portal`, `Anzeigen-Titel`, `Anzeigen-Datum` stay (= primary posting) for compatibility.

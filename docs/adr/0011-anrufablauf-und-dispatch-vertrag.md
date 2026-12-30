@@ -2,6 +2,7 @@
 
 - **Status:** Vorgeschlagen
 - **Datum:** 2026-11-25
+- **Geändert durch:** [ADR-0021](0021-inbound-rolle-und-deployments.md) (Deployments: Outbound und Inbound statt GPT-Live und Gemini)
 
 ## Kontext
 

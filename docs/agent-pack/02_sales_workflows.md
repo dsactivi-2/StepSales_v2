@@ -1,5 +1,7 @@
 # 02 — Sales Workflows
 
+"Channels" are job board channels from the Airtable catalog; the fixed packages were removed (#136, #440). The invoice comes from Stripe by e-mail with PDF and payment link ([ADR-0024](../adr/0024-rechnungsversand-durch-stripe.md)); before that, the agent confirms the billing address ([ADR-0025](../adr/0025-rechnungsanschrift-im-gespraech.md)).
+
 ## Core Funnel
 
 1. identify recent hiring activity
@@ -7,10 +9,10 @@
 3. establish relevance
 4. permission to continue
 5. qualify need and urgency
-6. position the package
+6. position the channels
 7. handle objections
 8. close now or move to second step
-9. send offer or payment link
+9. send offer or Stripe invoice
 10. follow up if needed
 11. confirm payment
 12. request fulfillment data
@@ -21,10 +23,10 @@
 - relevance hook
 - discovery
 - fit confirmation
-- package recommendation
+- channel recommendation
 - objection handling
 - close
-- payment link
+- Stripe invoice
 - post-sale request
 
 ## Workflow B — Close on Second Call
@@ -35,7 +37,7 @@
 - offer / recap
 - book second call
 - second call close
-- payment link
+- Stripe invoice
 - post-sale request
 
 ## Workflow C — Offer Then Follow-up
@@ -46,14 +48,14 @@
 - send offer
 - reminder 1
 - reminder 2
-- payment link if accepted
+- Stripe invoice if accepted
 
 ## Workflow D — Inbound / Callback
 
 - identify interest source
 - answer core questions
 - qualify
-- recommend package
+- recommend channels
 - close or move to next step
 
 ## Decision Points
@@ -78,3 +80,5 @@ Every call should end in exactly one of:
 - callback window agreed
 - disqualified / no fit
 - no interest / closed-lost
+
+Additional results stored in `Anrufe.Ergebnis`: `dnc_requested`, `wrong_person`, and the technical results `voicemail`, `no_answer`, `failed` ([airtable/schema.md](../../airtable/schema.md)).

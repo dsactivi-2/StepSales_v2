@@ -90,7 +90,7 @@ Seit 2026-12-21 (#580, Entscheidung Denis): `OpenAI` für Outbound **und** Inbou
 1. **Dedupe:** Vor dem Anlegen eines Leads nach `Telefon normalisiert` und `E-Mail normalisiert` suchen; Treffer → aktualisieren statt neu anlegen. Telefon immer in E.164 speichern.
 2. **Wählbar nur wenn:** `Wählbar` = an, `DNC` = aus, `Status` nicht in {paid, onboarding_pending, fulfilled, closed_lost, no_fit, dnc}, `Versuche` < `max_attempts`, `Nächster Versuch` leer oder ≤ jetzt, `Reserviert bis` leer oder abgelaufen, Telefon vorhanden.
 3. **Testbetrieb:** `Config.test_mode` = `true` → nur Leads mit `Testdaten` = an. Solange kein Kanal anbietbar ist (`Aktiv`, `Einkauf netto` > 0, `Listenpreis SC` > 0 und `Verkaufspreis netto` ≥ `Einkauf netto`; #219, #460) oder `Config.anzeigenummer` leer ist, keine Leads ohne `Testdaten`. Bis #219 (2026-12-15) sperrte stattdessen ein aktives Paket mit `Platzhalter`.
-4. **A/B:** `Leads.Agent` wird beim ersten Wählen gesetzt (Anteil `ab_split_gptlive_percent`) und danach nicht geändert. Ausnahme im Dispatcher-Quelltext seit ADR-0021: Steht der Anteil auf 100, gehen auch Leads mit `Agent = stepsales-gemini` an `stepsales-gptlive` (in n8n erst nach der Übernahme des Quelltexts).
+4. **A/B:** `Leads.Agent` wird beim ersten Wählen gesetzt (Anteil `ab_split_gptlive_percent`) und danach nicht geändert. Ausnahme im Dispatcher-Quelltext seit ADR-0021: Steht der Anteil auf 100, gehen auch Leads mit `Agent = stepsales-gemini` an `stepsales-gptlive` (in n8n übernommen).
 5. **Status-Downgrade verboten:** Re-Qualifizierung setzt Status nur, wenn der aktuelle Status new/reached/qualified ist.
 6. **Idempotenz:** `Anrufe.Call-ID`, `Zahlungen.Stripe Event-ID`, `Follow-ups.FU-ID` sind eindeutig; vor dem Schreiben prüfen.
 7. **Zahlung:** `Zahlungen.Status` = `paid` nur vom Stripe-Webhook, nur wenn `Betrag erhalten` = `Betrag erwartet`; sonst `amount_mismatch` + Meldung.
@@ -107,12 +107,10 @@ Neue Felder:
 
 Regeln:
 
-10. **Eligibility ist Pflicht und eigenständig:** Ein Lead ist nur anrufbar, wenn `Eligibility Status` = `eligible`, zusätzlich zu Regel 2. Der Score hebt das nie auf. *(Der Dispatcher prüft das noch nicht – Folgearbeit T8.)*
+10. **Eligibility ist Pflicht und eigenständig:** Ein Lead ist nur anrufbar, wenn `Eligibility Status` = `eligible`, zusätzlich zu Regel 2. Der Score hebt das nie auf. Der Dispatcher prüft das; nur Leads mit `Testdaten` sind davon ausgenommen („Find eligible leads“).
 11. **Firmen-DNC:** `Firmen.DNC` = an sperrt alle Leads dieser Firma, auch aus anderen Quellen. Seit #518 (Quelltext) gilt DNC für die Firma: Ein Lead mit DNC oder eine Firma mit DNC sperrt in „Leads aus Firmen“ jede Firma mit demselben Datensatz, derselben echten `Website-Domain`, einer gemeinsamen Nummer oder demselben `Firmen-Schlüssel` (gleicher Schlüssel mit anderer bekannter PLZ → Prüfung, Grund `dnc_same_name_other_plz`). `Website-Domain` trägt nie eine geteilte Domain (Jobportal, Bewerbersystem, Social Media, Freemail). Seit #687 (Quelltext) prüft auch der Dispatcher bei jeder Auswahl Datensatz, Nummer und Firmen-Schlüssel; Domain und PLZ prüft weiter nur „Leads aus Firmen“. Der Firmen-Schlüssel allein sperrt dort nicht, wenn ein Mensch den Lead freigegeben hat.
 12. **Idempotenz:** `Stellenanzeigen.Anzeigen-Key` (`<quelle>:<id>`) und `Quell-Läufe.Lauf-ID` (`<quelle>:<run-id>`) sind eindeutig. Ein Abruf über TheirStack, der mehrere Portale liefert, schreibt je Portal einen eigenen Quell-Lauf (Abschnitt „TheirStack als Lieferant“, „`Lauf-ID` bei TheirStack“).
 13. **Datenminimierung:** Kontaktdaten nur aus der Anzeige (ADR-0014 F1). Der Text der Anzeige wird seit der Owner-Entscheidung vom 2026-12-05 gespeichert (`Stellenanzeigen.Anzeigentext`, ADR-0023, #149); „kein Volltext“ gilt nicht mehr. Löschfristen: Anzeigentext 6 Monate (Entscheidung Denis, 2026-12-29, #153; noch nicht eingeschaltet, bis dahin wird nichts gelöscht), Leads ohne Kauf in #154 (ADR-0015, D5), Information nach Art. 14 DSGVO in #155.
-
-Die neuen Tabellen sind leer und werden von noch keinem Workflow beschrieben.
 
 ## Anzeigentext, Anschrift, Domain aus der E-Mail (ADR-0023, Issue #149)
 
@@ -166,7 +164,7 @@ Angelegt am 2026-12-10 nach Freigabe des Owners im Chat: vier Felder um 00:30 Uh
 
 **Feldlisten geprüft (#252, Quelltext `main` `450a081`, 2026-12-14):** Kein bestehender Workflow und keine Abfrage des Dashboards ändert durch die neun Felder ihr Verhalten.
 
-- **Dashboard:** `dashboard/src/airtable.ts` liest jede Tabelle mit fester Feldliste (`fields` ist im Typ `ListOptions` Pflicht). Die vier Felder an Lead und Anzeige fordert es nie an. Die fünf Felder in `Quell-Läufe` liest es seit #222 absichtlich (Regel 18; Seite „Scraping“, Kosten seit #233).
+- **Dashboard:** `dashboard/src/airtable.ts` liest jede Tabelle mit fester Feldliste (`fields` ist im Typ `ListOptions` Pflicht). Die vier Felder an Lead und Anzeige fordert es nie an. Die fünf Felder in `Quell-Läufe` liest es seit #222 absichtlich (Regel 18; Seite „Lead-Suche“, bis #826 „Scraping“, Kosten seit #233).
 - **`Quell-Läufe`:** Jeder Lese-Node hat eine feste Feldliste. Von den fünf neuen Feldern wird nur `Credits verbraucht` gelesen („Quell-Läufe des Monats lesen“, „Find month runs“).
 - **`Leads`, `Stellenanzeigen`, `Firmen`:** 26 von 38 Lese-Nodes haben eine feste Feldliste. Zwölf haben keine; ihnen liefert Airtable alle Felder, auch `TheirStack Datensatz (Anzeige)` und `Hiring-Team (Anzeige)` am Lead bzw. `TheirStack Datensatz` und `Hiring-Team (TheirStack)` an der Anzeige. Kein Node dahinter reicht sie weiter:
 
@@ -271,7 +269,7 @@ Angelegt am 2026-12-07, 13:10 Uhr (Europe/Sarajevo; „bestätige“ des Owners 
 
 ## Angebot aus Kanälen (#136 Schritt 5)
 
-Angelegt am 2026-12-08 („bestätige“ von Adel im Chat); `schema.json` nachgezogen. Die Felder sind leer: n8n schreibt sie erst nach der Übernahme von „Agent-Tools“. Airtable hat in `Kanäle` das Gegenfeld `Angebote` (`fldxPJOVSqh32AkxO`) angelegt.
+Angelegt am 2026-12-08 („bestätige“ von Adel im Chat); `schema.json` nachgezogen. n8n schreibt sie mit „Agent-Tools“ (übernommen, aktiv seit 2026-12-23). Airtable hat in `Kanäle` das Gegenfeld `Angebote` (`fldxPJOVSqh32AkxO`) angelegt.
 
 | Tabelle | Feld | Typ | Geschrieben von | Zweck |
 | --- | --- | --- | --- | --- |
@@ -293,7 +291,7 @@ Regeln:
 16. **Fehler-Log ohne Links:** `Lead-ID` und `Call-ID` sind Textfelder. Ein Log-Eintrag darf im Fehlerfall nie an einer ungültigen Verknüpfung scheitern.
 17. **Fehler-Log ohne Geheimnisse:** keine Secrets, keine Gesprächsinhalte, keine Kontaktdaten von Leads; nur IDs.
 
-**Person will einen Menschen sprechen (#637, 2026-12-22, in n8n übernommen, „Agent-Tools“ inaktiv):** kein neues Feld und kein neuer Auswahlwert. Merkmal am Lead ist `Fehlernotiz` mit „Person möchte einen Menschen sprechen“, solange `Wählbar` aus ist; das schaltet nur ein Mensch wieder ein. „Agent-Tools“ schreibt dazu einen Eintrag je Lead ins `Fehler-Log` (`Kurztext` = „Person möchte einen Menschen sprechen · <Lead-ID>“, Stufe `error`). Bei einem neuen Wunsch oder einem späteren Sperrwunsch überschreibt es ihn und setzt `Alert gesendet` und `Erledigt` zurück. Der Text der `Fehlernotiz` darf deshalb erst weg, wenn der Kollege angerufen hat. Ablauf: [`pilot-ablaeufe.md`](../docs/runbooks/pilot-ablaeufe.md), Abschnitt 7.
+**Person will einen Menschen sprechen (#637, 2026-12-22, in n8n übernommen, „Agent-Tools“ aktiv seit 2026-12-23):** kein neues Feld und kein neuer Auswahlwert. Merkmal am Lead ist `Fehlernotiz` mit „Person möchte einen Menschen sprechen“, solange `Wählbar` aus ist; das schaltet nur ein Mensch wieder ein. „Agent-Tools“ schreibt dazu einen Eintrag je Lead ins `Fehler-Log` (`Kurztext` = „Person möchte einen Menschen sprechen · <Lead-ID>“, Stufe `error`). Bei einem neuen Wunsch oder einem späteren Sperrwunsch überschreibt es ihn und setzt `Alert gesendet` und `Erledigt` zurück. Der Text der `Fehlernotiz` darf deshalb erst weg, wenn der Kollege angerufen hat. Ablauf: [`pilot-ablaeufe.md`](../docs/runbooks/pilot-ablaeufe.md), Abschnitt 7.
 
 18. **Das Dashboard liest per Feldname** (wie n8n, Regel aus dem Kopf dieser Datei). Wer eines dieser Felder umbenennt, ändert `dashboard/src/airtable.ts` im selben PR:
 
@@ -325,19 +323,19 @@ Regeln:
     | Seite „Preise und Ablauf“ (#840, #896, Verkauf) | Kanäle: `Kanal`, `Laufzeit Tage`, `Einkauf netto`, `Listenpreis SC`, `Verkaufspreis netto`, `Max Rabatt %`, `Aktiv`; Pakete: `Paket-ID`, `Name`, `Laufzeit Tage`, `Listenpreis netto`, `Max Rabatt`, `Einkauf netto`, `Marge bei Max-Rabatt`, `Aktiv`, `Platzhalter`, `Reihenfolge`; Einkaufspreise: `Leistung`, `Art`, `Einkaufspreis netto`, `Laufzeit Tage`, `Notiz`; Abfrageliste: `Frage`, `Reihenfolge`, `Typ`, `Pflicht`, `Aktiv`, `Hilfetext`, `Auswahloptionen`, `Platzhalter`; Einreichungen (Grundstand und Seite): `Status`, `Eingeladen am`, `Erinnert am`, `Eingereicht am`, `Bestätigt am`, `Testdaten`, `Notiz Team` (nicht gelesen: `Token`, `Antworten`, `Dateien`, `Lead`, `Zahlung`). Geschrieben wird nur `Kanäle.Verkaufspreis netto` |
     | Seite „Texte“ (#839) | Leitfäden: `Leitfaden`, `Einsatz`, `Status`, `Version`, `Ziel`, `Einstieg`, `Fragen`, `Positionierung`, `Einwände`, `Verboten`; Mail-Vorlagen: `Vorlagen-ID`, `Zweck`, `Betreff`, `Text`, `Aktiv`; Marketing-Aussagen: `Aussage`, `Art`, `Quelle Name`, `Quelle URL`, `Gültig bis`, `Aktiv`. Geschrieben werden nur die bearbeitbaren Felder (`Ziel`…`Verboten`, `Betreff`/`Text`, `Aussage`); das Protokoll steht im `Fehler-Log` |
     | Seite „Leads“, Bearbeiten und Herkunft (#832) | Leads zusätzlich: `E-Mail`, `E-Mail normalisiert`, `Ansprechpartner`, `Rolle`, `Anzeige`, `Prüfung Gründe`, `Rechtsgrundlage`, `Reserviert bis`, `Letzter Versuch`; Firmen: `Name`, `Firmen-Schlüssel`, `Telefone`, `DNC`, `Testdaten`, `Leads`, `Stellenanzeigen`, `Ausschlüsse`; Stellenanzeigen: `Quelle`, `Titel`, `URL`, `Ort`, `Veröffentlicht am`, `Zuletzt gesehen`, `Online`. Geschrieben wird mit dem Schreib-Token: Leads (die fünf Felder `Firma`, `Telefon`, `E-Mail`, `Ansprechpartner`, `Rolle`, dazu Firma, Status und Prüfung nach Regel 30/31; bei neuer Firma `Anzeige`, `Anzeigen-Titel`, `Anzeigen-Datum` leer; `Wählbar` nur aus, `DNC` nie) und neue Zeilen in Firmen |
-    | Kampagnen, Formular (#831, noch nicht deployt) | beim Öffnen einer Kampagne: `Kampagne`, `Kampagnen-ID`, `Produkt`, `Ziel`, `Verantwortlich`, `Start`, `Ende`, `Priorität`, `Anteil Leitungen %`, `Tageslimit Anrufe`, `Inbound-Bezug`, `Inbound-Hinweise`, `Notiz`, `Status`, `Testdaten`. Geschrieben werden dieselben Felder ohne `Status`; Ausnahme beim Anlegen: `Status` = `Entwurf`. `Kampagnen-ID` und `Testdaten` nur beim Anlegen; Protokoll im `Fehler-Log` |
+    | Kampagnen, Formular (#831, deployt am 2026-12-30) | beim Öffnen einer Kampagne: `Kampagne`, `Kampagnen-ID`, `Produkt`, `Ziel`, `Verantwortlich`, `Start`, `Ende`, `Priorität`, `Anteil Leitungen %`, `Tageslimit Anrufe`, `Inbound-Bezug`, `Inbound-Hinweise`, `Notiz`, `Status`, `Testdaten`. Geschrieben werden dieselben Felder ohne `Status`; Ausnahme beim Anlegen: `Status` = `Entwurf`. `Kampagnen-ID` und `Testdaten` nur beim Anlegen; Protokoll im `Fehler-Log` |
     | Quell-Läufe, Seite „Kampagnen“ seit #233 (Kosten je Lead, Budget; eigene Abfrage) | `Provider`, `Gestartet`, `Kosten USD`, `Credits verbraucht`, `Kampagne`, `Testdaten` |
     | Config, Schlüssel seit #233 | `kosten_*`, `budget_*` (Abschnitt „Config-Schlüssel“); nur diese und die Schlüssel für den Wählzustand verlassen die Abfrage |
 
     Die Zeilen mit „zusätzlich“ ergänzen die Zeile derselben Tabelle weiter oben. `dashboard/test/pages-worker.test.ts` prüft, dass jedes Feld, das das Dashboard liest oder in einer Formel nennt, in `schema.json` steht.
 
-    Das Dashboard hat einen eigenen Token nur mit Leserecht (`data.records:read`) und schreibt nie.
+    Das Dashboard liest mit einem eigenen Token nur mit Leserecht (`data.records:read`). Es schreibt nur nach einem Klick mit Rückfrage und nur mit dem getrennten `AIRTABLE_WRITE_TOKEN` ([`dashboard/README.md`](../dashboard/README.md), „Steuerung“).
 
 Stand 2026-12-24 (#72): Die Abfrageliste enthält 11 Zeilen: die zehn freigegebenen Fragen, aktiv, und die alte Frage nach der Rechnungsadresse, `Aktiv` = aus. Bei allen steht `Platzhalter` noch auf an, damit das Formular für echte Kunden bis zum Go-Live (#180) gesperrt bleibt. Wortlaut: [`abfrageliste-entwurf.md`](../docs/runbooks/abfrageliste-entwurf.md).
 
 ## Gesprächsqualität je Anruf (#313)
 
-**Die acht Felder in `Anrufe` sind in Airtable am 2026-12-24 angelegt** („bestätige“ von Adel); n8n, Agent und Dashboard sind noch nicht nachgezogen. Geschrieben werden sie nur von „Agent-Tools“ (`report_call_quality`, aufgerufen vom Agent-Code am Gesprächsende, kein Modell-Tool), gelesen vom Tagesbericht und vom Dashboard (`/api/quality`). Es sind nur Zahlen und die LiveKit-Session-ID, keine Gesprächsinhalte und keine Personendaten.
+**Die acht Felder in `Anrufe` sind in Airtable am 2026-12-24 angelegt** („bestätige“ von Adel); n8n, Agent und Dashboard sind nachgezogen (#313). Werte entstehen erst mit Anrufen, solange die Agents im Web-Test laufen also keine. Geschrieben werden sie nur von „Agent-Tools“ (`report_call_quality`, aufgerufen vom Agent-Code am Gesprächsende, kein Modell-Tool), gelesen vom Tagesbericht und vom Dashboard (`/api/quality`). Es sind nur Zahlen und die LiveKit-Session-ID, keine Gesprächsinhalte und keine Personendaten.
 
 | Feld | Typ | Inhalt |
 | --- | --- | --- |
@@ -531,7 +529,7 @@ Welche Firmen in eine Kampagne kommen und wie gesucht wird; ersetzt die festen W
 | Region | Text | Zum Beispiel „bundesweit“ |
 | Anzeige Alter von Tage | Zahl | Heute 0 |
 | Anzeige Alter bis Tage | Zahl | Heute 30 (`MAX_DATA_AGE_DAYS`) |
-| Anrufbar Tage nach Abruf | Zahl (ganz) | So viele Tage nach dem letzten Abruf der Anzeige bleibt ein Lead der Regel anrufbar; 1 bis 90 (`MAX_CALLABLE_DAYS`), leer = Verhalten wie bisher. Seit der Entscheidung vom 2026-12-22 endet die Frist früher, sobald die Anzeige älter ist als „Anzeige Alter bis Tage“ (Quelltext, noch nicht in n8n). **Angelegt am 2026-12-11, gegen 18:10 Uhr** (`fldEW1L1cdkiM36HA`, #215; Freigabe von Denis im Chat). Wert laut Entscheidung von Denis: 30 für Kampagne 1 und 2. Mehr als 14 Tage geht über die bisherige Grenze von „aktiv am Rekrutieren“ hinaus (#229). Wirkt erst, wenn „Leads aus Firmen“ in n8n auf dem Stand von `main` ist |
+| Anrufbar Tage nach Abruf | Zahl (ganz) | So viele Tage nach dem letzten Abruf der Anzeige bleibt ein Lead der Regel anrufbar; 1 bis 90 (`MAX_CALLABLE_DAYS`), leer = Verhalten wie bisher. Seit der Entscheidung vom 2026-12-22 endet die Frist früher, sobald die Anzeige älter ist als „Anzeige Alter bis Tage“ (in n8n übernommen). **Angelegt am 2026-12-11, gegen 18:10 Uhr** (`fldEW1L1cdkiM36HA`, #215; Freigabe von Denis im Chat). Wert laut Entscheidung von Denis: 30 für Kampagne 1 und 2. Mehr als 14 Tage geht über die bisherige Grenze von „aktiv am Rekrutieren“ hinaus (#229). Wirkt erst, wenn „Leads aus Firmen“ in n8n auf dem Stand von `main` ist |
 | Firmengröße von | Zahl | Heute 10 (`SIZE_MIN`) |
 | Firmengröße bis | Zahl | Heute 249 (`SIZE_MAX`) |
 | Max Anzeigen je Firma | Zahl | Heute 9 (`MAX_POSTINGS_PER_COMPANY`) |
@@ -602,7 +600,7 @@ Jede Verknüpfung gibt es auf beiden Seiten; die Gegenfelder heißen wie unten u
 | `Aktionen.Kampagne` | `Kampagnen` | `Aktionen` | Genau eine Kampagne je Aktion |
 | `Aktionen.Kanäle` | `Kanäle` | `Aktionen` | Nur bei „kanal“ |
 | `Aktionen.Pakete` | `Pakete` | `Aktionen` | Altbestand: Aktionen werden seit #440 nicht mehr auf Angebote angewendet |
-| `Leads.Kampagne` | `Kampagnen` | `Leads` | Genau eine Kampagne je Lead (Entscheidung 6). Gesetzt von „Leads aus Firmen“ (#215, Quelltext; noch nicht in n8n): passende laufende Kampagne mit der höchsten Priorität; ein Lead wechselt jederzeit nach Priorität (Entscheidung Denis, 2026-12-22; Quelltext, noch nicht in n8n) |
+| `Leads.Kampagne` | `Kampagnen` | `Leads` | Genau eine Kampagne je Lead (Entscheidung 6). Gesetzt von „Leads aus Firmen“ (#215, in n8n übernommen, Workflow inaktiv, Start von Hand): passende laufende Kampagne mit der höchsten Priorität; ein Lead wechselt jederzeit nach Priorität (Entscheidung Denis, 2026-12-22) |
 | `Anrufe.Kampagne` | `Kampagnen` | `Anrufe` | Vom Dispatcher beim Wählen gesetzt (#212) |
 | `Angebote.Kampagne` | `Kampagnen` | `Angebote` | Von `create_offer` gesetzt (#213) |
 | `Angebote.Aktion` | `Aktionen` | `Angebote` | Nur noch Altbestand (#213); neue Angebote setzen keine Aktion mehr (#440) |
@@ -691,7 +689,7 @@ Der Bericht **schreibt** nur ins `Fehler-Log`, per Upsert über `Kurztext` (wie 
 | Leitfaden fehlt | `Leitfaden fehlt · <Kampagnen-ID> · <Tag, an dem es auffiel>` | `error` | die Kampagne hat keinen gültigen Leitfaden im Status `Aktiv`, oder wählbare Leads haben keinen (Prüfung `pickGuide` des Dispatchers) |
 | Kampagne ungültig | `Kampagne ungültig · <Kampagnen-ID> · <Tag, an dem es auffiel>` | `error` | eine Pflichtangabe der Kampagne fehlt oder ist ungültig (Prüfung `campaignOk` des Dispatchers: `Kampagnen-ID`, `Kampagne`, `Produkt`, `Ziel`, `Rufnummer` nur zusammen mit `SIP-Trunk`); der Dispatcher wählt dann keinen ihrer Leads. Die Meldung nennt, welche Angabe betroffen ist, nie ihren Inhalt. Für diese Kampagne entfallen die Hinweise zu Leitfaden und Leads |
 | Aktiv ohne Testlauf (#224) | `Aktiv ohne Testlauf · <Kampagnen-ID> · <Einsatz> <Version>` | `warn` | zu einem Leitfaden, den echte Leads heute bekämen (je `Einsatz` die höchste aktive Version, `pickGuide` des Dispatchers), gibt es keinen Anruf mit `Testdaten`, derselben Kampagne, demselben Einsatz (`Anrufe.Strategie`) und derselben `Prompt-Version`, der ein Gespräch war. Ein Hinweis je Leitfaden, einmal je Kampagne, Einsatz und Version. Ob der Testlauf bestanden ist, steht nicht in Airtable ([`docs/kampagnen/STATUS-REGELN.md`](../docs/kampagnen/STATUS-REGELN.md), Abschnitt 5) |
-| Kampagnentext, Aktionstext, Rückruf-Text ohne Testlauf (#224, Quelltext, noch nicht in n8n) | `<Titel> · <Kampagnen-ID> · <Kennung>` | `warn` | zur aktuellen Textversion (`k…`, `a…`, `i…`) gibt es keinen Testanruf mit Gespräch; beim Rückruf-Text nur, wenn die Kampagne eigene hat, und nur ein eingehender Testanruf zählt. Einmal je Kampagne und Kennung ([`STATUS-REGELN.md`](../docs/kampagnen/STATUS-REGELN.md), Abschnitte 5 und 6) |
+| Kampagnentext, Aktionstext, Rückruf-Text ohne Testlauf (#224, in n8n seit 2026-12-22) | `<Titel> · <Kampagnen-ID> · <Kennung>` | `warn` | zur aktuellen Textversion (`k…`, `a…`, `i…`) gibt es keinen Testanruf mit Gespräch; beim Rückruf-Text nur, wenn die Kampagne eigene hat, und nur ein eingehender Testanruf zählt. Einmal je Kampagne und Kennung ([`STATUS-REGELN.md`](../docs/kampagnen/STATUS-REGELN.md), Abschnitte 5 und 6) |
 
 - Ist die `Kampagnen-ID` leer oder ungültig, steht an ihrer Stelle die Datensatz-ID der Kampagne.
 - **Keine doppelten Einträge:** Steht ein `Kurztext` schon im Fehler-Log, schreibt der Bericht ihn nicht noch einmal. Bei den drei Hinweisen mit „Tag, an dem es auffiel“ gilt zusätzlich: Solange ein Eintrag dazu offen ist (`Erledigt` aus), entsteht kein neuer, auch nicht an späteren Tagen. Erst wenn jemand `Erledigt` setzt und der Zustand noch oder wieder besteht, schreibt der nächste Bericht einen neuen Eintrag mit dem neuen Tag.
@@ -702,7 +700,7 @@ Der Bericht **schreibt** nur ins `Fehler-Log`, per Upsert über `Kurztext` (wie 
 
 ## Mail-Vorlagen und Follow-ups je Kampagne (ADR-0010, ADR-0028, Issue #231) – Vorschlag, in Airtable noch nicht angelegt
 
-**Vorschlag. Am 2026-12-10 ist nichts davon in Airtable angelegt;** das Anlegen braucht ein eigenes „bestätige“ des Owners oder von Adel. Darum stehen die Felder nicht in `schema.json`; die Feld-IDs kommen nach dem Anlegen dorthin. Der Quelltext zu #231 (noch nicht in n8n, siehe `n8n/workflows/README.md`) liest beide Felder per Name und arbeitet ohne sie wie bisher: Jede Vorlage gilt für alle Kampagnen, und die Abstände kommen aus `Config.fu_abstand_tage`.
+**Vorschlag. Am 2026-12-10 ist nichts davon in Airtable angelegt;** das Anlegen braucht ein eigenes „bestätige“ des Owners oder von Adel. Darum stehen die Felder nicht in `schema.json`; die Feld-IDs kommen nach dem Anlegen dorthin. Der Quelltext zu #231 (in n8n seit 2026-12-17, siehe `n8n/workflows/README.md`) liest beide Felder per Name und arbeitet ohne sie wie bisher: Jede Vorlage gilt für alle Kampagnen, und die Abstände kommen aus `Config.fu_abstand_tage`. Entscheidung Denis, 2026-12-22 (#231): Im Pilot gelten nur die allgemeinen Vorlagen; die Felder sind weiter nicht angelegt.
 
 ```
 Kampagnen ──< Mail-Vorlagen        (leer = Vorlage gilt für alle)
@@ -852,12 +850,12 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 | callback_overdue_minutes | 30 (Standard im Code, min. 5) | Ab so vielen Minuten Verspätung ohne Wählversuch schreibt der Ergebnisabgleich einen Fehler-Log-Eintrag (#60) |
 | retry_min_gap_minutes | 90 (Standard im Code) | Mindestabstand zwischen den zwei Versuchen eines Tages |
 | max_parallel_calls | 1 | Gleichzeitige Anrufe (Wunsch). Wirksam ist höchstens `max_parallel_hard_limit` ([ADR-0020](../docs/adr/0020-dispatcher-sofort-nachfuellen-und-leitungsgrenze.md)) |
-| max_parallel_hard_limit | 3 (Standard im Code, Schlüssel am 2026-12-02 nicht in Airtable) | Obergrenze der gleichzeitigen Anrufe; im Code nie über 20. Vom Dispatcher in n8n gelesen seit 2026-12-02 |
+| max_parallel_hard_limit | 3 (Standard im Code; Schlüssel in Airtable angelegt 2026-12-10) | Obergrenze der gleichzeitigen Anrufe; im Code nie über 20. Vom Dispatcher in n8n gelesen seit 2026-12-02 |
 | loeschfrist_nicht_kunde_monate | 6 (gesetzt 2026-12-17, Entscheidung Denis vom 2026-12-16, #466; davor 60 als Platzhalter; leer → 60) | Monate bis zum Leeren der Personendaten von Leads ohne Kauf, 1–120 (#154, ADR-0026) |
 | leads_nur_testdaten | *(**nicht angelegt**, #650; Anlegen oder Ändern braucht „bestätige“)* | „Leads aus Firmen“ schreibt nur Leads mit `Testdaten`. Nur der Wert `false` lässt echte Leads zu; fehlend, leer, doppelt oder nicht lesbar = nur Testleads. **Vor dem Pilot auf `false` setzen**, sonst entstehen keine echten Leads. Unabhängig von `test_mode`, das nur das Wählen steuert |
 | wiederansprache_ab | *(leer; **nicht angelegt**, Vorschlag aus #501; Anlegen braucht „bestätige“)* | „Leads aus Firmen“: Zeitpunkt, ab dem die Wiederansprache gilt (#501). Datum (`2026-12-23`) oder Zeitstempel (`2026-12-23T08:00:00+01:00`). Nur Anzeigen, die Airtable danach angelegt hat, starten einen abgeschlossenen Lead neu. Leer, fehlend, doppelt oder kein Datum = aus: Kein Lead wird neu gestartet. Der Wert ist der Schutz davor, dass der erste Lauf nach dem Einbau den Bestand zurücksetzt; er gehört auf den Zeitpunkt der Übernahme nach n8n oder später, nie in die Vergangenheit |
 | loeschfrist_nicht_kunde_ab | letzter_kontakt (gesetzt 2026-12-08) | Startpunkt der Frist: `letzter_kontakt` oder `import` (#154) |
-| loeschung_aktiv | false (gesetzt 2026-12-08; leer = Probelauf) | Nur `true` leert Daten; sonst nur Zählung im Fehler-Log (#154) |
+| loeschung_aktiv | true (seit 2026-12-17, Freigabe Denis, #466; davor `false` seit 2026-12-08; leer = Probelauf) | Nur `true` leert Daten; sonst nur Zählung im Fehler-Log (#154) |
 | loeschung_anzeigen_aktiv | nicht angelegt (leer = nur zählen) | Nur `true` leert mit derselben Frist auch Anzeigentext und Kontakt in `Stellenanzeigen` und `Firmen.Telefone`; wirkt nur zusammen mit `loeschung_aktiv` = `true` (#153) |
 | suchbegriffe_automatik_aktiv | false | Nur `true` lässt „Vorschlag umsetzen“ schreiben (Suchbegriffe einer Lead-Regel, Status der Vorschläge); sonst zählt der Lauf nur und schreibt eine Zeile je Tag ins Fehler-Log (#205, ADR-0031) |
 | suchbegriffe_max_aenderungen_monat | 8 (erlaubt 1–50, sonst gilt 8) | Höchstens so viele Begriffe nimmt „Vorschlag umsetzen“ je Kalendermonat (Europe/Berlin) auf oder streicht sie, alle Regeln zusammen. Was darüber liegt, wartet bis zum nächsten Monat (#205) |
@@ -867,7 +865,7 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 | scraping_zeitplan_stunde | 6 (Entwurf, angelegt 2026-12-15; Wert entscheidet Denis) | Stunde 0–23 (Europe/Berlin), in der der stündliche Zeitplan von „Lead-Quellen (TheirStack)“ fällig ist. Leer oder ungültig: kein Lauf nach Zeitplan (#217) |
 | scraping_zeitplan_wochentag | 1 (Entwurf, angelegt 2026-12-15; Wert entscheidet Denis) | Tag 1–7 (1 = Montag) für Regeln mit `Zeitplan` = `woechentlich`. Leer: solche Regeln laufen nicht und werden im Fehler-Log gemeldet (#217) |
 | suchbegriffe_max_je_regel | 50 (erlaubt 1–200, sonst gilt 50) | Höchstzahl verschiedener Suchbegriffe je Lead-Regel; ist sie erreicht, wird „aufnehmen“ nicht umgesetzt (#205) |
-| max_call_seconds | 600 | Gesprächsgrenze in Sekunden, 60 bis 1800; danach 90 Sekunden zum Abschließen. Leer, `0` oder keine Zahl → 600, darunter → 60, darüber → 1800. Gilt für das Gespräch (Dispatcher und Inbound geben den Wert an den Agent), die Reservierung und den „Ergebnisabgleich“. Wirkt ab dem nächsten Anruf, sobald Agent und Workflows den Stand aus #640 haben; bis dahin begrenzt nur `STEPSALES_MAX_CALL_SECONDS` das Gespräch |
+| max_call_seconds | 600 | Gesprächsgrenze in Sekunden, 60 bis 1800; danach 90 Sekunden zum Abschließen. Leer, `0` oder keine Zahl → 600, darunter → 60, darüber → 1800. Gilt für das Gespräch (Dispatcher und Inbound geben den Wert an den Agent), die Reservierung und den „Ergebnisabgleich“. Wirkt ab dem nächsten Anruf; Agent und Workflows haben den Stand aus #640 (Übernahme und Deploy 2026-12-29) |
 | ab_split_gptlive_percent | 100 (seit 2026-12-02, vorher 50) | A/B-Anteil GPT-Live. 100 = alle Anrufe an GPT-Live; der A/B-Vergleich ist pausiert und der Agent `stepsales-gemini` gelöscht ([ADR-0021](../docs/adr/0021-inbound-rolle-und-deployments.md)). Nicht unter 100 setzen, solange es keinen produktiven Gemini-Agent gibt |
 | default_max_rabatt_prozent | 10 | Fallback |
 | aufschlag_prozent | **In Airtable gelöscht am 2026-12-22** (Freigabe Denis, Chat, 18:36 Uhr, #438); seit #460 von keinem Workflow gelesen (Preis = `Kanäle.Verkaufspreis netto`). Letzter Wert: 10 | Bis #460: Aufschlag auf `Kanäle.Einkauf netto` für den Verkaufspreis in `kanaele_empfehlen` (#136); leer oder ungültig: Tool antwortete `catalog_not_enabled`. Schlüssel seit 2026-12-07 in Airtable angelegt. |
@@ -894,7 +892,7 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 | sperrtage | *(optional)* | `YYYY-MM-DD,…` ohne Anrufe (z. B. Feiertage); getrennt durch Komma, Semikolon, Leerzeichen oder Zeilenumbruch. Ein ungültiger Eintrag (anderes Format, kein echtes Datum) stoppt das Wählen: der Dispatcher bricht mit Fehler ab, Voice Control zeigt „Config-Fehler“ (#508). Seit 2026-12-17 mit 20 Tagen bis 2027-12-31 gefüllt; am 2026-12-21 um 16 Tage für 2028 ergänzt (36 Einträge bis 2028-12-31, Freigabe Denis im Chat, 19:40 Uhr, #564; Regel und Liste im Issue). Die Liste für 2029 vor Ende 2028 nachtragen |
 | alarm_email | *(optional)* | Empfänger der Fehler-Stopp-Mail; sonst `absender_adresse` |
 | angaben_formular_neu | *(optional; in Airtable nicht angelegt)* | Nur `true` schaltet auf das eigene Formular `https://stepsales.net/angaben` um („Nach Zahlung“, „Angaben-Formular“, #180, [ADR-0049](../docs/adr/0049-eigenes-formular-nach-dem-kauf.md)). Fehlt der Wert, gilt das n8n-Formular. Beide Adressen stehen fest im Code; `angaben_form_url` liest der Quelltext seitdem nicht mehr (in n8n noch bis zur Übernahme) |
-| hormones_enabled | `true` (angelegt 2026-12-14, 14:57 Uhr, Europe/Sarajevo, laut Beschreibung nach „bestätige true“ von Denis; in Airtable gelesen 2026-12-14, 21:00 Uhr. Wirkt erst nach Agent-Deploy und Übernahme nach n8n. Fehlt der Schlüssel, gilt aus) | Hormon-Modul der Agentin (#360, [ADR-0033](../docs/adr/0033-hormon-modul.md)): nur `true` schaltet ein. „Dispatcher“ gibt den Wert je Anruf als `hormones_enabled` in die Metadaten, „Inbound“ in die Antwort von `lookup_caller`; wirkt ab dem nächsten Anruf. Anleitung: [`docs/technik/08-hormone.md`](../docs/technik/08-hormone.md) |
+| hormones_enabled | `true` (angelegt 2026-12-14, 14:57 Uhr, Europe/Sarajevo, laut Beschreibung nach „bestätige true“ von Denis; in Airtable gelesen 2026-12-14, 21:00 Uhr. Agent und Workflows kennen den Schalter. Fehlt der Schlüssel, gilt aus) | Hormon-Modul der Agentin (#360, [ADR-0033](../docs/adr/0033-hormon-modul.md)): nur `true` schaltet ein. „Dispatcher“ gibt den Wert je Anruf als `hormones_enabled` in die Metadaten, „Inbound“ in die Antwort von `lookup_caller`; wirkt ab dem nächsten Anruf. Anleitung: [`docs/technik/08-hormone.md`](../docs/technik/08-hormone.md) |
 | inbound_hold_minutes | 60 | So lange sperrt ein eingehender Anruf den Lead für den Dispatcher („Inbound“); Standard im Code 60 |
 | inbound_kampagne | Record-ID der Kampagne (`rec…`), heute K1 Multiposting | Kampagne für Anrufer ohne eigene Kampagne oder mit einer, die beendet ist oder vor dem vereinbarten Anruf endet, wenn sie einen Rückruf oder Zweittermin vereinbaren („Agent-Tools“, #639). Fehlt der Wert, wird der Anruf nicht automatisch gewählt; der Lead steht mit Fehlernotiz in der Prüfliste |
 | onboarding_reminder_days | *(optional)* | Nach so vielen Tagen ohne ausgefülltes Formular geht einmal eine Erinnerung an den Kunden („Nach Zahlung“, #62). Standard im Code 3 |
@@ -955,7 +953,6 @@ Werte `termin_dauer_min`, `angebot_gueltig_tage`, `fu_abstand_tage`, `max_call_s
 
 ## Offen
 
-- Paketinhalte (#8), Anzeigenummer (#9), Mail-Signatur/Impressum, Löschfrist Transkripte (#4).
+- Mail-Signatur/Impressum. Transkripte in R2: Frist entschieden (90 Tage, #180), Löschregel noch nicht eingerichtet ([`transkripte.md`](../docs/runbooks/transkripte.md)).
 - Feld für bisherige Kanäle/Portale des Kunden fehlt (`qualify_lead.current_channels` wird derzeit ignoriert).
-- Inhalte der Abfrageliste (#72).
 - Airtable-Token für n8n: Owner legt einen Personal Access Token mit Zugriff nur auf diese Base an und hinterlegt ihn als n8n-Credential (Stufe 3).
