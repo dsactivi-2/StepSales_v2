@@ -291,7 +291,7 @@ return [{ json: {
   phones: phones,
   caller_number: callerPhone || normPhone(a.spoken_number),
   caller_phone: callerPhone,
-  // #243: LiveKit reicht die angerufene Nummer unverändert durch; sipgate schreibt E.164 ohne Plus (49…).
+  // #243: LiveKit reicht die angerufene Nummer unverändert durch; sie kann ohne Plus (49…) ankommen, nicht gemessen.
   called_number: normPhone(String(a.called_number || '').replace(/^49/, '+49')),
   firma: firma,
   name: name,
