@@ -33,6 +33,10 @@ Geprüft am 2026-12-21 gegen die OpenAI-Dokumentation und das SDK:
 - **Das Backend-Modell rechnet OpenAI pro Token ab**, das Sprachmodell pro Minute. Die Kostenstruktur ändert sich gegenüber dem SDK-Default.
 - **Kein Kopplungstest nötig.** Weil `Anrufe.Modell` nur den Anbieter trägt, gibt es keine zwei Stellen mehr, die auseinanderlaufen können. Der Dispatcher kennt den Anbieter aus dem Agentennamen.
 
+## Nachtrag 2026-12-30
+
+Die OpenAI-Dokumentation nennt für GPT-Live inzwischen Datenresidenz in den USA und in Europa und führt `gpt-live-1.2` neben 1 und 1.1 ([`/v1/live/sessions`](https://developers.openai.com/api/docs/guides/data-residency.md#v1livesessions)). Der Rückschritt auf 1.1 wäre für einen EU-Weg danach nicht mehr nötig; ob unser Konto dafür freigeschaltet ist, ist nicht geprüft. Die Entscheidung bleibt: Verarbeitung in den USA, Vertrag zur Auftragsverarbeitung abschließen (Denis, 2026-12-29, #897).
+
 ## Verworfene Alternativen
 
 - **Bei `gpt-live-1.1` bleiben.** Wäre EU-datenresidenzfähig und von LiveKit dokumentiert. Verworfen: der Owner will die neuere Modellgeneration.

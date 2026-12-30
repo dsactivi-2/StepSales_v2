@@ -206,7 +206,7 @@ Grenzen des Airtable-Tarifs (Datensätze je Base, Aufrufe je Monat, Anfragen je 
 
 ### Personendaten aus dem TheirStack-Import: wo sie liegen und was sie leert
 
-Stand: Quelltext auf `main`, 2026-12-14 (#257). Was davon in n8n läuft, steht in [`n8n/workflows/README.md`](../../n8n/workflows/README.md). Die Fristen sind Platzhalter; sie entscheidet Denis (#153, #154, #258). Der Test `agent/tests/test_n8n_loeschfrist.py` schlägt fehl, wenn ein TheirStack-Import ein Feld in `Stellenanzeigen` schreibt, das hier keiner Regel zugeordnet ist.
+Stand: Quelltext auf `main`, 2026-12-14 (#257). Was davon in n8n läuft, steht in [`n8n/workflows/README.md`](../../n8n/workflows/README.md). Entschieden sind 6 Monate für Leads (#154) und für Anzeigen (Denis, 2026-12-29, #153; noch nicht eingeschaltet). Der Test `agent/tests/test_n8n_loeschfrist.py` schlägt fehl, wenn ein TheirStack-Import ein Feld in `Stellenanzeigen` schreibt, das hier keiner Regel zugeordnet ist.
 
 | Ort | Inhalt | Was es leert | Offen |
 | --- | --- | --- | --- |

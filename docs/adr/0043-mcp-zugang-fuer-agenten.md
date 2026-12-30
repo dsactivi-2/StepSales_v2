@@ -38,8 +38,8 @@ Geprüft am 2026-12-29: Die aktuelle MCP-Fassung ist [2026-07-28](https://modelc
 
 ## Offen (Owner)
 
-- Welche Agenten Zugang bekommen und wann `/mcp` live geht.
-- Ob Kampagnennamen, Kampagnen-IDs, Workflow-Namen oder Geldbeträge gezeigt werden dürfen.
+- **Entschieden (Denis, 2026-12-29):** Zugang für OpenCode und Claude, ohne Namen und Beträge. Schreiben wird jetzt nur beschrieben und nach dem Pilot gebaut.
+- Wann `/mcp` live geht.
+- Ob Kampagnen-IDs oder Workflow-Namen gezeigt werden dürfen.
 - Ob das Protokoll länger als 7 Tage bleiben muss.
 - Ob 15 Minuten und 60 Anfragen je Minute passen.
-- Die weiteren Stufen aus #835 (Vorschläge und Schreiben).
