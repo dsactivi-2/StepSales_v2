@@ -298,6 +298,8 @@ main.loading { opacity: 0.55; }
 .card-sub { margin-top: 3px; font-size: 12.5px; overflow-wrap: anywhere; }
 .count { margin-left: 4px; color: var(--text-2); font-weight: 400; }
 .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 14px; min-width: 0; }
+/* Prüfliste mit fünf Spalten: erst nebeneinander, wenn beide Tabellen ganz hineinpassen. */
+#needs-tables { grid-template-columns: repeat(auto-fit, minmax(min(100%, 640px), 1fr)); }
 .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 14px; min-width: 0; }
 
 /* --- Startseite --------------------------------------------------------------- */
@@ -387,8 +389,12 @@ details.more[open] > summary::before { transform: rotate(90deg); }
 /* --- Tabellen: am Handy Karten ------------------------------------------------- */
 .table-wrap { margin-top: 12px; max-width: 100%; overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
-th { padding: 6px 10px 6px 0; border-bottom: 1px solid var(--baseline); color: var(--text-2); font-weight: 500; text-align: left; white-space: nowrap; }
+th { padding: 6px 10px 6px 0; border-bottom: 1px solid var(--baseline); color: var(--text-2); font-weight: 500; text-align: left; vertical-align: bottom; }
 td { padding: 8px 10px 8px 0; border-bottom: 1px solid var(--grid); vertical-align: top; overflow-wrap: anywhere; }
+/* Nur wo die Tabelle scrollen kann: Mit break-word zählt das längste Wort zur Spaltenbreite, mit anywhere bricht es mitten im Wort. */
+@media (min-width: 901px) {
+  .table-wrap td, .table-wrap .badge { overflow-wrap: break-word; }
+}
 tr:last-child td { border-bottom: 0; }
 .num { font-variant-numeric: tabular-nums; text-align: right; }
 td.wide { min-width: 200px; max-width: 520px; overflow-wrap: anywhere; }
@@ -478,7 +484,7 @@ tr.selected td { background: var(--series-wash); }
     bottom: 0;
     z-index: 30;
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(6, auto); /* Breite nach Wortlänge, sonst bricht „Auswertung“ */
     gap: 2px;
     padding: 4px 6px calc(4px + env(safe-area-inset-bottom, 0px));
     background: var(--surface);
