@@ -32,14 +32,14 @@ Entscheidungen Denis (Seite „StepSales odluke“, 2026-12-25): Visitenkarte mi
 
 ## Woher die Angaben stammen
 
-- Anschrift, Telefon, Geschäftsführerin, Register, Aufsichtsbehörde, „kein Datenschutzbeauftragter“: Impressum und Datenschutzerklärung auf step2job.com, gelesen am 2026-12-25.
+- Anschrift, Telefon, Geschäftsführerin, Register, Aufsichtsbehörde, „kein Datenschutzbeauftragter“: Impressum und Datenschutzerklärung auf step2job.com, gelesen am 2026-12-25 und erneut am 2026-12-29 (#903): unverändert. Dort steht als E-Mail `admin@step2job.com` und keine USt-IdNr. `steptojob.com` (so in der Entscheidung vom 2026-12-29 geschrieben) ist eine geparkte Domain ohne Firmenangaben.
 - E-Mail `info@stepsales.net`: `Config.mail_signatur`.
 - Farben: Blau `#0082ff` und dunkles Blau wie auf step2job.com. Eigenes Zeichen `public/logo.svg` (Stufen mit Punkt), daneben „StepSales“ als Schriftzug; dient auch als Favicon. Der Schriftzug steht in Großbuchstaben (Wunsch Adel). Bewegung auf der Startseite mit GSAP 3.15.1 und ScrollTrigger (`public/vendor/`, aus dem npm-Paket `gsap`, unverändert; Lizenz: GSAP Standard License, kostenlos, https://gsap.com/standard-license) und `public/app.js`: Einstieg, Einblenden beim Scrollen, stehender Abschnitt „Ablauf“, Lichtfleck und Neigung zur Maus. Die Dateien liegen im Repo und kommen vom eigenen Server. Ohne Skript und bei „weniger Bewegung“ ist die Seite vollständig lesbar und steht still. Neue GSAP-Version: beide Dateien aus `npm pack gsap` ersetzen und die Version hier nachtragen. Schriften: Plus Jakarta Sans (Überschriften) und Inter (Text) aus `public/fonts/`, je eine variable Datei mit lateinischem Zeichensatz aus den npm-Paketen `@fontsource-variable/plus-jakarta-sans` und `@fontsource-variable/inter` 6.0.0, unverändert; Lizenz SIL OFL 1.1, Text liegt daneben. Die CSP erlaubt dafür `font-src 'self'`.
 - Aufbau und Texte der Startseite seit 2026-12-25 nach der Vorlage von Adel (Gamma-Export, Ordner `stepsalesweb` auf seinem Rechner): Einstieg, „Weitere Kandidaten erreichen“, Leistungen, Ablauf, Über uns, Information zum Anruf, häufige Fragen, Kontakt. Das Bild im Einstieg (`public/hero.webp`) stammt aus der Vorlage, verkleinert auf 1100 px. Die Stellen „BITTE ERGÄNZEN“ der Vorlage (Problem der Kunden in eigenen Worten, Kanäle und Laufzeiten, Preisrahmen, Gründungsjahr/Team/Ansprechpartner) sind nicht übernommen und fehlen noch; der Test lässt sie nicht durch. Nur helles Farbschema, wie die Vorlage.
 
 ## Regeln
 
-- Außenauftritt: „StepSales, eine Marke der Step2Job GmbH“ (ADR-0017). TheirStack steht nur auf `/datenschutz-kontakte` im Abschnitt „Woher wir Ihre Daten haben“ (Vorgabe Adel, 2026-12-25). Das weicht von ADR-0030 und vom Akzeptanzkriterium in #761 ab und braucht vor dem Veröffentlichen die Bestätigung von Denis.
+- Außenauftritt: „StepSales, eine Marke der Step2Job GmbH“ (ADR-0017). TheirStack steht auf keiner Seite; `/datenschutz-kontakte` spricht von einem „Datenanbieter“ (Entscheidung Denis, 2026-12-29, #903, wie ADR-0030). Veröffentlicht ist bis zum nächsten Deploy noch die Fassung mit Namen.
 - Keine Preise, Zahlen, Kunden oder Bewertungen.
 - Die Frist „6 Monate“ auf `/datenschutz-kontakte` muss zu `Config.loeschfrist_nicht_kunde_monate` passen. Wer den Wert ändert, ändert am selben Tag die Seite und den Entwurf in `docs/compliance/`.
 - Jede Textänderung läuft über einen PR und braucht die Freigabe von Denis.
@@ -51,7 +51,7 @@ node --test website/test/*.test.mjs
 npx wrangler dev --config website/wrangler.jsonc
 ```
 
-Der Test prüft: keine Platzhalter, TheirStack nur einmal und nur auf der Art.-14-Seite, alle internen Links haben ein Ziel, nichts von fremden Servern, Skripte nur als eigene Dateien und nur auf der Startseite und `/angaben`, Frist gleich wie im Entwurf. `angaben.test.mjs` prüft den Eingang `worker.js` mit ersetztem `fetch`.
+Der Test prüft: keine Platzhalter, TheirStack auf keiner Seite, alle internen Links haben ein Ziel, nichts von fremden Servern, Skripte nur als eigene Dateien und nur auf der Startseite und `/angaben`, Frist gleich wie im Entwurf. `angaben.test.mjs` prüft den Eingang `worker.js` mit ersetztem `fetch`.
 
 ## Veröffentlichen (nur nach „bestätige“)
 
@@ -63,6 +63,6 @@ Der Test prüft: keine Platzhalter, TheirStack nur einmal und nur auf der Art.-1
 
 ## Offen vor dem Veröffentlichen
 
-- Denis gibt die Texte frei. Auf `/datenschutz-kontakte` sind diese Stellen ein Entwurf ohne fachliche Prüfung: Rechtsgrundlage, Wortlaut zur Aufzeichnung, Empfänger und Übermittlung in Drittländer, Fristen (offene Fragen im Entwurf in `docs/compliance/`).
+- Denis gibt die Texte nach der Vorschau frei (#903). Auf `/datenschutz-kontakte` sind diese Stellen ein Entwurf ohne fachliche Prüfung: Rechtsgrundlage, Wortlaut zur Aufzeichnung, Empfänger und Übermittlung in Drittländer, Fristen (offene Fragen im Entwurf in `docs/compliance/`).
 - Telefonnummer und E-Mail-Adresse für den Datenschutz bestätigen (übernommen von step2job.com und aus der Mail-Signatur).
 - Impressum ohne USt-IdNr.: Die Step2Job GmbH hat eine Steuernummer geliefert, keine USt-IdNr. (Entscheidung 31 in `docs/PLAN.md`). Gibt es doch eine, muss sie ins Impressum (§ 5 DDG).
