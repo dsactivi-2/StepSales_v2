@@ -113,6 +113,18 @@ def test_second_call_carries_previous_summary() -> None:
     assert "Zweittermin" in text
 
 
+@pytest.mark.parametrize("call_type", ["erstgespraech", "zweittermin", "rueckruf", "inbound"])
+def test_price_objection_is_clarified_first(call_type: str) -> None:
+    """#902/V08: erst klären, was am Preis stört, dann über den Preis sprechen."""
+    ctx = replace(parse_metadata(make_metadata(), room_name=ROOM), call_type=call_type)
+    text = voice_instructions(ctx, make_settings(), NOW)
+    flow = text.split("# Gesprächsablauf", 1)[1].split("\n5. ", 1)[0]
+    ask = flow.index("Frag zuerst kurz, was daran stört, und warte die Antwort ab.")
+    assert flow.index("4. Einwände behandeln") < ask
+    assert ask < flow.index("Erst danach sprichst du weiter über den Preis")
+    assert "auch wenn die Person gleich fragt, ob da noch etwas geht" in flow
+
+
 def test_no_discount_rule_or_value_in_prompt(call_ctx) -> None:
     """#460 (Denis, 2026-12-24): Der Rabatt kommt aus Airtable, nicht aus dem Prompt."""
     ctx = replace(call_ctx, campaign=replace(call_ctx.campaign, rabatte={"recK1": 7.5}))
