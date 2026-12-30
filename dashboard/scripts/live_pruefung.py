@@ -38,11 +38,11 @@ def pruefe(status: str, deploy: str) -> list[tuple[bool, str]]:
     if punkte[2][0]:
         zeile = re.search(r"^- \*\*Zuletzt deployt.*$", deploy, re.M)
         for agent in AGENTS:
-            soll = re.search(rf"`{agent}` Version `(\w+)`", zeile[0]) if zeile else None
+            soll = re.search(rf"`{agent}` Version `([^`]+)`", zeile[0]) if zeile else None
             ist = re.search(rf"^- {agent} — (.+?) — (.+)$", teile["LiveKit"], re.M)
             if not soll or not ist:
-                wo = "in LiveKit" if soll else "im Runbook"
-                punkte.append((False, f"LiveKit: {agent} fehlt {wo}"))
+                wo = [o for o, m in (("im Runbook", soll), ("in LiveKit", ist)) if not m]
+                punkte.append((False, f"LiveKit: {agent} fehlt {' und '.join(wo)}"))
                 continue
             punkte.append(
                 (ist[1] == soll[1], f"LiveKit: {agent} {ist[1]}, eingetragen {soll[1]}")
@@ -52,9 +52,8 @@ def pruefe(status: str, deploy: str) -> list[tuple[bool, str]]:
                 (ist[2] in ("Running", "Sleeping"), f"LiveKit: {agent} ist {ist[2]}")
             )
     if punkte[3][0]:
-        punkte.append(
-            ("- Modus: Test" in teile["Stripe"], f"Stripe: {teile['Stripe'][2:]}")
-        )
+        modus = (re.search(r"^- Modus: (.+)$", teile["Stripe"], re.M) or [0, "(fehlt)"])[1]
+        punkte.append((modus == "Test", f"Stripe: Modus {modus}, erwartet Test"))
     return punkte
 
 
