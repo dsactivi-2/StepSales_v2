@@ -1,5 +1,6 @@
 // Tests für den MCP-Zugang der Agenten (#835, ADR-0043): Zugang, Sperren, Protokoll, Grenzen und keine Personendaten.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { afterEach, before, beforeEach, mock, test } from 'node:test';
 
 import { agentClientIds } from '../src/access.ts';
@@ -147,6 +148,52 @@ test('Agent-Token gilt auf keiner anderen Adresse, Personen und Live-Status blei
   assert.equal((await t.call('status', { token: person })).status, 403);
   const local = setup({ DEV_NO_AUTH: 'true' });
   assert.equal((await local.send('/mcp', null, { method: 'POST' }, 'http://localhost')).status, 403);
+});
+
+test('#847 eigener Schlüssel statt Access: je Agent, einzeln sperrbar, im Protokoll, nur auf seinen Adressen', async () => {
+  const [backup, bericht, live] = ['TEST-a', 'TEST-b', 'TEST-c'].map((start) => start.padEnd(64, 'x'));
+  const hash = (key: string) => createHash('sha256').update(key).digest('hex');
+  const all = `backup=${hash(backup)}, bericht=${hash(bericht)}, live-status=${hash(live)}`;
+  const bearer = (key: string) => ({ Authorization: `Bearer ${key}` });
+  // Ohne jede Access-Einstellung, so wie nach dem Abschalten.
+  const off = { TEAM_DOMAIN: undefined, POLICY_AUD: undefined, AGENT_CLIENT_IDS: undefined, STATUS_CLIENT_ID: undefined };
+  const t = setup({ ...off, AGENT_KEYS: all });
+  const status = async (w: typeof t, key: string, token: string | null = null) => (await w.call('status', { token, headers: bearer(key) })).status;
+  assert.deepEqual([await status(t, backup), await status(t, bericht)], [200, 200]);
+  assert.deepEqual(t.limited, ['backup', 'bericht']);
+  assert.deepEqual(accessLog().map((l) => l.agent), ['backup', 'bericht']);
+  assert.equal((await t.send('/api/status', null, { headers: bearer(live) })).status, 200);
+
+  // Falsch, zu kurz, der Hash selbst, der Schlüssel des Live-Status und andere Schreibweisen gelten nicht.
+  const reads = t.airtable.calls.length;
+  for (const key of ['z'.repeat(64), 'kurz', hash(backup), live, '', `${backup} `.repeat(2)]) assert.equal(await status(t, key), 403, key);
+  assert.equal((await t.call('status', { token: null, headers: { Authorization: `Basic ${backup}` } })).status, 403);
+  assert.equal((await t.send('/api/status', null, { headers: bearer(backup) })).status, 403);
+  for (const path of ['/', '/api/me', '/api/summary', '/api/leads', '/api/control/options']) {
+    for (const key of [backup, live]) assert.notEqual((await t.send(path, null, { headers: bearer(key) })).status, 200, path);
+  }
+  assert.notEqual((await t.send(`/api/status?key=${live}`, null)).status, 200);
+  assert.equal(t.airtable.calls.length + t.assetRequests.length, reads);
+
+  // „bericht“ gesperrt, „backup“ läuft weiter.
+  const locked = setup({ ...off, AGENT_KEYS: `backup=${hash(backup)}` });
+  assert.deepEqual([await status(locked, backup), await status(locked, bericht)], [200, 403]);
+
+  // Mit Access davor entscheidet trotzdem der Schlüssel; ohne Schlüssel bleibt der Weg über Access wie bisher.
+  const both = setup({ AGENT_KEYS: all });
+  const token = await service('aaa111.access');
+  assert.deepEqual([await status(both, 'z'.repeat(64), token), (await both.call('status')).status], [403, 200]);
+
+  // Kein AGENT_KEYS: Der Header zählt nicht. Fehlerhaft: zu, auch für richtige Schlüssel.
+  const none = setup();
+  assert.deepEqual([await status(none, backup), await status(none, 'kurz', token)], [403, 200]);
+  for (const AGENT_KEYS of [' ', `backup=${backup}`, `${all},`, `backup=${hash(backup)},zwei=${hash(backup)}`, `backup=${hash(backup)},backup=${hash(bericht)}`, `backup=${hash(backup).toUpperCase()}`]) {
+    const w = setup({ AGENT_KEYS });
+    assert.equal(await status(w, backup), 503, AGENT_KEYS);
+    assert.equal(w.airtable.calls.length, 0);
+    assert.equal((await w.call('status')).status, 200, 'Access-Weg unberührt');
+  }
+  for (const secret of [backup, bericht, live, hash(backup)]) assert.ok(!lines.join().includes(secret));
 });
 
 test('Köder in jeder Quelle: keine Nummer, kein Name, keine Mail, kein Transkript, kein Freitext in Antwort oder Protokoll', async () => {

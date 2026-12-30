@@ -6,6 +6,7 @@ name: Ingenieur-Agent – Diagnose bei Störungen
 #   - Die Diagnose geht nur signiert an Voice Control; öffentlich wird höchstens ein geprüfter Patch.
 # Job „diagnose“: Modell, keine Schreibrechte, keine Shell. Job „vorschlagen“: Schreibrechte, kein Modell, keine Schlüssel.
 # Aus, solange die Secrets VC_ACCESS_CLIENT_ID, VC_ACCESS_CLIENT_SECRET und ENGINEER_DIAGNOSIS_SECRET fehlen.
+# VC_AGENT_KEY (eigener Schlüssel, #847) ersetzt die beiden ersten, wenn Cloudflare Access nicht mehr davor steht.
 # Kosten: höchstens 3 Modellläufe je Tag; die Grenze zählt Voice Control vor dem Start des Modells.
 # Der Dateiname beginnt absichtlich nicht mit „opencode“: Diese Läufe schreiben den Fehlergrund ins Protokoll.
 run-name: Ingenieur-Agent
@@ -38,13 +39,14 @@ jobs:
         env:
           ACCESS_CLIENT_ID: ${{ secrets.VC_ACCESS_CLIENT_ID }}
           ACCESS_CLIENT_SECRET: ${{ secrets.VC_ACCESS_CLIENT_SECRET }}
+          AGENT_KEY: ${{ secrets.VC_AGENT_KEY }}
           ENGINEER_DIAGNOSIS_SECRET: ${{ secrets.ENGINEER_DIAGNOSIS_SECRET }}
           OPENROUTER_API_KEY: ${{ secrets.OPEN_ROUTER_API_KEY }}
         run: |
           set -euo pipefail
           # Aus der Ereignisdatei statt über env: GitHub druckt env-Werte ins Protokoll.
           jq -r '.inputs.auftrag // "" | select(test("^[a-z0-9-]{8,60}$")) | "::add-mask::" + .' "$GITHUB_EVENT_PATH"
-          if [ -n "$ACCESS_CLIENT_ID" ] && [ -n "$ACCESS_CLIENT_SECRET" ] && [ -n "$ENGINEER_DIAGNOSIS_SECRET" ] && [ -n "$OPENROUTER_API_KEY" ]; then
+          if { { [ -n "$ACCESS_CLIENT_ID" ] && [ -n "$ACCESS_CLIENT_SECRET" ]; } || [ -n "$AGENT_KEY" ]; } && [ -n "$ENGINEER_DIAGNOSIS_SECRET" ] && [ -n "$OPENROUTER_API_KEY" ]; then
             echo "ja=true" >> "$GITHUB_OUTPUT"
           else
             echo "::notice::Der Ingenieur-Agent ist nicht eingerichtet."
@@ -75,6 +77,7 @@ jobs:
           VOICE_CONTROL_URL: https://vc.activi.io
           ACCESS_CLIENT_ID: ${{ secrets.VC_ACCESS_CLIENT_ID }}
           ACCESS_CLIENT_SECRET: ${{ secrets.VC_ACCESS_CLIENT_SECRET }}
+          AGENT_KEY: ${{ secrets.VC_AGENT_KEY }}
           ENGINEER_DIAGNOSIS_SECRET: ${{ secrets.ENGINEER_DIAGNOSIS_SECRET }}
         run: node "$RUNNER_TEMP/fest/scripts/engineer-run.mjs" holen
 
@@ -107,6 +110,7 @@ jobs:
           VOICE_CONTROL_URL: https://vc.activi.io
           ACCESS_CLIENT_ID: ${{ secrets.VC_ACCESS_CLIENT_ID }}
           ACCESS_CLIENT_SECRET: ${{ secrets.VC_ACCESS_CLIENT_SECRET }}
+          AGENT_KEY: ${{ secrets.VC_AGENT_KEY }}
           ENGINEER_DIAGNOSIS_SECRET: ${{ secrets.ENGINEER_DIAGNOSIS_SECRET }}
         run: node "$RUNNER_TEMP/fest/scripts/engineer-run.mjs" senden
 

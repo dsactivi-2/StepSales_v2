@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Holt den Live-Status von Voice Control (#794), ergänzt main-Commit und offene Issues aus GitHub
 # und schreibt alles in das feste Issue „Live-Status“.
-# Braucht GH_TOKEN, GH_REPO, STATUS_URL, CF_ACCESS_CLIENT_ID und CF_ACCESS_CLIENT_SECRET.
+# Braucht GH_TOKEN, GH_REPO, STATUS_URL und CF_ACCESS_CLIENT_ID mit CF_ACCESS_CLIENT_SECRET.
+# VC_STATUS_KEY (eigener Schlüssel, #847) kommt dazu oder ersetzt sie, sobald Cloudflare Access nicht mehr davor steht.
 # Schreibt nur dieses eine Issue; legt es beim ersten Lauf an und ändert es danach jeweils.
 # Hängt die Prüfung aus live_pruefung.py an. Stimmt ein Punkt nicht, endet der Lauf nach dem Schreiben mit Fehler.
 set -euo pipefail
@@ -10,12 +11,18 @@ status_file="$(mktemp)"
 issues_file="$(mktemp)"
 trap 'rm -f "$status_file" "$issues_file"' EXIT
 
+zugang=""
+if [ -n "${VC_STATUS_KEY:-}" ]; then
+  zugang="Authorization: Bearer $VC_STATUS_KEY"$'\n'
+fi
+if [ -z "$zugang" ] || [ -n "${CF_ACCESS_CLIENT_ID:-}${CF_ACCESS_CLIENT_SECRET:-}" ]; then
+  zugang+="CF-Access-Client-Id: ${CF_ACCESS_CLIENT_ID:?CF_ACCESS_CLIENT_ID fehlt}"$'\n'
+  zugang+="CF-Access-Client-Secret: ${CF_ACCESS_CLIENT_SECRET:?CF_ACCESS_CLIENT_SECRET fehlt}"
+fi
+
 # Zugangsdaten über stdin: Argumente von curl wären in der Prozessliste sichtbar.
 curl --fail --silent --show-error --max-time 30 -H @- \
-  "${STATUS_URL:?STATUS_URL fehlt}" -o "$status_file" <<EOF
-CF-Access-Client-Id: ${CF_ACCESS_CLIENT_ID:?CF_ACCESS_CLIENT_ID fehlt}
-CF-Access-Client-Secret: ${CF_ACCESS_CLIENT_SECRET:?CF_ACCESS_CLIENT_SECRET fehlt}
-EOF
+  "${STATUS_URL:?STATUS_URL fehlt}" -o "$status_file" <<< "$zugang"
 
 # Access-Leiterseiten oder leere Antworten dürfen das Issue nicht überschreiben.
 head -n 1 "$status_file" | grep -qx '# Live-Status' || {

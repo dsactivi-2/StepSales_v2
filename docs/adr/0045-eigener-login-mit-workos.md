@@ -65,3 +65,28 @@ Voice Control steht hinter Cloudflare Access (Einmal-Code per Mail, kein zweiter
 - Längste Sitzung und Abmeldung bei Untätigkeit in WorkOS.
 - Wann eingeschaltet wird und wer eingeladen ist.
 - Ob fremde Konten (Google, Microsoft) später erlaubt sein sollen.
+
+## Nachtrag 2026-12-30: Live-Status und Agenten ohne Cloudflare Access (#847)
+
+- **Status:** vorgeschlagen; nur Quelltext, nicht deployt, nicht eingerichtet. Entscheiden und einschalten: Owner.
+
+**Anlass:** Fällt Access weg, gibt es keine Service-Tokens mehr. `/api/status`, `/mcp` und `/api/engineer` (Ingenieur-Agent, [ADR-0048](0048-ingenieur-agent-opencode.md)) verlören ihren Zugang.
+
+**Vorschlag:** ein eigener Schlüssel je Agent, geprüft an derselben Stelle wie bisher (`authenticate`).
+
+1. Neues optionales Worker-Secret `AGENT_KEYS`: `name=<SHA-256 des Schlüssels, hex>`, kommagetrennt. Im Worker liegt nur der Hash; wer die Liste liest, hat keinen Zugang. Der Schlüssel selbst (32 zufällige Byte) liegt nur beim Agenten und kommt als `Authorization: Bearer …`, nie in der Adresse.
+2. **Aus und zu, wenn nichts gesetzt ist:** Ohne `AGENT_KEYS` zählt der Header nicht, der Weg über Access bleibt, wie er ist. Eine fehlerhafte Liste sperrt alle, die mit Schlüssel kommen (503). Zu kurze Schlüssel (unter 43 Zeichen) gelten nie.
+3. Der Name `live-status` öffnet nur `/api/status`, alle anderen Namen nur `/mcp`; `/api/engineer` nimmt weiter nur `opencode` mit gültiger Signatur an.
+4. **Einzeln sperren:** Eintrag entfernen. Der Name steht wie bisher im Protokoll (`mcp_access`).
+5. Verglichen wird der Hash mit jedem Eintrag der Liste, ohne vorzeitigen Abbruch.
+6. Kommt ein Schlüssel mit, entscheidet nur er, auch wenn ein gültiges Access-Token dabei ist. So lässt sich der neue Weg prüfen, solange Access noch davor steht.
+
+**Verworfen:**
+
+- **Maschinen-Anmeldung bei WorkOS (M2M):** Preis im Ticket #830 als offen genannt und hier nicht geprüft; Live-Status und Agenten hingen zusätzlich am Ausfall von WorkOS.
+- **Access nur für `/api/status` und `/mcp` behalten:** geht ohne neuen Code (eigene Access-Anwendung je Pfad), löst Access aber nicht ab. Bleibt der Ausweg, wenn der Owner keine eigenen Schlüssel will.
+- **Signatur je Anfrage (HMAC wie beim Webhook):** schützt auch vor Wiederholung, aber übliche MCP-Clients können nur feste Header senden.
+
+[ADR-0043](0043-mcp-zugang-fuer-agenten.md) hat eigene Schlüssel verworfen, weil Access da war; mit dem Abschalten entfällt dieser Grund.
+
+**Folgen:** Schlüssel laufen nicht von selbst ab (Service-Tokens schon) und müssen von Hand gewechselt werden. Cloudflare ersetzt in den Workers-Logs die Werte von Headern, deren Name `auth` enthält ([Doku](https://developers.cloudflare.com/workers/observability/logs/workers-logs/), gelesen am 2026-12-30). Ohne Access erreicht jede Anfrage aus dem Internet den Worker; abgewiesene Anfragen kosten Aufrufe und Logzeilen, lesen aber keine Daten. Reihenfolge und Rückweg: [Runbook](../runbooks/dashboard.md), „Cloudflare Access ablösen“.

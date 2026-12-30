@@ -5,6 +5,7 @@
 // Es gelten drei getrennte Allowlists: ALLOWED_EMAILS für Personen,
 // STATUS_CLIENT_ID für genau das eine Service-Token der Status-Adresse (#794) und
 // AGENT_CLIENT_IDS für die Service-Tokens der Agenten, nur auf /mcp (#835).
+// Für den Betrieb ohne Access (#847) gibt es dazu AGENT_KEYS: eigene Schlüssel für Live-Status und Agenten. Fehlt es, gilt keiner.
 //
 // Vorgehen nach der Cloudflare-Doku "Validate JWTs":
 // https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/
@@ -23,6 +24,8 @@ export interface AccessEnv extends LoginEnv {
   STATUS_CLIENT_ID?: string;
   /** Ein Service-Token je Agent für /mcp (#835): "name=client-id,name2=client-id2". Fehlt sie, bleibt /mcp zu. */
   AGENT_CLIENT_IDS?: string;
+  /** Zugang ohne Access (#847): "name=sha256-hex" je Agent; der Name live-status gilt nur auf /api/status. Fehlt es, zählt kein Schlüssel. */
+  AGENT_KEYS?: string;
   DEV_NO_AUTH?: string;
 }
 
@@ -51,17 +54,53 @@ export function allowedEmails(value: string | undefined): string[] {
 }
 
 /**
- * AGENT_CLIENT_IDS als Client-ID → Name. Ein Fehler in der Liste (Form, doppelter Name, doppelte Client-ID oder die
- * des Live-Status) macht die ganze Liste ungültig: lieber zu als ein Zugriff unter falschem Namen.
+ * Liste "name=wert,name2=wert2" als Wert → Name. Ein Fehler (Form, doppelter Name, doppelter Wert) macht die ganze
+ * Liste ungültig: lieber zu als ein Zugriff unter falschem Namen.
  */
-export function agentClientIds(env: AccessEnv): Map<string, string> | null {
+function agentList(value: string | undefined): Map<string, string> | null {
   const agents = new Map<string, string>();
-  for (const entry of (env.AGENT_CLIENT_IDS ?? '').split(',')) {
+  for (const entry of (value ?? '').split(',')) {
     const [, name, id] = /^\s*([a-z][a-z0-9-]{0,39})\s*=\s*([^\s=,]+)\s*$/.exec(entry) ?? [];
-    if (!name || agents.has(id) || [...agents.values()].includes(name) || id === (env.STATUS_CLIENT_ID ?? '').trim()) return null;
+    if (!name || agents.has(id) || [...agents.values()].includes(name)) return null;
     agents.set(id, name);
   }
   return agents;
+}
+
+/** AGENT_CLIENT_IDS als Client-ID → Name; die Client-ID des Live-Status darf nicht darin stehen. */
+export function agentClientIds(env: AccessEnv): Map<string, string> | null {
+  const agents = agentList(env.AGENT_CLIENT_IDS);
+  return agents?.has((env.STATUS_CLIENT_ID ?? '').trim()) ? null : agents;
+}
+
+/** Name in AGENT_KEYS, der nur die Status-Adresse öffnet; alle anderen Namen öffnen nur die Adressen der Agenten. */
+const STATUS_AGENT = 'live-status';
+
+/** Vergleicht zwei gleich lange Hex-Werte ohne vorzeitigen Abbruch. */
+function sameHex(a: string, b: string): boolean {
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+/**
+ * Eigener Schlüssel eines Agenten (#847), `Authorization: Bearer <Schlüssel>`. null heißt: Dieser Weg gilt hier nicht,
+ * es geht weiter wie bisher. Mit AGENT_KEYS und Header entscheidet nur der Schlüssel; so lässt er sich hinter Access prüfen.
+ */
+async function authenticateKey(request: Request, env: AccessEnv, options: AuthenticateOptions): Promise<AuthResult | null> {
+  const header = request.headers.get('authorization');
+  if (!env.AGENT_KEYS || !header || !(options.allowService || options.allowAgent)) return null;
+  const agents = agentList(env.AGENT_KEYS);
+  if (!agents || ![...agents.keys()].every((hash) => /^[0-9a-f]{64}$/.test(hash))) return unconfigured('agent_keys_invalid');
+  // Mindestlänge: Der Hash ist ohne Salz, sicher ist er nur für lange Zufallswerte.
+  const key = /^Bearer ([\w-]{43,128})$/.exec(header)?.[1];
+  if (!key) return deny('agent_key_not_allowed');
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)));
+  const hash = [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  let agent = '';
+  for (const [known, name] of agents) if (sameHex(known, hash)) agent = name;
+  if (!agent || (agent === STATUS_AGENT) !== Boolean(options.allowService)) return deny('agent_key_not_allowed');
+  return options.allowService ? { ok: true, email: '', service: true } : { ok: true, email: '', agent };
 }
 
 // #524 (G14): Der Schlüsselsatz von Cloudflare Access lebt auf Modulebene, je Team-Domain einer. jose hält darin
@@ -100,10 +139,12 @@ export async function authenticate(
   }
 
   // #830: Eigene Anmeldung für Personen. Fehlt LOGIN_PROVIDER, gilt alles darunter wie bisher; ist die Einstellung
-  // gesetzt, aber unvollständig, bleibt alles zu. Live-Status und Agenten weisen sich weiter über Access aus.
-  if (env.LOGIN_PROVIDER) {
-    const config = loginConfig(env, allowedEmails(env.ALLOWED_EMAILS));
-    if (!config) return unconfigured('login_settings_missing_or_invalid');
+  // gesetzt, aber unvollständig, bleibt alles zu. Live-Status und Agenten weisen sich über Access oder AGENT_KEYS aus.
+  const config = env.LOGIN_PROVIDER ? loginConfig(env, allowedEmails(env.ALLOWED_EMAILS)) : undefined;
+  if (config === null) return unconfigured('login_settings_missing_or_invalid');
+  const byKey = await authenticateKey(request, env, options);
+  if (byKey) return byKey;
+  if (config) {
     if (options.allowService) {
       const service = await authenticate(request, { ...env, LOGIN_PROVIDER: undefined }, keyResolver, options);
       if (service.ok && service.service) return service;
