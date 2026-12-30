@@ -1,6 +1,6 @@
 # Abnahme vor dem Live-Gang (#238)
 
-Stand: 2026-12-29 (Entscheidungen von Denis vom selben Tag eingetragen: T12, F4, K3, K4, R7, R8, R10, S6, D3; T11 nachgezogen; am 2026-12-25 Übersicht, T7, T8, P6, K5 und R5; übrige Punkte vom 2026-12-24). Vorbereitet von Claude, **noch nicht abgezeichnet**.
+Stand: 2026-12-30 (R6 und R7 nachgezogen, Übersicht neu gezählt; am 2026-12-29 Entscheidungen von Denis vom selben Tag eingetragen: T12, F4, K3, K4, R7, R8, R10, S6, D3; T11 nachgezogen; am 2026-12-25 Übersicht, T7, T8, P6, K5 und R5; übrige Punkte vom 2026-12-24). Vorbereitet von Claude, **noch nicht abgezeichnet**.
 
 **So wird sie benutzt**
 
@@ -17,8 +17,8 @@ Stand: 2026-12-29 (Entscheidungen von Denis vom selben Tag eingetragen: T12, F4,
 | Tests | 4 | 0 | 3 | 1 |
 | Telefonie | 2 | 0 | 1 | 3 |
 | Zahlung | 3 | 0 | 0 | 5 |
-| Angebot und Kampagne | 2 | 0 | 1 | 2 |
-| Datenschutz und Recht | 4 | 2 | 0 | 4 |
+| Angebot und Kampagne | 2 | 1 | 1 | 1 |
+| Datenschutz und Recht | 5 | 1 | 0 | 4 |
 | Sicherheit | 1 | 1 | 0 | 6 |
 | Doku und Handbuch | 2 | 0 | 0 | 3 |
 
@@ -95,8 +95,8 @@ Stand: 2026-12-29 (Entscheidungen von Denis vom selben Tag eingetragen: T12, F4,
 | R3 | Hinweis, dass eine KI spricht, in der Eröffnung | erledigt | Test im Repo | AGENTS.md §5 |
 | R4 | „Nicht mehr anrufen“ sperrt den Lead dauerhaft | erledigt im Quelltext | Tests im Repo | #640 Punkt 7, #532 |
 | R5 | Fachliche Prüfung (§ 7 UWG, Art. 14 DSGVO) | nach dem Pilot; für Kampagne 2 vor dem ersten Anruf. Das Risiko liegt bis dahin bei der Step2Job GmbH | Denis, 2026-12-22, 13:31 Uhr; Kampagne 2: 2026-12-24, 18:15 Uhr | #155, #638 |
-| R6 | Löschfristen je Situation für Anzeigentexte | nach dem Pilot | Denis, 2026-12-06, 01:23 Uhr | #153 |
-| R7 | Datenschutz-Hinweis als Seite auf stepsales.net veröffentlichen | online seit 2026-12-25, berichtigte Fassung (Löschfrist, Datenanbieter) seit 2026-12-30. Bekannte Lücken nimmt Denis in Kauf, sie stehen in #903 | Denis (Fragenboard und Chat), 2026-12-30 | #155, #761, #903, [Entwurf](../compliance/art14-seite-stepsales-net.md) |
+| R6 | Löschfristen je Situation für Anzeigentexte | offen; entschieden: 6 Monate, Käufer und gesperrte Nummern ausgenommen. Im Quelltext gebaut, noch nicht in n8n und nicht eingeschaltet | Denis, 2026-12-29 | #153, [ADR-0026](../adr/0026-loeschfrist-leads-ueber-config.md) Punkt 10 |
+| R7 | Datenschutz-Hinweis als Seite auf stepsales.net veröffentlichen | erledigt; online seit 2026-12-25, berichtigte Fassung (Löschfrist, Datenanbieter) seit 2026-12-30. Bekannte Lücken nimmt Denis in Kauf, sie stehen in #903 | Denis (Fragenboard und Chat), 2026-12-30 | #155, #761, #903, [Entwurf](../compliance/art14-seite-stepsales-net.md) |
 | R8 | Transkripte in R2: 90 Tage, lesen dürfen nur Denis und Adel | entschieden; offen: Löschregel, Secret `TRANSKRIPT_PERSONEN`, Deploy ([Runbook](../runbooks/transkripte.md)) | Denis, 2026-12-29 | #180, Kommentar zu #483 |
 | R9 | TheirStack-Bedingungen: B2B-Vertrieb ist erlaubt (§ 4.3), Telefonakquise nicht ausdrücklich genannt. § 4.5 verlangt eine Quellenangabe, wenn man Kunden die Daten zeigt | offen: Quellenangabe klären | Claude (gelesen), 2026-12-24 | #155 |
 | R10 | Vertrag zur Auftragsverarbeitung (AVV) mit OpenAI, **vor** dem ersten echten Anruf | offen; entschieden: Vertrag abschließen, Verarbeitung bleibt in den USA | Denis, 2026-12-29 (Fragenboard) | #897 |

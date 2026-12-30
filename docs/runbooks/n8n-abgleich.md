@@ -10,6 +10,7 @@ Stand: 2026-12-10 (#283). Belegt, ob ein Workflow in n8n dem Quelltext in `n8n/w
 
 ## Auslöser
 
+- Automatisch jeden Tag um 06:00 UTC: `n8n-drift-check.yml` vergleicht die Versionen in n8n mit der Tabelle und pflegt bei Abweichung ein Ticket (#1030). Es sieht nur Änderungen in n8n, nicht einen neueren Quelltext.
 - Tägliche Prüfung: `versionId` oder `updatedAt` eines Workflows in n8n oder der letzte Commit seiner Quelldatei weicht von der Tabelle „Stand in n8n“ in [`n8n/workflows/README.md`](../../n8n/workflows/README.md) ab.
 - Vor jeder Übernahme nach n8n (Ausgangsstand) und direkt danach (Ergebnis).
 - Vor dem Veröffentlichen oder Aktivieren eines Workflows.

@@ -50,7 +50,7 @@ Die Suchbegriffe einer Regel wurden geändert, während der Workflow lief (von H
 
 Ein Lauf hat die Änderung begonnen und ist nach der Prüfung abgebrochen, also beim Schreiben in Airtable (Ausführung in n8n ansehen). Das ist selten. Nichts von Hand ändern, auch den Begriff nicht selbst in die Regel eintragen: Der nächste Lauf schließt ab oder setzt neu um. Wer den Begriff in dieser Lage von Hand einträgt, lässt den Workflow die Änderung als seine eigene zählen.
 
-Gilt für den Quelltext mit dem Vermerk vor dem Schreiben. In n8n steht bis zur Übernahme die Fassung ohne Vermerk; dort kommt dieser Zustand nicht vor.
+Gilt für die Fassung mit dem Vermerk vor dem Schreiben. Sie ist seit dem 2026-12-15 auch in n8n.
 
 ## Sofort anhalten
 
