@@ -3,16 +3,19 @@
 # und schreibt alles in das feste Issue „Live-Status“.
 # Braucht GH_TOKEN, GH_REPO, STATUS_URL, CF_ACCESS_CLIENT_ID und CF_ACCESS_CLIENT_SECRET.
 # Schreibt nur dieses eine Issue; legt es beim ersten Lauf an und ändert es danach jeweils.
+# Hängt die Prüfung aus live_pruefung.py an. Stimmt ein Punkt nicht, endet der Lauf nach dem Schreiben mit Fehler.
 set -euo pipefail
 
 status_file="$(mktemp)"
 issues_file="$(mktemp)"
 trap 'rm -f "$status_file" "$issues_file"' EXIT
 
-curl --fail --silent --show-error --max-time 30 \
-  -H "CF-Access-Client-Id: ${CF_ACCESS_CLIENT_ID:?CF_ACCESS_CLIENT_ID fehlt}" \
-  -H "CF-Access-Client-Secret: ${CF_ACCESS_CLIENT_SECRET:?CF_ACCESS_CLIENT_SECRET fehlt}" \
-  "${STATUS_URL:?STATUS_URL fehlt}" -o "$status_file"
+# Zugangsdaten über stdin: Argumente von curl wären in der Prozessliste sichtbar.
+curl --fail --silent --show-error --max-time 30 -H @- \
+  "${STATUS_URL:?STATUS_URL fehlt}" -o "$status_file" <<EOF
+CF-Access-Client-Id: ${CF_ACCESS_CLIENT_ID:?CF_ACCESS_CLIENT_ID fehlt}
+CF-Access-Client-Secret: ${CF_ACCESS_CLIENT_SECRET:?CF_ACCESS_CLIENT_SECRET fehlt}
+EOF
 
 # Access-Leiterseiten oder leere Antworten dürfen das Issue nicht überschreiben.
 head -n 1 "$status_file" | grep -qx '# Live-Status' || {
@@ -40,10 +43,21 @@ main="$(gh api "repos/$GH_REPO/commits/main" --jq '.sha[0:8]')" || main=""
     | LC_ALL=C sort -V | uniq -c | sed -E 's/^ *([0-9]+) (.*)$/- \2: \1/'
 } >> "$status_file"
 
+hier="$(cd "$(dirname "$0")" && pwd)"
+pruefung=0
+bericht="$(python3 -I "$hier/live_pruefung.py" "$status_file" "$hier/../../docs/runbooks/deploy.md")" || pruefung=$?
+[ -n "$bericht" ] || bericht=$'\n## Prüfung\n- ❌ Das Prüfskript ist abgebrochen, Grund im Protokoll des Laufs'
+printf '%s\n' "$bericht" | tee -a "$status_file"
+
 if [ -n "$nr" ]; then
   gh issue edit "$nr" --repo "$GH_REPO" --body-file "$status_file" > /dev/null
   echo "Live-Status-Issue #$nr aktualisiert."
 else
   url="$(gh issue create --repo "$GH_REPO" --title "Live-Status" --body-file "$status_file")"
   echo "Live-Status-Issue angelegt: $url"
+fi
+
+if [ "$pruefung" -ne 0 ]; then
+  echo "::error::Live-Prüfung: Mindestens ein Punkt stimmt nicht, siehe Abschnitt „Prüfung“."
+  exit 1
 fi

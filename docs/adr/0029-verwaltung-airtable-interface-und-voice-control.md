@@ -48,7 +48,7 @@ Umsetzung von Entscheidung 4, zweiter Teil: weitere Schreibaktion neben den fün
 
 > Kampagnen und Leads werden in Voice Control gepflegt, Airtable bleibt die Datenbank.
 
-Für Kampagnen ist das im Quelltext vorbereitet (nicht deployt): anlegen nur als Entwurf, bearbeiten, pausieren, fortsetzen. Test, Start, Beenden und Rechtsgrundlage bleiben im Airtable-Interface. Leads: #832, auch nicht deployt. Selbst angelegte Firmen ohne aktuelle Stellenanzeige bleiben für Anrufe gesperrt (Denis, 2026-12-29).
+Für Kampagnen ist das umgesetzt (deployt am 2026-12-30): anlegen nur als Entwurf, bearbeiten, pausieren, fortsetzen. Test, Start, Beenden und Rechtsgrundlage bleiben im Airtable-Interface. Leads: #832, auch deployt am 2026-12-30. Selbst angelegte Firmen ohne aktuelle Stellenanzeige bleiben für Anrufe gesperrt (Denis, 2026-12-29).
 
 ## Vorschlag (Claude, mit dem Bau zu bestätigen)
 

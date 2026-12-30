@@ -23,7 +23,7 @@ lk agent rollback --version <Version>
 
 Beispiel Inbound: `lk agent rollback --config livekit.inbound.toml --version bz9dEz884PzL`. `--version` ist Pflicht (`lk agent rollback --help`). `versions` zeigt Version, Zeit und Git-Commit; die gewünschte Version aus der Spalte „Version“ übernehmen. Rollback läuft wie ein Deploy: laufende Gespräche dürfen bis zu 1 Stunde zu Ende laufen (LiveKit-Doku „Deployment management“). Instant-Rollback gibt es nur auf bezahlten Plänen (Ship: ja).
 
-Ein Schritt zurück geht nach Freigabe auch in Voice Control (#843, noch nicht deployt): [dashboard.md](dashboard.md), „LiveKit-Agent auf die vorige Version zurücksetzen“.
+Ein Schritt zurück geht nach Freigabe auch in Voice Control (#843, deployt am 2026-12-30): [dashboard.md](dashboard.md), „LiveKit-Agent auf die vorige Version zurücksetzen“.
 
 Non-Production-Deployments (z. B. ein künftiges `gemini`) haben **keinen** Rollback; dort neu deployen oder löschen (`lk agent delete --deployment <name>`, macht ein Mensch).
 

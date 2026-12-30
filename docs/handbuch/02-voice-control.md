@@ -5,7 +5,7 @@
 
 „Voice Control“ heißt das Dashboard. Es ist **keine Sprachsteuerung**. Es zeigt, was in Airtable steht, und hat fünf Schalter. Seit dem Deploy vom 2026-12-29 lassen sich hier auch Texte (Leitfäden, Mail-Vorlagen, Marketing-Aussagen), die Verkaufspreise der Kanäle sowie Termine und Follow-ups ändern. Kampagnen, Lead-Regeln und Aktionen pflegt man weiter im Airtable-Interface ([01 Kampagnen](01-kampagnen.md)); nur ein Entwurf aus einer Datei lässt sich hier anlegen.
 
-> **Stand auf `vc.activi.io`** (Deploy-Verlauf im [Runbook](../runbooks/dashboard.md)): Zuletzt deployt am 2026-12-29, 16:01 Uhr, von `main` `6b82e75d`, Version `83732e19-3415-49f3-9f77-bb10f257f40f`. Enthalten sind die Startseite mit neuer Navigation (#826), alle Seiten (darunter „Gespräche“, #483), fünf Schalter, „Freigeben“ und „Ablehnen“ (#288), der Wächter (#696), die Kachel „Gesprächsqualität“ (#313; noch ohne Werte, solange die Agents im Web-Test laufen), die Alarmzentrale (#829), Termine (#833), Auswertung (#834, #837, #838), Webhooks bei Störungen (#836, ohne Secrets aus), Texte (#839) sowie Preise und Ablauf (#840, #896). Die Karte „Kampagne aus Datei anlegen“ (#245) ist eingerichtet und mit Testdaten geprüft. Noch nicht deployt: Kampagnen anlegen und bearbeiten (#831), Leads anlegen und bearbeiten (#832), Verbindungen (#845), Anrufzeiten und Leitungen (#846), Agent-Versionen (#843), n8n-Workflows schalten (#842), Fragen an die Auswertung (#841), Zugang für Agenten (#835) und die eigene Anmeldung (#830). Der Schreib-Token `AIRTABLE_WRITE_TOKEN` ist seit dem 2026-12-14, 21:05 Uhr gesetzt; die Schalter sind nicht mehr auf Anzeige beschränkt. Ob ein Schalten klappt, ist laut Runbook nicht geprüft; Freigeben ist an einem Test-Lead geprüft, Ablehnen und DNC nicht. Wächter im Log geprüft und Probe-Nachricht gesendet; die Seite nach der Anmeldung wurde nicht geprüft. Die Bilder unten zeigen einen früheren Stand von `main` mit fiktiven Testdaten.
+> **Stand auf `vc.activi.io`** (Deploy-Verlauf im [Runbook](../runbooks/dashboard.md)): Zuletzt deployt am 2026-12-30, 01:28 Uhr, von `main` `93189e9f`, Version `e94069fe-64ee-405c-a52d-88c3d51cc5b9`. Enthalten sind die Startseite mit neuer Navigation (#826), alle Seiten (darunter „Gespräche“, #483), fünf Schalter, „Freigeben“ und „Ablehnen“ (#288), der Wächter (#696), die Kachel „Gesprächsqualität“ (#313; noch ohne Werte, solange die Agents im Web-Test laufen), die Alarmzentrale (#829), Termine (#833), Auswertung (#834, #837, #838), Webhooks bei Störungen (#836, ohne Secrets aus), Texte (#839) sowie Preise und Ablauf (#840, #896). Die Karte „Kampagne aus Datei anlegen“ (#245) ist eingerichtet und mit Testdaten geprüft. Seit dem 2026-12-30 dazu: Kampagnen anlegen und bearbeiten (#831), Leads anlegen und bearbeiten (#832), Verbindungen (#845), Anrufzeiten und Leitungen (#846), Agent-Versionen (#843), n8n-Workflows schalten (#842), Fragen an die Auswertung (#841), Zugang für Agenten (#835) und die eigene Anmeldung (#830). Der Schreib-Token `AIRTABLE_WRITE_TOKEN` ist seit dem 2026-12-14, 21:05 Uhr gesetzt; die Schalter sind nicht mehr auf Anzeige beschränkt. Ob ein Schalten klappt, ist laut Runbook nicht geprüft; Freigeben ist an einem Test-Lead geprüft, Ablehnen und DNC nicht. Wächter im Log geprüft und Probe-Nachricht gesendet; die Seite nach der Anmeldung wurde nicht geprüft. Die Bilder unten zeigen einen früheren Stand von `main` mit fiktiven Testdaten.
 
 ## Anmelden
 
@@ -23,7 +23,7 @@ Kommt kein Code oder steht dort „Kein Zugriff“: [05 Fehlerfälle](05-fehlerf
 | --- | --- |
 | Datenstand | Zeitpunkt der Zahlen. Das Dashboard liest Airtable höchstens einmal je Minute |
 | Anrufe stoppen | Schaltet den Wählbetrieb sofort aus, auf jeder Seite oben. Derselbe Schalter wie „Ausschalten“ in der Karte „Steuerung“ |
-| Navigation | Seit #826 nach Bereichen geordnet: Start, Verkauf (Kampagnen, Leads, Termine, Preise und Ablauf), Gespräche, Auswertung (#834), Technik (Lead-Suche, Fehler und Alerts, Berufsgruppen, Verbindungen (#845, noch nicht deployt); Berufsgruppen nur Anzeige: Monatsbericht, Vorschläge zu den Suchbegriffen, Suchbegriffe je Lead-Regel), Einstellungen (Texte, #839; Anrufzeiten und Leitungen, #846, noch nicht deployt). Am Handy liegt die Navigation unten, mit Unterpunkten für Verkauf und Technik |
+| Navigation | Seit #826 nach Bereichen geordnet: Start, Verkauf (Kampagnen, Leads, Termine, Preise und Ablauf), Gespräche, Auswertung (#834), Technik (Lead-Suche, Fehler und Alerts, Berufsgruppen, Verbindungen (#845, deployt am 2026-12-30); Berufsgruppen nur Anzeige: Monatsbericht, Vorschläge zu den Suchbegriffen, Suchbegriffe je Lead-Regel), Einstellungen (Texte, #839; Anrufzeiten und Leitungen, #846, deployt am 2026-12-30). Am Handy liegt die Navigation unten, mit Unterpunkten für Verkauf und Technik |
 | Alle / Echtdaten / Testdaten | Filter nach dem Häkchen `Testdaten`. Gilt nicht für die Leitungen und nicht auf den Seiten „Auswertung“, „Berufsgruppen“ und „Texte“ |
 | Aktualisieren | Zahlen neu holen |
 | Sprache | Deutsch, Englisch, Bosnisch. Inhalte aus Airtable (Firmennamen, Fehlernotizen) werden nicht übersetzt |
@@ -138,7 +138,7 @@ Oben eine Tabelle aller Kampagnen, darunter je Kampagne eine Karte. Die Zeile �
 | Noch nicht gestartet | nein, Start liegt in der Zukunft. Auch bei Status `Aktiv` |
 | Zeitraum vorbei | nein, Ende ist vorbei. Status bleibt, bis jemand ihn ändert |
 
-**Anlegen und bearbeiten (#831, noch nicht deployt):** „Neue Kampagne“ legt immer einen Entwurf an; er ruft niemanden an. „Bearbeiten“ öffnet die Werte einer Kampagne, auch das Feld „Verantwortlich“. „Pausieren“ und „Fortsetzen“ stehen auch auf der Karte der Kampagne. Jede Änderung fragt nach und steht vorher im Fehler-Log. Wählt die Kampagne gerade, nennt die Rückfrage die Folge: Laufende Anrufe gehen normal weiter, neue Werte gelten ab dem nächsten Lauf des Dispatchers.
+**Anlegen und bearbeiten (#831, deployt am 2026-12-30):** „Neue Kampagne“ legt immer einen Entwurf an; er ruft niemanden an. „Bearbeiten“ öffnet die Werte einer Kampagne, auch das Feld „Verantwortlich“. „Pausieren“ und „Fortsetzen“ stehen auch auf der Karte der Kampagne. Jede Änderung fragt nach und steht vorher im Fehler-Log. Wählt die Kampagne gerade, nennt die Rückfrage die Folge: Laufende Anrufe gehen normal weiter, neue Werte gelten ab dem nächsten Lauf des Dispatchers.
 
 Ob die Kampagne einen **gültigen Leitfaden** hat, zeigt die Seite **nicht**; das prüft nur der Dispatcher. Ein „Läuft“ ohne Anrufe kann daran liegen ([05 Fehlerfälle](05-fehlerfaelle.md)).
 
@@ -154,13 +154,13 @@ Die Karte zeigt außerdem: Anrufe heute gegen das Tageslimit („11 von 40 heute
 - Das Pfeilsymbol neben der Firma öffnet den Datensatz in Airtable. Geändert wird dort.
 - Die Historie folgt dem Filter: Steht er auf „Echtdaten“ und der Lead ist ein Test-Lead, kommt „Dieser Lead steht nicht im aktuellen Datenstand oder gehört nicht zum gewählten Filter“.
 
-Seit #832 (noch nicht deployt) lassen sich Leads hier auch nach Nummer oder E-Mail suchen, anlegen und bearbeiten; geöffnet zeigt ein Lead seine Herkunft (Stellenanzeigen). Kontaktdaten erscheinen nur als „vorhanden“. Ein neuer Lead und ein Lead mit neuer Nummer oder Firma ist nicht wählbar und muss erst geprüft werden. „Entsperren“ gibt nur eine Ablehnung zurück in die Prüfung. Bei einer ausgeschlossenen Firma oder ohne Stellenanzeige bleibt der Lead gesperrt. Während eines Anrufs lassen sich Nummer, E-Mail und Firma nicht ändern. Leads mit „nicht anrufen“ (DNC) lassen sich hier weder ändern noch entsperren.
+Seit #832 (deployt am 2026-12-30) lassen sich Leads hier auch nach Nummer oder E-Mail suchen, anlegen und bearbeiten; geöffnet zeigt ein Lead seine Herkunft (Stellenanzeigen). Kontaktdaten erscheinen nur als „vorhanden“. Ein neuer Lead und ein Lead mit neuer Nummer oder Firma ist nicht wählbar und muss erst geprüft werden. „Entsperren“ gibt nur eine Ablehnung zurück in die Prüfung. Bei einer ausgeschlossenen Firma oder ohne Stellenanzeige bleibt der Lead gesperrt. Während eines Anrufs lassen sich Nummer, E-Mail und Firma nicht ändern. Leads mit „nicht anrufen“ (DNC) lassen sich hier weder ändern noch entsperren.
 
 ## Seite „Gespräche“
 
 Die Seite listet die neuesten Anrufe (höchstens 200, neueste zuerst) mit Zeit, Firma, Art, Ergebnis, Dauer, Agent und Kampagne. Der Filter Alle / Echtdaten / Testdaten gilt auch hier.
 
-Je Anruf mit Call-ID gibt es „Lesen“. Dort erscheint das gespeicherte Transkript. Solange die Transkript-Ablage nicht aktiv ist (#483), wird nichts abgelegt und es steht „kein Transkript in der Ablage“ (Stand: Workflow in n8n inaktiv, [`transkripte.md`](../runbooks/transkripte.md)). Jedes Öffnen steht im Log des Workers (`transcript_read`), ohne Gesprächsinhalt. Lesen dürfen nur Denis und Adel, alle anderen sehen „Kein Zugriff“; Transkripte werden 90 Tage aufbewahrt (#180; beides noch nicht deployt bzw. eingerichtet). Der Hinweis im Gespräch ist noch offen (#4).
+Je Anruf mit Call-ID gibt es „Lesen“. Dort erscheint das gespeicherte Transkript. Solange die Transkript-Ablage nicht aktiv ist (#483), wird nichts abgelegt und es steht „kein Transkript in der Ablage“ (Stand: Workflow in n8n inaktiv, [`transkripte.md`](../runbooks/transkripte.md)). Jedes Öffnen steht im Log des Workers (`transcript_read`), ohne Gesprächsinhalt. Lesen dürfen nur Denis und Adel, alle anderen sehen „Kein Zugriff“; Transkripte werden 90 Tage aufbewahrt (#180; beides deployt am 2026-12-30 bzw. eingerichtet). Der Hinweis im Gespräch ist noch offen (#4).
 
 ## Seite „Lead-Suche“
 
@@ -193,7 +193,7 @@ Darunter: offen nach Quelle und nach Workflow, die Liste der offenen und der erl
 
 **Alarmzentrale (#829):** Die Meldungen des Wächters (n8n, LiveKit, Stripe, Apify, Alarm-Workflow) stehen oben mit Beginn, Dauer, Ende und Zustand. Ein Klick auf „Erledigt“, „Zuweisen“ oder „Notiz“ speichert die Änderung im Dashboard; das Protokoll nennt die angemeldete Person. Ein Telegram-Link `#alerts?entry=…` springt direkt zum Eintrag. Darunter stehen die Tagesberichte des Wächters, ältere Tage bleiben nachlesbar.
 
-**Roter Balken auf jeder Seite (#895, noch nicht deployt):** Er zeigt, wie viele wichtige Fehler nicht erledigt sind (kritisch und Fehler aus dem Fehler-Log, dazu die Meldungen des Wächters), und führt mit einem Klick zur Alarmzentrale. Er verschwindet erst, wenn alles erledigt ist. Tagsüber erinnert zusätzlich alle 4 Stunden eine Telegram-Nachricht.
+**Roter Balken auf jeder Seite (#895, deployt am 2026-12-30):** Er zeigt, wie viele wichtige Fehler nicht erledigt sind (kritisch und Fehler aus dem Fehler-Log, dazu die Meldungen des Wächters), und führt mit einem Klick zur Alarmzentrale. Er verschwindet erst, wenn alles erledigt ist. Tagsüber erinnert zusätzlich alle 4 Stunden eine Telegram-Nachricht.
 
 ## Seite „Termine“ (#833)
 
@@ -209,7 +209,7 @@ Unter **Auswertung** (`#evaluation`) steht ein Monat zur Wahl (Vorgabe: laufende
 - **Verlauf:** die letzten sechs Anrufmonate mit Anrufen, Abschlüssen und Quote je Richtung; neuere Monate sind als „noch offen“ markiert.
 - **Monatsspeicher (#838):** Voice Control merkt sich je Monat nur Summen (Anrufe, Abschlüsse, bezahlt/erstattet/falscher Betrag) je Agent, Richtung und Kampagne – keine Namen, Nummern, E-Mails oder Gesprächsinhalte. So bleiben Vergleich und Verlauf auch dann möglich, wenn Kontaktdaten nach der Löschfrist geleert sind. Späte Zahlungen und Erstattungen berichtigen den gespeicherten Monat beim nächsten Öffnen der Auswertung.
 - **Anrufe hinter einer Zahl (#837):** Jede Zahl in Kacheln, Agententabelle und Verlauf lässt sich anklicken. Darunter erscheint die genaue Liste der gezählten Anrufe mit Dauer, Einwand, Antwortzeit, Tool-Fehlern, Prompt-Version und Angeboten; fehlende Messwerte stehen als „fehlt", nie als 0. Bei Zahlungszahlen steht daneben, wie viele Zahlungen ohne Anruf sind.
-- **Anrufdetails (#837):** „Anruf öffnen" zeigt Zusammenfassung, Transkript, Link zur Auswertung in Langfuse, Angebote und Termine des Anrufs sowie alle Messwerte. Diese Inhalte werden erst beim Öffnen geladen; Summary und Transkript können Gesprächsinhalte und Personendaten enthalten (jedes Öffnen wird protokolliert). Das Transkript sehen auch hier nur Denis und Adel (#180, noch nicht deployt).
+- **Anrufdetails (#837):** „Anruf öffnen" zeigt Zusammenfassung, Transkript, Link zur Auswertung in Langfuse, Angebote und Termine des Anrufs sowie alle Messwerte. Diese Inhalte werden erst beim Öffnen geladen; Summary und Transkript können Gesprächsinhalte und Personendaten enthalten (jedes Öffnen wird protokolliert). Das Transkript sehen auch hier nur Denis und Adel (#180, deployt am 2026-12-30).
 
 ## Seite „Preise und Ablauf“ (#840)
 
@@ -217,11 +217,11 @@ Unter **Verkauf → Preise und Ablauf** stehen die aktiven Kanäle, die alten Pa
 
 ## Seite „Anrufzeiten und Leitungen“ (#846)
 
-Noch nicht deployt. Unter **Einstellungen → Anrufzeiten und Leitungen** lassen sich Anruftage, Anruffenster, Sperrtage, gleichzeitige Anrufe und Versuche je Lead lesen und ändern. Jede Änderung fragt vorher nach und steht mit altem und neuem Wert im Fehler-Log. Ungültige Werte lehnt die Seite ab, zum Beispiel Samstag und Sonntag oder ein Fensterende vor dem Beginn. Hat jemand den Wert inzwischen geändert, wird dein Speichern abgelehnt und du siehst den neuen Stand. Wählbetrieb, Testbetrieb, Zahlung und die Obergrenze der Leitungen ändert man hier nicht. Erlaubte Werte: [`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Seite ‚Anrufzeiten und Leitungen‘“.
+Deployt am 2026-12-30. Unter **Einstellungen → Anrufzeiten und Leitungen** lassen sich Anruftage, Anruffenster, Sperrtage, gleichzeitige Anrufe und Versuche je Lead lesen und ändern. Jede Änderung fragt vorher nach und steht mit altem und neuem Wert im Fehler-Log. Ungültige Werte lehnt die Seite ab, zum Beispiel Samstag und Sonntag oder ein Fensterende vor dem Beginn. Hat jemand den Wert inzwischen geändert, wird dein Speichern abgelehnt und du siehst den neuen Stand. Wählbetrieb, Testbetrieb, Zahlung und die Obergrenze der Leitungen ändert man hier nicht. Erlaubte Werte: [`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Seite ‚Anrufzeiten und Leitungen‘“.
 
 ## Seite „Verbindungen“ (#845)
 
-Noch nicht deployt. Unter **Technik → Verbindungen** steht je System „Verbunden“ oder der nächste Schritt. „Verbunden“ heißt nur, dass ein lesender Abruf gerade geklappt hat. Die Seite ändert und sendet nichts.
+Deployt am 2026-12-30. Unter **Technik → Verbindungen** steht je System „Verbunden“ oder der nächste Schritt. „Verbunden“ heißt nur, dass ein lesender Abruf gerade geklappt hat. Die Seite ändert und sendet nichts.
 
 ## Seite „Texte“ (#839)
 
@@ -229,7 +229,7 @@ Unter **Einstellungen → Texte** lassen sich Leitfäden, Mail-Vorlagen und Mark
 
 ## Was Voice Control nicht kann
 
-- Kampagnen testen, starten oder beenden, Rechtsgrundlage setzen, Aktionen ändern: im Airtable-Interface. Anlegen und Bearbeiten in Voice Control kommt mit #831 (noch nicht deployt).
+- Kampagnen testen, starten oder beenden, Rechtsgrundlage setzen, Aktionen ändern: im Airtable-Interface. Anlegen und Bearbeiten in Voice Control geht seit #831 (deployt am 2026-12-30).
 - Vorschläge zu den Suchbegriffen annehmen oder ablehnen: in Airtable. Die Startseite zeigt die Karte „Vorschläge zu den Suchbegriffen“ mit der Zahl der offenen Vorschläge (#284); die Zahl kann bis zu 3 Stunden alt sein, die Karte nennt ihren Stand und führt zur Seite „Berufsgruppen“.
 - Leads außerhalb der Prüfung freigeben oder sperren: in Airtable ([04](04-leads-rueckrufe-dnc.md)). Nur Leads in Prüfung lassen sich hier freigeben oder ablehnen (Abschnitt „Leads in Prüfung“, #288).
 - Einen Abruf von Anzeigen starten: nur von Hand in n8n.

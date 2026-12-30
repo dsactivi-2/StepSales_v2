@@ -4,7 +4,7 @@
 - **Adresse:** `https://vc.activi.io` (Entscheidung des Owners im Chat, 2026-12-01, 22:38 CET).
 - **Freigabe:** Deploy nur nach „bestätige“ des Owners oder von Adel (AGENTS.md §4). Für den ersten Deploy auf `vc.activi.io` liegt sie vor (Chat, 2026-12-01, 22:38 CET).
 - **Code und Hintergründe:** [`dashboard/README.md`](../../dashboard/README.md), [ADR-0019](../adr/0019-monitoring-dashboard-und-alerts.md).
-- **Spätere Stände:** Karte „Systeme live“ (Stufe 2, #67) und Karte „Steuerung“ (Stufe 3, #221) haben eigene Abschnitte unten. Zuletzt eingetragener Deploy: **2026-12-29, 16:01 Uhr (Europe/Sarajevo), von `main` `6b82e75d`, Version `83732e19-3415-49f3-9f77-bb10f257f40f`** (`wrangler deploy` 4.177.0 von Claude in der Sitzung von Adel; Freigabe Adel im Chat; #895; `wrangler rollback` auf ältere Versionen geht nicht mehr, siehe „Rollback“; siehe „Deploy-Verlauf“). Davor: **2026-12-25, 13:14 Uhr (Europe/Sarajevo), von `main` `140282b`, Version `b6733d6d-c88d-4226-ba16-0b7ca4fa4d62`** (`wrangler deploy` 4.173.1 von Claude in der Sitzung von Adel; Freigabe Adel im Chat; enthält #794 Live-Status; Rücknahme-Version `8c1cc60c-86ca-4330-b145-728e0fd7a9ae`; Wächter im Log geprüft; siehe „Deploy-Verlauf“). Davor: **2026-12-25, 11:03 Uhr (Europe/Sarajevo), von `main` `cbf32f7`, Version `3cdf265e-44dc-409b-9158-d9d60dfb18cb`** (`wrangler deploy` 4.173.1 von Claude in der Sitzung von Adel; Freigabe Adel im Chat; enthält #788 „Kampagne aus Datei anlegen“ (Secrets danach gesetzt) und #789; Rücknahme-Version `e56d1e79-1ea3-4158-87d6-d9824f17337b`; Wächter im Log geprüft; Seite nach der Anmeldung nicht geprüft; siehe „Deploy-Verlauf“). Davor: **2026-12-24, 12:07 Uhr (Europe/Sarajevo), von `main` `a9d44f0`, Version `e56d1e79-1ea3-4158-87d6-d9824f17337b`** (`wrangler deploy` 4.173.1 von Claude in der Sitzung von Adel; Freigabe Adel im Chat; enthält die Kachel „Gesprächsqualität“ #313; Rücknahme-Version `b96c7e06-dd17-4bd1-abcc-0915d088e05b`; Wächter im Log geprüft; Seite nach der Anmeldung nicht geprüft; siehe „Deploy-Verlauf“). Davor: **2026-12-23, 15:10 Uhr (Europe/Sarajevo), von `main` `719ce9e`, Version `b96c7e06-dd17-4bd1-abcc-0915d088e05b`** (`wrangler deploy` 4.173.1 von Claude in der Sitzung von Adel; Freigabe Adel im Chat; enthält den Wächter #696; Rücknahme-Version `182ccb7f-e3e3-42d2-aee4-f24e9ad6e164`; Wächter im Log geprüft und Probe-Nachricht gesendet; Seite nach der Anmeldung nicht geprüft; siehe „Deploy-Verlauf“). Davor: **2026-12-22, 16:21 Uhr (Europe/Sarajevo), von `main` `1e114a0`, Version `182ccb7f-e3e3-42d2-aee4-f24e9ad6e164`** (`wrangler deploy` 4.173.1 von Denis am Mac; enthält #524 und #608; Rücknahme-Version `809aee12-385b-4f74-ac7d-71292fdb8d12`; in Cloudflare gelesen: 100 %; nach der Anmeldung nicht geprüft; siehe „Deploy-Verlauf“). Davor: **2026-12-19, 03:16 Uhr (Europe/Sarajevo), von `main` `324b5dd`, Version `809aee12-385b-4f74-ac7d-71292fdb8d12`** (`wrangler deploy` 4.173.1 von Denis am Mac; Freigabe Denis, Chat, 2026-12-19, 00:45 Uhr, #508; enthält #508 Sperrtage und Wochenende sowie #529 `call_days_invalid`; Rücknahme-Version `32bc8980-c99e-4936-a455-a6eab71063ca`; vor dem Deploy `npm run check` 271 pass / 0 fail; nach der Anmeldung nicht geprüft; siehe „Deploy-Verlauf“). Davor: 2026-12-16, 14:10 Uhr, von `main` `40d0dea`, Version `32bc8980-c99e-4936-a455-a6eab71063ca` (`wrangler deploy` von Claude in der Sitzung von Adel; Freigabe Adel im Chat; enthält #483, Seite „Gespräche“; Rücknahme-Version `eced0dce-5329-4529-a5cb-e336c9724d5d`; nach der Anmeldung geprüft: Seite lädt, sechs Test-Anrufe, „Lesen“ meldet „kein Transkript“; siehe „Deploy-Verlauf“). Davor: 2026-12-15, 16:20 Uhr, von `main` `d1689e8`, Version `eced0dce-5329-4529-a5cb-e336c9724d5d` (`wrangler deploy` von Claude in der Sitzung von Adel; Freigabe Adel im Chat; enthält #458; Rücknahme-Version `107f0141-cccf-409c-8b36-8e67b9d50136`; nach der Anmeldung nicht geprüft; siehe „Deploy-Verlauf“). Davor am selben Tag: 15:31 Uhr, von `main` `7196384`, Version `107f0141-cccf-409c-8b36-8e67b9d50136` (ebenso von Claude, Freigabe Adel im Chat; enthält #455; Rücknahme-Version `f66836c5-9f83-4aa1-a7b5-ac4722cd1cfa`), und 14:19 Uhr, von `main` `c7422c3`, Version `f66836c5-9f83-4aa1-a7b5-ac4722cd1cfa` (ebenso von Claude, Freigabe Adel im Chat; enthält #452; Rücknahme-Version `9e99c31b-7a01-4ab1-9d36-38a9a2908537`). Davor: 2026-12-14, 23:40 Uhr (Europe/Sarajevo), von `main` `eb0b0b5`, Version `9e99c31b-7a01-4ab1-9d36-38a9a2908537` (`wrangler deploy` 4.173.1 von Denis am Mac; Freigabe Denis, Chat, 22:21 Uhr für #401 und #402, 23:17 Uhr mit #403). Enthält #401, #402, #403 und #416 (`observability.issues`). Rücknahme-Version: `52ef4d6b-aa87-443c-8052-3bd13de48e1a`. In Cloudflare gelesen um 23:41 Uhr: 100 %, 10 Secrets inklusive `AIRTABLE_WRITE_TOKEN`, 7 Variablen, `ASSETS`, Observability mit Logs, Traces und Issues an. Einzelheiten unter „Deploy-Verlauf“.
+- **Spätere Stände:** Karte „Systeme live“ (Stufe 2, #67) und Karte „Steuerung“ (Stufe 3, #221) haben eigene Abschnitte unten. Zuletzt eingetragener Deploy: **2026-12-30, 01:28 Uhr (Europe/Sarajevo), von `main` `93189e9f`, Version `e94069fe-64ee-405c-a52d-88c3d51cc5b9`** (`wrangler deploy` 4.177.0 von Claude; Freigabe Denis im Chat; #895; siehe „Deploy-Verlauf“). Davor: **2026-12-29, 16:01 Uhr (Europe/Sarajevo), von `main` `6b82e75d`, Version `83732e19-3415-49f3-9f77-bb10f257f40f`** (`wrangler deploy` 4.177.0 von Claude in der Sitzung von Adel; Freigabe Adel im Chat; #895; `wrangler rollback` auf ältere Versionen geht nicht mehr, siehe „Rollback“; siehe „Deploy-Verlauf“). Davor: **2026-12-25, 13:14 Uhr (Europe/Sarajevo), von `main` `140282b`, Version `b6733d6d-c88d-4226-ba16-0b7ca4fa4d62`** (`wrangler deploy` 4.173.1 von Claude in der Sitzung von Adel; Freigabe Adel im Chat; enthält #794 Live-Status; Rücknahme-Version `8c1cc60c-86ca-4330-b145-728e0fd7a9ae`; Wächter im Log geprüft; siehe „Deploy-Verlauf“). Davor: **2026-12-25, 11:03 Uhr (Europe/Sarajevo), von `main` `cbf32f7`, Version `3cdf265e-44dc-409b-9158-d9d60dfb18cb`** (`wrangler deploy` 4.173.1 von Claude in der Sitzung von Adel; Freigabe Adel im Chat; enthält #788 „Kampagne aus Datei anlegen“ (Secrets danach gesetzt) und #789; Rücknahme-Version `e56d1e79-1ea3-4158-87d6-d9824f17337b`; Wächter im Log geprüft; Seite nach der Anmeldung nicht geprüft; siehe „Deploy-Verlauf“). Davor: **2026-12-24, 12:07 Uhr (Europe/Sarajevo), von `main` `a9d44f0`, Version `e56d1e79-1ea3-4158-87d6-d9824f17337b`** (`wrangler deploy` 4.173.1 von Claude in der Sitzung von Adel; Freigabe Adel im Chat; enthält die Kachel „Gesprächsqualität“ #313; Rücknahme-Version `b96c7e06-dd17-4bd1-abcc-0915d088e05b`; Wächter im Log geprüft; Seite nach der Anmeldung nicht geprüft; siehe „Deploy-Verlauf“). Davor: **2026-12-23, 15:10 Uhr (Europe/Sarajevo), von `main` `719ce9e`, Version `b96c7e06-dd17-4bd1-abcc-0915d088e05b`** (`wrangler deploy` 4.173.1 von Claude in der Sitzung von Adel; Freigabe Adel im Chat; enthält den Wächter #696; Rücknahme-Version `182ccb7f-e3e3-42d2-aee4-f24e9ad6e164`; Wächter im Log geprüft und Probe-Nachricht gesendet; Seite nach der Anmeldung nicht geprüft; siehe „Deploy-Verlauf“). Davor: **2026-12-22, 16:21 Uhr (Europe/Sarajevo), von `main` `1e114a0`, Version `182ccb7f-e3e3-42d2-aee4-f24e9ad6e164`** (`wrangler deploy` 4.173.1 von Denis am Mac; enthält #524 und #608; Rücknahme-Version `809aee12-385b-4f74-ac7d-71292fdb8d12`; in Cloudflare gelesen: 100 %; nach der Anmeldung nicht geprüft; siehe „Deploy-Verlauf“). Davor: **2026-12-19, 03:16 Uhr (Europe/Sarajevo), von `main` `324b5dd`, Version `809aee12-385b-4f74-ac7d-71292fdb8d12`** (`wrangler deploy` 4.173.1 von Denis am Mac; Freigabe Denis, Chat, 2026-12-19, 00:45 Uhr, #508; enthält #508 Sperrtage und Wochenende sowie #529 `call_days_invalid`; Rücknahme-Version `32bc8980-c99e-4936-a455-a6eab71063ca`; vor dem Deploy `npm run check` 271 pass / 0 fail; nach der Anmeldung nicht geprüft; siehe „Deploy-Verlauf“). Davor: 2026-12-16, 14:10 Uhr, von `main` `40d0dea`, Version `32bc8980-c99e-4936-a455-a6eab71063ca` (`wrangler deploy` von Claude in der Sitzung von Adel; Freigabe Adel im Chat; enthält #483, Seite „Gespräche“; Rücknahme-Version `eced0dce-5329-4529-a5cb-e336c9724d5d`; nach der Anmeldung geprüft: Seite lädt, sechs Test-Anrufe, „Lesen“ meldet „kein Transkript“; siehe „Deploy-Verlauf“). Davor: 2026-12-15, 16:20 Uhr, von `main` `d1689e8`, Version `eced0dce-5329-4529-a5cb-e336c9724d5d` (`wrangler deploy` von Claude in der Sitzung von Adel; Freigabe Adel im Chat; enthält #458; Rücknahme-Version `107f0141-cccf-409c-8b36-8e67b9d50136`; nach der Anmeldung nicht geprüft; siehe „Deploy-Verlauf“). Davor am selben Tag: 15:31 Uhr, von `main` `7196384`, Version `107f0141-cccf-409c-8b36-8e67b9d50136` (ebenso von Claude, Freigabe Adel im Chat; enthält #455; Rücknahme-Version `f66836c5-9f83-4aa1-a7b5-ac4722cd1cfa`), und 14:19 Uhr, von `main` `c7422c3`, Version `f66836c5-9f83-4aa1-a7b5-ac4722cd1cfa` (ebenso von Claude, Freigabe Adel im Chat; enthält #452; Rücknahme-Version `9e99c31b-7a01-4ab1-9d36-38a9a2908537`). Davor: 2026-12-14, 23:40 Uhr (Europe/Sarajevo), von `main` `eb0b0b5`, Version `9e99c31b-7a01-4ab1-9d36-38a9a2908537` (`wrangler deploy` 4.173.1 von Denis am Mac; Freigabe Denis, Chat, 22:21 Uhr für #401 und #402, 23:17 Uhr mit #403). Enthält #401, #402, #403 und #416 (`observability.issues`). Rücknahme-Version: `52ef4d6b-aa87-443c-8052-3bd13de48e1a`. In Cloudflare gelesen um 23:41 Uhr: 100 %, 10 Secrets inklusive `AIRTABLE_WRITE_TOKEN`, 7 Variablen, `ASSETS`, Observability mit Logs, Traces und Issues an. Einzelheiten unter „Deploy-Verlauf“.
 
 ## Auslöser
 
@@ -129,7 +129,7 @@ Reihenfolge bei einer neuen Sprachangabe: erst die Version deployen, die das For
 
 Stand 2026-12-14: deployt mit Version `96a0e429` (siehe „Deploy-Verlauf“). Die Kontrolle unten nach der Anmeldung steht noch aus.
 
-Seit #222 hat das Dashboard die Seiten Übersicht, Kampagnen, Leads, Scraping, Fehler und Alerts; seit #284 dazu „Berufsgruppen“, seit #833 „Termine“, seit #834 „Auswertung“, seit #836 Webhooks bei Störungen, seit #839 „Texte“, mit #846 „Anrufzeiten und Leitungen“ (noch nicht deployt) (eigene Abschnitte unten) ([`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Seiten“). Die meisten lesen nur; ändern lassen sich Werte auf „Texte“ (#839), „Preise und Ablauf“ (#840) und „Anrufzeiten und Leitungen“ (#846), jeweils mit dem Schreib-Token `AIRTABLE_WRITE_TOKEN`. Zum Lesen braucht es **kein neues Secret**: Der vorhandene Lese-Token (`data.records:read` auf die Base „StepSales“) reicht auch für `Kampagnen`, `Aktionen`, `Lead-Regeln`, `Quell-Läufe`, `Termine`, `Follow-ups` und `Anrufe` der Auswertung.
+Seit #222 hat das Dashboard die Seiten Übersicht, Kampagnen, Leads, Scraping, Fehler und Alerts; seit #284 dazu „Berufsgruppen“, seit #833 „Termine“, seit #834 „Auswertung“, seit #836 Webhooks bei Störungen, seit #839 „Texte“, mit #846 „Anrufzeiten und Leitungen“ (deployt am 2026-12-30) (eigene Abschnitte unten) ([`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Seiten“). Die meisten lesen nur; ändern lassen sich Werte auf „Texte“ (#839), „Preise und Ablauf“ (#840) und „Anrufzeiten und Leitungen“ (#846), jeweils mit dem Schreib-Token `AIRTABLE_WRITE_TOKEN`. Zum Lesen braucht es **kein neues Secret**: Der vorhandene Lese-Token (`data.records:read` auf die Base „StepSales“) reicht auch für `Kampagnen`, `Aktionen`, `Lead-Regeln`, `Quell-Läufe`, `Termine`, `Follow-ups` und `Anrufe` der Auswertung.
 
 Kontrolle nach dem Deploy, zusätzlich zu „Kontrolle danach“:
 
@@ -230,7 +230,7 @@ Die n8n-Karte zeigt nur Workflows, deren Name mit `N8N_NAME_PREFIX` beginnt (Var
 
 Ein Secret wirkt sofort, ohne neuen Deploy. Bis #843 deployt ist, zeigen nur `lk agent status` und die LiveKit-Konsole Zustand und Version der Agents. Kosten je Anruf (D7, #73) folgen später.
 
-### Versionen der LiveKit-Agents (#843, noch nicht deployt)
+### Versionen der LiveKit-Agents (#843, deployt am 2026-12-30)
 
 In der LiveKit-Karte steht je Agent die laufende Version, der Deploy-Zeitpunkt und der Zustand der Produktion. Zurücksetzen: nächster Abschnitt; ohne dessen Freigabe gilt nur [rollback.md](rollback.md).
 
@@ -242,7 +242,7 @@ In der LiveKit-Karte steht je Agent die laufende Version, der Deploy-Zeitpunkt u
 - **Kontrolle nach dem Deploy:** Karte „Systeme live“ mit `lk agent status` (Version je Region) und `lk agent list` („Deployed At“) vergleichen.
 - **„Versionen der Agents gerade nicht lesbar“:** kein Ausfall und kein Alarm. Die Logs des Workers nennen unter `live_http` den Status für `ListAgents`. Bei `malformed` verlangt LiveKit einen neueren Stand: `CLIENT_VERSION` in `dashboard/src/agent-versions.ts` anheben.
 
-### LiveKit-Agent auf die vorige Version zurücksetzen (#843, noch nicht deployt, noch nicht freigegeben)
+### LiveKit-Agent auf die vorige Version zurücksetzen (#843, deployt am 2026-12-30, noch nicht freigegeben)
 
 Knopf „Auf vorige Version zurücksetzen“ je Agent in der LiveKit-Karte ([ADR-0047](../adr/0047-livekit-agenten-zuruecksetzen.md)). Er bleibt aus, bis der Owner diese Schritte macht:
 
@@ -260,7 +260,7 @@ Abschalten: `npx wrangler secret delete LIVEKIT_ROLLBACK_API_KEY`; der Knopf ver
 - **Wieder vor:** nur mit einem neuen Deploy oder `lk agent rollback --version …`.
 - **Nicht geprüft** (kein Aufruf gegen LiveKit): ob LiveKit den Schlüssel annimmt, wann „current“ nach dem Zurücksetzen umspringt, ob sich `deployed_at` dabei ändert und ob der Tarif sofortiges Zurücksetzen enthält. Nicht ausdrücklich belegt ist, ob die heutigen Secrets des Agents gelten; die Doku nennt sie je Agent, nicht je Version.
 
-### n8n-Workflows schalten und Fehlerläufe wiederholen (#842, noch nicht deployt)
+### n8n-Workflows schalten und Fehlerläufe wiederholen (#842, deployt am 2026-12-30)
 
 Stand 2026-12-29: nur im Quelltext, mit Ersatzdiensten geprüft, nie gegen die echte n8n-Instanz. **Kein Workflow ist freigegeben.** Die Karte zeigt alle StepSales-Workflows nur an.
 
@@ -334,7 +334,7 @@ Ein Eintrag ohne zweiten Eintrag heißt also in aller Regel: ausgeführt. Nach `
 
 Warum: Vorher schrieb der Worker erst den Wert und nahm ihn zurück, wenn der Eintrag scheiterte. Schalteten zwei Personen fast gleichzeitig auf denselben Wert und scheiterte bei einer der Eintrag, setzte deren Rücknahme die protokollierte Änderung der anderen zurück (#364). Airtable hat am Datensatz keine Versionsnummer, daran ließ sich der eigene Schreibvorgang nicht erkennen.
 
-Grenze: Airtable kennt kein bedingtes Schreiben. Ändern zwei Personen Leitungen, Kampagne oder Scraping fast gleichzeitig, gewinnt die zuletzt gespeicherte Änderung; beide stehen im Fehler-Log. Die Reihenfolge der Einträge muss dabei nicht die Reihenfolge des Schreibens sein. Den Wählbetrieb betrifft das nicht, weil das Dashboard ihn nur ausschaltet. Bei der Kampagne liest der Worker seit #831 (noch nicht deployt) nach dem Eintrag noch einmal und bricht bei einem inzwischen geänderten Status mit 409 `conflict` ab.
+Grenze: Airtable kennt kein bedingtes Schreiben. Ändern zwei Personen Leitungen, Kampagne oder Scraping fast gleichzeitig, gewinnt die zuletzt gespeicherte Änderung; beide stehen im Fehler-Log. Die Reihenfolge der Einträge muss dabei nicht die Reihenfolge des Schreibens sein. Den Wählbetrieb betrifft das nicht, weil das Dashboard ihn nur ausschaltet. Bei der Kampagne liest der Worker seit #831 (deployt am 2026-12-30) nach dem Eintrag noch einmal und bricht bei einem inzwischen geänderten Status mit 409 `conflict` ab.
 
 Schutz: nur angemeldet (Access und `ALLOWED_EMAILS`), nur `POST` mit JSON vom eigenen Ursprung (gegen Anfragen fremder Seiten mit dem Access-Cookie).
 
@@ -439,7 +439,7 @@ Kontrolle nach dem Deploy:
 
 ### Fragen an die Auswertung (#841)
 
-Stand 2026-12-29: im Code, **noch nicht deployt**, nur mit Ersatzdiensten geprüft; ein echter Aufruf bei OpenRouter steht aus. Technik: [`dashboard/README.md`](../../dashboard/README.md), „Seite Auswertung“; Entscheidung: [ADR-0046](../adr/0046-fragen-an-die-auswertung.md). Ohne die folgenden Schritte zeigt die Karte „nicht eingerichtet“, alles andere bleibt gleich.
+Deployt am 2026-12-30, nur mit Ersatzdiensten geprüft; ein echter Aufruf bei OpenRouter steht aus. Technik: [`dashboard/README.md`](../../dashboard/README.md), „Seite Auswertung“; Entscheidung: [ADR-0046](../adr/0046-fragen-an-die-auswertung.md). Ohne die folgenden Schritte zeigt die Karte „nicht eingerichtet“, alles andere bleibt gleich.
 
 Einrichten (nur der Owner):
 
@@ -511,7 +511,7 @@ Kontrolle nach dem Deploy und Einrichten:
 
 ### Ingenieur-Agent OpenCode (#844)
 
-Stand 2026-12-29: nur Quelltext, **nicht deployt und nicht eingerichtet**. Ablauf und Restrisiken: [ADR-0048](../adr/0048-ingenieur-agent-opencode.md).
+Deployt am 2026-12-30, **nicht eingerichtet**. Ablauf und Restrisiken: [ADR-0048](../adr/0048-ingenieur-agent-opencode.md).
 
 **Einrichten (macht nur der Owner, nach „bestätige“; Reihenfolge einhalten):**
 
@@ -573,7 +573,7 @@ Kontrolle nach dem Deploy:
 
 ### Seite „Anrufzeiten und Leitungen“ (#846)
 
-Stand 2026-12-29: im Code, **noch nicht deployt**, nur mit lokalen Ersatzdiensten geprüft. Kein neues Secret, keine Migration, kein neues Durable Object. Unter **Einstellungen → Anrufzeiten und Leitungen** (`#settings`, `/api/settings`) stehen `call_days`, `call_window_start`, `call_window_end`, `sperrtage`, `max_parallel_calls` und `max_attempts` aus `Config`; andere Schlüssel sind weder les- noch änderbar. Erlaubte Werte und Ablauf: [`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Seite ‚Anrufzeiten und Leitungen‘“.
+Deployt am 2026-12-30, nur mit lokalen Ersatzdiensten geprüft. Kein neues Secret, keine Migration, kein neues Durable Object. Unter **Einstellungen → Anrufzeiten und Leitungen** (`#settings`, `/api/settings`) stehen `call_days`, `call_window_start`, `call_window_end`, `sperrtage`, `max_parallel_calls` und `max_attempts` aus `Config`; andere Schlüssel sind weder les- noch änderbar. Erlaubte Werte und Ablauf: [`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Seite ‚Anrufzeiten und Leitungen‘“.
 
 Kontrolle nach dem Deploy:
 
@@ -590,7 +590,7 @@ Kontrolle nach dem Deploy:
 
 ### Leads suchen, anlegen, bearbeiten (#832)
 
-Stand 2026-12-29: im Code, **noch nicht deployt**, nur mit lokalen Ersatzdiensten geprüft. Kein neues Secret, keine Migration; genutzt wird die vorhandene Bindung `PRICE_LOCK` mit eigener Instanz `leads`. Regeln und Ablauf: [`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Leads suchen, anlegen, bearbeiten“.
+Deployt am 2026-12-30, nur mit lokalen Ersatzdiensten geprüft. Kein neues Secret, keine Migration; genutzt wird die vorhandene Bindung `PRICE_LOCK` mit eigener Instanz `leads`. Regeln und Ablauf: [`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Leads suchen, anlegen, bearbeiten“.
 
 Kontrolle nach dem Deploy, nur mit eigenen Testangaben:
 
@@ -614,7 +614,7 @@ Kontrolle nach dem Deploy, nur mit eigenen Testangaben:
 
 ### Kampagnen anlegen und bearbeiten (#831)
 
-Stand 2026-12-29: im Code, **noch nicht deployt**, nur mit lokalen Ersatzdiensten geprüft. Kein neues Secret, keine Migration; genutzt wird die vorhandene Bindung `PRICE_LOCK` (eigene Instanz `campaigns`). Der Schreib-Token braucht Lese- und Schreibrecht für `Kampagnen` und `Fehler-Log`, wie für die Schalter. Felder, Grenzen und Ablauf: [`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Kampagnen anlegen und bearbeiten“. Der Wortlaut in [ADR-0029](../adr/0029-verwaltung-airtable-interface-und-voice-control.md) wartet noch auf die Bestätigung durch den Owner.
+Deployt am 2026-12-30, nur mit lokalen Ersatzdiensten geprüft. Kein neues Secret, keine Migration; genutzt wird die vorhandene Bindung `PRICE_LOCK` (eigene Instanz `campaigns`). Der Schreib-Token braucht Lese- und Schreibrecht für `Kampagnen` und `Fehler-Log`, wie für die Schalter. Felder, Grenzen und Ablauf: [`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Kampagnen anlegen und bearbeiten“. Der Wortlaut in [ADR-0029](../adr/0029-verwaltung-airtable-interface-und-voice-control.md) wartet noch auf die Bestätigung durch den Owner.
 
 Kontrolle nach dem Deploy (mit Häkchen „Als Testdaten kennzeichnen“):
 
@@ -636,7 +636,7 @@ Kontrolle nach dem Deploy (mit Häkchen „Als Testdaten kennzeichnen“):
 
 ### Seite „Verbindungen“ (#845)
 
-Stand 2026-12-29: nur im Quelltext, **noch nicht deployt**. Unter **Technik → Verbindungen** (`#setup`, `/api/setup`) steht je System „Verbunden“ oder der nächste Schritt. Kein neues Secret, keine neue Bindung. Die Prüfung liest nur; an Telegram geht `getChat`, keine Nachricht.
+Deployt am 2026-12-30. Unter **Technik → Verbindungen** (`#setup`, `/api/setup`) steht je System „Verbunden“ oder der nächste Schritt. Kein neues Secret, keine neue Bindung. Die Prüfung liest nur; an Telegram geht `getChat`, keine Nachricht.
 
 Kontrolle nach dem Deploy:
 
@@ -678,7 +678,7 @@ Den KV-Speicher `WATCH_STATE` legt `npx wrangler deploy` beim ersten Mal selbst 
 | 🔴 Alarm-Workflow … Airtable antwortet nicht | [status.airtable.com](https://status.airtable.com) und Token in n8n prüfen |
 | 🔴 Alarm-Workflow, Airtable antwortet | Letzte Ausführungen von „StepSales – Alert“ in n8n ansehen |
 | 🔴 LiveKit, Stripe oder Apify „Zugriff abgelehnt“ | Schlüssel am Worker abgelaufen oder widerrufen, Abschnitt „Stufe 2“ |
-| 🔔 Erinnerung (#895, noch nicht deployt; alle 4 Stunden, 8 bis 20 Uhr) | `#alerts` öffnen und jeden Punkt abarbeiten: Wächter-Einträge dort auf „Erledigt“, Einträge im Fehler-Log in Airtable (`Erledigt`). Danach verschwindet der rote Balken und die Erinnerung hört auf |
+| 🔔 Erinnerung (#895, deployt am 2026-12-30; alle 4 Stunden, 8 bis 20 Uhr) | `#alerts` öffnen und jeden Punkt abarbeiten: Wächter-Einträge dort auf „Erledigt“, Einträge im Fehler-Log in Airtable (`Erledigt`). Danach verschwindet der rote Balken und die Erinnerung hört auf |
 | 🔴 Zahlung abgebrochen (kommt über „Alert“, #895, noch nicht in n8n) | Link öffnen, in Stripe prüfen, ob die Rechnung angelegt und verschickt ist, nachholen, `Erledigt` setzen. Die Anrufe laufen weiter |
 | 🟠 Workflow abgestürzt (kommt über „Alert“) | Link in der Meldung öffnen, Ursache beheben, im Fehler-Log `Erledigt` setzen |
 
@@ -688,7 +688,18 @@ Den KV-Speicher `WATCH_STATE` legt `npx wrangler deploy` beim ersten Mal selbst 
 
 Stand 2026-12-25: aktiv, Issue [#806](https://github.com/dsactivi-2/StepSales_v2/issues/806); seit 2026-12-28 alle 8 Stunden (00:00, 08:00, 16:00 UTC), vorher täglich 06:00 UTC. Service-Token und Policy `StepSales Live-Status` sind angelegt (Dauer 1 Jahr, läuft also im Dezember 2027 ab), alle drei Secrets gesetzt. Zwei Läufe hintereinander: der erste legte das Issue an, der zweite änderte dasselbe, ohne Kommentar. `/api/status` liefert den kurzen Stand als Markdown; `live-status.yml` schreibt ihn in das feste Issue **„Live-Status“**. Der Workflow legt das Issue beim ersten Lauf selbst mit dem `GITHUB_TOKEN` an: dadurch startet OpenCode nicht, es trägt kein `Backlog`-Label und hält keine Backlog-Stufe auf. Spätere Läufe ändern nur den Text desselben Issues, keine Kommentare.
 
-Inhalt aus Voice Control: Zeitstempel, n8n-Workflows aktiv/inaktiv mit Version und sieben feste `Config`-Schalter (`dial_enabled`, `payment_enabled`, `test_mode`, `scraping_enabled`, `scraping_schreiben`, `hormones_enabled`, `leads_nur_testdaten`). Die GitHub Action ergänzt `main`-Commit und offene Issues je `Backlog N` (nur Zahlen, ohne das Live-Status-Issue selbst). Jede Quelle wird frisch gelesen; ein Ausfall steht als `nicht gelesen (Code)` im Text, nie ein alter Wert. Ausgabe ohne Secrets, Firmen, Umsätze, Telefonnummern und Gesprächsdaten.
+Inhalt aus Voice Control: Zeitstempel, n8n-Workflows aktiv/inaktiv mit Version, laufende LiveKit-Agents, Stripe-Modus (Test oder echt, nie Beträge) und sieben feste `Config`-Schalter (`dial_enabled`, `payment_enabled`, `test_mode`, `scraping_enabled`, `scraping_schreiben`, `hormones_enabled`, `leads_nur_testdaten`). Die GitHub Action ergänzt `main`-Commit und offene Issues je `Backlog N` (nur Zahlen, ohne das Live-Status-Issue selbst). Jede Quelle wird frisch gelesen; ein Ausfall steht als `nicht gelesen (Code)` im Text, nie ein alter Wert. Ausgabe ohne Secrets, Firmen, Umsätze, Telefonnummern und Gesprächsdaten.
+
+**Prüfung (`dashboard/scripts/live_pruefung.py`):** Läuft bei jedem Live-Status mit und steht im Issue unter „Prüfung“. Sie ist nur lesend. Ein ❌ macht den Lauf rot.
+
+| System | Geprüft |
+| --- | --- |
+| n8n | lesbar, mindestens ein Workflow aktiv; Versionen vergleicht `n8n-drift-check.yml` täglich |
+| Airtable | lesbar, `test_mode` = `true`, `payment_enabled` = `false`; Felder vergleicht `airtable-schema-drift.yml` wöchentlich |
+| LiveKit | beide Agents laufen mit der Version aus „Zuletzt deployt“ in [`deploy.md`](deploy.md) |
+| Stripe | lesbar, Schlüssel im Testmodus |
+
+Zum Pilot mit echten Kunden die Soll-Werte im Skript bewusst ändern. LiveKit und Stripe brauchen einen Dashboard-Deploy mit diesem Stand; bis dahin steht dort „Abschnitt fehlt“.
 
 **Einrichten (nur nach „bestätige“ von Denis oder Adel):**
 
@@ -715,7 +726,7 @@ Inhalt aus Voice Control: Zeitstempel, n8n-Workflows aktiv/inaktiv mit Version u
 
 ## Eigene Anmeldung mit WorkOS (Issue #830)
 
-Stand 2026-12-29: nur Quelltext, **nicht deployt und nicht eingerichtet**. Ohne `LOGIN_PROVIDER` ändert ein Deploy nichts an der Anmeldung. Begründung, Quellen und offene Punkte: [ADR-0045](../adr/0045-eigener-login-mit-workos.md); Verhalten: `dashboard/README.md`, „Eigene Anmeldung mit WorkOS“.
+Deployt am 2026-12-30, **nicht eingerichtet**. Ohne `LOGIN_PROVIDER` ändert ein Deploy nichts an der Anmeldung. Begründung, Quellen und offene Punkte: [ADR-0045](../adr/0045-eigener-login-mit-workos.md); Verhalten: `dashboard/README.md`, „Eigene Anmeldung mit WorkOS“.
 
 **Vor dem Einschalten:** WorkOS speichert Kundendaten nach eigener Angabe in den USA (AWS us-east-1, Sicherungen us-west-2; [Sicherheitsangaben](https://workos.com/blog/workos-security-review), gelesen am 2026-12-29); eine EU-Region ist nicht belegt. Dass Name, Mail, IP-Adresse und Anmeldezeiten dort liegen, ist in Ordnung (Denis, 2026-12-30). Der Vertrag zur Auftragsverarbeitung fehlt noch; bis dahin keine echte Person in WorkOS anlegen.
 
@@ -761,7 +772,7 @@ Stand 2026-12-29: nur Quelltext, **nicht deployt und nicht eingerichtet**. Ohne 
 
 ## MCP-Zugang für Agenten (Issue #835)
 
-Stand 2026-12-29: nur Quelltext, **nicht deployt und nicht eingerichtet**. Unter `/mcp` lesen Agenten Status, offene Fehler, Kennzahlen und Kampagnen ohne Personendaten ([ADR-0043](../adr/0043-mcp-zugang-fuer-agenten.md); Inhalt und Grenzen: `dashboard/README.md`, „MCP-Zugang für Agenten“). Zugang bekommen OpenCode und Claude (Denis, 2026-12-29).
+Deployt am 2026-12-30, **nicht eingerichtet**. Unter `/mcp` lesen Agenten Status, offene Fehler, Kennzahlen und Kampagnen ohne Personendaten ([ADR-0043](../adr/0043-mcp-zugang-fuer-agenten.md); Inhalt und Grenzen: `dashboard/README.md`, „MCP-Zugang für Agenten“). Zugang bekommen OpenCode und Claude (Denis, 2026-12-29).
 
 **Einrichten (macht nur der Owner, nach „bestätige“):**
 
@@ -817,6 +828,7 @@ Stand 2026-12-29: nur Quelltext, **nicht deployt und nicht eingerichtet**. Unter
 | 2026-12-22, 16:21 | `1e114a0` | `182ccb7f-e3e3-42d2-aee4-f24e9ad6e164` | `wrangler deploy` 4.173.1 (Denis, Mac, eigener Worktree) | #524 „Ausschalten“ immer sichtbar, „Wählbereit“ wie der Dispatcher, Schlüsselsatz von Access gemerkt; #288 Freigeben und Ablehnen (PR 608); drei Assets neu (`index.html`, `app.js`, `i18n.js`); `npm run check` 369 pass / 0 fail. In Cloudflare gelesen am selben Tag: 100 %, zehn Secrets, `workers.dev` und Vorschau aus; ohne Anmeldung Umleitung zu Access. Nicht geprüft: Karten nach der Anmeldung, Freigabe an einem Test-Lead | Denis, Chat, 2026-12-22 (Befehl selbst ausgeführt) |
 | 2026-12-19, 03:16 | `324b5dd` | `809aee12-385b-4f74-ac7d-71292fdb8d12` | `wrangler deploy` 4.173.1 (Denis, Mac) | #508 ungültige Sperrtage stoppen, Samstag und Sonntag fest gesperrt; #529 ungültige `call_days` (`call_days_invalid`); hochgeladen nur `i18n.js` neu, übrige Assets unverändert | Denis, Chat, 2026-12-19, 00:45 Uhr |
 | 2026-12-17, 21:07 | `3350d97` | `3f8184cb-45ec-4d54-ba30-a2dd5bb685f9` | `wrangler deploy` 4.173.1 (Denis, Mac, eigener Worktree von `origin/main`) | #510 Start-Knopf für den Wählbetrieb (PR 511) | Denis, Chat, 20:57 Uhr („ja“ auf die Frage nach genau diesem Deploy) |
+| 2026-12-30, 01:28 | `93189e9f` | `e94069fe-64ee-405c-a52d-88c3d51cc5b9` | `wrangler deploy` 4.177.0 (Claude, Mac von Denis, eigener Worktree von `origin/main`) | #895: alles seit `6b82e75d`, darunter Kampagnen (#831) und Leads (#832) bearbeiten, Verbindungen (#845), Anrufzeiten und Leitungen (#846), Agent-Versionen (#843), n8n-Schalter (#842, Liste leer), Fragen an die Auswertung (#841, ohne Schlüssel aus), `/mcp` (#835), eigene Anmeldung (#830, nicht eingerichtet). Neu gebunden: Durable Objects `WORKFLOW_LOCK`, `ASK_BUDGET`, `ENGINEER_LEDGER`. `npm run check` 793 pass / 0 fail. In Cloudflare gelesen: 100 %, 15 Secrets wie vorher. Ohne Anmeldung leiten neun geprüfte Adressen, auch `/mcp`, zu Cloudflare Access um. Live-Status danach erfolgreich. Nicht geprüft: Seiten nach der Anmeldung; keine Schalter bedient |
 | 2026-12-29, 16:01 | `6b82e75d` | `83732e19-3415-49f3-9f77-bb10f257f40f` | `wrangler deploy` 4.177.0 (Claude, Sitzung Adel, PC von Adel, eigener Worktree von `origin/main`) | #895: alles seit `140282b`, darunter neue Navigation (#826), Alarmzentrale (#829), Termine (#833), Auswertung (#834, #837, #838), Webhooks (#836, ohne Secrets aus), Texte (#839), Preise und Ablauf (#840, #896). Neu gebunden: Durable Objects `TEXT_LOCK` und `PRICE_LOCK` (Migrationen `v1-text-lock`, `v1-price-lock`). `npm run check` 555 pass / 0 fail. In Cloudflare gelesen: 100 %, 15 Secrets wie vorher. Ohne Anmeldung leiten `/`, `/api/summary`, `/api/pricing`, `/api/texts`, `/api/status` und `/generated/schema-forms.js` zu Cloudflare Access um. Im Worker-Log 16:05 Uhr mit dieser Version: `{"message":"watch","down":[],"crashes":0,"incidents":0}`, keine Ausnahmen. Nicht geprüft: Seiten nach der Anmeldung; keine Schreibaktion ausgeführt | Adel, Chat, 2026-12-29 |
 | 2026-12-25, 13:14 | `140282b` | `b6733d6d-c88d-4226-ba16-0b7ca4fa4d62` | `wrangler deploy` 4.173.1 (Claude, Sitzung Adel, PC von Adel, eigener Worktree von `origin/main`) | #794 Live-Status, Adresse `/api/status` (PR 801); `wrangler.jsonc` und Assets unverändert; `npm run check` 423 pass / 0 fail. In Cloudflare gelesen: 100 %. Ohne Anmeldung leiten `/`, `/api/status` und `/api/summary` zu Cloudflare Access um. Im Worker-Log danach zwei Läufe `{"message":"watch","down":[],"crashes":0}`. Danach Secret `STATUS_CLIENT_ID` gesetzt (dadurch Version `78f954e8-a207-4896-9bfe-f02d5a788807`, gleicher Code). Nicht geprüft: Service-Token auf anderen Adressen gegen das Live-System (nur im Test) | Adel, Chat, 2026-12-25 („bestätige deploy“) |
 | 2026-12-25, 11:03 | `cbf32f7` | `3cdf265e-44dc-409b-9158-d9d60dfb18cb` | `wrangler deploy` 4.173.1 (Claude, Sitzung Adel, PC von Adel, eigener Worktree von `origin/main`) | #245 Karte „Kampagne aus Datei anlegen“ (PR 788), Secrets erst danach gesetzt; #787 Firmensperre des Dispatchers bei „jetzt wählbar“ (PR 789); fünf Assets neu (`index.html`, `app.js`, `i18n.js`, `import.js`, `styles.css`), `wrangler.jsonc` unverändert; `npm run check` 413 pass / 0 fail. In Cloudflare gelesen: 100 %. Ohne Anmeldung leiten `/`, `/api/summary` und `/api/campaign-import` zu Cloudflare Access um. Im Worker-Log 11:05 Uhr `{"message":"watch","down":[],"crashes":0}`. Nicht geprüft: Seite nach der Anmeldung | Adel, Chat, 2026-12-25 („bestätige deploy“) |
@@ -870,9 +882,7 @@ Dritter Deploy vom 2026-12-15 (16:20 Uhr, Freigabe Adel im Chat), Ablauf und Pr�
 npx wrangler rollback            # vorherige Version wieder aktiv
 ```
 
-**Nach dem Deploy von #842** gilt dasselbe für alle Versionen davor (Durable Object `WorkflowLock`).
-
-**Nach dem Deploy von #841** gilt dasselbe für alle Versionen davor (Durable Object `AskBudget`).
+**Nicht auf Versionen vor dem 2026-12-30 (`e94069fe`).** Dieser Deploy hat die Durable Objects `WorkflowLock`, `AskBudget` und `EngineerLedger` angelegt. Zurück geht nur ein neuer Deploy nach dem Muster unten, der alle fünf Klassen behält.
 
 **Nicht auf Versionen vor dem 2026-12-29 (`83732e19`).** Dieser Deploy hat die Durable Objects `TextLock` und `PriceLock` angelegt. Cloudflare lehnt eine Rücknahme über eine solche Änderung hinweg ab ([Doku „Rollbacks“, Abschnitt „Limits“](https://developers.cloudflare.com/workers/configuration/versions-and-deployments/rollbacks/), gelesen 2026-12-29). Zwischen späteren Versionen ohne neue Migration geht `wrangler rollback` weiter.
 

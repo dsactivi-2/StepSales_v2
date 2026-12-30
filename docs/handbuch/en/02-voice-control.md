@@ -5,7 +5,7 @@
 
 “Voice Control” is the name of the dashboard. It is **not control by voice**. It shows what is stored in Airtable and has five switches. Since the deploy of 2026-12-29 you can also change texts here (guides, mail templates, marketing statements), the sale prices of the channels, and appointments and follow-ups. Campaigns, lead rules and promotions are still maintained in the Airtable interface ([01 Campaigns](01-kampagnen.md)); only a draft from a file can be created here.
 
-> **State on `vc.activi.io`** (deploy history in the [runbook](../../runbooks/dashboard.md)): last deployed on 2026-12-29, 16:01, from `main` `6b82e75d`, version `83732e19-3415-49f3-9f77-bb10f257f40f`. It contains the start page with the new navigation (#826), all pages (including “Calls”, #483), five switches, “Approve” and “Reject” (#288), the watcher (#696), the tile “Conversation quality” (#313; still without values as long as the agents run in web test), the alarm center (#829), appointments (#833), evaluation (#834, #837, #838), webhooks for outages (#836, off without secrets), texts (#839), and prices and workflow (#840, #896). The card “Create a campaign from a file” (#245) is set up and was checked with test data. Not deployed yet: creating and editing campaigns (#831), creating and editing leads (#832), connections (#845), calling hours and lines (#846), agent versions (#843), switching n8n workflows (#842), questions to the evaluation (#841), access for agents (#835) and our own sign-in (#830). The write token `AIRTABLE_WRITE_TOKEN` has been set since 2026-12-14, 21:05; the switches are no longer limited to display. According to the runbook it has not been checked whether switching works; approving was checked with a test lead, rejecting and DNC were not. The watcher was checked in the log and a trial message was sent; the page after sign-in was not checked. The pictures below show an earlier state of `main` with invented test data; their labels are in German.
+> **State on `vc.activi.io`** (deploy history in the [runbook](../../runbooks/dashboard.md)): last deployed on 2026-12-30, 01:28, from `main` `93189e9f`, version `e94069fe-64ee-405c-a52d-88c3d51cc5b9`. It contains the start page with the new navigation (#826), all pages (including “Calls”, #483), five switches, “Approve” and “Reject” (#288), the watcher (#696), the tile “Conversation quality” (#313; still without values as long as the agents run in web test), the alarm center (#829), appointments (#833), evaluation (#834, #837, #838), webhooks for outages (#836, off without secrets), texts (#839), and prices and workflow (#840, #896). The card “Create a campaign from a file” (#245) is set up and was checked with test data. New since 2026-12-30: creating and editing campaigns (#831), creating and editing leads (#832), connections (#845), calling hours and lines (#846), agent versions (#843), switching n8n workflows (#842), questions to the evaluation (#841), access for agents (#835) and our own sign-in (#830). The write token `AIRTABLE_WRITE_TOKEN` has been set since 2026-12-14, 21:05; the switches are no longer limited to display. According to the runbook it has not been checked whether switching works; approving was checked with a test lead, rejecting and DNC were not. The watcher was checked in the log and a trial message was sent; the page after sign-in was not checked. The pictures below show an earlier state of `main` with invented test data; their labels are in German.
 
 ## Sign in
 
@@ -23,7 +23,7 @@ If no code arrives or the page says „Kein Zugriff“ (no access; this text exi
 | --- | --- |
 | Data as of | time of the figures. The dashboard reads Airtable at most once per minute |
 | Stop calls | Turns dialing off immediately, at the top of every page. The same switch as “Turn off” in the card “Controls” |
-| Navigation | Ordered by area since #826: Start, Sales (Campaigns, Leads, Appointments, Prices & workflow), Calls, Evaluation (#834), Technology (Lead search, Errors and alerts, Job groups, Connections (#845, not deployed yet); Job groups is display only: monthly report, proposals for search terms, search terms per lead rule), Settings (Texts, #839; Calling hours and lines, #846, not deployed yet). On a phone the navigation is at the bottom, with sub-items for Sales and Technology |
+| Navigation | Ordered by area since #826: Start, Sales (Campaigns, Leads, Appointments, Prices & workflow), Calls, Evaluation (#834), Technology (Lead search, Errors and alerts, Job groups, Connections (#845, deployed on 2026-12-30); Job groups is display only: monthly report, proposals for search terms, search terms per lead rule), Settings (Texts, #839; Calling hours and lines, #846, deployed on 2026-12-30). On a phone the navigation is at the bottom, with sub-items for Sales and Technology |
 | All / Live data / Test data | Filter by the checkbox `Testdaten`. Does not apply to the lines, nor on the pages “Evaluation”, “Job groups” and “Texts” |
 | Refresh | fetch the figures again |
 | Language | German, English, Bosnian. Content from Airtable (company names, error notes) is not translated |
@@ -138,7 +138,7 @@ At the top a table of all campaigns, below that one card per campaign. The row �
 | Not started yet | no, the start is in the future. Also with status `Aktiv` |
 | Period is over | no, the end has passed. The status stays until somebody changes it |
 
-**Create and edit (#831, not deployed yet):** “New campaign” always creates a draft; it calls nobody. “Edit” opens the values of a campaign, including the field “Responsible”. “Pause” and “Resume” are also on the card of the campaign. Every change asks first and is written to the error log beforehand. If the campaign is calling at the moment, the question states the consequence: calls in progress continue normally, new values apply from the next dispatcher run.
+**Create and edit (#831, deployed on 2026-12-30):** “New campaign” always creates a draft; it calls nobody. “Edit” opens the values of a campaign, including the field “Responsible”. “Pause” and “Resume” are also on the card of the campaign. Every change asks first and is written to the error log beforehand. If the campaign is calling at the moment, the question states the consequence: calls in progress continue normally, new values apply from the next dispatcher run.
 
 The page does **not** show whether the campaign has a **valid guide**; only the dispatcher checks that. “Running” without calls can be caused by this ([05 Problems](05-fehlerfaelle.md)).
 
@@ -154,7 +154,7 @@ The card also shows: calls today against the daily limit (“11 of 40 today”),
 - The arrow next to the company opens the record in Airtable. Changes are made there.
 - The history follows the filter: if it is set to “Live data” and the lead is a test lead, you see “This lead is not in the current data or does not belong to the selected filter”.
 
-With #832 (not deployed yet) leads can also be searched here by number or email, created and edited; when opened, a lead shows where it came from (job ads). Contact details appear only as “present”. A new lead, and a lead with a new number or company, cannot be called and must be reviewed first. “Unlock” only sends a rejection back to review. If the company is excluded or there is no job ad, the lead stays blocked. Number, email and company cannot be changed during a call. Leads marked “do not call” (DNC) can neither be changed nor unlocked here.
+With #832 (deployed on 2026-12-30) leads can also be searched here by number or email, created and edited; when opened, a lead shows where it came from (job ads). Contact details appear only as “present”. A new lead, and a lead with a new number or company, cannot be called and must be reviewed first. “Unlock” only sends a rejection back to review. If the company is excluded or there is no job ad, the lead stays blocked. Number, email and company cannot be changed during a call. Leads marked “do not call” (DNC) can neither be changed nor unlocked here.
 
 ## “Calls” page
 
@@ -215,11 +215,11 @@ Under **Sales → Prices & workflow** you find the active channels, the old pack
 
 ## “Calling hours and lines” page (#846)
 
-Not deployed yet. Under **Settings → Calling hours and lines** you can read and change calling days, calling window, blocked days, simultaneous calls and attempts per lead. Every change asks first and is in the error log with the old and new value. The page refuses invalid values, for example Saturday and Sunday or a window that ends before it begins. If somebody has changed the value in the meantime, your save is refused and you see the new state. Dialing, test mode, payment and the cap on lines cannot be changed here. Allowed values: [`dashboard/README.md`](../../../dashboard/README.md), section “Seite ‚Anrufzeiten und Leitungen‘”.
+Deployed on 2026-12-30. Under **Settings → Calling hours and lines** you can read and change calling days, calling window, blocked days, simultaneous calls and attempts per lead. Every change asks first and is in the error log with the old and new value. The page refuses invalid values, for example Saturday and Sunday or a window that ends before it begins. If somebody has changed the value in the meantime, your save is refused and you see the new state. Dialing, test mode, payment and the cap on lines cannot be changed here. Allowed values: [`dashboard/README.md`](../../../dashboard/README.md), section “Seite ‚Anrufzeiten und Leitungen‘”.
 
 ## “Connections” page (#845)
 
-Not deployed yet. Under **Technology → Connections** each system shows “Connected” or the next step. “Connected” only means that a read request has just worked. The page changes and sends nothing.
+Deployed on 2026-12-30. Under **Technology → Connections** each system shows “Connected” or the next step. “Connected” only means that a read request has just worked. The page changes and sends nothing.
 
 ## “Texts” page (#839)
 
@@ -227,7 +227,7 @@ Under **Settings → Texts** you can read guides, mail templates and marketing s
 
 ## What Voice Control cannot do
 
-- Test, start or finish campaigns, set the legal basis, change promotions: in the Airtable interface. Creating and editing in Voice Control comes with #831 (not deployed yet).
+- Test, start or finish campaigns, set the legal basis, change promotions: in the Airtable interface. Creating and editing in Voice Control comes with #831 (deployed on 2026-12-30).
 - Accept or reject proposals for search terms: in Airtable. The start page shows the card “Search term proposals” with the number of open proposals (#284); the number can be up to 3 hours old, the card says how old it is and leads to the page “Job groups”.
 - Approve or block leads outside review: in Airtable ([04](04-leads-rueckrufe-dnc.md)). Only leads in review can be approved or rejected here (section “Leads in review”, #288).
 - Start fetching ads: only by hand in n8n.
