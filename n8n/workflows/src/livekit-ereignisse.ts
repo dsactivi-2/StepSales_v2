@@ -439,10 +439,13 @@ if (call && prev !== 'dnc_requested') {
   const old = String(call['Zusammenfassung'] || '').trim().slice(0, 2000 - note.length - 1);
   callUpdate = { id: call.id, 'Ergebnis': 'dnc_requested', 'Zusammenfassung': [old, note].filter(Boolean).join('\\n') };
 }
-const test = leads.concat(call ? [call] : []).some((r) => r['Testdaten'] === true);
 const found = leads.length > 0;
-// Anrufer nicht zugeordnet: „DNC: find leads“ hat über seine Nummer gesucht.
+// Anrufer nicht zugeordnet: „DNC: find leads“ hat über die Nummer am Anruf gesucht (Anrufkennung oder nur genannt).
 const byNumber = found && !dnc.lead_id && !(call && [].concat(call['Lead'] || [])[0]);
+const isTest = (r) => r['Testdaten'] === true;
+const affected = leads.concat(call ? [call] : []);
+// Über die Nummer können echte und Test-Leads zusammen getroffen werden: dann ist es ein echter Alarm.
+const test = byNumber ? affected.every(isTest) : affected.some(isTest);
 return [{ json: { leads: leadUpdates, call: callUpdate, log: {
   'Kurztext': (found ? 'Sperrwunsch nachgetragen · ' : 'Sperrwunsch ohne Lead · ') + dnc.call_id,
   'Zeit': now.toUTC().toISO(),
@@ -450,7 +453,7 @@ return [{ json: { leads: leadUpdates, call: callUpdate, log: {
   'Quelle': 'n8n',
   'Workflow': 'StepSales – LiveKit-Ereignisse',
   'Meldung': byNumber
-    ? 'Sperrwunsch eines Anrufers ohne Zuordnung. Alle Leads mit seiner Nummer stehen jetzt auf DNC (' + leads.map((l) => l.id).join(', ') + '). Bitte Anruf prüfen (#532).'
+    ? 'Anrufer ohne Zuordnung: Alle Leads mit der am Anruf gespeicherten Nummer (Anrufkennung oder im Gespräch genannt) stehen jetzt auf DNC. Bitte Anruf und Zuordnung prüfen (#532). Leads: ' + leads.map((l) => l.id).join(', ')
     : found
     ? 'Sperrwunsch im Gespräch erkannt, die Meldung des Agenten kam nicht an (Ergebnis am Anruf: ' + (prev || 'keins') + '). Lead steht jetzt auf DNC. Bitte Anruf prüfen (#532).' + (leads.length > 1 ? ' Merkmal und Anruf nennen verschiedene Leads (' + leads.map((l) => l.id).join(', ') + '); beide gesperrt.' : '')
     : 'Sperrwunsch im Gespräch erkannt, aber kein Lead zugeordnet: nichts gesperrt. Bitte Anruf prüfen und von Hand sperren (#532).',

@@ -18,6 +18,7 @@ from conftest import make_metadata, make_settings
 from n8n_code import extract_js, load_src, run_node
 from test_main_lifecycle import FakeCtx, FakeSession, Recorder, fakes  # noqa: F401 - Fixture
 from test_n8n_anzeige import _formula
+from test_n8n_inbound import _lookup
 
 from stepsales_agent import dnc_marker, main
 from stepsales_agent.dnc_marker import DncMarker
@@ -388,6 +389,48 @@ def test_all_leads_with_the_callers_number_are_locked(src: str) -> None:
     assert out["call"]["Ergebnis"] == "dnc_requested"
     assert "ohne Zuordnung" in out["log"]["Meldung"]
     assert "+49" not in json.dumps(out["log"])
+
+
+def test_number_only_spoken_locks_too(src: str) -> None:
+    """Heutiges Verhalten, offene Entscheidung (#180): unterdrückt, Nummer nur genannt, sperrt."""
+    lead = {"id": LEAD, "Status": "new", "Telefon normalisiert": "+4930123456789"}
+    args = {"caller_number": "", "spoken_number": "030 123456789"}
+    call = _lookup(load_src("inbound.ts"), [lead], args)["callRec"]
+    assert "Lead" not in call and call["Anrufer-Nummer"] == "+4930123456789"
+
+    dnc = {"call_id": call["Call-ID"], "lead_id": ""}
+    nodes = {"Check event": [{"dnc": dnc}], "DNC: find call": [call]}
+    formula = _formula(_last_expression_only(src), "DNC: find leads", nodes)
+    assert "{Telefon normalisiert}='+4930123456789'" in formula
+    out = _decide(src, [lead], {"id": "recCALL0000000001", **call}, dnc)
+    assert out is not None and out["leads"][0]["DNC"] is True
+    # der Alert zeigt nur die ersten 200 Zeichen
+    shown = out["log"]["Meldung"][:200]
+    assert "oder im Gespräch genannt" in shown and "Zuordnung prüfen" in shown
+
+
+@pytest.mark.parametrize(
+    ("linked", "leads", "call", "is_test"),
+    [
+        # ohne Zuordnung: Test nur, wenn alles Testdaten sind (im Testmodus ist es der Anruf immer)
+        (False, [True, False], True, False),
+        (False, [False], True, False),
+        (False, [True], False, False),
+        (False, [True, True], True, True),
+        # zugeordnet: wie bisher reicht ein Testdatensatz
+        (True, [True], False, True),
+        (True, [False], True, True),
+        (True, [False], False, False),
+    ],
+)
+def test_real_lead_is_never_reported_as_test(
+    src: str, linked: bool, leads: list[bool], call: bool, is_test: bool
+) -> None:
+    dnc = {"call_id": "inbound-abc", "lead_id": LEAD if linked else ""}
+    found = [{"id": f"recTESTLEAD00000{i}", "Testdaten": t} for i, t in enumerate(leads)]
+    record = {"id": "recCALL0000000001", "Call-ID": "inbound-abc", "Testdaten": call}
+    out = _decide(src, found, record, dnc)
+    assert out is not None and out["log"]["Testdaten"] is is_test
 
 
 def test_old_event_does_not_restore_a_cleared_dnc(src: str) -> None:
