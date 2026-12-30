@@ -97,6 +97,8 @@ Neue Top-Level-Ordner nur mit ADR oder Freigabe im Issue.
 - Nie aus Metadaten, Dateinamen oder Erinnerung schließen. Was nicht verifiziert ist, im PR als Annahme markieren.
 - **Graphify (Code-Graph, nur wenn in der Session verbunden):** brauchbar für Python unter `agent/` (Definitionen, Aufrufer, direkt verknüpfte Tests). Für `n8n/workflows/src/*.ts`, Airtable-Tabellen und den Tools-Webhook liefert es keine Abhängigkeiten. Verbindungen über Workflow-IDs, Feldnamen und Webhook-Pfade von Hand prüfen: Quelltext, `agent/tests/test_n8n_*.py`, Live-Stand in n8n und Airtable. Tests, die ein Skript über `importlib` laden, verknüpft Graphify nicht mit dem Skript (z. B. `agent/tests/test_plugin_paket.py` für `.claude/plugin-src/build_plugin.py`, #463); solche Tests mit `grep` suchen. Ein leeres Graphify-Ergebnis belegt nicht, dass nichts abhängt.
 - **GitHub-Zugriff:** Gearbeitet wird über den direkten Repo-Zugang (`gh api`, Klon). Meldet ein anderes GitHub-Werkzeug „404“ für dieses Repo, ist das kein Beleg, dass etwas fehlt: über den direkten Zugang gegenprüfen.
+- **Vor jedem Push:** Repository und Remote, Branch und Commit prüfen und im Bericht nennen. **Vor jedem Deploy zusätzlich:** Zielprojekt, Agent/Deployment und Modus (Web-Test oder Produktion) prüfen und nennen. Nichts davon raten oder aus dem Arbeitsverzeichnis ableiten.
+- **Jeder Agenten-PR** aktualisiert [`docs/agenten-uebersicht.md`](docs/agenten-uebersicht.md) im selben PR: Stand, Deploy, belegte Tests und offene Benotung. Coding-Agenten vergeben dort keine Sterne und keine Abschlussnote.
 
 ### Issues, Branches, Commits, PRs
 
@@ -164,6 +166,7 @@ Entscheidungen des Owners vom 2026-12-02 ([ADR-0022](docs/adr/0022-tester-coach-
 | Architektur, Stack, Datenfluss, Anbieter | neues ADR in `docs/adr/` (+ `docs/PLAN.md` falls Plan betroffen) |
 | Agent-Prompt, Persona, Gesprächsregeln | `agent/` Prompt-Datei + §5 falls Regel neu + Eintrag in `docs/testing/CHANGELOG.md` (Regeln: `docs/testing/CHANGE-RULES.md`) |
 | Stimme, Modell, Unterbrechungs- und Pauseneinstellungen | Eintrag in `docs/testing/CHANGELOG.md` (Regeln: `docs/testing/CHANGE-RULES.md`) |
+| Agent, Deployment, Rolle, Modell oder Dispatch-Name (jeder Agenten-PR) | [`docs/agenten-uebersicht.md`](docs/agenten-uebersicht.md) aktualisieren: Stand, Deploy, belegte Tests und offene Benotung; Coding-Agenten vergeben keine Sterne |
 | Leitfaden einer Kampagne (Airtable `Leitfäden`, neu oder geändert) | gilt als Prompt-Änderung: Eintrag in `docs/testing/CHANGELOG.md` (Regeln: `docs/testing/CHANGE-RULES.md`); Ablauf in `docs/runbooks/kampagnen-betrieb.md` |
 | Agent-Tool (Name, Ein-/Ausgabe) | Tool-Tabelle in `docs/PLAN.md` + n8n-Webhook + Tests |
 | Airtable-Schema | `airtable/schema.md` |
