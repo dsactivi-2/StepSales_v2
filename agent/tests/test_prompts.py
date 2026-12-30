@@ -125,6 +125,13 @@ def test_price_objection_is_clarified_first(call_type: str) -> None:
     assert "auch wenn die Person gleich fragt, ob da noch etwas geht" in flow
 
 
+def test_recording_question_names_audio_and_text(call_ctx) -> None:
+    """#504: LiveKit nimmt Ton und Text auf (ADR-0037), die Antwort nennt beides."""
+    text = voice_instructions(call_ctx, make_settings(), NOW)
+    assert "aufgezeichnet und mitgeschrieben" in text
+    assert "schriftlich mitprotokolliert" not in text
+
+
 def test_no_discount_rule_or_value_in_prompt(call_ctx) -> None:
     """#460 (Denis, 2026-12-24): Der Rabatt kommt aus Airtable, nicht aus dem Prompt."""
     ctx = replace(call_ctx, campaign=replace(call_ctx.campaign, rabatte={"recK1": 7.5}))
