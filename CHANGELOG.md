@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Added
+- #1042 (2026-12-30, nur Doku): Zentrale Agentenübersicht (`docs/agenten-uebersicht.md`) mit den drei Varianten, Deployments, Modellen, belegten Tests, Quellen und einem Katalog aus zehn Bewertungsfragen mit leerer Sterne-Matrix für Denis. `AGENTS.md` verpflichtet jeden Agenten-PR zur Aktualisierung der Übersicht und verlangt vor Push und Deploy die Prüfung von Repo/Remote, Branch/Commit sowie Zielprojekt, Agent/Deployment und Modus. `README.md` verlinkt die Übersicht, das Testverzeichnis querverweist darauf.
 - #794 (2026-12-30, live, Freigabe Denis): Dashboard von `main` `6ec30480` deployt, Version `98b96080-5054-4057-a9e2-f84c5b61a181`. Die Live-Prüfung liest jetzt auch LiveKit und Stripe; alle zwölf Punkte grün.
 - #895 (2026-12-30, live, Freigabe Denis): Dashboard von `main` `93189e9f` deployt, Version `e94069fe-64ee-405c-a52d-88c3d51cc5b9`.
 - #847, #830, #835 (2026-12-30, nur Quelltext/Doku; nicht deployt, nicht eingerichtet): Live-Status, `/mcp` und der Ingenieur-Agent können sich ohne Cloudflare Access ausweisen, mit einem eigenen, einzeln sperrbaren Schlüssel je Agent (`AGENT_KEYS`, im Worker nur als Hash). Ohne das Secret bleibt alles wie bisher. Runbook „Cloudflare Access ablösen“ mit Reihenfolge, Prüfung je System und Rückweg; Nachtrag zu ADR-0045 vorgeschlagen.
