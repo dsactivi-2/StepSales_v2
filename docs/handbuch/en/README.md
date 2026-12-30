@@ -68,7 +68,7 @@ More terms: [technical documentation, “Begriffe”](../../technik/README.md#be
 
 ## Screenshots
 
-The pictures in [`bilder/`](../bilder/) show Voice Control with the **invented test data** of the local Airtable substitute (`dashboard/dev/mock-airtable.mjs`), state `main` `e632554`, language German, light mode. Company names such as “TEST Muster Gastro 24 AG” are invented. On `vc.activi.io` the figures are different; all pages have been deployed by now, but the pictures can differ from the current interface.
+The pictures in [`bilder/`](../bilder/) show Voice Control with the **invented test data** of the local Airtable substitute (`dashboard/dev/mock-airtable.mjs`), state `main` `d9d82208`, taken on 2026-12-30 with the new look (#826), language German, light mode. For the pictures, a product on the two test campaigns and the switch `hormones_enabled` were added to the substitute; without them the queue shows only zeros and the fifth switch has no button. Company names such as “TEST Muster Gastro 24 AG” are invented. On `vc.activi.io` the figures are different; after later changes the pictures can differ from the interface.
 
 There are no screenshots of the Airtable interface “Kampagnen-Verwaltung” yet: it can only be opened when signed in to Airtable. To be added as soon as somebody with access takes them (open).
 

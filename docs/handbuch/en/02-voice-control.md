@@ -5,7 +5,7 @@
 
 “Voice Control” is the name of the dashboard. It is **not control by voice**. It shows what is stored in Airtable and has five switches. Since the deploy of 2026-12-29 you can also change texts here (guides, mail templates, marketing statements), the sale prices of the channels, and appointments and follow-ups. Since 2026-12-30 you can also create and edit campaigns (always as a draft) and leads, and change the calling hours. Lead rules, promotions, the legal basis and starting a campaign stay in the Airtable interface ([01 Campaigns](01-kampagnen.md)).
 
-> **State on `vc.activi.io`** (deploy history in the [runbook](../../runbooks/dashboard.md)): last deployed on 2026-12-30, 15:39, from `main` `5116667c`, version `095d6f71-f8ca-466e-801d-0b9d716d13b4`. It contains the start page with the new navigation (#826), all pages (including “Calls”, #483), five switches, “Approve” and “Reject” (#288), the watcher (#696), the tile “Conversation quality” (#313; still without values as long as the agents run in web test), the alarm center (#829), appointments (#833), evaluation (#834, #837, #838), webhooks for outages (#836, off without secrets), texts (#839), and prices and workflow (#840, #896). The card “Create a campaign from a file” (#245) is set up and was checked with test data. New since 2026-12-30: creating and editing campaigns (#831), creating and editing leads (#832), connections (#845), calling hours and lines (#846) and agent versions (#843); in the afternoon the Activi design (#826), separate measured and calculated costs per campaign (#233) and the note about missing calls in the evaluation (#841). In the code, but **not set up or released yet**: resetting an agent (#843), switching n8n workflows (#842), questions to the evaluation (#841), access for agents (#835) and our own sign-in (#830). The write token `AIRTABLE_WRITE_TOKEN` has been set since 2026-12-14, 21:05; the switches are no longer limited to display. According to the runbook it has not been checked whether switching works; approving was checked with a test lead, rejecting and DNC were not. The watcher was checked in the log and a trial message was sent; all pages were opened after sign-in on 2026-12-30, without using the switches. The pictures below show an earlier state of `main` with invented test data; their labels are in German.
+> **State on `vc.activi.io`** (deploy history in the [runbook](../../runbooks/dashboard.md)): last deployed on 2026-12-30, 15:39, from `main` `5116667c`, version `095d6f71-f8ca-466e-801d-0b9d716d13b4`. It contains the start page with the new navigation (#826), all pages (including “Calls”, #483), five switches, “Approve” and “Reject” (#288), the watcher (#696), the tile “Conversation quality” (#313; still without values as long as the agents run in web test), the alarm center (#829), appointments (#833), evaluation (#834, #837, #838), webhooks for outages (#836, off without secrets), texts (#839), and prices and workflow (#840, #896). The card “Create a campaign from a file” (#245) is set up and was checked with test data. New since 2026-12-30: creating and editing campaigns (#831), creating and editing leads (#832), connections (#845), calling hours and lines (#846) and agent versions (#843); in the afternoon the Activi design (#826), separate measured and calculated costs per campaign (#233) and the note about missing calls in the evaluation (#841). In the code, but **not set up or released yet**: resetting an agent (#843), switching n8n workflows (#842), questions to the evaluation (#841), access for agents (#835) and our own sign-in (#830). The write token `AIRTABLE_WRITE_TOKEN` has been set since 2026-12-14, 21:05; the switches are no longer limited to display. According to the runbook it has not been checked whether switching works; approving was checked with a test lead, rejecting and DNC were not. The watcher was checked in the log and a trial message was sent; all pages were opened after sign-in on 2026-12-30, without using the switches. The pictures below show `main` `d9d82208` of 2026-12-30 with invented test data; their labels are in German.
 
 ## Sign in
 
@@ -29,6 +29,7 @@ If no code arrives or the page says „Kein Zugriff“ (no access; this text exi
 | Language | German, English, Bosnian. Content from Airtable (company names, error notes) is not translated |
 | Dark mode / Light mode | appearance |
 | Notice “Test mode.” with a petrol edge | The dispatcher only dials test leads, with the reason: `test_mode` is not “false”, no channel can be offered (active, with purchase price and list price), or `anzeigenummer` (caller number) is empty |
+| Red bar “Important errors not resolved” | Open important errors; one click leads to the alarm center. See “‘Errors and alerts’ page” |
 | Red notice | Airtable could not be read. The figures below are older; the notice says since when. See [05 Problems](05-fehlerfaelle.md) |
 
 What Voice Control **never** shows: phone numbers, email addresses, contact persons. Only the page “Calls” shows the content of conversations, and only if a transcript is stored (section “‘Calls’ page”).
@@ -70,6 +71,8 @@ State of LiveKit (calls now, running version per agent), n8n (active workflows, 
 ### Tiles
 
 ![Tiles on the start page](../bilder/03-kacheln.png)
+
+Dialing and lines are at the very top of the start page, the other tiles under “Today at a glance”.
 
 | Tile | Meaning |
 | --- | --- |
@@ -113,19 +116,19 @@ Blocked leads with an error note. **A person has to decide here.** Clicking the 
 
 ### Offers, Payments, After payment, Leads by status
 
-Numbers per status, as stored in Airtable. Notes such as “expire within 2 days”, “past the deadline and still open” or “with an amount mismatch” are a reason to look at the record. Denis decides on refunds ([`incident.md`](../../runbooks/incident.md)).
+Open “More figures” on the start page. Numbers per status, as stored in Airtable. Notes such as “expire within 2 days”, “past the deadline and still open” or “with an amount mismatch” are a reason to look at the record. Denis decides on refunds ([`incident.md`](../../runbooks/incident.md)).
 
 ### Error log
 
 ![Error log on the start page](../bilder/06-fehler-log.png)
 
-Open entries, newest first, with level, source, workflow, message and whether an alert was sent. Meaning and what to do: [03 Alerts and daily report](03-alerts-und-tagesbericht.md).
+Also under “More figures”. Open entries, newest first, with level, source, workflow, message and whether an alert was sent. Meaning and what to do: [03 Alerts and daily report](03-alerts-und-tagesbericht.md).
 
 ## “Campaigns” page
 
 ![Campaigns page](../bilder/07-kampagnen.png)
 
-At the top a table of all campaigns, below that one card per campaign. The row “Without a campaign” shows leads, calls, offers and payments without a campaign.
+At the top a table of all campaigns, then “New campaign” and “Create a campaign from a file”, below that one card per campaign and at the very bottom “Costs and budget this month”. The row “Without a campaign” shows leads, calls, offers and payments without a campaign.
 
 **State** means: may the dispatcher call leads of this campaign now?
 
@@ -142,9 +145,9 @@ At the top a table of all campaigns, below that one card per campaign. The row �
 
 The page does **not** show whether the campaign has a **valid guide**; only the dispatcher checks that. “Running” without calls can be caused by this ([05 Problems](05-fehlerfaelle.md)).
 
-The card also shows: calls today against the daily limit (“11 of 40 today”), share of lines, open offers and payments with totals, and the **promotions** of the campaign with “valid today”, “outside its period” or “off”. Calls, offers and payments are counted over the whole running time. The daily limit counts all calls of the day, including test data.
+The card also shows: calls today against the daily limit (“9 of 40 today”), share of lines, open offers and payments with totals, and the **promotions** of the campaign with “valid today”, “outside its period” or “off”. Calls, offers and payments are counted over the whole running time. The daily limit counts all calls of the day, including test data.
 
-**Costs (#233):** The card shows call minutes, call costs, lead costs and cost per lead. Every row says “measured” (stored as is in Airtable) or “calculated” (this split comes with the next deploy). If data is missing, the card says so, for example “no prices set” or a dash, never “0”. As long as no prices are entered, there are no call costs.
+**Costs (#233):** The card shows call minutes, call costs, lead costs and cost per lead. Every row says “measured” (stored as is in Airtable) or “calculated” (this split has been deployed since 2026-12-30). If data is missing, the card says so, for example “no prices set” or a dash, never “0”. As long as no prices are entered, there are no call costs.
 
 ## “Leads” page
 
@@ -193,7 +196,7 @@ The page cannot show how much of its monthly cap a rule has used. When a cost ca
 
 Below: open by source and by workflow, the list of open and of resolved entries. **An entry in the error log is resolved in Airtable** (table `Fehler-Log`, checkbox `Erledigt`), not here.
 
-**Alarm center (#829):** The messages of the watcher (n8n, LiveKit, Stripe, Apify, alarm workflow) are at the top with start, duration, end and state. Clicking “Resolve”, “Assign” or “Note” saves the change in the dashboard; the log names the person who is signed in. A Telegram link `#alerts?entry=…` jumps directly to the entry. Below are the daily reports of the watcher; older days can still be read.
+**Alarm center (#829):** The messages of the watcher (n8n, LiveKit, Stripe, Apify, alarm workflow) are in the card “Alarm center” below the tiles, with start, duration, end and state. Clicking “Resolve”, “Assign” or “Note” saves the change in the dashboard; the log names the person who is signed in. A Telegram link `#alerts?entry=…` jumps directly to the entry. Below are the daily reports of the watcher; older days can still be read.
 
 **Red bar on every page (#895, deployed on 2026-12-30):** It shows how many important errors are not resolved (critical and errors from the error log, plus the messages of the watcher) and leads to the alarm center with one click. It only disappears once everything is resolved. During the day a Telegram message also reminds you every 4 hours.
 

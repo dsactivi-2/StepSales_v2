@@ -68,7 +68,7 @@ Weitere Begriffe: [technische Dokumentation, „Begriffe“](../technik/README.m
 
 ## Bildschirmfotos
 
-Die Bilder in [`bilder/`](bilder/) zeigen Voice Control mit den **fiktiven Testdaten** des lokalen Airtable-Ersatzes (`dashboard/dev/mock-airtable.mjs`), Stand `main` `e632554`, Sprache Deutsch, helles Design. Firmennamen wie „TEST Muster Gastro 24 AG“ sind erfunden. Auf `vc.activi.io` stehen andere Zahlen; alle Seiten sind inzwischen deployt, die Bilder können aber von der aktuellen Oberfläche abweichen.
+Die Bilder in [`bilder/`](bilder/) zeigen Voice Control mit den **fiktiven Testdaten** des lokalen Airtable-Ersatzes (`dashboard/dev/mock-airtable.mjs`), Stand `main` `d9d82208`, aufgenommen am 2026-12-30 im neuen Aussehen (#826), Sprache Deutsch, helles Design. Für die Aufnahme waren im Ersatz zusätzlich ein Produkt an den beiden Test-Kampagnen und der Schalter `hormones_enabled` eingetragen; ohne sie zeigt die Warteliste nur Nullen und der fünfte Schalter keinen Knopf. Firmennamen wie „TEST Muster Gastro 24 AG“ sind erfunden. Auf `vc.activi.io` stehen andere Zahlen; nach späteren Änderungen können die Bilder von der Oberfläche abweichen.
 
 Vom Airtable-Interface „Kampagnen-Verwaltung“ gibt es noch keine Bildschirmfotos: Es lässt sich nur mit Anmeldung in Airtable öffnen. Nachliefern, sobald jemand mit Zugang sie aufnimmt (offen).
 
