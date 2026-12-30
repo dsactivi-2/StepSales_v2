@@ -180,9 +180,13 @@ Dabei beachten:
 
 - **Cyan nie allein als Zeichen.** Auf Karten hat es nur 1,6:1. Diagramme, Balken und Fokusrahmen bekommen Petrol (`#167898` auf Karten 4,6:1, sonst `#006E7A`). Das weicht bewusst von der Vorlage ab.
 - **Farbige Schrift** (Links, Fehler) nur auf Karten; auf der Umgebung liegt sie teils unter 4,5:1.
-- **Dunkelansicht** bleibt wählbar: Graphit statt Dunkelblau, Karten etwas heller als der Grund. Ohne Wahl startet die Standardansicht. Heute folgt Voice Control dem Gerät; die Umstellung in Phase 2 zeigen.
+- **Dunkelansicht** bleibt wählbar: Graphit statt Dunkelblau, Karten etwas heller als der Grund. Ohne Wahl startet die Standardansicht.
 - **Rot** bleibt „Anrufe stoppen“ und Gefahr vorbehalten.
 - **Logo offen:** „Voice Control“ steht nicht in der Produktliste von CI-Desings. Den Namen als Text setzen und den Owner fragen, ob das Activi-Zeichen dazukommt. Kein eigenes Logo erfinden.
+
+**Stand 2026-12-30:** Farben, Schriften, Icons der Seitenleiste, aktive Zeile und gemeinsame Zahlenleiste sind auf Wunsch des Owners schon im Quelltext umgesetzt (`dashboard/public/styles.css`). Offen bleibt der Umbau der Seiten selbst (Phasen 1 bis 3).
+
+![Voice Control im neuen Aussehen, Startseite mit Testdaten](bilder/voice-control-start.png)
 
 In Phase 2 den Startentwurf in zwei Helligkeiten zeigen: mit diesen Werten und eine Stufe dunkler.
 

@@ -28,7 +28,7 @@ Ako kod ne stigne ili piše „Kein Zugriff“ (nema pristupa; ovaj tekst postoj
 | Osvježi | ponovo učitaj brojeve |
 | Jezik | njemački, engleski, bosanski. Sadržaji iz Airtablea (nazivi firmi, napomene o greškama) ne prevode se |
 | Tamni prikaz / Svijetli prikaz | izgled |
-| Plava napomena „Testni rad.“ | Dispečer zove samo testne leadove, uz razlog: `test_mode` nije „false“, nijedan kanal nije moguće ponuditi (aktivan, s nabavnom i listinskom cijenom), ili je `anzeigenummer` (broj za pozive) prazan |
+| Napomena „Testni rad.“ s petrol rubom | Dispečer zove samo testne leadove, uz razlog: `test_mode` nije „false“, nijedan kanal nije moguće ponuditi (aktivan, s nabavnom i listinskom cijenom), ili je `anzeigenummer` (broj za pozive) prazan |
 | Crvena napomena | Airtable se nije mogao čitati. Brojevi ispod su stariji; napomena kaže od kada. Pogledajte [05 Problemi](05-fehlerfaelle.md) |
 
 Šta Voice Control **nikad** ne prikazuje: brojeve telefona, e-mail adrese, kontakt osobe. Sadržaj razgovora prikazuje samo stranica „Razgovori“, i to samo ako je transkript spremljen (odjeljak „Stranica ‚Razgovori‘“).

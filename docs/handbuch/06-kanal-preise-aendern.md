@@ -87,7 +87,7 @@ Die Agentin darf Listenpreis und Ersparnis erst nennen, wenn die echten Preise s
 ## Danach kontrollieren
 
 1. In **Kanäle** die geänderte Zeile noch einmal lesen: Stimmen Zahl und Häkchen? Eine Null zu viel fällt an `Rabatt zum Marktpreis %` auf.
-2. In Voice Control die Startseite öffnen: Der blaue Hinweis „Testbetrieb“ darf nicht „kein Kanal ist anbietbar“ nennen. Andere Gründe für den Testbetrieb haben nichts mit den Preisen zu tun ([02](02-voice-control.md)).
+2. In Voice Control die Startseite öffnen: Der Hinweis „Testbetrieb“ darf nicht „kein Kanal ist anbietbar“ nennen. Andere Gründe für den Testbetrieb haben nichts mit den Preisen zu tun ([02](02-voice-control.md)).
 3. Beim nächsten neuen Angebot in der Tabelle **Angebote** das Feld `Positionen` ansehen: Dort steht der verwendete Preis je Kanal.
 
 Ein Testgespräch im Browser (Web-Test) zeigt deine Preise **nicht**: Es arbeitet mit nachgebauten Daten, nicht mit Airtable.
