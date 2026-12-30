@@ -10,10 +10,19 @@ Stand: 2026-12-10 (#283). Belegt, ob ein Workflow in n8n dem Quelltext in `n8n/w
 
 ## Auslöser
 
-- Tägliche Prüfung: `versionId` oder `updatedAt` eines Workflows in n8n oder der letzte Commit seiner Quelldatei weicht von der Tabelle „Stand in n8n“ in [`n8n/workflows/README.md`](../../n8n/workflows/README.md) ab.
+- Tägliche Prüfung: `n8n/workflows/scripts/drift_check.mjs` vergleicht alle Workflows aus der Übersicht in [`n8n/workflows/README.md`](../../n8n/workflows/README.md) mit `compare_export.mjs` und legt bei neuem Drift höchstens ein offenes Ticket an. Der Workflow `n8n-drift-check.yml` soll das Skript täglich um 06:00 UTC aufrufen; bis zur Umstellung prüft seine bisherige Fassung nur Zeitstempel. Voraussetzungen: Secret `N8N_API_KEY` mit `workflow:read` (falls n8n Scopes anbietet), Variable `N8N_BASE_URL` und `GH_TOKEN` mit `issues:write`.
 - Vor jeder Übernahme nach n8n (Ausgangsstand) und direkt danach (Ergebnis).
 - Vor dem Veröffentlichen oder Aktivieren eines Workflows.
 - Vor dem Archivieren: n8n gibt archivierte Workflows über die Lese-Werkzeuge nicht mehr heraus.
+
+## Automatische tägliche Prüfung
+
+`node n8n/workflows/scripts/drift_check.mjs` liest die Workflow-IDs und Quelldateien aus der Übersicht. Zeilen mit „noch nicht in n8n“ und archivierte Workflows werden übersprungen. Je Workflow holt das Skript die Definition nur lesend mit `GET /api/v1/workflows/<id>`, legt die Antwort nur in einem temporären Ordner außerhalb des Repos ab und ruft `compare_export.mjs` auf.
+
+- Ein Vergleichsergebnis `1` gilt als **bekannt**, wenn die Zahl der gleichen Code-Nodes der Tabelle „Stand in n8n“ entspricht oder es nur eine in der README beschriebene Abweichung außerhalb des Codes ist (`Parameter`, `Eigenschaften`, `Notizen`, `Gruppen`). Neue Nodes, Verbindungen, Credentials oder eine andere Code-Zahl sind Drift.
+- Exit `2`, HTTP-Fehler oder ungültige Exporte stehen unter „Nicht geprüft“ und zählen nie als gleich. Das Skript endet dann mit `2`.
+- Bei Drift wird ein offenes Ticket des Actions-Bots mit dem Titelpräfix `chore: n8n-Quelltext-Drift erkannt` aktualisiert; nur wenn keins existiert, legt es eins an. Scheitert das Lesen der offenen Tickets, wird nichts geschrieben.
+- Rohdefinitionen aus n8n erscheinen nie in Ausgabe, Ticket oder Protokoll.
 
 ## Schritte
 
@@ -91,7 +100,7 @@ Nichts angleichen. Ein Ticket je Abweichung oder je zusammengehöriger Gruppe mi
 
 - Das Skript endet für jeden geprüften Workflow mit `0` oder `1`, die Tabelle nennt das Ergebnis und den Zeitpunkt.
 - Die Dateien mit den Definitionen liegen außerhalb des Repos: `git status` zeigt keine davon.
-- Tests des Skripts (fiktive Beispieldateien): im Ordner `agent/` `uv run pytest tests/test_n8n_compare_export.py`. Ein Test wertet alle Quelltexte in `src/` aus und schlägt fehl, wenn einer etwas nutzt, das das Skript nicht kennt.
+- Tests des Skripts (fiktive Beispieldateien): im Ordner `agent/` `uv run pytest tests/test_n8n_compare_export.py tests/test_n8n_drift_check.py`. Ein Test wertet alle Quelltexte in `src/` aus und schlägt fehl, wenn einer etwas nutzt, das das Skript nicht kennt.
 
 ## Grenzen
 
