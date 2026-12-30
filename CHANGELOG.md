@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Added
+- #895 (2026-12-30, live in n8n, Freigabe Adel): „Fehler-Meldung“ angelegt und veröffentlicht, bei „Zahlung“ statt „Fehler-Stopp“ als Error-Workflow eingetragen. Ein Rechnungsfehler soll damit nur noch gemeldet werden und das Wählen nicht stoppen; Alarmweg bis Mail und Telegram mit einem Wegwerf-Workflow geprüft.
 - #1042 (2026-12-30, nur Doku): Zentrale Agentenübersicht (`docs/agenten-uebersicht.md`) mit den drei Varianten, Deployments, Modellen, belegten Tests, Quellen und einem Katalog aus zehn Bewertungsfragen mit leerer Sterne-Matrix für Denis. `AGENTS.md` verpflichtet jeden Agenten-PR zur Aktualisierung der Übersicht und verlangt vor Push und Deploy die Prüfung von Repo/Remote, Branch/Commit sowie Zielprojekt, Agent/Deployment und Modus. `README.md` verlinkt die Übersicht, das Testverzeichnis querverweist darauf.
 - #794 (2026-12-30, live, Freigabe Denis): Dashboard von `main` `6ec30480` deployt, Version `98b96080-5054-4057-a9e2-f84c5b61a181`. Die Live-Prüfung liest jetzt auch LiveKit und Stripe; alle zwölf Punkte grün.
 - #895 (2026-12-30, live, Freigabe Denis): Dashboard von `main` `93189e9f` deployt, Version `e94069fe-64ee-405c-a52d-88c3d51cc5b9`.
@@ -259,6 +260,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 - #498, #494, #204 (2026-12-17, n8n; Freigabe Denis im Chat 20:00 Uhr): „Lead-Quellen (TheirStack)“, „Leads aus Firmen“ und „Lead-Quellen (Apify)“ in n8n auf `main` `14c5b25` gebracht (Branchenfilter, `lead-core` `2026-12-17.7`, 46 Suchbegriffe). Alle drei inaktiv, nichts ausgeführt; Vergleich und Versionen in `n8n/workflows/README.md`, Abschnitt „Lead-Workflows auf `main` `14c5b25`“.
 
 ### Fixed
+- #895 (2026-12-30, nur Quelltext; noch nicht in n8n): „Alert“ stellt den Link einer Meldung in eine eigene Zeile über den Text und kürzt Telegram nur am Zeilenende. In Mail und Telegram war er abgeschnitten, sichtbar beim Test des Alarmwegs von „Fehler-Meldung“.
 - fix(dashboard): abgelehnte Erneuerung löscht das Sitzungs-Cookie (#830) (#1004)
 - #976 (2026-12-29, GitHub-Workflows): Die Doku-Prüfung nach dem Merge legt ohne verwertbare Antwort des Modells kein Ticket mehr an. Der Lauf wird stattdessen rot.
 - fix(ci): Changelog-Sammler versucht es bei neuem Branch-Stand erneut (#962)

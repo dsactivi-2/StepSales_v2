@@ -1,6 +1,6 @@
 # ADR-0050: Fehler-Meldung für „Zahlung“ statt Fehler-Stopp
 
-- **Status:** Akzeptiert für die Entscheidung von Denis (2026-12-29, #895); Quelltext im Repo (#1009), Umstellung in n8n offen
+- **Status:** Akzeptiert für die Entscheidung von Denis (2026-12-29, #895); Quelltext im Repo (#1009), in n8n umgestellt am 2026-12-30
 - **Datum:** 2026-12-29
 
 ## Kontext
@@ -15,7 +15,7 @@ Entscheidung von Denis (2026-12-29, #895): Eine fehlgeschlagene Rechnung stoppt 
 2. **Ein Eintrag statt Kill-Switch:** Der Error-Trigger schreibt einen Eintrag „Zahlung abgebrochen · Lauf <Ausführungs-ID>“ in den `Fehler-Log`, Stufe `critical`, mit Workflow, Node und Link, ohne Fehlertext (er kann Kundendaten enthalten). Der Workflow liest und ändert `Config` nicht und kann `dial_enabled` nicht setzen. Scheitert schon der Trigger, fehlen Ausführungs-ID und Link; dann steht die Zeit im Kurztext. Drei Schreibversuche, danach endet der Lauf rot.
 3. **Sofortiger Alarm:** „Alert“ liest offene `error`/`critical`-Einträge im 10-Minuten-Takt und schickt sie per Mail und Telegram. Ein Abbruch von „Zahlung“ erzeugt zusätzlich die Zeile „Rechnung fehlgeschlagen“ aus „Agent-Tools“; beides sind getrennte Meldungen.
 4. **Sichtbar und wiederholend in Voice Control:** Ein roter, bleibender Balken auf jeder Seite zählt offene `critical`/`error`-Einträge und nicht erledigte Wächter-Vorfälle und führt zur Alarmzentrale. Zusätzlich erinnert der Wächter alle 4 Stunden zwischen 8 und 20 Uhr Europe/Berlin per Telegram, bis der Eintrag auf `Erledigt` gesetzt ist; die Zeit wird erst nach erfolgreicher Zustellung gemerkt.
-5. **Reihenfolge der Einführung:** Auf dem Quelltext steht der Wechsel; in n8n bleibt „Fehler-Stopp“ an „Zahlung“ noch eingetragen. „Fehler-Meldung“ wird vor `payment_enabled = true` angelegt, veröffentlicht und bei „Zahlung“ als Error-Workflow eingetragen ([Schritt 9](../../n8n/workflows/README.md#aktivierung-erst-nach-bestätige-stufe-4)).
+5. **Reihenfolge der Einführung:** „Fehler-Meldung“ wird vor `payment_enabled = true` angelegt, veröffentlicht und bei „Zahlung“ als Error-Workflow eingetragen; erledigt am 2026-12-30, Alarmweg mit einem Wegwerf-Workflow geprüft ([Schritt 9](../../n8n/workflows/README.md#aktivierung-erst-nach-bestätige-stufe-4)).
 
 ## Konsequenzen
 

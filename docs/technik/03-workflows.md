@@ -66,7 +66,7 @@ flowchart LR
   STOP["Fehler-Stopp"] -.->|"Error-Workflow von"| DISP
   STOP -.->|"Error-Workflow von"| TOOLS
   STOP -.->|"Error-Workflow von"| ABG["Ergebnisabgleich"]
-  MELD["Fehler-Meldung"] -.->|"Error-Workflow von (in n8n offen)"| PAY
+  MELD["Fehler-Meldung"] -.->|"Error-Workflow von"| PAY
 ```
 
 n8n veröffentlicht einen Workflow nur, wenn alle aufgerufenen Sub-Workflows veröffentlicht sind und jeder Node sein Pflicht-Credential hat. Daraus folgt die Reihenfolge beim Aktivieren (README, „Aktivierung“; Chronik (`n8n/workflows/CHRONIK.md`), „Prüfungen vor der Aktivierung“).
@@ -182,12 +182,12 @@ Der Code, der die Kampagne auswählt, ist eine wörtliche Kopie aus `dispatcher.
 
 ### Fehler-Meldung
 
-Nur Quelltext, noch nicht in n8n (#895).
+In n8n seit 2026-12-30 (#895).
 
 | | |
 | --- | --- |
 | **Zweck** | Meldet einen Abbruch von „Zahlung“ als starken Alarm, ohne das Wählen zu stoppen |
-| **Auslöser** | Error-Trigger; vorgesehen nur für „Zahlung“ |
+| **Auslöser** | Error-Trigger; nur für „Zahlung“ eingetragen |
 | **Eingaben** | Name des Workflows, letzter Node, Ausführungs-ID und Link |
 | **Ausgaben** | Ein Eintrag im `Fehler-Log`, Stufe `critical`, ohne Fehlertext (er kann Kundendaten enthalten). Mail und Telegram schickt „Alert“ |
 | **Fehlerfall** | Drei Schreibversuche, danach endet der Lauf rot; der Wächter in Voice Control meldet abgestürzte Workflows unabhängig davon |
@@ -266,7 +266,7 @@ Entscheidung: [ADR-0018](../adr/0018-rechnung-zahlung-und-onboarding.md).
 | **Auslöser** | Zeitplan `*/10 * * * *` |
 | **Eingaben** | `Config`, `Fehler-Log` (Stufe `error` oder `critical`, noch kein Alert, nicht erledigt), fehlgeschlagene Mails und Mails mit unklarem Versand (#891) aus `Follow-ups`, Anrufe, die der Ergebnisabgleich auf `failed` gesetzt hat, eingehende Anrufe mit `no_answer`, deren Zusammenfassung mit „Agentin blieb stumm“ beginnt (#669, Eintrag „Agentin stumm“, `error`; Lead unverändert), ein automatischer Stopp in `Config.dial_enabled`, das Lebenszeichen des Dispatchers in `Config.dispatcher_last_run` (#536): bei `dial_enabled` = `true` in der Anrufzeit älter als 10 Minuten, leer oder nicht lesbar → Eintrag „Dispatcher läuft nicht“ (`error`); Schlüssel fehlt → „Dispatcher-Lebenszeichen nicht eingerichtet“ (`warn`) |
 | **Kostendeckel (#223)** | Stoppt ein Kostendeckel eine Lead-Regel, macht „Alert“ aus der Zeile von „Lead-Quellen (TheirStack)“ im `Fehler-Log` einen eigenen Eintrag „Kostendeckel erreicht“ (`error`), einmal je Lead-Regel und Monat; die technische Zeile wird abgehakt, nicht zusätzlich gemeldet |
-| **Ausgaben** | Fehlende Einträge im `Fehler-Log` (Upsert über `Kurztext`), eine Sammelnachricht per E-Mail und Telegram, danach „Alert gesendet“ = an |
+| **Ausgaben** | Fehlende Einträge im `Fehler-Log` (Upsert über `Kurztext`), eine Sammelnachricht per E-Mail und Telegram (je Meldung höchstens 200 Zeichen Text; ein Link am Ende der Meldung steht vollständig in eigener Zeile darüber, #895), danach „Alert gesendet“ = an |
 | **Fehlerfall** | „Alert gesendet“ wird erst nach erfolgreichem Versand gesetzt, seit #223 über die Datensatz-ID; sonst versucht es der nächste Lauf erneut. Ein Fehler eines Versandwegs bricht den Lauf nicht ab |
 | **Config** | `alert_max_items`, `alarm_email`, `absender_adresse`, `telegram_chat_id`, `dashboard_url`, `dial_enabled`; seit #536 `dispatcher_last_run`, `timezone`, `call_days`, `sperrtage`, `call_window_start`, `call_window_end` |
 | **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Gmail“, „StepSales Alerts (Telegram)“ |

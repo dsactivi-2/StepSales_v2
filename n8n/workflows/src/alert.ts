@@ -161,11 +161,20 @@ const alerts = pending.map((r) => ({ 'Kurztext': r['Kurztext'], 'Stufe': r['Stuf
 const max = Math.max(1, Math.min(50, Number((cfg.alert_max_items && cfg.alert_max_items['Wert']) || 20)));
 if (!alerts.length && !derived.length && !seen.length) return [];
 const critical = alerts.filter((a) => a['Stufe'] === 'critical').length;
-const lines = alerts.slice(0, max).map((a) => (a['Stufe'] === 'critical' ? '🔴 ' : '🟠 ') + (a['Testdaten'] ? '[TEST] ' : '') + a['Kurztext'] + (a['Meldung'] ? ' – ' + String(a['Meldung']).replace(/\\s+/g, ' ').slice(0, 200) : ''));
+// #895: Ein Link am Ende der Meldung (mit seinem kurzen Satz davor) kommt in eine eigene Zeile über den Text, damit ihn keine Kürzung trifft.
+const brief = (m) => {
+  const t = String(m).replace(/\\s+/g, ' ').trim();
+  const link = (t.match(/((?<=[.!?] )[^.!?]{1,40}: )?https:\\/\\/\\S+$/) || [''])[0];
+  const body = t.slice(0, t.length - link.length).slice(0, 200).trimEnd();
+  return (link && '\\n' + link) + (body && (link ? '\\n' : ' – ') + body);
+};
+const lines = alerts.slice(0, max).map((a) => (a['Stufe'] === 'critical' ? '🔴 ' : '🟠 ') + (a['Testdaten'] ? '[TEST] ' : '') + String(a['Kurztext']).slice(0, 300) + brief(a['Meldung'] || ''));
 if (alerts.length > max) lines.push('… und ' + (alerts.length - max) + ' weitere im Fehler-Log.');
 const subject = 'StepSales: ' + alerts.length + ' Fehler' + (critical ? ' (' + critical + ' kritisch)' : '');
 const text = subject + '\\n\\n' + lines.join('\\n') + '\\n\\nDashboard: ' + (val('dashboard_url') || 'https://vc.activi.io');
 // Telegram parst den Text als HTML: <, > und & aus Fehlermeldungen würden die Nachricht sonst zum Scheitern bringen
+// Gekürzt wird nur am Zeilenende: Ein Link steht ganz da oder gar nicht (#895).
+const short = text.length <= 3900 ? text : text.slice(0, text.slice(0, 3900).lastIndexOf('\\n'));
 const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 return [{ json: {
   send: alerts.length > 0,
@@ -173,7 +182,7 @@ return [{ json: {
   telegram_chat: val('telegram_chat_id'),
   subject: subject,
   text: text,
-  telegram_text: esc(text.slice(0, 3900)),
+  telegram_text: esc(short),
   derived: derived,
   alerted: alerts.map((a) => a['Kurztext']),
   mark_ids: pending.map((r) => r.id),
