@@ -179,6 +179,22 @@ def test_telegram_text_is_html_safe(src: str) -> None:
     assert "json.telegram_text }}" in src
 
 
+@pytest.mark.parametrize("text", ["Kurz.", "x" * 150, "x" * 400])
+def test_link_at_the_end_of_a_long_message_stays_whole(src: str, text: str) -> None:
+    link = "https://n8n.activi.io/workflow/abc/executions/250450"
+    row = {"id": "recLOG1", "Kurztext": "k", "Stufe": "critical", "Meldung": f"{text} {link}"}
+    out = first_json(_collect(src, Find_recent_log=[row]))
+    expected = f"k – {text[:200]} {link}\n"
+    assert expected in out["text"]
+    assert expected in out["telegram_text"]
+
+
+def test_long_message_without_link_is_still_cut(src: str) -> None:
+    row = {"id": "recLOG1", "Kurztext": "k", "Stufe": "error", "Meldung": "y" * 400}
+    out = first_json(_collect(src, Find_recent_log=[row]))
+    assert f"k – {'y' * 200}\n" in out["text"]
+
+
 # ---- #223: Hinweise je Kampagne ---------------------------------------------------------------
 # Der Tagesbericht schreibt sie ins Fehler-Log, „Alert“ meldet sie über den bestehenden Weg.
 # Der Kostendeckel des Lead-Abrufs hat unten einen eigenen Abschnitt.

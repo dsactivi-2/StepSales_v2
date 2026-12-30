@@ -161,7 +161,9 @@ const alerts = pending.map((r) => ({ 'Kurztext': r['Kurztext'], 'Stufe': r['Stuf
 const max = Math.max(1, Math.min(50, Number((cfg.alert_max_items && cfg.alert_max_items['Wert']) || 20)));
 if (!alerts.length && !derived.length && !seen.length) return [];
 const critical = alerts.filter((a) => a['Stufe'] === 'critical').length;
-const lines = alerts.slice(0, max).map((a) => (a['Stufe'] === 'critical' ? '🔴 ' : '🟠 ') + (a['Testdaten'] ? '[TEST] ' : '') + a['Kurztext'] + (a['Meldung'] ? ' – ' + String(a['Meldung']).replace(/\\s+/g, ' ').slice(0, 200) : ''));
+// #895: Der Link steht am Ende der Meldung. Gekürzt wird nur der Text davor, sonst ist der Link in der Nachricht unbrauchbar.
+const brief = (m) => { const t = String(m).replace(/\\s+/g, ' ').trim(); const link = (t.match(/https:\\/\\/\\S+$/) || [''])[0]; return t.length <= 200 || !link ? t.slice(0, 200) : t.slice(0, -link.length).slice(0, 200).trimEnd() + ' ' + link; };
+const lines = alerts.slice(0, max).map((a) => (a['Stufe'] === 'critical' ? '🔴 ' : '🟠 ') + (a['Testdaten'] ? '[TEST] ' : '') + a['Kurztext'] + (a['Meldung'] ? ' – ' + brief(a['Meldung']) : ''));
 if (alerts.length > max) lines.push('… und ' + (alerts.length - max) + ' weitere im Fehler-Log.');
 const subject = 'StepSales: ' + alerts.length + ' Fehler' + (critical ? ' (' + critical + ' kritisch)' : '');
 const text = subject + '\\n\\n' + lines.join('\\n') + '\\n\\nDashboard: ' + (val('dashboard_url') || 'https://vc.activi.io');
