@@ -144,6 +144,8 @@ The page does **not** show whether the campaign has a **valid guide**; only the 
 
 The card also shows: calls today against the daily limit (“11 of 40 today”), share of lines, open offers and payments with totals, and the **promotions** of the campaign with “valid today”, “outside its period” or “off”. Calls, offers and payments are counted over the whole running time. The daily limit counts all calls of the day, including test data.
 
+**Costs (#233):** The card shows call minutes, call costs, lead costs and cost per lead. Every row says “measured” (stored as is in Airtable) or “calculated” (this split comes with the next deploy). If data is missing, the card says so, for example “no prices set” or a dash, never “0”. As long as no prices are entered, there are no call costs.
+
 ## “Leads” page
 
 ![Leads page with the history open](../bilder/08-leads.png)

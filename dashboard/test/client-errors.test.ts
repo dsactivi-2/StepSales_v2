@@ -267,6 +267,37 @@ test('wirft das Zeichnen einer Seite, steht eine eigene Meldung da und der Fehle
   assert.match(String(ui.errors[0][2]), /TypeError/);
 });
 
+test('Kampagnenkarte: jede Kostenzahl steht unter „gemessen“ oder „gerechnet“, fehlende Daten nie als 0 (#233)', async () => {
+  const ui = boot({ hash: '#campaigns' });
+  await ui.settled();
+  // Erfundene Zahlen; Text je Zeile, wie ihn die Karte zeigt.
+  const rows = (calls: object, leads: object, readable = true): Record<string, string> => Object.fromEntries(JSON.parse(
+    ui.run(`JSON.stringify(costRows(${JSON.stringify({ calls, leads })}, ${readable}))`).replace(/\u00a0/g, ' ')));
+  const priced = { calls: 5, withDuration: 3, minutes: 12.5, totalUsd: 1.25, perCallUsd: 0.4167, missingRates: ['telephony'] };
+  const bought = { leads: 40, apifyUsd: 2, theirstackCredits: 100, perLeadUsd: 0.05, perLeadCredits: 2.5, incomplete: false };
+  assert.deepEqual(rows(priced, bought), {
+    'Gesprächsminuten (gemessen)': '12,5 min · 3 von 5 Anrufen mit Dauer',
+    'Kosten Anrufe (gerechnet)': '1,25 $ · je Anruf mit Dauer 0,4167 $ · nicht alle Preise eingetragen',
+    'Kosten Leads (gemessen)': '100 Credits · 2,00 $',
+    'Kosten je Lead (gerechnet)': '2,5 Credits · 0,05 $',
+  });
+  // Preise da, aber kein Anruf mit Dauer; Läufe da, aber kein Lead.
+  assert.deepEqual(rows({ ...priced, withDuration: 0, minutes: 0, totalUsd: 0, perCallUsd: null }, { ...bought, leads: 0, perLeadUsd: null, perLeadCredits: null, incomplete: true }), {
+    'Gesprächsminuten (gemessen)': 'kein Anruf mit Gesprächsdauer',
+    'Kosten Anrufe (gerechnet)': '–',
+    'Kosten Leads (gemessen)': '100 Credits · 2,00 $ (unvollständig, Untergrenze)',
+    'Kosten je Lead (gerechnet)': '–',
+  });
+  // Keine Preise, keine Läufe bzw. Läufe nicht lesbar.
+  const none = { leads: 40, apifyUsd: null, theirstackCredits: null, perLeadUsd: null, perLeadCredits: null, incomplete: false };
+  const unpriced = { ...priced, totalUsd: null, perCallUsd: null };
+  assert.deepEqual(Object.values(rows(unpriced, none)), ['12,5 min · 3 von 5 Anrufen mit Dauer', 'keine Preise hinterlegt', 'kein Quell-Lauf mit Kosten', '–']);
+  assert.deepEqual(Object.values(rows(unpriced, none, false)).slice(2), Array(2).fill('Quell-Läufe nicht lesbar, Kosten fehlen'));
+  // Durch die ganze Seite: Worker, nachgestelltes Airtable, gezeichnete Karte.
+  const cards = textOf(ui.byId('camp-cards')).replace(/\u00a0/g, ' ');
+  for (const text of ['Gesprächsminuten (gemessen)', '3,1 min · 1 von 1 Anrufen mit Dauer', 'keine Preise hinterlegt', '134 Credits']) assert.ok(cards.includes(text), `${text}: ${cards}`);
+});
+
 test('gelingt das Neuzeichnen beim Sprachwechsel, steht die alte Zeichen-Meldung nicht mehr da', async () => {
   const ui = boot({ hash: '#campaigns' });
   await ui.settled();
