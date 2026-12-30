@@ -1488,6 +1488,28 @@ def test_call_costs_of_the_window_from_config_prices(src: str) -> None:
     assert "nicht alle Preise in Config" in text
 
 
+def test_call_costs_without_any_duration_show_dash_not_zero(src: str) -> None:
+    text = _budget_report(
+        src,
+        {
+            "kosten_livekit_usd_je_min": "0,01",
+            "kosten_telefonie_usd_je_min": "0.004",
+            "kosten_openai_usd_je_min": "0.1",
+        },
+        Find_calls=[{"id": "c1"}, {"id": "c2", "Dauer Sek": 0}],
+    )
+    assert "Kosten Anrufe (gerechnet, alle Daten): –" in text
+    assert "0,00 USD" not in text
+    # Auch mit fehlendem Preis bleibt es ohne Dauer ein Strich, kein „0,00 USD“ (wie im Dashboard).
+    text = _budget_report(
+        src,
+        {"kosten_livekit_usd_je_min": "0,01", "kosten_openai_usd_je_min": "0.1"},
+        Find_calls=[{"id": "c1"}],
+    )
+    assert "Kosten Anrufe (gerechnet, alle Daten): –" in text
+    assert "nicht alle Preise in Config" not in text
+
+
 def test_budget_levels_60_85_and_over(src: str) -> None:
     text = _budget_report(
         src,

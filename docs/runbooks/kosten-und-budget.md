@@ -76,7 +76,7 @@ Die Rechnung steht zweimal, mit denselben Regeln: `dashboard/src/costs.ts` (Test
 ### Wo die Warnung erscheint
 
 - **Dashboard**, Seite „Kampagnen“, Abschnitt „Kosten und Budget im Monat“: je Anbieter Verbrauch, Budget, Anteil, Stufe und Quelle. Sind Anrufe oder Quell-Läufe gekürzt, steht der Hinweis „Untergrenze“.
-- **Tagesbericht** (Mo–Fr 07:30, Telegram-Gruppe und E-Mail): Zeile „Kosten Anrufe“ für den Zeitraum, darunter „Budget <Monat>“ mit einer Zeile je Anbieter, der ein Budget hat. Es gibt keinen eigenen Eintrag im Fehler-Log und keinen Weg über „Alert“: Die Warnung kommt einmal je Werktag, solange die Stufe erreicht ist.
+- **Tagesbericht** (Mo–Fr 07:30, Telegram-Gruppe und E-Mail): Zeile „Kosten Anrufe“ für den Zeitraum, darunter „Budget <Monat>“ mit einer Zeile je Anbieter, der ein Budget hat. Ohne Anruf mit Dauer steht bei „Kosten Anrufe“ ein Strich statt „0,00 USD“, wie im Dashboard. Es gibt keinen eigenen Eintrag im Fehler-Log und keinen Weg über „Alert“: Die Warnung kommt einmal je Werktag, solange die Stufe erreicht ist.
 
 ## Werte eintragen (nach Entscheidung von Denis)
 

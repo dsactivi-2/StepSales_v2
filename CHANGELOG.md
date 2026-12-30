@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Added
+- #233 (2026-12-30, nur Quelltext/Doku; nicht nach n8n übernommen): Tagesbericht zeigt bei „Kosten Anrufe“ einen Strich statt „0,00 USD“, wenn kein Anruf im Zeitraum eine Dauer hat, wie das Dashboard seit #1047. Keine zusätzliche Airtable-Anfrage.
 - #895 (2026-12-30, live in n8n, Freigabe Adel): „Fehler-Meldung“ angelegt und veröffentlicht, bei „Zahlung“ statt „Fehler-Stopp“ als Error-Workflow eingetragen. Ein Rechnungsfehler soll damit nur noch gemeldet werden und das Wählen nicht stoppen; Alarmweg bis Mail und Telegram mit einem Wegwerf-Workflow geprüft.
 - #1042 (2026-12-30, nur Doku): Zentrale Agentenübersicht (`docs/agenten-uebersicht.md`) mit den drei Varianten, Deployments, Modellen, belegten Tests, Quellen und einem Katalog aus zehn Bewertungsfragen mit leerer Sterne-Matrix für Denis. `AGENTS.md` verpflichtet jeden Agenten-PR zur Aktualisierung der Übersicht und verlangt vor Push und Deploy die Prüfung von Repo/Remote, Branch/Commit sowie Zielprojekt, Agent/Deployment und Modus. `README.md` verlinkt die Übersicht, das Testverzeichnis querverweist darauf.
 - #794 (2026-12-30, live, Freigabe Denis): Dashboard von `main` `6ec30480` deployt, Version `98b96080-5054-4057-a9e2-f84c5b61a181`. Die Live-Prüfung liest jetzt auch LiveKit und Stripe; alle zwölf Punkte grün.

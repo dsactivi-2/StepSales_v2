@@ -689,7 +689,7 @@ const costOf = (mins) => { const parts = ['livekit', 'telephony', 'openai'].filt
 const costLines = [];
 const daySecs = minutesOf(calls);
 const dayCost = costOf(daySecs.reduce((a, b) => a + b, 0) / 60);
-if (dayCost !== null) costLines.push('Kosten Anrufe (gerechnet, alle Daten): ' + usd(dayCost) + (daySecs.length ? ' · je Anruf ' + usd4(dayCost / daySecs.length) : '') + (Object.keys(rate).some((k) => rate[k] === null) ? ' · nicht alle Preise in Config' : ''));
+if (dayCost !== null) costLines.push('Kosten Anrufe (gerechnet, alle Daten): ' + (daySecs.length ? usd(dayCost) + ' · je Anruf ' + usd4(dayCost / daySecs.length) + (Object.keys(rate).some((k) => rate[k] === null) ? ' · nicht alle Preise in Config' : '') : '–'));
 const bw = (() => { try { return $('Budget window').first().json; } catch (e) { return { label: '' }; } })();
 const steps = (() => { const p = String(cfg.budget_warnstufen_prozent || '').split(/[,;]/).map((x) => x.trim()).filter(Boolean).map(Number); return p.length === 2 && p.every((x) => Number.isInteger(x) && x >= 1 && x <= 100) && p[0] < p[1] ? p : [60, 85]; })();
 const monthSecs = minutesOf(rows('Find month calls')).reduce((a, b) => a + b, 0) / 60;
