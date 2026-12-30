@@ -269,6 +269,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 - #498, #494, #204 (2026-12-17, n8n; Freigabe Denis im Chat 20:00 Uhr): „Lead-Quellen (TheirStack)“, „Leads aus Firmen“ und „Lead-Quellen (Apify)“ in n8n auf `main` `14c5b25` gebracht (Branchenfilter, `lead-core` `2026-12-17.7`, 46 Suchbegriffe). Alle drei inaktiv, nichts ausgeführt; Vergleich und Versionen in `n8n/workflows/README.md`, Abschnitt „Lead-Workflows auf `main` `14c5b25`“.
 
 ### Fixed
+- #1066 (2026-12-30, nur GitHub-Workflows): Issues mit `blocked` setzt OpenCode nicht mehr um, weder von selbst noch mit `/oc`. Auto-Scanner und Backlog-Stufen überspringen sie, die Frage-Modi (`/oc ask`) antworten weiter. Bisher war das Label nur Anzeige; #310 und #413 wurden trotz Sperre gestartet.
 - #895 (2026-12-30, in n8n live, Freigabe Adel): „Alert“ stellt den Link einer Meldung in eine eigene Zeile über den Text und kürzt Telegram nur am Zeilenende. In Mail und Telegram war er abgeschnitten, sichtbar beim Test des Alarmwegs von „Fehler-Meldung“.
 - fix(dashboard): abgelehnte Erneuerung löscht das Sitzungs-Cookie (#830) (#1004)
 - #976 (2026-12-29, GitHub-Workflows): Die Doku-Prüfung nach dem Merge legt ohne verwertbare Antwort des Modells kein Ticket mehr an. Der Lauf wird stattdessen rot.
