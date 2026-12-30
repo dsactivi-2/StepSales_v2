@@ -16,7 +16,7 @@ const ENV = {
   N8N_NAME_PREFIX: 'StepSales',
   LIVEKIT_URL: 'wss://livekit.test',
   LIVEKIT_API_KEY: 'lk-key',
-  LIVEKIT_API_SECRET: 'lk-secret-mindestens-32-zeichen-lang',
+  LIVEKIT_API_SECRET: 'fiktiv-'.repeat(6),
   STRIPE_API_KEY: 'rk_test_beispiel',
 };
 
@@ -81,7 +81,7 @@ test('Live-Status enthält die festen Werte, ohne verbotene Daten', async () => 
   assert.match(text, /- leads_nur_testdaten: \(fehlt\)/);
   assert.match(text, /## LiveKit\n- stepsales-inbound — abc123 — Running\n\n## Stripe\n- Modus: Test\n$/);
   assert.ok(text.split('\n').length <= 60, 'höchstens 60 Zeilen');
-  for (const secret of ['GEHEIM', 'kunde@example.com', '9876', 'rk_test', 'lk-secret', 'airtable-test-token', 'n8n-test-key', 'geheim@example.com', 'absender_adresse', 'max_parallel_calls']) {
+  for (const secret of ['GEHEIM', 'kunde@example.com', '9876', 'rk_test', 'fiktiv-', 'airtable-test-token', 'n8n-test-key', 'geheim@example.com', 'absender_adresse', 'max_parallel_calls']) {
     assert.ok(!text.includes(secret), secret);
   }
 });

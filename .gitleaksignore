@@ -25,3 +25,7 @@ ccd00856247cc1a14e92295ba5c272dafffa130f:dashboard/src/live.ts:generic-api-key:8
 # linkedin-client-id schlägt auf eine Zeichenfolge an, die wie eine Client-ID aussieht;
 # die Datei enthält nur recherchierte Plattformnamen und Preise, keine Zugangsdaten.
 31f10061e49e09da6cf1148293c579e6ccd78dcc:docs/lead-intelligence/MCP_RESEARCH.md:linkedin-client-id:16
+
+# Erfundener LiveKit-Wert für Unit-Tests in dashboard/test/status.test.ts (#794), nie gültig.
+# Im Folgecommit so umgeschrieben, dass die Regel nicht mehr anschlägt.
+e8368ec24d7dbc51830309045448ea0e6438ad7f:dashboard/test/status.test.ts:generic-api-key:19
