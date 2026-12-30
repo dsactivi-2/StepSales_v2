@@ -41,7 +41,7 @@ Alle vier sind erledigt (Stand 2026-12-30); die Tabelle gilt für einen neuen Au
 | `OPENAI_API_KEY` | Pflicht seit #549 (Standard `STEPSALES_GPTLIVE_BACKEND=openai`), nur im LiveKit-Dashboard eintragen ([`deploy.md`](deploy.md)) |
 | `N8N_TOOLS_WEBHOOK_URL` / `_SECRET` | wie Outbound |
 | `N8N_INBOUND_WEBHOOK_URL` | optional; Standard: Tools-URL mit `stepsales-inbound` statt `stepsales-tools` |
-| `STEPSALES_TEST_CALLS_ONLY` | `true` bis zum Pilot |
+| `STEPSALES_TEST_CALLS_ONLY` | `true`, bis die Nummer für alle geöffnet wird ([`sip.md`](sip.md), Abschnitt 3) |
 | `STEPSALES_INBOUND_TEST_NUMBERS` | interne Testnummern, E.164, kommagetrennt |
 | `LIVEKIT_SIP_OUTBOUND_TRUNK_ID` | **nicht setzen** (Inbound wählt nie) |
 
