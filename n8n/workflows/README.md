@@ -8,12 +8,12 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 
 **Was gerade aktiv ist und mit welcher Version, steht im [Live-Status (#806)](https://github.com/dsactivi-2/StepSales_v2/issues/806)** (alle 8 Stunden neu gelesen). Die Tabelle hier ist der letzte Vergleich mit dem Quelltext; die Version sagt, wofür er gilt.
 
-**Gelesen am 2026-12-29 (Europe/Berlin), nach der Übernahme an diesem Tag.** Alle 21 Workflows verglichen mit `scripts/compare_export.mjs` gegen `main` `4106d0f` ([Runbook](../../docs/runbooks/n8n-abgleich.md)). Die Tabelle gilt vor jeder älteren Angabe, auch vor den Versionen in der Übersicht unten. Vor einer Aussage zum Live-Stand in n8n nachsehen. „Fehler-Meldung“ kam am 2026-12-30 dazu (#895), verglichen gegen `main` `16d980bb`.
+**Gelesen am 2026-12-29 (Europe/Berlin), nach der Übernahme an diesem Tag.** Alle 21 Workflows verglichen mit `scripts/compare_export.mjs` gegen `main` `4106d0f` ([Runbook](../../docs/runbooks/n8n-abgleich.md)). Die Tabelle gilt vor jeder älteren Angabe, auch vor den Versionen in der Übersicht unten. Vor einer Aussage zum Live-Stand in n8n nachsehen. „Fehler-Meldung“ kam am 2026-12-30 dazu (#895), verglichen gegen `main` `16d980bb`; „Alert“ am selben Tag neu übernommen, verglichen gegen `main` `81d7ca28`.
 
 | Workflow | Version in n8n | Code-Nodes gleich `main` |
 | --- | --- | --- |
 | Agent-Tools | `dcc89461-dc38-4394-9264-a2b3a6e26bc9` | 24 von 31; in den übrigen 7 fehlt nur die dort ungenutzte Hilfsfunktion `holdsLead` |
-| Alert | `8d454330-b401-4d28-98cc-3ea5038dc1bd` | 3 von 3 |
+| Alert | `da8bf74e-8cdc-44f5-b90f-80bd0f719307` | 3 von 3 |
 | Dispatcher | `9736964c-e5ae-4f18-be87-83ba20380f9a` | 10 von 10 |
 | Fehler-Meldung | `8050efed-f613-45db-9521-8ddd78cf5f58` | 1 von 1 |
 | Fehler-Stopp | `c778afaa-32fd-4b40-9068-6e7abe2c1e91` | 2 von 2 |
@@ -36,7 +36,6 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 | Vorschlag umsetzen | `2a79f75b-22ba-4b15-907c-4b93e17fb2d2` | 7 von 7 |
 
 - **Quelltext weiter als n8n (Stand des Abgleichs):** nur „Lead-Quellen (Apify)“ (auch die Nodes „Bekannte Firmen“ und „Neue Firmen“ mit ihren Prüfungen fehlen) und „TheirStack-Import“, beide inaktiv. Ihr Code-Node „Aufbereiten“ ist je 150 bis 185 KB groß und ließ sich über das n8n-MCP nicht übertragen. Vor dem Einschalten nachholen; Übernahme nur nach „bestätige“ von Denis oder Adel.
-- **„Alert“ nach dem Abgleich geändert (#895):** Ein Link am Ende einer Meldung steht vollständig in eigener Zeile über dem Text, Telegram kürzt nur am Zeilenende (Code-Node „Collect alerts“). Noch nicht in n8n; Übernahme nur nach „bestätige“ von Denis oder Adel.
 - **Außerhalb des Codes** bleiben Abweichungen ohne Wirkung auf den Ablauf: Hinweise (`notes`) an bestehenden Nodes, die das n8n-MCP nicht ändern kann, vom Editor ergänzte leere `options` und `conditions.options.version`, ausgeschriebene Standardwerte bei „Nach Zahlung“ und Gruppen bei „Inbound“, „Leads aus Firmen“ und „LiveKit-Ereignisse“ (dort lehnt n8n die drei Gruppen ab).
 - **Bleiben aktiv bis zum Go-Live:** „Dispatcher“, „Agent-Tools“, „Zahlung“ und „Mail senden“ (Entscheidung Adel, Chat, 2026-12-24, #281). Schutz bis dahin: `Config.dial_enabled` und `payment_enabled` = `false`, `test_mode` = `true` (Stand: [Live-Status (#806)](https://github.com/dsactivi-2/StepSales_v2/issues/806)).
 - **Übernahme nach n8n:** Zeile hier ändern (Version, Vergleich, Datum) und das Protokoll mit Freigabe und Rückweg oben in [`CHRONIK.md`](CHRONIK.md) eintragen.

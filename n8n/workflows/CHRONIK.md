@@ -9,6 +9,16 @@ Frühere Abschnitte aus [`README.md`](README.md), am 2026-12-25 im Wortlaut hier
 
 **Früherer Kopf der README (Stand 2026-12-24):** Stand: 2026-12-24 (Agent-Tools, Tagesbericht, Dispatcher, Inbound und drei inaktive Workflows auf `c960d6b`) · Stand je Workflow in der Übersicht (aktiv: Agent-Tools, Alert, Dispatcher, Inbound, Löschfrist Leads, Mail senden, Tagesbericht, TheirStack-Eingang, Zahlung; dazu Fehler-Stopp als Error-Workflow) · Kampagnen-Aufbau ([ADR-0028](../../docs/adr/0028-kampagnen-modell.md)): Abschnitte „Quelltext weiter als n8n“ vom 2026-12-10 und „Grundbestand geladen“, Übernahme in #281 · Entscheidungen: [ADR-0011](../../docs/adr/0011-anrufablauf-und-dispatch-vertrag.md), [ADR-0012](../../docs/adr/0012-n8n-workflows-idempotenz-und-fail-closed.md)
 
+## Stand in n8n: „Alert“ mit vollständigem Link (2026-12-30, #895)
+
+Freigabe Adel im Chat, 2026-12-30 („bestätige“). Quelle: `main` `81d7ca28` (#1051).
+
+- **Übernommen und veröffentlicht:** „StepSales – Alert“ `0ClyhKXnoYzqQi3D`, Version `da8bf74e-8cdc-44f5-b90f-80bd0f719307`, gegen 12:54 Uhr (Europe/Berlin). Vorher und nachher verglichen: Nur der Code-Node „Collect alerts“ ist anders. Eine Zwischenversion `2b7794ce` mit vertauschten Kommentarzeilen wurde nie veröffentlicht.
+- **Wirkung:** Ein Link am Ende einer Meldung steht in eigener Zeile über dem Text. Telegram wird nur am Zeilenende gekürzt, der Kurztext in der Nachricht auf 300 Zeichen.
+- **Rückweg:** Version `8d454330-b401-4d28-98cc-3ea5038dc1bd` wieder veröffentlichen.
+- **Geprüft:** `compare_export.mjs` gleich (3 von 3 Code-Nodes). Der nächste planmäßige Lauf (250654, 13:00 Uhr) endete ohne Fehler; es lag nichts zum Senden vor. `dial_enabled` und `payment_enabled` = `false`, `test_mode` = `true` (Airtable, danach gelesen).
+- **Nicht geprüft:** eine echte Nachricht im neuen Format in Mail und Telegram.
+
 ## Stand in n8n: „Fehler-Meldung“ als Error-Workflow von „Zahlung“ (2026-12-30, #895)
 
 Freigabe Adel im Chat, 2026-12-30 („bestätige“); Entscheidung Denis, 2026-12-29 ([ADR-0050](../../docs/adr/0050-fehler-meldung-statt-fehler-stopp.md)). Ausgeführt gegen 12:02 Uhr (Europe/Sarajevo).
@@ -18,7 +28,7 @@ Freigabe Adel im Chat, 2026-12-30 („bestätige“); Entscheidung Denis, 2026-1
 - **Rückweg:** in den Einstellungen von „Zahlung“ wieder „Fehler-Stopp“ eintragen.
 - **Geprüft:** `validate_workflow` gültig, `compare_export.mjs` gleich, `dial_enabled` und `payment_enabled` = `false`, `test_mode` = `true` (Airtable, vor der Änderung gelesen).
 - **Alarmweg geprüft** (Auftrag Adel im Chat, 12:06 bis 12:10 Uhr): Ein Wegwerf-Workflow mit „Fehler-Meldung“ als Error-Workflow brach absichtlich ab (Lauf 250450). „Fehler-Meldung“ (250451) schrieb nach einer Sekunde den Eintrag `critical`; „Alert“ (250464) verschickte ihn um 12:10 Uhr per Gmail und Telegram, beide Nodes ohne Fehler. „Fehler-Stopp“ lief nicht, `dial_enabled` blieb `false` ohne AUTO-STOP. Danach Wegwerf-Workflow archiviert, Eintrag auf `Erledigt` und `Testdaten` gesetzt.
-- **Dabei gefunden:** „Alert“ kürzt jede Meldung auf 200 Zeichen. Der Link zum Lauf steht am Ende und ist in Mail und Telegram abgeschnitten; vollständig steht er im `Fehler-Log`.
+- **Dabei gefunden:** „Alert“ kürzt jede Meldung auf 200 Zeichen. Der Link zum Lauf steht am Ende und ist in Mail und Telegram abgeschnitten; vollständig steht er im `Fehler-Log`. Am selben Tag behoben, siehe Abschnitt darüber.
 - **Nicht geprüft:** ein Abbruch in „Zahlung“ selbst, die Erinnerung alle 4 Stunden in Voice Control.
 
 ## Stand in n8n: Übernahme von `main` `4106d0f` (2026-12-29)
