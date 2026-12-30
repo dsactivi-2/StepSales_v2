@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Added
+- #897 (2026-12-30, nur Doku): Vertrag zur Auftragsverarbeitung mit OpenAI laut Denis abgeschlossen, Abnahmepunkt R10 erledigt.
 - #806, #851 (2026-12-30): Der Auto-Scanner startet OpenCode nicht mehr für „Live-Status“ und „Dependency Dashboard“.
 - #1030 (2026-12-30): Der tägliche n8n-Abgleich vergleicht jetzt wirklich, und zwar die Version jedes Workflows mit der Tabelle in `n8n/workflows/README.md`; höchstens ein offenes Ticket. Bisher meldete er „Kein Drift“, ohne etwas zu vergleichen.
 - #153, #238, #835, #842, #897, #902, #919 (2026-12-30, nur Doku): alle offenen Tickets am Code geprüft und veraltete Stellen berichtigt, darunter Übersicht der Abnahmeliste, Löschfrist, MCP-Zugang, WorkOS und EU-Angabe zu GPT-Live.
