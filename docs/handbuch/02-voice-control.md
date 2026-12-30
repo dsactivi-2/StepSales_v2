@@ -5,7 +5,7 @@
 
 „Voice Control“ heißt das Dashboard. Es ist **keine Sprachsteuerung**. Es zeigt, was in Airtable steht, und hat fünf Schalter. Seit dem Deploy vom 2026-12-29 lassen sich hier auch Texte (Leitfäden, Mail-Vorlagen, Marketing-Aussagen), die Verkaufspreise der Kanäle sowie Termine und Follow-ups ändern. Seit dem 2026-12-30 lassen sich auch Kampagnen (immer als Entwurf) und Leads anlegen und bearbeiten sowie die Anrufzeiten ändern. Lead-Regeln, Aktionen, Rechtsgrundlage und das Starten einer Kampagne bleiben im Airtable-Interface ([01 Kampagnen](01-kampagnen.md)).
 
-> **Stand auf `vc.activi.io`** (Deploy-Verlauf im [Runbook](../runbooks/dashboard.md)): Zuletzt deployt am 2026-12-30, 15:39 Uhr, von `main` `5116667c`, Version `095d6f71-f8ca-466e-801d-0b9d716d13b4`. Enthalten sind die Startseite mit neuer Navigation (#826), alle Seiten (darunter „Gespräche“, #483), fünf Schalter, „Freigeben“ und „Ablehnen“ (#288), der Wächter (#696), die Kachel „Gesprächsqualität“ (#313; noch ohne Werte, solange die Agents im Web-Test laufen), die Alarmzentrale (#829), Termine (#833), Auswertung (#834, #837, #838), Webhooks bei Störungen (#836, ohne Secrets aus), Texte (#839) sowie Preise und Ablauf (#840, #896). Die Karte „Kampagne aus Datei anlegen“ (#245) ist eingerichtet und mit Testdaten geprüft. Seit dem 2026-12-30 dazu: Kampagnen anlegen und bearbeiten (#831), Leads anlegen und bearbeiten (#832), Verbindungen (#845), Anrufzeiten und Leitungen (#846) und Agent-Versionen (#843); am Nachmittag das Activi-Design (#826), getrennt gemessene und gerechnete Kosten je Kampagne (#233) und der Hinweis auf fehlende Anrufe in der Auswertung (#841). Im Code dabei, aber **noch nicht eingerichtet oder freigegeben**: Agent zurücksetzen (#843), n8n-Workflows schalten (#842), Fragen an die Auswertung (#841), Zugang für Agenten (#835) und die eigene Anmeldung (#830). Der Schreib-Token `AIRTABLE_WRITE_TOKEN` ist seit dem 2026-12-14, 21:05 Uhr gesetzt; die Schalter sind nicht mehr auf Anzeige beschränkt. Ob ein Schalten klappt, ist laut Runbook nicht geprüft; Freigeben ist an einem Test-Lead geprüft, Ablehnen und DNC nicht. Wächter im Log geprüft und Probe-Nachricht gesendet; alle Seiten sind nach der Anmeldung am 2026-12-30 geöffnet, Schalter dabei nicht bedient. Die Bilder unten zeigen einen früheren Stand von `main` mit fiktiven Testdaten.
+> **Stand auf `vc.activi.io`** (Deploy-Verlauf im [Runbook](../runbooks/dashboard.md)): Zuletzt deployt am 2026-12-30, 15:39 Uhr, von `main` `5116667c`, Version `095d6f71-f8ca-466e-801d-0b9d716d13b4`. Enthalten sind die Startseite mit neuer Navigation (#826), alle Seiten (darunter „Gespräche“, #483), fünf Schalter, „Freigeben“ und „Ablehnen“ (#288), der Wächter (#696), die Kachel „Gesprächsqualität“ (#313; noch ohne Werte, solange die Agents im Web-Test laufen), die Alarmzentrale (#829), Termine (#833), Auswertung (#834, #837, #838), Webhooks bei Störungen (#836, ohne Secrets aus), Texte (#839) sowie Preise und Ablauf (#840, #896). Die Karte „Kampagne aus Datei anlegen“ (#245) ist eingerichtet und mit Testdaten geprüft. Seit dem 2026-12-30 dazu: Kampagnen anlegen und bearbeiten (#831), Leads anlegen und bearbeiten (#832), Verbindungen (#845), Anrufzeiten und Leitungen (#846) und Agent-Versionen (#843); am Nachmittag das Activi-Design (#826), getrennt gemessene und gerechnete Kosten je Kampagne (#233) und der Hinweis auf fehlende Anrufe in der Auswertung (#841). Im Code dabei, aber **noch nicht eingerichtet oder freigegeben**: Agent zurücksetzen (#843), n8n-Workflows schalten (#842), Fragen an die Auswertung (#841), Zugang für Agenten (#835) und die eigene Anmeldung (#830). Der Schreib-Token `AIRTABLE_WRITE_TOKEN` ist seit dem 2026-12-14, 21:05 Uhr gesetzt; die Schalter sind nicht mehr auf Anzeige beschränkt. Ob ein Schalten klappt, ist laut Runbook nicht geprüft; Freigeben ist an einem Test-Lead geprüft, Ablehnen und DNC nicht. Wächter im Log geprüft und Probe-Nachricht gesendet; alle Seiten sind nach der Anmeldung am 2026-12-30 geöffnet, Schalter dabei nicht bedient. Die Bilder unten zeigen `main` `d9d82208` vom 2026-12-30 mit den noch nicht deployten Tabellen aus #180 und fiktiven Testdaten.
 
 ## Anmelden
 
@@ -29,6 +29,7 @@ Kommt kein Code oder steht dort „Kein Zugriff“: [05 Fehlerfälle](05-fehlerf
 | Sprache | Deutsch, Englisch, Bosnisch. Inhalte aus Airtable (Firmennamen, Fehlernotizen) werden nicht übersetzt |
 | Dunkles / Helles Design | Darstellung |
 | Hinweis „Testbetrieb.“ mit petrolfarbener Kante | Der Dispatcher wählt nur Test-Leads, mit dem Grund: `test_mode` ist nicht „false“, kein Kanal ist anbietbar (aktiv, mit Einkauf und Listenpreis), oder `anzeigenummer` ist leer |
+| Roter Balken „Wichtige Fehler nicht erledigt“ | Offene wichtige Fehler, ein Klick führt zur Alarmzentrale. Siehe „Seite ‚Fehler und Alerts‘“ |
 | Roter Hinweis | Airtable war nicht lesbar. Die Zahlen darunter sind älter; der Hinweis nennt, seit wann. Siehe [05 Fehlerfälle](05-fehlerfaelle.md) |
 
 Was Voice Control **nie** zeigt: Telefonnummern, E-Mail-Adressen, Ansprechpartner. Gesprächsinhalte zeigt nur die Seite „Gespräche“, und nur, wenn ein Transkript in der Ablage liegt (Abschnitt „Seite Gespräche“).
@@ -70,6 +71,8 @@ Zustand von LiveKit (Gespräche jetzt, laufende Version je Agent), n8n (Workflow
 ### Kacheln
 
 ![Kacheln der Startseite](bilder/03-kacheln.png)
+
+Wählbetrieb und Leitungen stehen ganz oben auf der Startseite, die übrigen Kacheln unter „Zahlen von heute“.
 
 | Kachel | Bedeutung |
 | --- | --- |
@@ -113,19 +116,19 @@ Gesperrte Leads mit Fehlernotiz. **Hier muss ein Mensch entscheiden.** Ein Klick
 
 ### Angebote, Zahlungen, Nach der Zahlung, Leads nach Status
 
-Zahlen je Status, so wie sie in Airtable stehen. Hinweise wie „laufen in 2 Tagen ab“, „mit abgelaufener Frist noch offen“ oder „mit abweichendem Betrag“ sind Anlass, den Datensatz anzusehen. Über Rückerstattungen entscheidet Denis ([`incident.md`](../runbooks/incident.md)).
+Auf der Startseite „Weitere Zahlen“ aufklappen. Zahlen je Status, so wie sie in Airtable stehen. Hinweise wie „laufen in 2 Tagen ab“, „mit abgelaufener Frist noch offen“ oder „mit abweichendem Betrag“ sind Anlass, den Datensatz anzusehen. Über Rückerstattungen entscheidet Denis ([`incident.md`](../runbooks/incident.md)).
 
 ### Fehler-Log
 
 ![Fehler-Log auf der Startseite](bilder/06-fehler-log.png)
 
-Offene Einträge, neueste zuerst, mit Stufe, Quelle, Workflow, Meldung und ob ein Alert gesendet wurde. Bedeutung und Vorgehen: [03 Alerts und Tagesbericht](03-alerts-und-tagesbericht.md).
+Steht ebenfalls unter „Weitere Zahlen“. Offene Einträge, neueste zuerst, mit Stufe, Quelle, Workflow, Meldung und ob ein Alert gesendet wurde. Bedeutung und Vorgehen: [03 Alerts und Tagesbericht](03-alerts-und-tagesbericht.md).
 
 ## Seite „Kampagnen“
 
 ![Seite Kampagnen](bilder/07-kampagnen.png)
 
-Oben eine Tabelle aller Kampagnen, darunter je Kampagne eine Karte. Die Zeile „Ohne Kampagne“ zeigt Leads, Anrufe, Angebote und Zahlungen ohne Kampagne.
+Oben eine Tabelle aller Kampagnen, dann „Neue Kampagne“ und „Kampagne aus Datei anlegen“, darunter je Kampagne eine Karte und ganz unten „Kosten und Budget im Monat“. Die Zeile „Ohne Kampagne“ zeigt Leads, Anrufe, Angebote und Zahlungen ohne Kampagne.
 
 **Zustand** heißt: Darf der Dispatcher jetzt Leads dieser Kampagne wählen?
 
@@ -142,9 +145,9 @@ Oben eine Tabelle aller Kampagnen, darunter je Kampagne eine Karte. Die Zeile �
 
 Ob die Kampagne einen **gültigen Leitfaden** hat, zeigt die Seite **nicht**; das prüft nur der Dispatcher. Ein „Läuft“ ohne Anrufe kann daran liegen ([05 Fehlerfälle](05-fehlerfaelle.md)).
 
-Die Karte zeigt außerdem: Anrufe heute gegen das Tageslimit („11 von 40 heute“), Anteil Leitungen, offene Angebote und Zahlungen mit Summen, und die **Aktionen** der Kampagne mit „gilt heute“, „nicht im Zeitraum“ oder „aus“. Anrufe, Angebote und Zahlungen zählen über die ganze Laufzeit. Das Tageslimit zählt alle Anrufe des Tages, auch Testdaten.
+Die Karte zeigt außerdem: Anrufe heute gegen das Tageslimit („9 von 40 heute“), Anteil Leitungen, offene Angebote und Zahlungen mit Summen, und die **Aktionen** der Kampagne mit „gilt heute“, „nicht im Zeitraum“ oder „aus“. Anrufe, Angebote und Zahlungen zählen über die ganze Laufzeit. Das Tageslimit zählt alle Anrufe des Tages, auch Testdaten.
 
-**Kosten (#233):** Die Karte zeigt Gesprächsminuten, Kosten der Anrufe, Kosten der Leads und Kosten je Lead. In jeder Zeile steht „gemessen“ (steht so in Airtable) oder „gerechnet“ (diese Aufteilung kommt mit dem nächsten Deploy). Fehlen Daten, steht das da, zum Beispiel „keine Preise hinterlegt“ oder ein Strich, nie „0“. Solange keine Preise eingetragen sind, gibt es keine Kosten der Anrufe.
+**Kosten (#233):** Die Karte zeigt Gesprächsminuten, Kosten der Anrufe, Kosten der Leads und Kosten je Lead. In jeder Zeile steht „gemessen“ (steht so in Airtable) oder „gerechnet“ (diese Aufteilung ist seit dem 2026-12-30 deployt). Fehlen Daten, steht das da, zum Beispiel „keine Preise hinterlegt“ oder ein Strich, nie „0“. Solange keine Preise eingetragen sind, gibt es keine Kosten der Anrufe.
 
 ## Seite „Leads“
 
@@ -193,7 +196,7 @@ Wie weit eine Regel ihren Monatsdeckel ausgeschöpft hat, lässt sich nicht zeig
 
 Darunter: offen nach Quelle und nach Workflow, die Liste der offenen und der erledigten Einträge. **Ein Eintrag im Fehler-Log wird in Airtable erledigt** (Tabelle `Fehler-Log`, Häkchen `Erledigt`), nicht hier.
 
-**Alarmzentrale (#829):** Die Meldungen des Wächters (n8n, LiveKit, Stripe, Apify, Alarm-Workflow) stehen oben mit Beginn, Dauer, Ende und Zustand. Ein Klick auf „Erledigt“, „Zuweisen“ oder „Notiz“ speichert die Änderung im Dashboard; das Protokoll nennt die angemeldete Person. Ein Telegram-Link `#alerts?entry=…` springt direkt zum Eintrag. Darunter stehen die Tagesberichte des Wächters, ältere Tage bleiben nachlesbar.
+**Alarmzentrale (#829):** Die Meldungen des Wächters (n8n, LiveKit, Stripe, Apify, Alarm-Workflow) stehen in der Karte „Alarmzentrale“ unter den Kacheln, mit Beginn, Dauer, Ende und Zustand. Ein Klick auf „Erledigt“, „Zuweisen“ oder „Notiz“ speichert die Änderung im Dashboard; das Protokoll nennt die angemeldete Person. Ein Telegram-Link `#alerts?entry=…` springt direkt zum Eintrag. Darunter stehen die Tagesberichte des Wächters, ältere Tage bleiben nachlesbar.
 
 **Roter Balken auf jeder Seite (#895, deployt am 2026-12-30):** Er zeigt, wie viele wichtige Fehler nicht erledigt sind (kritisch und Fehler aus dem Fehler-Log, dazu die Meldungen des Wächters), und führt mit einem Klick zur Alarmzentrale. Er verschwindet erst, wenn alles erledigt ist. Tagsüber erinnert zusätzlich alle 4 Stunden eine Telegram-Nachricht.
 
