@@ -198,7 +198,7 @@ Entscheidung 35 ersetzt die Paketfrage hinter Entscheidung 5; „leicht änderba
 
 Nicht von Denis, im Repo oder in Tickets als Entscheidung von Adel eingetragen:
 
-- Apify wird nicht mehr genutzt und bleibt nur Reserve; alle Lead-Quellen laufen über TheirStack (Kommentar in #217, 2026-12-10). In keinem ADR nachgezogen: ADR-0030 sagt „Lieferant neben Apify“.
+- Überholt: „Apify bleibt nur Reserve“ (Kommentar in #217, 2026-12-10). Denis hat am 2026-12-30 entschieden: Apify und TheirStack werden beide genutzt, wie in ADR-0030.
 - Voice Control schaltet den Wählbetrieb aus und seit #510 (Entscheidung Denis, 2026-12-17) auch ein ([`runbooks/dashboard.md`](runbooks/dashboard.md), „Stufe 3“).
 - Pakete sind mit #440 aus Code und Prompt entfernt; die Tabelle `Pakete` bleibt nur als Altbestand bis zur Freigabe der Löschung. Seit #460 (Entscheidung Denis, 2026-12-16): Kanal-Preis fest in `Kanäle.Verkaufspreis netto`; seit 2026-12-22 Rabatt je Kanal bis `Max Rabatt %`, nie unter Einkauf, seit 2026-12-24 zusätzlich höchstens `Aktionen.Prozent` der Kampagne; `aufschlag_prozent` und `kanal_max_rabatt_prozent` liest kein Workflow mehr. Im Piloten stehen bei allen 11 aktiven Kanälen Testpreise (Marktpreis 3.500 €, Verkaufspreis 3.000 €; Entscheidung Denis 2026-12-16). Offen: echte Verkaufs- und Marktpreise der aktiven Kanäle vor dem Echtbetrieb eintragen (Denis).
 
