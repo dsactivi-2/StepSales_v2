@@ -812,6 +812,8 @@ export interface EvaluationDrillPage extends PageBase {
   transactions: number;
   /** Passende Zahlungen ohne Anruf (ohne Zuordnung oder Kette fehlt); nicht in rows. */
   withoutCall: number;
+  /** Die Zahl der Seite kommt aus dem Monatsspeicher (#838), oder er war nicht lesbar: Einzelne Anrufe können hier fehlen. */
+  archived?: true;
 }
 
 export interface EvaluationCallDetailPage extends PageBase {

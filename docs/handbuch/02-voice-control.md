@@ -144,6 +144,8 @@ Ob die Kampagne einen **gültigen Leitfaden** hat, zeigt die Seite **nicht**; da
 
 Die Karte zeigt außerdem: Anrufe heute gegen das Tageslimit („11 von 40 heute“), Anteil Leitungen, offene Angebote und Zahlungen mit Summen, und die **Aktionen** der Kampagne mit „gilt heute“, „nicht im Zeitraum“ oder „aus“. Anrufe, Angebote und Zahlungen zählen über die ganze Laufzeit. Das Tageslimit zählt alle Anrufe des Tages, auch Testdaten.
 
+**Kosten (#233):** Die Karte zeigt Gesprächsminuten, Kosten der Anrufe, Kosten der Leads und Kosten je Lead. In jeder Zeile steht „gemessen“ (steht so in Airtable) oder „gerechnet“ (diese Aufteilung kommt mit dem nächsten Deploy). Fehlen Daten, steht das da, zum Beispiel „keine Preise hinterlegt“ oder ein Strich, nie „0“. Solange keine Preise eingetragen sind, gibt es keine Kosten der Anrufe.
+
 ## Seite „Leads“
 
 ![Seite Leads mit geöffneter Historie](bilder/08-leads.png)

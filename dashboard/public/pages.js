@@ -290,22 +290,26 @@ function credits(n) {
   return one ? t('budget.credit', { n: int.format(n) }) : t('budget.credits', { n: int.format(n) });
 }
 
-/** Zeilen „Kosten“ einer Kampagnenkarte: Anrufe gerechnet, Lead-Beschaffung gemessen. */
+/** Zeilen „Kosten“ einer Kampagnenkarte: je Zeile nur gemessene oder nur gerechnete Zahlen, wie im Runbook kosten-und-budget.md. */
 function costRows(costs, runsReadable = true) {
   if (!costs) return [];
-  const calls = costs.calls;
-  const leads = costs.leads;
-  const callText = calls.totalUsd === null
-    ? t('cost.noRates', { min: int.format(Math.round(calls.minutes)) })
-    : t('cost.calls', { sum: usdFine(calls.totalUsd), per: usdFine(calls.perCallUsd), min: int.format(Math.round(calls.minutes)) })
-      + (calls.missingRates.length ? ` · ${t('cost.partial')}` : '');
-  const leadParts = [];
-  if (leads.theirstackCredits !== null) leadParts.push(t('cost.leadCredits', { credits: credits(leads.theirstackCredits), per: count(leads.perLeadCredits) }));
-  if (leads.apifyUsd !== null) leadParts.push(t('cost.leadUsd', { sum: usdFine(leads.apifyUsd), per: usdFine(leads.perLeadUsd) }));
+  const { calls, leads } = costs;
+  // Ohne einen Anruf mit Dauer gibt es keine Kosten, nicht „0,00 $“.
+  const callText = calls.totalUsd === null ? t('cost.noRates')
+    : !calls.withDuration ? '–'
+      : t('cost.calls', { sum: usdFine(calls.totalUsd), per: usdFine(calls.perCallUsd) }) + (calls.missingRates.length ? ` · ${t('cost.partial')}` : '');
+  const sums = [];
+  const perLead = [];
+  if (leads.theirstackCredits !== null) { sums.push(credits(leads.theirstackCredits)); perLead.push(amount(leads.perLeadCredits, 'credits')); }
+  if (leads.apifyUsd !== null) { sums.push(usdFine(leads.apifyUsd)); perLead.push(usdFine(leads.perLeadUsd)); }
+  const leadText = (parts, none) => (!runsReadable ? t('cost.runsUnreadable')
+    : !parts.length ? none : parts.join(' · ') + (leads.incomplete ? ` ${t('budget.incomplete')}` : ''));
   return [
+    [t('cost.row.minutes'), calls.withDuration
+      ? t('cost.minutes', { min: int.format(calls.minutes), n: int.format(calls.withDuration), total: int.format(calls.calls) }) : t('cost.noDuration')],
     [t('cost.row.calls'), callText],
-    [t('cost.row.leads'), !runsReadable ? t('cost.runsUnreadable')
-      : (leadParts.length ? leadParts.join(' · ') : t('cost.noRuns')) + (leads.incomplete ? ` ${t('budget.incomplete')}` : '')],
+    [t('cost.row.leads'), leadText(sums, t('cost.noRuns'))],
+    [t('cost.row.perLead'), leadText(leads.leads ? perLead : [], '–')],
   ];
 }
 
@@ -1174,6 +1178,7 @@ function renderEvaluationDrill() {
     ]);
   }) : [emptyRow(11, t('eval.drillEmpty'))]);
   const notes = [];
+  if (d.archived) notes.push(t('eval.drill.archived'));
   if (d.metric === 'unassigned' || d.withoutCall > 0) notes.push(t('eval.drill.withoutCall', { n: int.format(d.withoutCall ?? 0) }));
   if (d.transactions !== d.rows.length && d.rows.length > 0) notes.push(t('eval.drill.transactions', { n: int.format(d.transactions), rows: int.format(d.rows.length) }));
   setText('evaluation-drill-note', notes.join(' · '));
