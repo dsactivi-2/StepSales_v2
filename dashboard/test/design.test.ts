@@ -136,6 +136,8 @@ test('Wörter brechen in Tabellen nicht mitten im Wort, und die Prüfliste zeigt
   assert.match(mediaBlock(css, 'min-width: 901px'), /\.table-wrap td, \.table-wrap \.badge \{ overflow-wrap: break-word; \}/);
   // Karten am Handy und Tabellen ohne .table-wrap: Lange IDs dürfen weiter überall brechen, sonst wird die Seite breiter.
   assert.match(css, /\ntd \{[^}]*overflow-wrap: anywhere;/);
+  // Eine spätere, gleich starke Regel würde break-word am Desktop wieder aufheben.
+  assert.doesNotMatch(css, /\ntd\.wide \{[^}]*overflow-wrap/);
   const th = /\nth \{([^}]*)\}/.exec(css)?.[1] ?? '';
   assert.ok(th && !th.includes('nowrap'), 'Spaltenköpfe dürfen zwischen Wörtern umbrechen');
   assert.match(css, /\n#needs-tables \{ grid-template-columns: repeat\(auto-fit, minmax\(min\(100%, 640px\), 1fr\)\); \}/);
