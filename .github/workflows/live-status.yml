@@ -37,4 +37,5 @@ jobs:
           STATUS_URL: https://vc.activi.io/api/status
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          VC_STATUS_KEY: ${{ secrets.VC_STATUS_KEY }}
         run: bash dashboard/scripts/live-status.sh
