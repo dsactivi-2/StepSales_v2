@@ -190,7 +190,7 @@ Ob n8n dem Quelltext gleicht, zeigt der Abgleich vom 2026-12-10 ([`n8n/workflows
 | Code, Nodes und Verbindungen gleich, Abweichung an anderer Stelle (nicht angeglichen) | Löschfrist Leads: eine Gruppe nur in n8n. LiveKit-Ereignisse: Credential-Name an einem Node, drei Gruppen nur in n8n. Zahlung: Credential-Name an acht Stripe-Nodes. Ergebnisabgleich: Hinweistext an einem Node |
 | Nicht geprüft, weil archiviert (n8n gibt sie nicht heraus) | Lead-Stichprobe (Apify), Import Stichprobe → Leads |
 | Nicht verglichen, weil der Quelltext weiter ist als n8n (#281) | Dispatcher, Inbound, Agent-Tools, Leads aus Firmen, Lead-Quellen (Apify) |
-| Nicht Teil des Abgleichs | Fehler-Stopp, Fehler-Meldung (noch nicht in n8n, #895), Anzeigentext nachtragen (einmalig) |
+| Nicht Teil des Abgleichs | Fehler-Stopp, Fehler-Meldung, Anzeigentext nachtragen (einmalig) |
 
 Was die README dazu einschränkt:
 
