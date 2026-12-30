@@ -22,7 +22,7 @@ concurrency:
 jobs:
   changed:
     name: Geänderte Dateien prüfen
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       pull-requests: read
@@ -61,10 +61,10 @@ jobs:
     if: >-
       !cancelled() &&
       needs.changed.outputs.nur_changelog != 'true'
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: useblacksmith/checkout@v1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # Diff PR-Basis...PR-Kopf für tests/doku_regeln.py
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2

@@ -16,7 +16,7 @@ jobs:
       !github.event.issue.pull_request &&
       github.event.comment.user.login == 'dsactivi-2' &&
       contains(github.event.comment.body, 'bestätige')
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       issues: write

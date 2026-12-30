@@ -83,7 +83,7 @@ jobs:
           (github.event.issue.user.login == 'github-actions[bot]' &&
            github.event.issue.user.type == 'Bot')))
       )
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       issues: read
@@ -132,7 +132,7 @@ jobs:
   arbeiten:
     needs: pruefen
     if: needs.pruefen.outputs.start == 'true'
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
       contents: read
@@ -223,7 +223,7 @@ jobs:
           echo "modus=$modus" >> "$GITHUB_OUTPUT"
           echo "sprache=$sprache" >> "$GITHUB_OUTPUT"
 
-      - uses: useblacksmith/checkout@v1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ steps.pr.outputs.head_sha || github.sha }}
@@ -470,7 +470,7 @@ jobs:
   veroeffentlichen:
     needs: arbeiten
     if: always() && needs.arbeiten.result != 'skipped'
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write
@@ -478,7 +478,7 @@ jobs:
       pull-requests: write
       actions: write # ohne OPENCODE_PUSH_TOKEN CI/Dashboard/Security per workflow_dispatch neu starten
     steps:
-      - uses: useblacksmith/checkout@v1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.arbeiten.outputs.head_sha }}
           fetch-depth: 0 # der Merge mit main braucht die gemeinsame Historie
