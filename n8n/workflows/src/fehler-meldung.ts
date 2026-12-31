@@ -25,15 +25,19 @@ const now = DateTime.now();
 const run = ev.execution || {};
 const wf = (ev.workflow && ev.workflow.name) || 'unbekannt';
 const id = run.id ? String(run.id) : '';
+const berlin = now.setZone('Europe/Berlin');
+const key = wf === 'StepSales – Zahlung'
+  ? (id ? 'Lauf ' + id : berlin.toFormat('dd.MM.yyyy HH:mm:ss'))
+  : berlin.toISODate();
 // Der Fehlertext bleibt draußen: Er kann Kundendaten aus dem Lauf enthalten.
 return [{ json: {
-  'Kurztext': wf.replace(/^StepSales – /, '') + ' abgebrochen · ' + (id ? 'Lauf ' + id : now.setZone('Europe/Berlin').toFormat('dd.MM.yyyy HH:mm:ss')),
+  'Kurztext': wf.replace(/^StepSales – /, '') + ' abgebrochen · ' + key,
   'Zeit': now.toISO(),
   'Stufe': 'critical',
   'Quelle': 'n8n',
   'Workflow': wf,
   'Ausführungs-ID': id,
-  'Meldung': 'Abgebrochen bei „' + (run.lastNodeExecuted || 'Start') + '“. Das Wählen läuft weiter. Bitte prüfen, ob eine Rechnung oder ein Zahlungseingang betroffen ist, nachholen und hier auf erledigt setzen. Ursache in n8n: ' + (run.url || 'Ausführungen des Workflows ansehen'),
+  'Meldung': 'Abgebrochen bei „' + (run.lastNodeExecuted || 'Start') + '“. Das Wählen läuft weiter. Bitte prüfen, was dabei liegen geblieben ist, nachholen und hier auf erledigt setzen. Ursache in n8n: ' + (run.url || 'Ausführungen des Workflows ansehen'),
 } }];`
     }
   },
@@ -55,7 +59,7 @@ const writeLog = node({
   output: [{ json: { id: 'recLOG0000000001' } }]
 });
 
-const note = sticky('## Fehler-Meldung (#895)\nError-Workflow nur für „StepSales – Zahlung“: meldet, stoppt nichts. Eine fehlgeschlagene Rechnung hält die Anrufe nicht an (Entscheidung Denis, 2026-12-29).\nSchreibt einen Eintrag der Stufe critical ins Fehler-Log; „Alert“ schickt ihn innerhalb von 10 Minuten per Mail und Telegram, Voice Control erinnert, bis er erledigt ist.\nHat keinen Zugriff auf Config und kann dial_enabled deshalb nicht ändern. Alle anderen Workflows behalten „Fehler-Stopp“.', [onError, buildEntry, writeLog], { color: 4 });
+const note = sticky('## Fehler-Meldung (#895)\nError-Workflow für Zahlung, Nach Zahlung und Angaben-Formular. Zahlung meldet je Lauf, andere Workflows je Tag.\nSchreibt einen Eintrag der Stufe critical ins Fehler-Log; „Alert“ schickt ihn innerhalb von 10 Minuten per Mail und Telegram, Voice Control erinnert, bis er erledigt ist.\nHat keinen Zugriff auf Config und kann dial_enabled deshalb nicht ändern.', [onError, buildEntry, writeLog], { color: 4 });
 
 export default workflow('stepsales-fehler-meldung', 'StepSales – Fehler-Meldung')
   .add(onError)

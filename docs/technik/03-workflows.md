@@ -35,7 +35,7 @@
 | [Ergebnisabgleich](#ergebnisabgleich) | `ergebnisabgleich.ts` | Zeitplan | Anrufen |
 | [LiveKit-Ereignisse](#livekit-ereignisse) | `livekit-ereignisse.ts` | Webhook | Anrufen |
 | [Fehler-Stopp](#fehler-stopp) | `fehler-stopp.ts` | Fehler eines anderen Workflows | Anrufen |
-| [Fehler-Meldung](#fehler-meldung) | `fehler-meldung.ts` | Fehler von „Zahlung“ | Mail und Geld |
+| [Fehler-Meldung](#fehler-meldung) | `fehler-meldung.ts` | Abbrüche bei Zahlung und Formularen | Mail und Geld |
 | [Mail senden](#mail-senden) | `mail-senden.ts` | Sub-Workflow | Mail und Geld |
 | [Follow-up-Sequenz](#follow-up-sequenz) | `follow-up-sequenz.ts` | Zeitplan | Mail und Geld |
 | [Zahlung](#zahlung) | `zahlung.ts` | Sub-Workflow, Webhook, Zeitplan | Mail und Geld |
@@ -187,7 +187,7 @@ In n8n seit 2026-12-30 (#895).
 | | |
 | --- | --- |
 | **Zweck** | Meldet einen Abbruch von „Zahlung“ als starken Alarm, ohne das Wählen zu stoppen |
-| **Auslöser** | Error-Trigger; nur für „Zahlung“ eingetragen |
+| **Auslöser** | Error-Trigger. Für „Zahlung“ je Lauf, für „Nach Zahlung“ und „Angaben-Formular“ je Workflow und Berliner Kalendertag. Die beiden neuen Zuordnungen sind in n8n offen (#1073) |
 | **Eingaben** | Name des Workflows, letzter Node, Ausführungs-ID und Link |
 | **Ausgaben** | Ein Eintrag im `Fehler-Log`, Stufe `critical`, ohne Fehlertext (er kann Kundendaten enthalten). Mail und Telegram schickt „Alert“ |
 | **Fehlerfall** | Drei Schreibversuche, danach endet der Lauf rot; der Wächter in Voice Control meldet abgestürzte Workflows unabhängig davon |
@@ -239,6 +239,8 @@ Die Vorlagen stehen in der Tabelle `Mail-Vorlagen`; ihre Texte sind in [`airtabl
 Die Echtheit des Webhooks prüft der Workflow zweifach: zuerst die Signatur von Stripe über den Rohtext (Secret im Credential „StepSales Stripe Webhook Test“), danach fragt er das Ereignis mit dem eigenen Schlüssel bei Stripe ab (#232). Alles Weitere: [`zahlung.md`](../contracts/zahlung.md), Testablauf in [`stripe-test.md`](../runbooks/stripe-test.md).
 
 ### Nach Zahlung
+
+Der Planer wiederholt fehlgeschlagene Lese-, Update- und Upsert-Aufrufe bis zu dreimal. „Create submissions“ erhält einen Versuch, weil ein erneutes Anlegen eine zweite Einreichung erzeugen könnte. Eine bezahlte Zahlung ohne Lead erhält eine Fehlermeldung je Zahlungs-ID. Scheitert „Save answers“ endgültig, versucht das Formular einen Eintrag je Einreichung und zeigt auch bei einem Log-Fehler seinen Hinweis (#1073).
 
 | | |
 | --- | --- |

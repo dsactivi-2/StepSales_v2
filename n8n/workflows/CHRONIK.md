@@ -9,6 +9,14 @@ Frühere Abschnitte aus [`README.md`](README.md), am 2026-12-25 im Wortlaut hier
 
 **Früherer Kopf der README (Stand 2026-12-24):** Stand: 2026-12-24 (Agent-Tools, Tagesbericht, Dispatcher, Inbound und drei inaktive Workflows auf `c960d6b`) · Stand je Workflow in der Übersicht (aktiv: Agent-Tools, Alert, Dispatcher, Inbound, Löschfrist Leads, Mail senden, Tagesbericht, TheirStack-Eingang, Zahlung; dazu Fehler-Stopp als Error-Workflow) · Kampagnen-Aufbau ([ADR-0028](../../docs/adr/0028-kampagnen-modell.md)): Abschnitte „Quelltext weiter als n8n“ vom 2026-12-10 und „Grundbestand geladen“, Übernahme in #281 · Entscheidungen: [ADR-0011](../../docs/adr/0011-anrufablauf-und-dispatch-vertrag.md), [ADR-0012](../../docs/adr/0012-n8n-workflows-idempotenz-und-fail-closed.md)
 
+## Fehler nach der Zahlung (2026-12-31, #1073, nur Quelltext)
+
+Der Planer meldet fehlende Lead-Verknüpfungen und wiederholt neun Lese-, Update- und Upsert-Schritte bis zu dreimal. Einreichungen legt er je Versuch des Planers einmal an. Beide Formulare melden Speicherstörungen, der Stripe-Eingang meldet abgelehnte Zustellungen mit Vertragscode. Die neuen Einträge verwenden die Datensatz-ID oder die UTC-Stunde als Teil des Kurztexts. Ein Ausfall von Airtable kann auch das Fehler-Log treffen. Der Wächter erkennt nur gespeicherte, fehlgeschlagene Läufe.
+
+„Zahlung ohne Lead“ verwendet die Airtable-Datensatz-ID der Zahlung. „Angaben nicht gespeichert“ verwendet die Datensatz-ID der im alten Formular geladenen Einreichung. Beide IDs stammen aus den Datensatz-Metadaten. Eine gleichnamige Spalte kann sie beim Auslesen nicht überschreiben. Die Ausführungs-ID stammt vom n8n-Error-Trigger. Keiner der neuen Kurztexte verwendet eine Formularantwort, den Link-Token, die Zahlungsreferenz oder die fachliche Angebot-ID. Letztere ist ein Textfeld; eine Garantie für den Inhalt manuell gepflegter Altwerte ist aus dem Repository nicht ableitbar.
+
+Die lokale Prüfung nutzt synthetische Ereignisse und den Workflow-Graphen aus dem Quelltext. Die Einstellungen, der Alarmversand und das Absenden nach mehr als fünf Minuten auf der installierten n8n-Version bleiben offen. Für den Rückweg nach einer späteren Übernahme die vorigen Workflow-Versionen veröffentlichen und die vorherigen Error-Workflow-Zuordnungen wiederherstellen.
+
 ## Stand in n8n: „Alert“ mit vollständigem Link (2026-12-30, #895)
 
 Freigabe Adel im Chat, 2026-12-30 („bestätige“). Quelle: `main` `81d7ca28` (#1051).

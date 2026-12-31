@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Added
+- #1073 (2026-12-31, nur Quelltext): Fehler nach Zahlung und beim Speichern der Angaben erhalten eigene Meldungen. Stripe-Ablehnungen werden nach HTTP 400 stündlich gebündelt. Error-Workflow-Zuordnung und Timeout-Nachweis sind offen.
 - #233 (2026-12-30, nur Quelltext/Doku; nicht nach n8n übernommen): Tagesbericht zeigt bei „Kosten Anrufe“ einen Strich statt „0,00 USD“, wenn kein Anruf im Zeitraum eine Dauer hat, wie das Dashboard seit #1047. Keine zusätzliche Airtable-Anfrage.
 - #895 (2026-12-30, live in n8n, Freigabe Adel): „Fehler-Meldung“ angelegt und veröffentlicht, bei „Zahlung“ statt „Fehler-Stopp“ als Error-Workflow eingetragen. Ein Rechnungsfehler soll damit nur noch gemeldet werden und das Wählen nicht stoppen; Alarmweg bis Mail und Telegram mit einem Wegwerf-Workflow geprüft.
 - #180 (2026-12-30, Doku und Quelltext; nicht deployt): Die zehn Bilder im Handbuch zeigen Voice Control im neuen Aussehen (#826), mit erfundenen Testdaten. Dazu passende Textstellen in Deutsch, Bosnisch und Englisch berichtigt; Abnahmeliste D5 erledigt. Voice Control: Wörter in Tabellen und in der Handy-Navigation brechen nicht mehr mitten im Wort, und die Prüfliste zeigt bei 1440 px auch die Spalte „Versuche“. Der lokale Airtable-Ersatz bringt `Produkt` und `hormones_enabled` mit.

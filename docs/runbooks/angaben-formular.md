@@ -36,7 +36,7 @@ Antwort: `{ "status": … }`, bei `offen` dazu `fragen` und `stand`, bei `fehler
 
 1. Datenschutzerklärung ändern (Vorschlag unten) und das Pflicht-Häkchen fachlich prüfen lassen.
 2. In n8n das Credential „StepSales Formular Secret“ anlegen: Header Auth, Name `X-StepSales-Secret`, neuer Zufallswert.
-3. `angaben-formular.ts` und `nach-zahlung.ts` übernehmen, Credentials zuweisen, Zeitzone Europe/Berlin. Bei „Angaben-Formular“ **Ausführungen nicht speichern** einstellen, erfolgreiche wie fehlgeschlagene; sonst stehen Token und Angaben in n8n.
+3. `angaben-formular.ts` und `nach-zahlung.ts` übernehmen, Credentials zuweisen, Zeitzone Europe/Berlin. Bei „Angaben-Formular“ **Ausführungen nicht speichern** einstellen, erfolgreiche wie fehlgeschlagene; sonst stehen Token und Angaben in n8n. Für beide Workflows „Fehler-Meldung“ zuordnen und zurücklesen (#1073, offen). Beim neuen Formular geht HTTP 500 vor dem Versuch heraus, „Formular-Störung“ mit der UTC-Stunde ins Fehler-Log zu schreiben.
 4. Prüfen, dass die `namespace_id` 180 der Rate-Begrenzung im Cloudflare-Konto frei ist. Die Website ist seit 2026-12-30 mit `/angaben` veröffentlicht; nur nach Änderungen am Quelltext neu veröffentlichen ([`website/README.md`](../../website/README.md)). Dann denselben Wert als Secret setzen: `npx wrangler secret put ANGABEN_SECRET --config website/wrangler.jsonc`.
 5. „Angaben-Formular“ veröffentlichen. Ein Aufruf ohne Secret muss abgelehnt werden.
 6. `Config.angaben_formular_neu` = `true` anlegen. Ab jetzt gilt das neue Formular für alle offenen Links; der alte Link zeigt die neue Adresse.

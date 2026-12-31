@@ -100,6 +100,8 @@ Codes der Antwort 400 (`{"ok": false, "error": "<Code>"}`):
 | `signature_expired` | Signatur passt, ist aber mehr als 5 Minuten alt; oder die Uhr des Servers geht falsch |
 | `event_id_invalid`, `event_not_found`, `event_invalid` | zweite Prüfung gescheitert |
 
+Nach HTTP 400 schreibt der Quelltext aus #1073 bei der ersten meldepflichtigen Ablehnung je UTC-Stunde „Stripe-Meldung abgelehnt“ mit dem Vertragscode ins Fehler-Log (Stufe `error`). `signature_missing` verbraucht keinen Stundeneintrag. Die Meldung enthält weder den signierten Text noch Header. Auch beim Rechnungsversand wird nur der HTTP-Status aus der Fehlerantwort übernommen.
+
 Secret: Credential „StepSales Stripe Webhook Test“ (Typ Crypto, Feld „Hmac Secret“), gelesen nur vom Node „Sign payload“ ([n8n-Doku](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.crypto/)). Es gehört zum selben Stripe-Modus wie „StepSales Stripe Test“; beide werden zusammen auf live umgestellt. Lehnt n8n echte Meldungen ab, wiederholt Stripe die Zustellung (live bis zu drei Tage) mit neuer Signatur; der tägliche Abgleich (C) meldet die Zahlung als „Zahlung ohne Webhook“.
 
 Nur dieser Weg setzt `paid` (ADR-0006). Antwort erst nach dem Schreiben, damit Stripe bei Fehlern erneut sendet.
