@@ -99,7 +99,7 @@ Was dann gilt (am Code gelesen 2026-12-30, nicht am echten Anruf geprüft):
 | Transkript in R2 | Wird es eingerichtet: nur Anrufe von `STEPSALES_INBOUND_TEST_NUMBERS`, solange `STEPSALES_TRANSCRIPT_TEST_ONLY` nicht `false` ist |
 | Gesperrter Lead | Der Anruf wird angenommen; die Agentin nimmt das Anliegen auf und verkauft nicht |
 | Unbekannt oder unterdrückt | Angenommen. Verkaufs-Tools erst nach Zuordnung oder neuem Lead |
-| Sperrwunsch ohne Zuordnung | Es wird nichts gesperrt. „LiveKit-Ereignisse“ schreibt „Sperrwunsch ohne Lead“ ins Fehler-Log; ein Mensch muss sperren |
+| Sperrwunsch ohne Zuordnung | „LiveKit-Ereignisse“ sperrt alle Leads mit der am Anruf gespeicherten Nummer (im Quelltext seit 2026-12-30, noch nicht in n8n). Gibt es keinen, wird nichts gesperrt: „Sperrwunsch ohne Lead“ steht im Fehler-Log. Die Nummer steht nur am Anruf (`Anrufe.Anrufer-Nummer`), bei unterdrückter Nummer die im Gespräch genannte, ohne Nennung fehlt sie; weder „Leads aus Firmen“ noch der Dispatcher prüfen sie dort. Kommt sie später über eine Anzeige herein, kann sie angerufen werden. **Offen für Denis** (#180): was ohne Lead geschieht, und ob eine nur genannte, ungeprüfte Nummer sperren darf (heute im Quelltext: ja) |
 | Gleichzeitige Anrufe | `max_parallel_calls` zählt nur ausgehende. Eingehend begrenzen nur sipgate, FusionPBX und der LiveKit-Tarif (Ship: 20 Agent-Sitzungen für beide Agents zusammen, [Preisliste](https://livekit.com/pricing), gelesen 2026-12-30) |
 | Kosten | Je Anruf höchstens `Config.max_call_seconds` plus 90 Sekunden Abschluss. Keine Grenze je Anrufer oder Tag, keine Kostenwarnung vor dem Pilot (#233) |
 

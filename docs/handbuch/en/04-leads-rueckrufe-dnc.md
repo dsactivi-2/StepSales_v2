@@ -84,7 +84,7 @@ Rules from [AGENTS.md](../../../AGENTS.md) §5 (decision by Denis of 2026-12-17,
 
 **During the call** the agent does this herself: the outcome “Do-not-call requested” (`dnc_requested`) sets `DNC` = on and `Wählbar` = off on the lead. “No interest” and “No fit” set `Wählbar` = off ([contract](../../contracts/tools-webhook.md), `log_call_outcome`). For a lead with DNC the agent's tools also refuse an offer, second appointment, mail and invoice (`lead_dnc`).
 
-**If the agent's report did not arrive** (#532, active since 2026-12-25): the workflow “LiveKit-Ereignisse” blocks the lead itself shortly after the call, and the alert reports “Sperrwunsch nachgetragen · <Call-ID>” (do-not-call request added afterwards). Please look at the call. With “Sperrwunsch ohne Lead · <Call-ID>” (do-not-call request without a lead) the caller was not assigned to any lead: find the lead and block it by hand.
+**If the agent's report did not arrive** (#532, active since 2026-12-25): the workflow “LiveKit-Ereignisse” blocks the lead itself shortly after the call, and the alert reports “Sperrwunsch nachgetragen · <Call-ID>” (do-not-call request added afterwards). Please look at the call. With “Sperrwunsch ohne Lead · <Call-ID>” (do-not-call request without a lead) the caller was not assigned to any lead: find the lead and block it by hand. In future the workflow blocks leads with the same number itself (built, not switched on yet). If there is no lead, nothing is blocked.
 
 **By hand** (the request came by mail, phone or complaint):
 
