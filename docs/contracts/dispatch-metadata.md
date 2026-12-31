@@ -167,7 +167,7 @@ Diese Felder sind optional. Fehlen sie oder sind sie ungültig, wird **nicht abg
 | sip_number | `Kampagnen.Rufnummer`: `+49…` in E.164, ohne Leerzeichen. Der Agent gibt sie als `sip_number` an LiveKit (Absendernummer) |
 | sip_trunk_id | `Kampagnen.SIP-Trunk`: LiveKit-Outbound-Trunk `ST_…`, der diese Nummer trägt |
 
-- Beide fehlen oder sind `null`: Der Agent wählt wie bisher über `LIVEKIT_SIP_OUTBOUND_TRUNK_ID` mit der Nummer des Trunks.
+- Beide fehlen oder sind `null`: Der Agent wählt wie bisher über `LIVEKIT_SIP_OUTBOUND_TRUNK_ID` mit der Nummer des Trunks. Führt dieser Trunk mehrere Nummern, nimmt LiveKit je Anruf eine zufällige davon ([Quelltext](https://github.com/livekit/protocol/blob/main/rpc/sip.go), gelesen 2026-12-30); er darf deshalb nur die gemeinsame Nummer tragen.
 - **Fail-closed:** Ist nur eines gesetzt oder ist eines ungültig, wählt der Dispatcher für die Kampagne nicht (`lineOk` in „Select calls“), und der Agent bricht vor dem Wählen ab. Er weicht nie auf die gemeinsame Nummer aus.
 - „Nicht mehr anrufen“ hängt an Lead, Firma und Telefonnummer des Kunden, nicht an unserer Nummer. Der Sperrwunsch gilt deshalb über alle Nummern.
 - Ausrollen: zuerst die zwei Felder in Airtable anlegen, dann beide Agents deployen, dann die Workflows übernehmen, zuletzt eine Nummer eintragen. Ein Agent vor #243 ignoriert die Felder und würde mit der gemeinsamen Nummer wählen. Stand 2026-12-29: alles ausgerollt bis auf die Nummer; beide Felder sind leer.

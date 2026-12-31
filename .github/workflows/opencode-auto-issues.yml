@@ -6,6 +6,7 @@ name: OpenCode – Auto-Scanner für Issues
 # - prio:sofort überspringt die Backlog-Reihenfolge und wird immer zuerst gestartet.
 # - Issues mit owner:denis oder owner:adel werden nicht angefasst.
 # - „Live-Status“ und „Dependency Dashboard“ pflegt die Automatik; dort gibt es nichts zu lösen.
+# - Issues mit Label "blocked" werden nie gestartet, auch nicht mit prio:sofort (#1066).
 # - Issues mit Label "in-work" werden übersprungen (Agent arbeitet bereits).
 # - Issues mit offenem PR (Closes/Fixes/Resolves #N im PR-Text) werden übersprungen.
 # - Issues mit offener Abhängigkeit (Wartet auf: #N) werden übersprungen.
@@ -174,7 +175,7 @@ jobs:
           kandidaten=$(jq -c '
             [.[] |
               select(any(.labels[]; .name == "owner:denis" or .name == "owner:adel") | not) |
-              select(any(.labels[]; .name == "in-work") | not) |
+              select(any(.labels[]; .name == "in-work" or .name == "blocked") | not) |
               select(.title != "Live-Status" and .title != "Dependency Dashboard") |
               (any(.labels[]; .name == "prio:sofort")) as $sofort |
               (any(.labels[]; .name | startswith("Backlog "))) as $backlog |

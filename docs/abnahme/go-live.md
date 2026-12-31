@@ -20,7 +20,7 @@ Stand: 2026-12-30 (mit Code, Tickets und Live-Status #806 abgeglichen: T1, T2, T
 | Angebot und Kampagne | 2 | 1 | 1 | 1 |
 | Datenschutz und Recht | 5 | 1 | 0 | 4 |
 | Sicherheit | 1 | 1 | 0 | 6 |
-| Doku und Handbuch | 2 | 0 | 0 | 3 |
+| Doku und Handbuch | 3 | 0 | 0 | 2 |
 
 ## Technik
 
@@ -125,7 +125,7 @@ Stand: 2026-12-30 (mit Code, Tickets und Live-Status #806 abgeglichen: T1, T2, T
 | D2 | Runbooks: Kill-Switch, Rollback, Störung, Backup | erledigt | Adel, 2026-12-23 | #227, [`docs/runbooks/`](../runbooks/README.md) |
 | D3 | Handbuch: Texte freigeben | offen; entschieden: Deutsch, Bosnisch und Englisch. Freigabe der Texte fehlt | Denis, 2026-12-29 (Fragenboard) | #180, Kommentar zu #237 |
 | D4 | Handbuch: Probe mit einer Person, die das System nicht kennt | offen | – | #180, Kommentar zu #237 |
-| D5 | Handbuch: Stellen mit ⏳ nachprüfen, Bilder erneuern | teilweise erledigt: Stellen mit ⏳ am 2026-12-25 geprüft und Zeichen entfernt; Bilder erneuern offen | Claude, 2026-12-25 | #237, [Handbuch](../handbuch/README.md) |
+| D5 | Handbuch: Stellen mit ⏳ nachprüfen, Bilder erneuern | erledigt: Stellen mit ⏳ am 2026-12-25 geprüft und Zeichen entfernt; alle zehn Bilder am 2026-12-30 im neuen Aussehen erneuert | Claude, 2026-12-30 | #180, #237, [Handbuch](../handbuch/README.md) |
 
 ## Abzeichnung
 

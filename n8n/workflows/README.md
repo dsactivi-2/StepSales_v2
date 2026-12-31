@@ -17,7 +17,7 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 | Dispatcher | `9736964c-e5ae-4f18-be87-83ba20380f9a` | 10 von 10 |
 | Fehler-Meldung | `8050efed-f613-45db-9521-8ddd78cf5f58` | 1 von 1 |
 | Fehler-Stopp | `c778afaa-32fd-4b40-9068-6e7abe2c1e91` | 2 von 2 |
-| Inbound | `375e42c1-0a30-40be-9072-c01792cdd2d4` | 12 von 12 |
+| Inbound | `375e42c1-0a30-40be-9072-c01792cdd2d4` | 12 von 12; seither geändert: „Validate inbound“ (#243, 2026-12-30) – **Quelltext ist weiter als n8n** |
 | Löschfrist Leads | `531dfbd3-d939-4c4b-8b09-90ad6f5bc808` | 5 von 5 |
 | Mail senden | `38ac1a70-6945-4e22-868b-69e6b43776b6` | 12 von 12 |
 | Tagesbericht | `6eedcf91-c464-4791-85eb-2c515a068cdf` | 5 von 5 |

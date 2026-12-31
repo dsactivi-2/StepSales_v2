@@ -291,7 +291,8 @@ return [{ json: {
   phones: phones,
   caller_number: callerPhone || normPhone(a.spoken_number),
   caller_phone: callerPhone,
-  called_number: normPhone(a.called_number),
+  // #243: LiveKit reicht die angerufene Nummer unverändert durch; sie kann ohne Plus (49…) ankommen, nicht gemessen.
+  called_number: normPhone(String(a.called_number || '').replace(/^49/, '+49')),
   firma: firma,
   name: name,
   lead_id: leadId,

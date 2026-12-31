@@ -110,12 +110,26 @@ def test_waiting_runs_queue_up_instead_of_being_replaced() -> None:
         ({"author": "fremd"}, False),
         # /oc ist ein ausdrücklicher Auftrag und gilt auch im Backlog
         ({"event": "issue_comment", "labels": ["Backlog 3"]}, True),
+        # blocked: niemand setzt das Ticket um, auch nicht mit /oc (#1066); Fragen ändern nichts
+        ({"labels": ["blocked"]}, False),
+        ({"labels": ["blocked", "Jetzt dran", "prio:sofort"]}, False),
+        ({"event": "workflow_dispatch", "labels": ["blocked"]}, False),
+        ({"event": "issue_comment", "labels": ["blocked"]}, False),
+        ({"event": "issue_comment", "labels": ["blocked"], "comment": "/oc fix opus"}, False),
+        ({"event": "issue_comment", "labels": ["blocked"], "comment": "/oc asking"}, False),
+        ({"event": "issue_comment", "labels": ["blocked"], "comment": "/oc bestätige"}, False),
+        (
+            {"event": "issue_comment", "labels": ["blocked"], "comment": "Bestätige Empfehlung"},
+            False,
+        ),
+        ({"event": "issue_comment", "labels": ["blocked"], "comment": "/oce ask why?"}, True),
+        ({"event": "issue_comment", "labels": ["blocked"], "comment": "/oc pitaj"}, True),
         # PRs des Bots nur auf den Branches von OpenCode, wie beim Autofix
         ({"event": "issue_comment", "bot_ref": "opencode/258-1"}, True),
         ({"event": "issue_comment", "bot_ref": "renovate/ws-8.x"}, False),
     ],
 )
-def test_owner_issue_starts_only_without_a_backlog_label(
+def test_issue_starts_only_without_backlog_or_blocked_label(
     tmp_path: Path, change: dict, starts: bool
 ) -> None:
     answers = {
@@ -140,6 +154,8 @@ def test_owner_issue_starts_only_without_a_backlog_label(
         "GITHUB_OUTPUT": str(output),
         "NR": "7",
         "EREIGNIS": change.get("event", "issues"),
+        "KOMMENTAR": change.get("comment", "/oc"),
+        "IST_PR": "true" if "bot_ref" in change else "false",
         "BOT_PR": "true" if "bot_ref" in change else "false",
     }
     script = textwrap.dedent(GUARD.split("run: |\n")[1].split("\n  # Hier läuft")[0])

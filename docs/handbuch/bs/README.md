@@ -68,7 +68,7 @@ Ostali pojmovi: [tehnička dokumentacija, „Begriffe“](../../technik/README.m
 
 ## Snimci ekrana
 
-Slike u [`bilder/`](../bilder/) prikazuju Voice Control s **izmišljenim testnim podacima** lokalne zamjene za Airtable (`dashboard/dev/mock-airtable.mjs`), stanje `main` `e632554`, jezik njemački, svijetli prikaz. Nazivi firmi kao „TEST Muster Gastro 24 AG“ su izmišljeni. Na `vc.activi.io` stoje drugi brojevi; sve stranice su u međuvremenu deployane, ali slike mogu odstupati od trenutnog izgleda.
+Slike u [`bilder/`](../bilder/) prikazuju Voice Control s **izmišljenim testnim podacima** lokalne zamjene za Airtable (`dashboard/dev/mock-airtable.mjs`), stanje `main` `d9d82208` s tabelama iz #180 (bez prijeloma usred riječi), snimljeno 2026-12-30 u novom izgledu (#826), jezik njemački, svijetli prikaz. Zamjenu za to ne treba mijenjati; njena vremena se računaju od pokretanja, zato je prije snimanja ponovo pokrenite. Nazivi firmi kao „TEST Muster Gastro 24 AG“ su izmišljeni. Na `vc.activi.io` stoje drugi brojevi; nakon kasnijih izmjena slike mogu odstupati od izgleda dashboarda.
 
 Za Airtable interfejs „Kampagnen-Verwaltung“ još nema snimaka ekrana: može se otvoriti samo uz prijavu u Airtable. Dodat će se čim ih napravi neko s pristupom (otvoreno).
 
