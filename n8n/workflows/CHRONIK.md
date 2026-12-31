@@ -11,9 +11,13 @@ Frühere Abschnitte aus [`README.md`](README.md), am 2026-12-25 im Wortlaut hier
 
 ## Fehler nach der Zahlung (2026-12-31, #1073, nur Quelltext)
 
-Der Planer meldet fehlende Lead-Verknüpfungen und wiederholt neun Lese-, Update- und Upsert-Schritte bis zu dreimal. Einreichungen legt er je Versuch des Planers einmal an. Beide Formulare melden Speicherstörungen, der Stripe-Eingang meldet abgelehnte Zustellungen mit Vertragscode. Die neuen Einträge verwenden die Datensatz-ID oder die UTC-Stunde als Teil des Kurztexts. Ein Ausfall von Airtable kann auch das Fehler-Log treffen. Der Wächter erkennt nur gespeicherte, fehlgeschlagene Läufe.
+Der Planer meldet fehlende Lead-Verknüpfungen bei Zahlungen ohne Einreichung und wiederholt neun Lese-, Update- und Upsert-Schritte bis zu dreimal. Einreichungen legt er je Versuch des Planers einmal an. Beide Formulare melden Speicherstörungen, der Stripe-Eingang meldet abgelehnte Zustellungen mit Vertragscode. Die neuen Einträge verwenden die Datensatz-ID oder die UTC-Stunde als Teil des Kurztexts. Ein Ausfall von Airtable kann auch das Fehler-Log treffen. Der Wächter erkennt nur gespeicherte, fehlgeschlagene Läufe.
 
 „Zahlung ohne Lead“ verwendet die Airtable-Datensatz-ID der Zahlung. „Angaben nicht gespeichert“ verwendet die Datensatz-ID der im alten Formular geladenen Einreichung. Beide IDs stammen aus den Datensatz-Metadaten. Eine gleichnamige Spalte kann sie beim Auslesen nicht überschreiben. Die Ausführungs-ID stammt vom n8n-Error-Trigger. Keiner der neuen Kurztexte verwendet eine Formularantwort, den Link-Token, die Zahlungsreferenz oder die fachliche Angebot-ID. Letztere ist ein Textfeld; eine Garantie für den Inhalt manuell gepflegter Altwerte ist aus dem Repository nicht ableitbar.
+
+**P1 offen (#1087).** Ein neuer Abbruch nach Erledigung am selben Berliner Tag kann ohne erneuten Alarm bleiben. Der direkte Upsert auf den Tages-Kurztext lässt „Erledigt“ und „Alert gesendet“ stehen. Ein vorgeschalteter Lookup könnte bei endgültigem Lesefehler auch eine sonst mögliche erste Tagesmeldung verhindern. Für die Wiedereröffnung fehlen ein belastbarer Rückfallpfad und der Nachweis, dass Wiederholungen und gleichzeitige Erledigung korrekt behandelt werden.
+
+Beide Formulare lesen beim Dateiupload den HTTP-Status aus der strukturierten Antwort. Bei HTTP 400 bis 599 enthält der Fehlergrund ausschließlich den Statuscode. Bei HTTP 2xx ohne bestätigten Datensatz wird dessen Fehlen gemeldet. Fehlt ein verwertbarer Status, bleibt der Hinweis allgemein.
 
 Die lokale Prüfung nutzt synthetische Ereignisse und den Workflow-Graphen aus dem Quelltext. Die Einstellungen, der Alarmversand und das Absenden nach mehr als fünf Minuten auf der installierten n8n-Version bleiben offen. Für den Rückweg nach einer späteren Übernahme die vorigen Workflow-Versionen veröffentlichen und die vorherigen Error-Workflow-Zuordnungen wiederherstellen.
 

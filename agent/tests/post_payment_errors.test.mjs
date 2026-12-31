@@ -72,6 +72,16 @@ test('Fehler-Meldung bündelt pro Workflow und Tag, Zahlung je Lauf', () => {
   assert.doesNotMatch(source('fehler-meldung'), /table: T_CONFIG/);
 });
 
+test('Vorhandene Einreichung verhindert erneute Zahlung-ohne-Lead-Schreiblast', () => {
+  const nodes = {
+    'Find paid payments': [{ id: 'recPay' }],
+    'Find submissions': [{ id: 'recSub', Zahlung: ['recPay'], Status: 'eingereicht' }],
+  };
+  const plan = run(planner, 'Plan', { nodes })[0].json;
+  assert.deepEqual(plan.logs, []);
+  assert.deepEqual(plan.creates, []);
+});
+
 test('Planer meldet die Zahlung ohne Lead unter ihrer ID; keine Einreichung', () => {
   const nodes = { 'Find paid payments': [{ id: 'recPAY', fields: { id: 'VERTRAULICH', 'Zahlungs-Ref': 'VERTRAULICH' } }] };
   const plan = run(planner, 'Plan', { nodes })[0].json;
@@ -190,9 +200,22 @@ test('Beide Formulare melden Uploadfehler ohne Antworten, Dateinamen und Fehlerv
   ]) {
     const task = run(file, payload, { nodes })[0].json;
     assert.deepEqual(task.lost, ['Upload abgelehnt']);
-    const logs = run(file, check, { nodes: { ...nodes, [payload]: [task] } });
-    assert.match(logs[0].json.Meldung, /Upload abgelehnt/);
-    assert.doesNotMatch(JSON.stringify(logs), /VERTRAULICH/);
+    const upload = file === planner ? 'Upload file' : 'Datei hochladen';
+    assert.match(block(file, upload), /fullResponse: true, neverError: true/);
+    for (const [response, lost] of [
+      [{ statusCode: 413, body: { id: 'recBad', error: 'VERTRAULICH' } }, ['Upload abgelehnt (HTTP 413)']],
+      [{ statusCode: 503, body: 'VERTRAULICH' }, ['Upload abgelehnt (HTTP 503)']],
+      [{ statusCode: 'VERTRAULICH' }, ['Upload abgelehnt']],
+      [{ statusCode: 200, body: {} }, ['Upload ohne gültigen Datensatz']],
+      [{ statusCode: 200, body: { id: 'recSub' } }, []],
+      [{ id: 'recSub' }, []],
+    ]) {
+      const result = run(file, payload, { nodes: { ...nodes, [upload]: [response] } })[0].json;
+      assert.deepEqual(result.lost, lost);
+      const logs = run(file, check, { nodes: { ...nodes, [payload]: [result] } });
+      if (lost.length) assert.ok(logs[0].json.Meldung.includes(lost[0]));
+      assert.doesNotMatch(JSON.stringify(logs), /VERTRAULICH/);
+    }
   }
 });
 

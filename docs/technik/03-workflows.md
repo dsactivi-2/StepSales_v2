@@ -186,7 +186,7 @@ In n8n seit 2026-12-30 (#895).
 
 | | |
 | --- | --- |
-| **Zweck** | Meldet einen Abbruch von „Zahlung“ als starken Alarm, ohne das Wählen zu stoppen |
+| **Zweck** | Meldet Abbrüche von „Zahlung“, „Nach Zahlung“ und „Angaben-Formular“ als starken Alarm, ohne das Wählen zu stoppen |
 | **Auslöser** | Error-Trigger. Für „Zahlung“ je Lauf, für „Nach Zahlung“ und „Angaben-Formular“ je Workflow und Berliner Kalendertag. Die beiden neuen Zuordnungen sind in n8n offen (#1073) |
 | **Eingaben** | Name des Workflows, letzter Node und numerische Ausführungs-ID |
 | **Ausgaben** | Ein Eintrag im `Fehler-Log`, Stufe `critical`, ohne Fehlertext (er kann Kundendaten enthalten). Mail und Telegram schickt „Alert“ |
@@ -240,7 +240,7 @@ Die Echtheit des Webhooks prüft der Workflow zweifach: zuerst die Signatur von 
 
 ### Nach Zahlung
 
-Der Planer wiederholt fehlgeschlagene Lese-, Update- und Upsert-Aufrufe bis zu dreimal. „Create submissions“ erhält einen Versuch, weil ein erneutes Anlegen eine zweite Einreichung erzeugen könnte. Eine bezahlte Zahlung ohne Lead erhält eine Fehlermeldung je Zahlungs-ID. Scheitert „Save answers“ endgültig, versucht das Formular einen Eintrag je Einreichung und zeigt auch bei einem Log-Fehler seinen Hinweis (#1073).
+Der Planer wiederholt fehlgeschlagene Lese-, Update- und Upsert-Aufrufe bis zu dreimal. „Create submissions“ erhält einen Versuch, weil ein erneutes Anlegen eine zweite Einreichung erzeugen könnte. Fehlen einer bezahlten Zahlung sowohl die Einreichung als auch der Lead, erhält sie eine Fehlermeldung je Zahlungs-ID. Bereits zugeordnete Einreichungen verarbeitet der Planer auf ihrem eigenen Pfad. Scheitert „Save answers“ endgültig, versucht das Formular einen Eintrag je Einreichung und zeigt auch bei einem Log-Fehler seinen Hinweis (#1073).
 
 | | |
 | --- | --- |

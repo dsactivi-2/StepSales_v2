@@ -110,12 +110,12 @@ const mails = [];
 const logs = [];
 const leadSet = {};
 rows('Find paid payments').forEach((p) => {
+  if (subByPay[p.id]) return;
   const leadId = (p['Lead'] || [])[0];
   if (!leadId) {
     logs.push({ 'Kurztext': 'Zahlung ohne Lead · ' + p.id, 'Stufe': 'error', 'Workflow': WF, 'Meldung': 'Dieser bezahlten Zahlung fehlt die Verknüpfung zum Lead. Bitte zuordnen.', 'Testdaten': p['Testdaten'] === true });
     return;
   }
-  if (subByPay[p.id]) return;
   creates.push({ 'Status': 'offen', 'Lead': [leadId], 'Zahlung': [p.id], 'Testdaten': p['Testdaten'] === true });
   leadSet[leadId] = 'onboarding_pending';
 });
@@ -611,7 +611,7 @@ const uploadFile = node({
   config: {
     name: 'Upload file',
     onError: 'continueRegularOutput',
-    parameters: { method: 'POST', url: expr('{{ $json.url }}'), authentication: 'predefinedCredentialType', nodeCredentialType: 'airtableTokenApi', sendBody: true, specifyBody: 'json', jsonBody: expr('{{ JSON.stringify($json.body) }}'), options: {} },
+    parameters: { method: 'POST', url: expr('{{ $json.url }}'), authentication: 'predefinedCredentialType', nodeCredentialType: 'airtableTokenApi', sendBody: true, specifyBody: 'json', jsonBody: expr('{{ JSON.stringify($json.body) }}'), options: { response: { response: { fullResponse: true, neverError: true } } } },
     credentials: AT
   },
   output: [{ json: { id: 'recEINR0000000001' } }]
@@ -633,8 +633,14 @@ const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 const link = 'https://airtable.com/appLXW1HK6fe213yO/tblSsyBF6mAQkjGiY/' + b.sub_id;
 const lost = c.lost.map((reason) => reason === 'größer als 5 MB' ? reason : 'Datei nicht lesbar');
 if ($('Upload file').isExecuted) $('Upload file').all().forEach((i) => {
-  if (i.json.id && i.json.error === undefined) return;
-  lost.push('Upload abgelehnt');
+  const { statusCode, body, error, id } = i.json;
+  if (id && statusCode === undefined && error === undefined) return; // Antwortformat früherer Läufe
+  if (Number.isInteger(statusCode) && statusCode >= 200 && statusCode < 300 && error === undefined) {
+    if (!body || !body.id || body.error !== undefined) lost.push('Upload ohne gültigen Datensatz');
+    return;
+  }
+  const httpError = Number.isInteger(statusCode) && statusCode >= 400 && statusCode <= 599;
+  lost.push(httpError ? 'Upload abgelehnt (HTTP ' + statusCode + ')' : 'Upload abgelehnt');
 });
 const head = (b.test ? '[TEST] ' : '') + '📝 Neue Anzeige zur Veröffentlichung';
 const body = head + '\\n\\n' + c.text.slice(0, 3400) + (c.files.length ? '\\n\\nDateien: ' + (c.files.length - lost.length) + ' (in Airtable)' + (lost.length ? ', ' + lost.length + ' nicht gespeichert (siehe Fehler-Log)' : '') : '') + '\\n\\nNach Veröffentlichung in Airtable Status auf „veröffentlicht“ setzen: ' + link;

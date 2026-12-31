@@ -321,7 +321,7 @@ const ladeHoch = node({
   config: {
     name: 'Datei hochladen',
     onError: 'continueRegularOutput',
-    parameters: { method: 'POST', url: expr('{{ $json.url }}'), authentication: 'predefinedCredentialType', nodeCredentialType: 'airtableTokenApi', sendBody: true, specifyBody: 'json', jsonBody: expr('{{ JSON.stringify($json.body) }}'), options: {} },
+    parameters: { method: 'POST', url: expr('{{ $json.url }}'), authentication: 'predefinedCredentialType', nodeCredentialType: 'airtableTokenApi', sendBody: true, specifyBody: 'json', jsonBody: expr('{{ JSON.stringify($json.body) }}'), options: { response: { response: { fullResponse: true, neverError: true } } } },
     credentials: AT
   },
   output: [{ json: { id: 'recEINR0000000001' } }]
@@ -339,8 +339,14 @@ const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 // Gründe je fehlender Datei fürs Fehler-Log, nie mit Dateinamen (können Personendaten enthalten, #639).
 const lost = [];
 if ($('Datei hochladen').isExecuted) $('Datei hochladen').all().forEach((i) => {
-  if (i.json.id && i.json.error === undefined) return;
-  lost.push('Upload abgelehnt');
+  const { statusCode, body, error, id } = i.json;
+  if (id && statusCode === undefined && error === undefined) return; // Antwortformat früherer Läufe
+  if (Number.isInteger(statusCode) && statusCode >= 200 && statusCode < 300 && error === undefined) {
+    if (!body || !body.id || body.error !== undefined) lost.push('Upload ohne gültigen Datensatz');
+    return;
+  }
+  const httpError = Number.isInteger(statusCode) && statusCode >= 400 && statusCode <= 599;
+  lost.push(httpError ? 'Upload abgelehnt (HTTP ' + statusCode + ')' : 'Upload abgelehnt');
 });
 const n = b.uploads.length;
 const files = n ? '\\n\\nDateien: ' + (n - lost.length) + ' (in Airtable)' + (lost.length ? ', ' + lost.length + ' nicht gespeichert (siehe Fehler-Log)' : '') : '';
