@@ -427,7 +427,10 @@ def test_real_lead_is_never_reported_as_test(
     src: str, linked: bool, leads: list[bool], call: bool, is_test: bool
 ) -> None:
     dnc = {"call_id": "inbound-abc", "lead_id": LEAD if linked else ""}
-    found = [{"id": LEAD if linked and i == 0 else f"recTESTLEAD00000{i}", "Testdaten": t} for i, t in enumerate(leads)]
+    found = [
+        {"id": LEAD if linked and i == 0 else f"recTESTLEAD00000{i}", "Testdaten": t}
+        for i, t in enumerate(leads)
+    ]
     record = {"id": "recCALL0000000001", "Call-ID": "inbound-abc", "Testdaten": call}
     out = _decide(src, found, record, dnc)
     assert out is not None and out["log"]["Testdaten"] is is_test
