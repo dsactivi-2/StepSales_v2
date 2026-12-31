@@ -57,7 +57,7 @@ const payment = 'zahlung';
 test('Fehler-Meldung bündelt pro Workflow und Tag, Zahlung je Lauf', () => {
   const entry = (workflow, id, iso) => run('fehler-meldung', 'Build entry', { iso, nodes: {
     'On workflow error': [{ workflow: { name: 'StepSales – ' + workflow },
-      execution: { id, lastNodeExecuted: 'Plan', error: { message: 'VERTRAULICH' } } }],
+      execution: { id, url: 'https://example.invalid/?token=VERTRAULICH', lastNodeExecuted: 'Plan', error: { message: 'VERTRAULICH' } } }],
   } })[0].json;
   for (const wf of ['Nach Zahlung', 'Angaben-Formular']) {
     const log = entry(wf, '1');
@@ -67,6 +67,7 @@ test('Fehler-Meldung bündelt pro Workflow und Tag, Zahlung je Lauf', () => {
     assert.equal(log.Stufe, 'critical');
     assert.doesNotMatch(JSON.stringify(log), /VERTRAULICH/);
   }
+  assert.equal(entry('Nach Zahlung', 'VERTRAULICH')['Ausführungs-ID'], '');
   assert.notEqual(entry('Zahlung', '1').Kurztext, entry('Zahlung', '2').Kurztext);
   assert.doesNotMatch(source('fehler-meldung'), /table: T_CONFIG/);
 });
@@ -158,6 +159,11 @@ test('Stripe antwortet 400, überspringt signature_missing und meldet je Stunde 
   assert.equal(entry.Stufe, 'error');
   assert.equal(entry.Kurztext, 'Stripe-Meldung abgelehnt · 2026-12-30 12 UTC');
   assert.doesNotMatch(JSON.stringify(entry), /VERTRAULICH/);
+  assert.equal(graph['Webhook: log rejection/0'], 'Webhook: remember logged rejection');
+  assert.doesNotMatch(block(payment, 'Webhook: log rejection'), /onError:|continueOnFail/);
+  // Kein erfolgreicher Upsert: dieselbe Stunde bleibt für die nächste Zustellung offen.
+  assert.equal(reject('event_not_found')[0].json.Kurztext, entry.Kurztext);
+  run(payment, 'Webhook: remember logged rejection', { nodes: { 'Webhook: rejection payload': [entry] }, store });
   assert.deepEqual(reject('event_not_found', '2026-12-30T12:59:59Z'), []);
   assert.notEqual(reject('event_not_found', '2026-12-30T13:00:00Z')[0].json.Kurztext, entry.Kurztext);
 });
@@ -199,4 +205,64 @@ test('Rechnungsversand meldet nur den HTTP-Status aus der Stripe-Fehlerantwort',
   const { log } = run(payment, 'Invoice: after send', { nodes })[0].json;
   assert.match(log.Meldung, /HTTP 400/);
   assert.doesNotMatch(JSON.stringify(log), /VERTRAULICH/);
+});
+
+test('Planer übergibt Lead-ID, Empfänger und Testkennzeichnung an den Mailpfad', () => {
+  assert.match(block(planner, 'Find paid leads'), /fields: \['E-Mail', 'Status'\]/);
+  assert.match(block(planner, 'Find paid leads'), /OR\(\{Status\}='paid', \{Status\}='onboarding_pending'\)/);
+  assert.match(block('mail-senden', 'Get lead'), /operation: 'get'[^]*\$\('Start'\).first\(\).json.lead_id/);
+  const token = 'a'.repeat(32);
+  const nodes = {
+    'Find paid leads': [{ id: 'recLead', fields: { 'E-Mail': 'lead@example.test', Status: 'paid' } }],
+    'Find submissions': [{ id: 'recSub', Token: token, Lead: ['recLead'], Status: 'offen', Testdaten: true }],
+  };
+  for (const hasPaymentMail of [false, true]) {
+    nodes['Find payment mails'] = hasPaymentMail
+      ? [{ id: 'recMail', Lead: ['recLead'], Empfänger: 'billing@example.test' }] : [];
+    const plan = run(planner, 'Plan', { nodes })[0].json;
+    assert.deepEqual(plan.lead_updates, [{ id: 'recLead', Status: 'onboarding_pending' }]);
+    const [item] = run(planner, 'Mail payload', { nodes: { Plan: [plan] } });
+    const req = item.json;
+    assert.equal(req.lead_id, 'recLead');
+    assert.equal(req.empfaenger, hasPaymentMail ? 'billing@example.test' : 'lead@example.test');
+    assert.equal(req._test, true);
+    assert.equal(req.zweck, 'post_sale_request');
+    const render = changes => run('mail-senden', 'Render mail', { nodes: {
+      Start: [req],
+      'Get lead': [{ id: req.lead_id, Firma: 'Testfirma', Ansprechpartner: 'Testperson',
+        Status: 'paid', Testdaten: true, ...changes }],
+      'Find template': [{ id: 'recTpl', Betreff: '{{firma}}', Text: '{{ansprechpartner}} {{link}}' }],
+      'Load config': [{ Schlüssel: 'mail_dienst', Wert: 'gmail' },
+        { Schlüssel: 'absender_adresse', Wert: 'sender@example.test' }],
+    } })[0].json;
+    const sent = render({});
+    assert.equal(sent._action, 'send');
+    assert.equal(sent._subject, 'Testfirma');
+    assert.equal(sent._body, 'Testperson ' + req.vars.link);
+    assert.equal(render({ DNC: true })._response.error.code, 'lead_dnc');
+    assert.equal(render({ Status: 'dnc' })._response.error.code, 'lead_dnc');
+    assert.equal(render({ Testdaten: false })._response.error.code, 'test_mode');
+  }
+});
+
+test('Überlappende Ablehnungen können beide denselben Upsert erreichen', async () => {
+  // Beide Ausführungen lesen ihren Stand, bevor der erste Schreibvorgang bestätigt wird.
+  const requests = [];
+  let acknowledge;
+  const pending = new Promise(resolve => { acknowledge = resolve; });
+  async function execution(reason) {
+    const store = {};
+    const [item] = run(payment, 'Webhook: rejection payload', { store, input: { reason } });
+    requests.push(item.json.Kurztext);
+    await pending;
+    run(payment, 'Webhook: remember logged rejection', { store, nodes: {
+      'Webhook: rejection payload': [item.json],
+    } });
+    return store.stripe_rejection_logged;
+  }
+  const workers = Promise.all([execution('event_invalid'), execution('signature_invalid')]);
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0], requests[1]);
+  acknowledge();
+  assert.deepEqual(await workers, requests);
 });

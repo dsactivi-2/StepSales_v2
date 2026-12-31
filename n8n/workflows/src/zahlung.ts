@@ -782,11 +782,10 @@ const reportable = ['signature_invalid', 'signature_expired', 'signature_unavail
 if (!reportable.includes(code)) return [];
 const now = DateTime.now().toUTC();
 const hour = now.toFormat('yyyy-LL-dd HH') + ' UTC';
-const store = $getWorkflowStaticData('global');
-if (store.stripe_rejection_hour === hour) return [];
-store.stripe_rejection_hour = hour;
+const key = 'Stripe-Meldung abgelehnt · ' + hour;
+if ($getWorkflowStaticData('global').stripe_rejection_logged === key) return [];
 return [{ json: {
-  'Kurztext': 'Stripe-Meldung abgelehnt · ' + hour,
+  'Kurztext': key,
   'Zeit': now.toISO(), 'Quelle': 'n8n', 'Stufe': 'error',
   'Workflow': 'StepSales – Zahlung', 'Meldung': code
 } }];`
@@ -801,6 +800,22 @@ const writeRejection = node({
     name: 'Webhook: log rejection', retryOnFail: true, maxTries: 3,
     parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: LOG_MATCH, options: { typecast: true } },
     credentials: AT
+  }
+});
+
+// Erst der erfolgreiche Airtable-Ausgang bestätigt den Schlüssel. Der Cache ist keine Sperre.
+const rememberRejection = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Webhook: remember logged rejection',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const key = $('Webhook: rejection payload').first().json.Kurztext;
+const store = $getWorkflowStaticData('global');
+if (!store.stripe_rejection_logged || store.stripe_rejection_logged < key) store.stripe_rejection_logged = key;
+return [];`
+    }
   }
 });
 
@@ -1113,7 +1128,7 @@ export default workflow('stepsales-zahlung', 'StepSales – Zahlung')
     .onFalse(respond400))))
     .onFalse(respond400)))
     .onFalse(respond400)))))
-  .add(respond400.to(rejection.to(writeRejection)))
+  .add(respond400.to(rejection.to(writeRejection.to(rememberRejection))))
   .add(daily)
   .to(dailyOpen.to(dailyPending.to(dailyRefs.to(dailyHasRefs
     .onTrue(dailyInvoices.to(dailyBuild.to(dailyLog)))

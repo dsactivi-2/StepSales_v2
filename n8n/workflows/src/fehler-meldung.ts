@@ -24,7 +24,7 @@ const now = DateTime.now();
 // Scheitert schon der Trigger, fehlen execution.id und execution.url (n8n-Doku „Error Trigger“).
 const run = ev.execution || {};
 const wf = (ev.workflow && ev.workflow.name) || 'unbekannt';
-const id = run.id ? String(run.id) : '';
+const id = /^[0-9]+$/.test(String(run.id || '')) ? String(run.id) : '';
 const berlin = now.setZone('Europe/Berlin');
 const key = wf === 'StepSales – Zahlung'
   ? (id ? 'Lauf ' + id : berlin.toFormat('dd.MM.yyyy HH:mm:ss'))
@@ -37,7 +37,7 @@ return [{ json: {
   'Quelle': 'n8n',
   'Workflow': wf,
   'Ausführungs-ID': id,
-  'Meldung': 'Abgebrochen bei „' + (run.lastNodeExecuted || 'Start') + '“. Das Wählen läuft weiter. Bitte prüfen, was dabei liegen geblieben ist, nachholen und hier auf erledigt setzen. Ursache in n8n: ' + (run.url || 'Ausführungen des Workflows ansehen'),
+  'Meldung': 'Abgebrochen bei „' + (run.lastNodeExecuted || 'Start') + '“. Das Wählen läuft weiter. Bitte prüfen, was dabei liegen geblieben ist, nachholen und hier auf erledigt setzen. ' + (id ? 'Ursache in n8n bei Lauf ' + id + ' prüfen.' : 'Ausführungen des Workflows in n8n prüfen.'),
 } }];`
     }
   },

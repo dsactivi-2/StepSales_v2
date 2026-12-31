@@ -40,7 +40,8 @@ def test_entry_is_critical_and_without_error_text() -> None:
     assert out["Workflow"] == "StepSales – Zahlung"
     assert out["Ausführungs-ID"] == "231"
     assert "Invoice: create" in out["Meldung"]
-    assert "https://n8n.example/execution/231" in out["Meldung"]
+    assert "Lauf 231" in out["Meldung"]
+    assert "https://" not in str(out)
     assert "example.com" not in str(out)  # Fehlertext kann Kundendaten enthalten
 
 

@@ -188,7 +188,7 @@ In n8n seit 2026-12-30 (#895).
 | --- | --- |
 | **Zweck** | Meldet einen Abbruch von „Zahlung“ als starken Alarm, ohne das Wählen zu stoppen |
 | **Auslöser** | Error-Trigger. Für „Zahlung“ je Lauf, für „Nach Zahlung“ und „Angaben-Formular“ je Workflow und Berliner Kalendertag. Die beiden neuen Zuordnungen sind in n8n offen (#1073) |
-| **Eingaben** | Name des Workflows, letzter Node, Ausführungs-ID und Link |
+| **Eingaben** | Name des Workflows, letzter Node und numerische Ausführungs-ID |
 | **Ausgaben** | Ein Eintrag im `Fehler-Log`, Stufe `critical`, ohne Fehlertext (er kann Kundendaten enthalten). Mail und Telegram schickt „Alert“ |
 | **Fehlerfall** | Drei Schreibversuche, danach endet der Lauf rot; der Wächter in Voice Control meldet abgestürzte Workflows unabhängig davon |
 | **Config** | keine |
