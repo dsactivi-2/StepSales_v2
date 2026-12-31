@@ -17,6 +17,14 @@ Der Planer meldet fehlende Lead-Verknüpfungen und wiederholt neun Lese-, Update
 
 Die lokale Prüfung nutzt synthetische Ereignisse und den Workflow-Graphen aus dem Quelltext. Die Einstellungen, der Alarmversand und das Absenden nach mehr als fünf Minuten auf der installierten n8n-Version bleiben offen. Für den Rückweg nach einer späteren Übernahme die vorigen Workflow-Versionen veröffentlichen und die vorherigen Error-Workflow-Zuordnungen wiederherstellen.
 
+**Lokaler Teststand auf `10aae96484fd`.** Alle sechs pytest-Module aus #1073 bestanden (448/448, keine Fehler oder Skips). Der Node-Testlauf bestand ebenfalls (21/21, davon elf Workflow-Regressionstests und zehn Website-Formulartests). Die Workflow-Regressionstests werden auch aus pytest aufgerufen.
+
+**Offene Abnahme:**
+
+- Zwei parallele Stripe-Ablehnungen können beide den Upsert mit demselben UTC-Stundenschlüssel erreichen. Ob Airtable dabei genau eine Zeile schreibt, ist offen. Das gilt auch bei einem bereits ausgeführten Upsert mit verlorener Bestätigung.
+- In n8n stehen die Zuordnung und das Rücklesen von „Fehler-Meldung“ für beide Workflows sowie die erneute Prüfung von Fehler-Log, Mail, Telegram und unverändertem Wählschalter aus.
+- Für die installierte n8n-Version fehlt ein erfolgreicher Test mit 300 Sekunden Timeout, über fünf Minuten offenem Formular und anschließend nachweislich gespeicherten Testangaben. Der Timeout bleibt unverändert.
+
 ## Stand in n8n: „Alert“ mit vollständigem Link (2026-12-30, #895)
 
 Freigabe Adel im Chat, 2026-12-30 („bestätige“). Quelle: `main` `81d7ca28` (#1051).
