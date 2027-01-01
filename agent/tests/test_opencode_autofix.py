@@ -667,6 +667,9 @@ def test_conflict_path_has_history_and_reuses_the_output_folder() -> None:
         ("binaer", True),
         ("gross", True),
         ("kopie", True),
+        ("id_rsa", True),
+        ("credentials.json", True),
+        (".npmrc", True),
         ("beispiel_umbenannt", True),
         ("beispiel", False),
         ("harmlos", False),
@@ -718,6 +721,9 @@ def test_patch_with_protected_path_is_reported_and_never_pushed(
         (repo / "server.PEM").write_text("SYNTHETISCH\n", encoding="utf-8")
     elif fall == "kopie":
         (repo / "server.key.bak").write_text("SYNTHETISCH\n", encoding="utf-8")
+    elif fall in ("id_rsa", "credentials.json", ".npmrc"):
+        (repo / "ordner").mkdir()
+        (repo / "ordner" / fall).write_text("SYNTHETISCH\n", encoding="utf-8")
     elif fall == "beispiel_umbenannt":
         (repo / ".env.example").rename(repo / "prod.env")
     elif fall == "beispiel":
