@@ -33,6 +33,14 @@ jobs:
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      - name: n8n-Testabhängigkeit (luxon) installieren
+        working-directory: n8n/workflows
+        run: npm ci --ignore-scripts
+
       - name: Abhängigkeiten installieren
         working-directory: agent
         run: uv sync
@@ -60,10 +68,14 @@ jobs:
             echo "## Test-Coverage"
             echo ""
 
-            if [ "$TEST_EXIT" = "0" ]; then
-              echo "✅ **Alle Tests bestanden.**"
-            else
+            uebersprungen=$(tail -1 "$RUNNER_TEMP/test-output.txt" | grep -oE '[0-9]+ skipped' | cut -d' ' -f1 || true)
+            if [ "$TEST_EXIT" != "0" ]; then
               echo "❌ **Tests fehlgeschlagen** (Exit-Code: $TEST_EXIT)."
+            elif [ -z "$uebersprungen" ]; then
+              echo "✅ **Alle Tests bestanden.**"
+            fi
+            if [ -n "$uebersprungen" ]; then
+              echo "⚠️ **$uebersprungen Tests übersprungen**, also nicht geprüft."
             fi
             echo ""
 
