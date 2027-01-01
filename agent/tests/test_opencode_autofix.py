@@ -666,6 +666,7 @@ def test_conflict_path_has_history_and_reuses_the_output_folder() -> None:
         ("sonderzeichen", True),
         ("binaer", True),
         ("gross", True),
+        ("kopie", True),
         ("beispiel_umbenannt", True),
         ("beispiel", False),
         ("harmlos", False),
@@ -715,6 +716,8 @@ def test_patch_with_protected_path_is_reported_and_never_pushed(
         (repo / "zertifikat.p12").write_bytes(bytes(range(256)))
     elif fall == "gross":
         (repo / "server.PEM").write_text("SYNTHETISCH\n", encoding="utf-8")
+    elif fall == "kopie":
+        (repo / "server.key.bak").write_text("SYNTHETISCH\n", encoding="utf-8")
     elif fall == "beispiel_umbenannt":
         (repo / ".env.example").rename(repo / "prod.env")
     elif fall == "beispiel":

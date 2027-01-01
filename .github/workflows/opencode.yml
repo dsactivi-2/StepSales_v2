@@ -356,7 +356,7 @@ jobs:
           Arbeite in dieser Reihenfolge:
           1. Die Graphify-Review-Kommentare lesen und die gemeldeten Probleme verstehen.
           2. Für jedes Problem den betroffenen Code lesen und die Ursache nachvollziehen.
-          3. Die Behebung umsetzen und die Doku nach AGENTS.md §6 im selben Lauf aktualisieren.
+          3. Die Behebung umsetzen und die Doku nach AGENTS.md §6 im selben Lauf aktualisieren. Stehen Konfliktmarker (<<<<<<<, =======, >>>>>>>) in Dateien, löse sie auf, entferne die Marker und behalte die beabsichtigten Änderungen beider Seiten.
           4. Mit den erlaubten Befehlen prüfen: erst pytest -m 'not live', dann ruff check und bei Bedarf ruff format; Fehler im eigenen Änderungsbereich beheben. Nicht ausführbare oder übersprungene Prüfungen im Ergebnis nennen.
           5. Auf Deutsch berichten: welche Punkte behoben, Testausgabe, Restrisiken, nächster Schritt für den Owner.
           Wenn ein Punkt nicht eindeutig lösbar ist oder eine Produkt-/Geschäftsentscheidung braucht, ändere dafür nichts und nenne es im Bericht.
@@ -612,7 +612,7 @@ jobs:
             # „diff --git“ nennt immer alten und neuen Namen, auch beim Löschen, Umbenennen und bei Binärdateien.
             # .env.example enthält nur Namen und ist erlaubt (AGENTS.md §7).
             gefaehrlich=$(grep '^diff --git ' "$aus/aenderung.patch" | sed -E 's/\.env\.example("| |$)/\1/g' |
-              grep -Ei '(\.\./|\.env|\.pem|\.(key|p12|pfx)("| |$)|node_modules/)' || true)
+              grep -Ei '(\.\./|\.env|\.pem|\.(key|p12|pfx)([^[:alnum:]_]|$)|node_modules/)' || true)
             if [ -n "$gefaehrlich" ]; then
               echo "::error::Der Patch enthält Änderungen an gefährlichen Pfaden (.env, .pem, .key, .p12, .pfx, ../ oder node_modules)."
               {
