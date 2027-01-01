@@ -75,14 +75,22 @@ jobs:
           - **prio:** Priorität (p0 = brennt, p1 = wichtig, p2 = normal, p3 = irgendwann)
           - **owner:** Wer umsetzt (denis, opencode, adel, haris)
           - **stage:** Stufe (0-setup, 1-airtable, 2-agent, 3-n8n, 4-deploy, 5-test, 6-pilot)
-          - **Backlog N:** Reihenfolge im Backlog (höchste belegte Stufe aktuell: $MAX_BACKLOG)
-          - **blocked:** Wenn eine Abhängigkeit besteht (dann auch „Wartet auf: #N" vorschlagen)
+          REGELN
+            if [ "${MODE:-}" = live ]; then
+              echo '- **Backlog N:** Backlog-Stufen sind keine Startschranke. Auch ohne Stufe ist kein Sofortstart garantiert.'
+              echo '- **blocked:** Manuelle Sperre, auch bei hoher Priorität beibehalten. Für Abhängigkeiten „Wartet auf: #N“ verwenden.'
+              echo 'Nenne den Rang laut Runbook (unbekannt 4), echte Blocker und die betroffenen Dateien. Schlage getrennte Zeilen „Wartet auf: #N“ und „Dateien: pfad/a, pfad/b“ vor. Kennzeichne offene Entscheidungen und Freigaben. Du gibst selbst nichts frei.'
+            else
+              echo "- **Backlog N:** Reihenfolge im Backlog (höchste belegte Stufe aktuell: $MAX_BACKLOG)"
+              echo '- **blocked:** Wenn eine Abhängigkeit besteht (dann auch „Wartet auf: #N“ vorschlagen)'
+              echo '- Wenn das Issue sofort starten soll (kein Backlog-Label), startet OpenCode automatisch.'
+              echo '- Wenn es warten soll: Backlog-Stufe vorschlagen (N+1 der höchsten oder passend einsortieren).'
+            fi
+            cat <<'REGELN'
           - **security:** Bei Sicherheitsrelevanz
 
           Regeln:
           - Genau ein owner, genau ein type, genau ein prio, mindestens ein area.
-          - Wenn das Issue sofort starten soll (kein Backlog-Label), startet OpenCode automatisch.
-          - Wenn es warten soll: Backlog-Stufe vorschlagen (N+1 der höchsten oder passend einsortieren).
           - owner:opencode für technische Aufgaben, owner:denis für Entscheidungen/Geschäftsregeln.
           - Prompt-Wortlaut, Preise, Geschäftsregeln → owner:denis.
 
@@ -99,9 +107,6 @@ jobs:
           REGELN
 
             echo ""
-            if [ "${MODE:-}" = live ]; then
-              echo 'Gemeinsame Planung aktiv. Backlog-Stufen sind keine Startschranke. Nenne zusätzlich den Rang laut Runbook (unbekannt 4), echte Blocker und die betroffenen Dateien. Schlage dem Owner dafür getrennte Zeilen „Wartet auf: #N“ und „Dateien: pfad/a, pfad/b“ vor. Kennzeichne offene Entscheidungen und Freigaben. Du gibst selbst nichts frei.'
-            fi
             echo "# Issue #$ISSUE_NR"
             gh api "repos/$GH_REPO/issues/$ISSUE_NR" --jq '"\(.title)\n\n\(.body // "")"'
             echo ""

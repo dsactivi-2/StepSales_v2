@@ -712,3 +712,185 @@ def test_default_mode_keeps_legacy_triggers_and_manual_commands():
     text = (root / "opencode.yml").read_text()
     assert '[ "$EREIGNIS" != issue_comment ]' in text
     assert text.count('python3 -I "$RUNNER_TEMP/automation.py" guard') == 2
+
+
+def workflow_job(name, job):
+    import yaml
+
+    path = ROOT / f".github/workflows/{name}.yml"
+    return yaml.safe_load(path.read_text())["jobs"][job]
+
+
+def run_script(tmp_path, script, **env):
+    import os
+    import subprocess
+
+    return subprocess.run(  # noqa: S603
+        ["bash", "-e", "-c", script],  # noqa: S607
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=5,
+        env={
+            "PATH": os.environ["PATH"],
+            "GH_REPO": a.REPO,
+            "RUNNER_TEMP": str(tmp_path),
+            "GITHUB_OUTPUT": str(tmp_path / "result"),
+            **env,
+        },
+    )
+
+
+def test_autofix_always_requires_own_run_even_without_dag():
+    job = workflow_job("opencode-autofix", "scannen")
+    # An independent AND clause must apply to every mode, including the default.
+    clauses = [part.strip() for part in job["if"].split("&&")]
+    assert f"github.repository == '{a.REPO}'" in clauses
+    assert (
+        "(github.event_name != 'workflow_run' || "
+        "github.event.workflow_run.head_repository.full_name == github.repository)"
+    ) in clauses
+
+
+def test_live_dispatch_rechecks_pr_without_bypassing_cooldown(tmp_path):
+    script = workflow_job("opencode-autofix", "scannen")["steps"][0]["run"]
+    result = run_script(tmp_path, 'gh() { echo "$*"; }\n' + script, MODE="live")
+    assert result.returncode == 0
+    assert result.stdout.splitlines() == [
+        f"workflow run opencode-auto-issues.yml --repo {a.REPO} --ref main"
+    ]
+    api = Fake()
+    api.prs = [api.s[0]]
+    api.s[2][-1]["output"]["summary"] = "1 P2 bug checked against the code"
+    for run in ("101", "102", "103"):
+        a.run_scan(api, True, run)
+    assert api.sent == [{"lease": "101", "pr": "7", "sha": HEAD, "autofix": "feedback"}]
+    assert a.validate(api, 7, "feedback", "101", HEAD, "1")
+    api.s[0]["user"]["login"] = "happy-cloud-plugin[bot]"
+    api.s[6].clear()
+    a.run_scan(api, True, "104")
+    assert len(api.sent) == 1 and not api.s[6]
+
+
+@pytest.mark.parametrize("fail", ["verify.yml", "website.yml", "opencode-auto-issues.yml"])
+def test_failed_dispatch_still_requests_review_and_watcher(tmp_path, fail):
+    publish = workflow_job("opencode", "veroeffentlichen")["steps"][-1]["run"]
+    start = publish.index("checks_neu_starten() {")
+    end = publish.index("\n}", start) + 2
+    result = run_script(
+        tmp_path,
+        """set -euo pipefail
+pr_fehler=0
+gh() { echo "$*" >> calls; [[ $* != *"$FAIL"* ]]; }
+git() { echo "$SHA"; }
+"""
+        + publish[start:end]
+        + '\nchecks_neu_starten feat/test\necho "finished $pr_fehler"',
+        LEASE="101",
+        SCAN_TOKEN="",
+        FAIL=fail,
+        SHA=HEAD,
+    )
+    assert result.returncode == 0 and "finished 1" in result.stdout
+    calls = (tmp_path / "calls").read_text().splitlines()
+    assert [c.split()[2] for c in calls[:5]] == [
+        "ci.yml",
+        "security.yml",
+        "dashboard.yml",
+        "verify.yml",
+        "website.yml",
+    ]
+    assert "@graphify review" in calls[5]
+    assert calls[6].endswith(f"--ref main -f watch={HEAD}")
+
+
+@pytest.mark.parametrize(
+    ("mode", "lease", "pr", "sha"),
+    [
+        ("", "", "7", HEAD),
+        ("live", "", "7", HEAD),
+        ("live", "101", "", HEAD),
+        ("live", "101", "7", ""),
+    ],
+)
+def test_feedback_requires_live_lease_and_pr_head_before_api(tmp_path, mode, lease, pr, sha):
+    start = workflow_job("opencode", "pruefen")["steps"][0]["run"]
+    result = run_script(
+        tmp_path,
+        "gh() { touch called; return 1; }\n" + start,
+        MODE=mode,
+        LEASE=lease,
+        KIND="feedback",
+        EXPECTED=sha,
+        PR_INPUT=pr,
+        NR="7",
+        EREIGNIS="workflow_dispatch",
+        GITHUB_REF="refs/heads/main",
+        GITHUB_ACTOR=a.BOT,
+    )
+    assert result.returncode == 0 and not (tmp_path / "called").exists()
+    assert not (tmp_path / "result").exists()
+
+
+@pytest.mark.parametrize("mode", ["live", ""])
+def test_triage_gives_one_backlog_rule(tmp_path, mode):
+    steps = workflow_job("opencode-issue-triage", "triage")["steps"]
+    script = next(s["run"] for s in steps if "auftrag.md" in s.get("run", ""))
+    (tmp_path / "labels.txt").write_text("blocked\n")
+    result = run_script(
+        tmp_path, "gh() { echo Beispiel; }\n" + script, MODE=mode, MAX_BACKLOG="2", ISSUE_NR="7"
+    )
+    assert result.returncode == 0
+    text = (tmp_path / "auftrag.md").read_text()
+    assert ("keine Startschranke" in text) == (mode == "live")
+    assert ("startet OpenCode automatisch" in text) == (mode == "")
+    assert ("Backlog-Stufe vorschlagen" in text) == (mode == "")
+    assert ("Sperre" in text) == (mode == "live")
+
+
+@pytest.mark.parametrize("size", [110000, 260000])
+def test_review_includes_diff_tail_or_fails_before_model(tmp_path, size):
+    steps = workflow_job("opencode-review", "pruefen")["steps"]
+    script = next(s["run"] for s in steps if "review-auftrag.md" in s.get("run", ""))
+    patch = "+``````\n" + "+change\n" * (size // 8) + "+last line ä\n"
+    (tmp_path / "diff.patch").write_text(patch)
+    result = run_script(tmp_path, "gh() { echo Beispiel; }\n" + script, PR_NR="7")
+    if size > 256000:
+        assert result.returncode != 0 and "::error::" in result.stdout + result.stderr
+    else:
+        assert result.returncode == 0
+        text = (tmp_path / "review-auftrag.md").read_text()
+        assert patch in text and "Diff gekuerzt" not in text
+        assert "```````diff\n" in text
+
+
+def test_reserved_feedback_loads_guard_only_from_main(tmp_path):
+    import base64
+
+    start = workflow_job("opencode", "pruefen")["steps"][0]["run"]
+    payload = base64.b64encode(b'import sys\nassert sys.argv[1:] == ["guard"]\n').decode()
+    result = run_script(
+        tmp_path,
+        'gh() { echo "$*" >> calls; echo "$PAYLOAD"; }\n' + start,
+        MODE="live",
+        LEASE="101",
+        KIND="feedback",
+        EXPECTED=HEAD,
+        PR_INPUT="7",
+        NR="7",
+        EREIGNIS="workflow_dispatch",
+        GITHUB_REF="refs/heads/main",
+        GITHUB_ACTOR=a.BOT,
+        PAYLOAD=payload,
+    )
+    assert result.returncode == 0 and (tmp_path / "result").read_text().strip() == "start=true"
+    assert (tmp_path / "calls").read_text().splitlines() == [
+        f"api repos/{a.REPO}/contents/.github/scripts/automation.py?ref=main --jq .content"
+    ]
+    steps = workflow_job("opencode", "arbeiten")["steps"]
+    setup = next(
+        s["run"] for s in steps if "git show origin/main:.github/scripts/" in s.get("run", "")
+    )
+    assert (
+        'git show origin/main:.github/scripts/automation.py > "$RUNNER_TEMP/automation.py"' in setup
+    )

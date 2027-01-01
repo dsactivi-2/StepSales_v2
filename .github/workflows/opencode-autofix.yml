@@ -1,6 +1,8 @@
 name: OpenCode – Autofix bei Konflikt oder CI-Fehler
 
-# Prüft nach jedem roten Lauf von CI, Dashboard oder Security und nach jedem Push auf main (neue Konflikte) offene PRs von dsactivi-2 und von OpenCode selbst (github-actions, Branch opencode/…) und startet opencode.yml für:
+# Im Live-Modus weckt auch ein erfolgreicher eigener Lauf den gemeinsamen Planer.
+# Dort begrenzt available() die PR-Korrekturen, der Scan selbst ruft kein Modell auf.
+# Ohne OPENCODE_DAG prüft der Scanner nach jedem roten Lauf von CI, Dashboard oder Security und nach jedem Push auf main (neue Konflikte) offene PRs von dsactivi-2 und von OpenCode selbst (github-actions, Branch opencode/…) und startet opencode.yml für:
 # - einen Merge-Konflikt mit main (mergeable CONFLICTING / mergeStateStatus DIRTY),
 # - einen fehlgeschlagenen relevanten CI-Check (Tests und ruff, Dashboard, Code-Prüfung).
 # Der Scanner selbst ruft kein Modell auf. Maximal 2 Autofix-Versuche je PR-Commit, insgesamt höchstens
@@ -28,7 +30,7 @@ jobs:
     if: >-
       github.repository == 'dsactivi-2/StepSales_v2' &&
       (vars.OPENCODE_DAG == '' || vars.OPENCODE_DAG == 'live') &&
-      (vars.OPENCODE_DAG == '' || github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository) &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository) &&
       (vars.OPENCODE_DAG == 'live' || github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 5
