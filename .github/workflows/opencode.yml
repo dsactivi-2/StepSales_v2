@@ -30,7 +30,7 @@ run-name: "OpenCode #${{ github.event.issue.number || inputs.pr || inputs.issue 
         description: Nummer des Pull Requests (nur Autofix)
         required: false
       autofix:
-        description: "Autofix-Grund: conflict oder checks"
+        description: "Autofix-Grund: conflict, checks oder graphify"
         required: false
       sha:
         description: Erwarteter PR-Kopf-Commit für Autofix
@@ -367,7 +367,7 @@ jobs:
             elif [ "$MODUS" = "fix" ]; then
               cat <<'REGELN_FIX'
           Du bist im Modus /oc fix: Analysiere selbst, was an diesem Issue oder Pull Request kaputt ist, und repariere es. Niemand muss dir den Fehler beschreiben. Halte dich an AGENTS.md.
-          Unter einem PR: Prüfe die CI-Logs, fehlgeschlagene Checks und Merge-Konflikte. Unter einem Issue: Analysiere Code, Tests und Doku auf Fehler und Inkonsistenzen.
+          Unter einem PR: Prüfe die CI-Logs, fehlgeschlagene Checks und Merge-Konflikte. Stehen Konfliktmarker (<<<<<<<, =======, >>>>>>>) in Dateien, löse sie auf, entferne die Marker und behalte die beabsichtigten Änderungen beider Seiten. Unter einem Issue: Analysiere Code, Tests und Doku auf Fehler und Inkonsistenzen.
           Arbeite in dieser Reihenfolge:
           1. Den aktuellen Zustand erfassen: CI-Status, Fehlermeldungen, Konflikte, offene Punkte.
           2. Die Ursache identifizieren und den betroffenen Code lesen.
@@ -451,11 +451,11 @@ jobs:
               # Erst alle Seiten zusammenführen: --jq liefe je Seite und behielte von jeder die letzten drei.
               gh api --paginate --slurp "repos/$GH_REPO/issues/$NR/comments" |
                 jq -r '[.[][] | select(.user.login == "graphify-labs[bot]")] | .[-3:][] | "\n## Graphify-Review \(.created_at)\n\n\(.body)"'
-              # Auch Review-Kommentare an einzelnen Dateien
+              # Auch Review-Kommentare an einzelnen Dateien; scheitert der Abruf, endet der Lauf vor dem Modell
               gh api --paginate "repos/$GH_REPO/pulls/$NR/reviews" \
-                --jq '.[] | select(.user.login == "graphify-labs[bot]") | "\n## Graphify-Review (Review) \(.submitted_at)\n\n\(.body)"' 2>/dev/null || true
+                --jq '.[] | select(.user.login == "graphify-labs[bot]") | "\n## Graphify-Review (Review) \(.submitted_at)\n\n\(.body)"'
               gh api --paginate "repos/$GH_REPO/pulls/$NR/comments" \
-                --jq '.[] | select(.user.login == "graphify-labs[bot]") | "\n## Graphify-Kommentar \(.created_at) an \(.path):\(.line // .original_line // "?")\n\n\(.body)"' 2>/dev/null || true
+                --jq '.[] | select(.user.login == "graphify-labs[bot]") | "\n## Graphify-Kommentar \(.created_at) an \(.path):\(.line // .original_line // "?")\n\n\(.body)"'
             fi
             if [ "$EREIGNIS" = "issue_comment" ]; then
               printf '\n# Dieser Aufruf\n\n%s\n' "$KOMMENTAR"
@@ -610,7 +610,9 @@ jobs:
           if [ -s "$aus/aenderung.patch" ]; then
             # Path-Sanitizing: gefährliche Pfade im Patch erkennen, bevor etwas gepusht wird.
             # „diff --git“ nennt immer alten und neuen Namen, auch beim Löschen, Umbenennen und bei Binärdateien.
-            gefaehrlich=$(grep -E '^diff --git .*(\.\./|\.env|\.pem|\.(key|p12|pfx)("| |$)|node_modules/)' "$aus/aenderung.patch" || true)
+            # .env.example enthält nur Namen und ist erlaubt (AGENTS.md §7).
+            gefaehrlich=$(grep '^diff --git ' "$aus/aenderung.patch" | sed -E 's/\.env\.example("| |$)/\1/g' |
+              grep -Ei '(\.\./|\.env|\.pem|\.(key|p12|pfx)("| |$)|node_modules/)' || true)
             if [ -n "$gefaehrlich" ]; then
               echo "::error::Der Patch enthält Änderungen an gefährlichen Pfaden (.env, .pem, .key, .p12, .pfx, ../ oder node_modules)."
               {
@@ -619,6 +621,8 @@ jobs:
                 sed 's/^diff --git /- /' <<< "$gefaehrlich"
               } >> "$aus/antwort.md"
               rm -f "$aus/aenderung.patch"
+              fuss="Nicht gepusht: gesperrter Pfad · $fuss"
+              pr_fehler=1
             fi
           fi
           if [ -s "$aus/aenderung.patch" ]; then

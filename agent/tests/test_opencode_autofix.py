@@ -351,7 +351,7 @@ def test_opencode_accepts_dispatch_for_pr_autofix_and_keeps_guard() -> None:
     text = OPENCODE.read_text(encoding="utf-8")
     for part in (
         "pr:\n        description: Nummer des Pull Requests (nur Autofix)",
-        'autofix:\n        description: "Autofix-Grund: conflict oder checks"',
+        'autofix:\n        description: "Autofix-Grund: conflict, checks oder graphify"',
         "sha:\n        description: Erwarteter PR-Kopf-Commit für Autofix",
         "format('Autofix {0} {1}', inputs.autofix, inputs.sha)",
         "github.event_name == 'workflow_dispatch' && inputs.pr != ''",
@@ -665,6 +665,9 @@ def test_conflict_path_has_history_and_reuses_the_output_folder() -> None:
         ("umbenannt", True),
         ("sonderzeichen", True),
         ("binaer", True),
+        ("gross", True),
+        ("beispiel_umbenannt", True),
+        ("beispiel", False),
         ("harmlos", False),
     ],
 )
@@ -695,6 +698,7 @@ def test_patch_with_protected_path_is_reported_and_never_pushed(
     git("init", "--quiet", "--bare", "../origin.git")
     git("remote", "add", "origin", "../origin.git")
     (repo / ".env").write_text("SYNTHETISCH=1\n" * 5, encoding="utf-8")
+    (repo / ".env.example").write_text("NAME=\n" * 5, encoding="utf-8")
     (repo / "a.txt").write_text("alt\n", encoding="utf-8")
     git("add", "--all", "--force")
     git("commit", "--quiet", "--message", "basis")
@@ -709,6 +713,12 @@ def test_patch_with_protected_path_is_reported_and_never_pushed(
         (repo / ".env für später").write_text("SYNTHETISCH=1\n", encoding="utf-8")
     elif fall == "binaer":
         (repo / "zertifikat.p12").write_bytes(bytes(range(256)))
+    elif fall == "gross":
+        (repo / "server.PEM").write_text("SYNTHETISCH\n", encoding="utf-8")
+    elif fall == "beispiel_umbenannt":
+        (repo / ".env.example").rename(repo / "prod.env")
+    elif fall == "beispiel":
+        (repo / ".env.example").write_text("NAME=\nNEU=\n", encoding="utf-8")
     else:
         # Der Inhalt darf gesperrte Namen nennen, nur Pfade zählen.
         (repo / "a.txt").write_text("++ b/.env\n.env und node_modules/\n", encoding="utf-8")
@@ -717,7 +727,7 @@ def test_patch_with_protected_path_is_reported_and_never_pushed(
     (temp / "aus" / "antwort.md").write_text("fertig\n", encoding="utf-8")
     git("reset", "--quiet", "--hard", head)
 
-    subprocess.run(  # noqa: S603
+    result = subprocess.run(  # noqa: S603
         ["bash", "-c", _step("veroeffentlichen", "Branch, PR und Kommentar")],
         cwd=repo,
         env={
@@ -737,4 +747,36 @@ def test_patch_with_protected_path_is_reported_and_never_pushed(
     gepusht = git("rev-parse", "origin/feat/x").decode().strip() != head
     kommentar = (temp / "kommentar.md").read_text(encoding="utf-8")
     assert gepusht is not gesperrt
+    assert (result.returncode == 1) is gesperrt
     assert ("gefährlichen Pfaden" in kommentar) is gesperrt
+
+
+@pytest.mark.parametrize("ausfall", ["reviews", "comments"])
+def test_graphify_order_fails_without_the_review_comments(tmp_path: Path, ausfall: str) -> None:
+    """Ohne die Befunde darf das Modell nicht starten."""
+    fake = tmp_path / "gh"
+    fake.write_text(
+        "#!/usr/bin/env bash\n"
+        'case "$*" in\n'
+        f'  *"/pulls/730/{ausfall}"*) exit 1 ;;\n'
+        "  *--slurp*) echo '[[]]' ;;\n"
+        "esac\n",
+        encoding="utf-8",
+    )
+    fake.chmod(0o755)
+    result = subprocess.run(  # noqa: S603
+        ["bash", "-c", _step("arbeiten", "Auftrag zusammenstellen")],
+        env={
+            "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+            "RUNNER_TEMP": str(tmp_path),
+            "GH_REPO": "x/y",
+            "NR": "730",
+            "IST_PR": "true",
+            "MODUS": "graphify",
+            "SPRACHE": "de",
+            "EREIGNIS": "issue_comment",
+            "KOMMENTAR": "/oc graphify",
+        },
+        check=False,
+    )
+    assert result.returncode != 0
