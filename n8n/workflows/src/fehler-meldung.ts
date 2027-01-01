@@ -27,7 +27,7 @@ const run = ev.execution || {};
 const wf = (ev.workflow && ev.workflow.name) || 'unbekannt';
 const rawId = run.id === undefined || run.id === null ? '' : String(run.id).trim();
 // Nur eine brauchbare Lauf-ID identifiziert eine Ausführung; sonst gilt der Zeitpunkt.
-const id = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,100}$/.test(rawId) ? rawId : '';
+const id = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/.test(rawId) ? rawId : '';
 const short = wf.replace(/^StepSales – /, '');
 // „Zahlung“ bleibt je Lauf. „Nach Zahlung“ und „Angaben-Formular“ bilden je Workflow und
 // Berliner Kalendertag einen Tagesvorfall; jede Ausführung bekommt eine eigene Zeile, damit
