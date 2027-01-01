@@ -21,19 +21,34 @@ const buildEntry = node({
       mode: 'runOnceForAllItems',
       jsCode: `const ev = $('On workflow error').first().json;
 const now = DateTime.now();
+const local = now.setZone('Europe/Berlin');
 // Scheitert schon der Trigger, fehlen execution.id und execution.url (n8n-Doku „Error Trigger“).
 const run = ev.execution || {};
 const wf = (ev.workflow && ev.workflow.name) || 'unbekannt';
-const id = run.id ? String(run.id) : '';
+const rawId = run.id === undefined || run.id === null ? '' : String(run.id).trim();
+// Nur eine brauchbare Lauf-ID identifiziert eine Ausführung; sonst gilt der Zeitpunkt.
+const id = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,100}$/.test(rawId) ? rawId : '';
+const short = wf.replace(/^StepSales – /, '');
+// „Zahlung“ bleibt je Lauf. „Nach Zahlung“ und „Angaben-Formular“ bilden je Workflow und
+// Berliner Kalendertag einen Tagesvorfall; jede Ausführung bekommt eine eigene Zeile, damit
+// zwei gleichzeitige Fehlerläufe einander nicht überschreiben. „Alert“ bündelt sie.
+const daily = ['StepSales – Nach Zahlung', 'StepSales – Angaben-Formular'].includes(wf);
+const day = local.toFormat('dd.MM.yyyy');
+const kurz = daily
+  ? short + ' abgebrochen · ' + day + ' · ' + (id ? 'Lauf ' + id : local.toFormat('HH:mm:ss'))
+  : short + ' abgebrochen · ' + (id ? 'Lauf ' + id : local.toFormat('dd.MM.yyyy HH:mm:ss'));
+const meldung = daily
+  ? 'Abgebrochen bei „' + (run.lastNodeExecuted || 'Start') + '“. Das Wählen läuft weiter. Bitte den Vorgang prüfen und nachholen, dann hier auf erledigt setzen. Ursache in n8n: ' + (run.url || 'Ausführungen des Workflows ansehen')
+  : 'Abgebrochen bei „' + (run.lastNodeExecuted || 'Start') + '“. Das Wählen läuft weiter. Bitte prüfen, ob eine Rechnung oder ein Zahlungseingang betroffen ist, nachholen und hier auf erledigt setzen. Ursache in n8n: ' + (run.url || 'Ausführungen des Workflows ansehen');
 // Der Fehlertext bleibt draußen: Er kann Kundendaten aus dem Lauf enthalten.
 return [{ json: {
-  'Kurztext': wf.replace(/^StepSales – /, '') + ' abgebrochen · ' + (id ? 'Lauf ' + id : now.setZone('Europe/Berlin').toFormat('dd.MM.yyyy HH:mm:ss')),
+  'Kurztext': kurz,
   'Zeit': now.toISO(),
   'Stufe': 'critical',
   'Quelle': 'n8n',
   'Workflow': wf,
   'Ausführungs-ID': id,
-  'Meldung': 'Abgebrochen bei „' + (run.lastNodeExecuted || 'Start') + '“. Das Wählen läuft weiter. Bitte prüfen, ob eine Rechnung oder ein Zahlungseingang betroffen ist, nachholen und hier auf erledigt setzen. Ursache in n8n: ' + (run.url || 'Ausführungen des Workflows ansehen'),
+  'Meldung': meldung,
 } }];`
     }
   },
@@ -55,7 +70,7 @@ const writeLog = node({
   output: [{ json: { id: 'recLOG0000000001' } }]
 });
 
-const note = sticky('## Fehler-Meldung (#895)\nError-Workflow nur für „StepSales – Zahlung“: meldet, stoppt nichts. Eine fehlgeschlagene Rechnung hält die Anrufe nicht an (Entscheidung Denis, 2026-12-29).\nSchreibt einen Eintrag der Stufe critical ins Fehler-Log; „Alert“ schickt ihn innerhalb von 10 Minuten per Mail und Telegram, Voice Control erinnert, bis er erledigt ist.\nHat keinen Zugriff auf Config und kann dial_enabled deshalb nicht ändern. Alle anderen Workflows behalten „Fehler-Stopp“.', [onError, buildEntry, writeLog], { color: 4 });
+const note = sticky('## Fehler-Meldung (#895, #1090)\nError-Workflow für „Zahlung“ (je Lauf) sowie „Nach Zahlung“ und „Angaben-Formular“ (je Workflow und Berliner Kalendertag): meldet, stoppt nichts. Eine fehlgeschlagene Rechnung hält die Anrufe nicht an (Entscheidung Denis, 2026-12-29).\nSchreibt einen Eintrag der Stufe critical ins Fehler-Log; „Alert“ schickt ihn innerhalb von 10 Minuten per Mail und Telegram, Voice Control erinnert, bis er erledigt ist. Bei den Tagesvorfällen bekommt jede Ausführung eine eigene Zeile (kein gemeinsamer Tagesstand, kein Überschreiben); „Alert“ bündelt sie je Workflow und Tag und merkt sich den Versand an der Datensatz-ID. Ein neuer Abbruch nach „Erledigt“ löst wieder aus.\nHat keinen Zugriff auf Config und kann dial_enabled deshalb nicht ändern. Alle anderen Workflows behalten „Fehler-Stopp“.', [onError, buildEntry, writeLog], { color: 4 });
 
 export default workflow('stepsales-fehler-meldung', 'StepSales – Fehler-Meldung')
   .add(onError)

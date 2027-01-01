@@ -7,6 +7,9 @@ import { workflow, node, trigger, ifElse, newCredential, expr, sticky } from '@n
 // #223: macht aus einem erreichten Kostendeckel des Lead-Abrufs eine eigene Meldung je Lead-Regel und Monat.
 // „Alert gesendet“ wird über die Datensatz-ID gesetzt, nicht über Kurztext: „Planung melden“ legt je Lauf eine neue Zeile mit
 // gleichem Kurztext an. Über Kurztext träfe n8n nur die erste (die neue käme alle 10 Min.) oder auch nie gemeldete Zeilen.
+// #1090: „Nach Zahlung“ und „Angaben-Formular“ schreiben je Ausführung eine Zeile; hier wird je Workflow und
+// Berliner Kalendertag ein Tagesvorfall daraus. Ein offener, schon gemeldeter Vorfall bündelt weitere Abbrüche;
+// nach „Erledigt“ löst ein neuer Abbruch wieder aus. Dieselbe Ausführungs-ID wird nur einmal gemeldet.
 
 const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
 const T_CONFIG = { __rl: true, mode: 'id', value: 'tblF7wK3OESuyDoFJ', cachedResultName: 'Config' };
@@ -37,7 +40,7 @@ const findLog = node({
   version: 2.2,
   config: {
     name: 'Find recent log', retryOnFail: true, executeOnce: true, alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, returnAll: true, filterByFormula: "OR(AND(NOT({Alert gesendet}), NOT({Erledigt}), OR({Stufe}='error', {Stufe}='critical')), IS_AFTER(LAST_MODIFIED_TIME(), DATEADD(NOW(), -3, 'days')), AND(FIND('Kostendeckel ', {Kurztext}) = 1, IS_AFTER({Zeit}, DATEADD(NOW(), -32, 'days'))))", options: { fields: ['Kurztext', 'Zeit', 'Stufe', 'Quelle', 'Workflow', 'Meldung', 'Lead-ID', 'Call-ID', 'Alert gesendet', 'Erledigt', 'Testdaten'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, returnAll: true, filterByFormula: "OR(AND(NOT({Alert gesendet}), NOT({Erledigt}), OR({Stufe}='error', {Stufe}='critical')), IS_AFTER(LAST_MODIFIED_TIME(), DATEADD(NOW(), -3, 'days')), AND(FIND('Kostendeckel ', {Kurztext}) = 1, IS_AFTER({Zeit}, DATEADD(NOW(), -32, 'days'))))", options: { fields: ['Kurztext', 'Zeit', 'Stufe', 'Quelle', 'Workflow', 'Meldung', 'Lead-ID', 'Call-ID', 'Ausführungs-ID', 'Alert gesendet', 'Erledigt', 'Testdaten'] } },
     credentials: AT
   },
   output: [{ json: {} }]
@@ -153,13 +156,85 @@ log.filter((r) => r['Workflow'] === CAP_WORKFLOW && r['Erledigt'] !== true).forE
   r['Meldung'] = rest.join('\\n');
   if (!rest.some((line) => line.trim().indexOf('- ') === 0)) capOnly.add(r.id);
 });
-const open = log.filter((r) => ['error', 'critical'].includes(r['Stufe']) && r['Alert gesendet'] !== true && r['Erledigt'] !== true);
+const DAILY = new Set(['StepSales – Nach Zahlung', 'StepSales – Angaben-Formular']);
+const isDaily = (r) => DAILY.has(r['Workflow']);
+const dayOf = (r) => {
+  const z = DateTime.fromISO(String(r['Zeit'] || ''));
+  if (z.isValid) return z.setZone('Europe/Berlin').toISODate();
+  const m = /(\\d{2})\\.(\\d{2})\\.(\\d{4})/.exec(String(r['Kurztext'] || ''));
+  return m ? m[3] + '-' + m[2] + '-' + m[1] : '';
+};
+const dayLabel = (day) => {
+  const z = DateTime.fromISO(day);
+  return z.isValid ? z.toFormat('dd.MM.yyyy') : day;
+};
+const dailyRows = log.filter((r) => isDaily(r) && ['error', 'critical'].includes(r['Stufe']));
+// Dieselbe Ausführung nur einmal: Die früheste Zeile bleibt, spätere Wiederholungen werden
+// abgehakt, ohne einen Alarm auszulösen (auch nach „Erledigt“ oder nach einem späteren Lauf B).
+const firstById = new Map();
+const duplicateIds = new Set();
+dailyRows.forEach((r) => {
+  const id = String(r['Ausführungs-ID'] || '').trim();
+  if (!id) return;
+  const key = r['Workflow'] + '|' + id;
+  if (!firstById.has(key)) { firstById.set(key, r); return; }
+  const first = firstById.get(key);
+  const a = DateTime.fromISO(String(first['Zeit'] || ''));
+  const b = DateTime.fromISO(String(r['Zeit'] || ''));
+  if (b.isValid && a.isValid && b.valueOf() < a.valueOf()) {
+    duplicateIds.add(first.id);
+    firstById.set(key, r);
+  } else {
+    duplicateIds.add(r.id);
+  }
+});
+const dailyGroups = new Map();
+dailyRows.forEach((r) => {
+  const day = dayOf(r);
+  const key = r['Workflow'] + '|' + day;
+  if (!dailyGroups.has(key)) dailyGroups.set(key, { workflow: r['Workflow'], day: day, rows: [] });
+  dailyGroups.get(key).rows.push(r);
+});
+const dailyAlerts = [];
+const dailyMarkIds = [];
+const dailySeenIds = [];
+dailyGroups.forEach((g) => {
+  const rows = g.rows;
+  const openRows = rows.filter((r) => r['Erledigt'] !== true && r['Alert gesendet'] !== true);
+  openRows.filter((r) => duplicateIds.has(r.id)).forEach((r) => dailySeenIds.push(r.id));
+  const pendingRows = openRows.filter((r) => !duplicateIds.has(r.id));
+  if (!pendingRows.length) return;
+  // Ein offener, schon gemeldeter Vorfall bündelt weitere Abbrüche: kein zweiter Alarm.
+  // Die gebündelten Zeilen bleiben offen und melden sich, sobald der Vorfall erledigt ist.
+  if (rows.some((r) => r['Erledigt'] !== true && r['Alert gesendet'] === true && !duplicateIds.has(r.id))) return;
+  const sorted = pendingRows.slice().sort((x, y) => {
+    const a = DateTime.fromISO(String(x['Zeit'] || ''));
+    const b = DateTime.fromISO(String(y['Zeit'] || ''));
+    if (a.isValid && b.isValid && a.valueOf() !== b.valueOf()) return a.valueOf() - b.valueOf();
+    return String(x.id).localeCompare(String(y.id));
+  });
+  const latest = sorted[sorted.length - 1];
+  const ids = sorted.map((r) => String(r['Ausführungs-ID'] || '').trim()).filter(Boolean);
+  const label = g.workflow.replace(/^StepSales – /, '') + ' abgebrochen · ' + (g.day ? dayLabel(g.day) : 'unbekannt');
+  const prefix = sorted.length > 1
+    ? sorted.length + ' Abbrüche an diesem Tag' + (ids.length ? ' (Lauf ' + ids.join(', ') + ')' : '') + '. '
+    : (ids.length ? 'Lauf ' + ids[0] + '. ' : '');
+  dailyAlerts.push({
+    'Kurztext': label,
+    'Stufe': sorted.some((r) => r['Stufe'] === 'critical') ? 'critical' : 'error',
+    'Workflow': g.workflow,
+    'Meldung': prefix + String(latest['Meldung'] || ''),
+    'Testdaten': sorted.some((r) => r['Testdaten'] === true),
+  });
+  pendingRows.forEach((r) => dailyMarkIds.push(r.id));
+});
+const open = log.filter((r) => !isDaily(r) && ['error', 'critical'].includes(r['Stufe']) && r['Alert gesendet'] !== true && r['Erledigt'] !== true);
 const pending = open.filter((r) => !capOnly.has(r.id));
 const seen = open.filter((r) => capOnly.has(r.id)).map((r) => r.id);
 const alerts = pending.map((r) => ({ 'Kurztext': r['Kurztext'], 'Stufe': r['Stufe'], 'Workflow': r['Workflow'] || '', 'Meldung': r['Meldung'] || '', 'Testdaten': r['Testdaten'] === true }))
-  .concat(derived.filter((d) => ['error', 'critical'].includes(d['Stufe'])));
+  .concat(dailyAlerts, derived.filter((d) => ['error', 'critical'].includes(d['Stufe'])));
 const max = Math.max(1, Math.min(50, Number((cfg.alert_max_items && cfg.alert_max_items['Wert']) || 20)));
-if (!alerts.length && !derived.length && !seen.length) return [];
+if (!alerts.length && !derived.length && !seen.length && !dailySeenIds.length) return [];
 const critical = alerts.filter((a) => a['Stufe'] === 'critical').length;
 // #895: Ein Link am Ende der Meldung (mit seinem kurzen Satz davor) kommt in eine eigene Zeile über den Text, damit ihn keine Kürzung trifft.
 const brief = (m) => {
@@ -185,8 +260,8 @@ return [{ json: {
   telegram_text: esc(short),
   derived: derived,
   alerted: alerts.map((a) => a['Kurztext']),
-  mark_ids: pending.map((r) => r.id),
-  seen_ids: seen,
+  mark_ids: pending.map((r) => r.id).concat(dailyMarkIds),
+  seen_ids: seen.concat(dailySeenIds),
 } }];`
     }
   },
@@ -292,7 +367,7 @@ const markSent = node({
   output: [{ json: { id: 'recLOG00000000001' } }]
 });
 
-const note = sticky('## StepSales – Alert (#64)\nAlle 10 Min.: neue Fehler sammeln (Fehler-Log error/critical ohne „Alert gesendet“, Kill-Switch-AUTO-STOP, Lebenszeichen des Dispatchers älter als 10 Min. in der Anrufzeit bei dial_enabled = true (#536), erreichter Kostendeckel des Lead-Abrufs einmal je Lead-Regel und Monat (#223), Gmail-Fehler und unklarer Versand (#891) aus Follow-ups, Anrufe ohne Ergebnis, eingehende Anrufe mit stummer Agentin (#669)), fehlende Einträge ins Fehler-Log schreiben, eine Nachricht per E-Mail (Config.alarm_email) und Telegram (Config.telegram_chat_id, Credential „StepSales Alerts (Telegram)“).\nErst nach erfolgreichem Versand „Alert gesendet“ = an; sonst nächster Lauf erneut.', [every10min, collect], { color: 3 });
+const note = sticky('## StepSales – Alert (#64)\nAlle 10 Min.: neue Fehler sammeln (Fehler-Log error/critical ohne „Alert gesendet“, Kill-Switch-AUTO-STOP, Lebenszeichen des Dispatchers älter als 10 Min. in der Anrufzeit bei dial_enabled = true (#536), erreichter Kostendeckel des Lead-Abrufs einmal je Lead-Regel und Monat (#223), Gmail-Fehler und unklarer Versand (#891) aus Follow-ups, Anrufe ohne Ergebnis, eingehende Anrufe mit stummer Agentin (#669)), fehlende Einträge ins Fehler-Log schreiben, eine Nachricht per E-Mail (Config.alarm_email) und Telegram (Config.telegram_chat_id, Credential „StepSales Alerts (Telegram)“).\n„Nach Zahlung“ und „Angaben-Formular“ werden je Workflow und Berliner Kalendertag gebündelt; weitere Abbrüche während eines offenen Vorfalls lösen keinen zweiten Alarm aus, nach „Erledigt“ schon (#1090). Dieselbe Ausführungs-ID wird nur einmal gemeldet.\nErst nach erfolgreichem Versand „Alert gesendet“ = an; sonst nächster Lauf erneut.', [every10min, collect], { color: 3 });
 
 const sendBranch = needSend
   .onTrue(sendMail.to(hasTelegram
