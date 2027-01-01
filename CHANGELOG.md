@@ -6,6 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 
 ### Added
 - (2027-01-01, nur Quelltext/Doku): `/oc graphify` Befehl und automatischer Graphify-Autofix: Unter einem PR liest `/oc graphify` die Graphify-Review-Kommentare und behebt die gemeldeten Bugs. `opencode-autofix.yml` startet den Graphify-Autofix auch automatisch bei fehlgeschlagenem Graphify-Check (autofix=graphify). Path-Sanitizing im Publish-Job: Der Patch wird vor dem Push auf gefährliche Pfade geprüft (.env, .pem, .key, .p12, .pfx, ../, node_modules). `/oc fix` hat jetzt einen eigenen Prompt statt in den normalen Modus zu fallen.
+- Nachtrag zu PR #1093 (2027-01-01, nur Workflow): „Verify“ läuft bei Push nur noch auf `main`, wie `ci.yml`. Bisher lief es je Commit in einem Pull Request doppelt. Branches ohne Pull Request prüft es nicht mehr von selbst; von Hand geht es über „Run workflow“.
 - PR #1093 (2027-01-01, nur Workflows und Tests): Neuer Workflow „Verify“ (`verify.yml`) prüft bei jedem Push und Pull Request Pflichtdateien, JSON, Python-Syntax, Typen des Dashboards, die Website und Smoke-Tests (`agent/tests/test_smoke.py`). Er schlägt fehl, wenn irgendwo im Repo eine `.env` oder `.env.*` eingecheckt ist (erlaubt: `.env.example`), auch wenn Git selbst nicht antwortet. Werte aus `.env.example` erscheinen nie in der Testausgabe; `uv` läuft nur mit `--locked`.
 - #1096 (2027-01-01, nur Workflows und Tests): vier Hilfs-Workflows repariert. „bestätige“ unter einer Issue-Triage setzt jetzt die vorgeschlagenen Labels, und nur diese genaue Antwort löst es aus. Der wöchentliche Backlog-Bericht nutzt das Skript aus #875 und kommentiert dort, statt jede Woche ein neues Issue anzulegen. PR-Erinnerung höchstens alle 3 Tage, auch für Entwürfe mit `human-required`. Airtable-Abweichungen landen in höchstens einem offenen Issue.
 - #1073 (2026-12-31, nur Quelltext): Fehler nach Zahlung und beim Speichern der Angaben erhalten eigene Meldungen, Abbrüche und „Angaben nicht gespeichert“ einen Eintrag je Lauf (2027-01-01, Entscheidung Denis; statt je Workflow und Tag bzw. je Einreichung). In n8n zuerst die in #1090 geänderte „Alert“ übernehmen, dann „Fehler-Meldung“. Stripe-Ablehnungen werden nach HTTP 400 stündlich gebündelt. Error-Workflow-Zuordnung und Timeout-Nachweis sind offen.
@@ -122,6 +123,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 - #696 (2026-12-22, nur Quelltext, nicht deployt; Auftrag Denis, Sprachchat, 20:36 Uhr): Wächter im Dashboard-Worker (`dashboard/src/watch.ts`), alle 5 Minuten. Meldet Ausfälle von n8n, LiveKit, Stripe, Apify und „Alert“ direkt an Telegram, abgestürzte Workflows ins Fehler-Log. Neu: Zeitplan, KV-Speicher `WATCH_STATE`, Secrets `TELEGRAM_BOT_TOKEN` und `TELEGRAM_CHAT_ID`. Nebenbei: `dispatcher-compare.test.ts` kennt die zwei Abfragen aus #687; seit `5b70810` schlugen auf `main` 34 Dashboard-Tests fehl.
 
 ### Changed
+- docs(airtable): DNC-Suche über Anrufer-Nummer im Verbrauch nachziehen (#1088) (#1089)
+- docs: Verfahren zum Einordnen offener Issues (#1092)
 - test: gleichzeitige Diagnosen ohne feste Reihenfolge prüfen (#1083)
 - docs: Deploy beider Agents vom 2026-12-30 eingetragen (#1060)
 - docs: Dashboard-Deploy vom 2026-12-30, 15:39 Uhr eingetragen (#1059)

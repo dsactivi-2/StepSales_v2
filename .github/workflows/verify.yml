@@ -1,12 +1,13 @@
-# Schnelle Grundprüfung bei jedem Push und jedem Pull Request.
+# Schnelle Grundprüfung bei jedem Pull Request und jedem Push auf main (wie ci.yml, sonst doppelt je PR-Commit).
 # Ergänzt die ausführliche CI (ci.yml, dashboard.yml, website.yml) um einen
 # schnellen Smoke-Check: Pflichtdateien da? Syntax okay? Smoke-Tests grün?
 # Läuft in unter 3 Minuten, damit man sofort sieht, ob etwas Offensichtliches kaputt ist.
 name: Verify
 
 on:
-  push:
   pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
