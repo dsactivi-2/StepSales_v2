@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs
 
@@ -1174,3 +1176,8 @@ def test_unreadable_payment_term_falls_back_to_14_days(src: str, value: str) -> 
     out = _prepare(src, cfg={**CFG, "zahlungsziel_tage": value})
     form = parse_qs(out["invoice_form"])
     assert form["days_until_due"] == ["14"]
+
+
+def test_post_payment_error_paths() -> None:
+    suite = Path(__file__).with_name("post_payment_errors.test.mjs")
+    subprocess.run(["node", "--test", str(suite)], check=True)
