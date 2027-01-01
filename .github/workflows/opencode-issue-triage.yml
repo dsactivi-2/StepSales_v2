@@ -92,6 +92,7 @@ jobs:
           | ... | ... |
 
           Wenn Labels bereits gesetzt sind, bestätige oder korrigiere sie.
+          In die Tabelle kommen nur Labels, die gesetzt sein sollen. Zu entfernende nennst du in einem Satz darunter.
           Am Ende ein Satz: „Diese Labels setzen? Der Owner bestätigt oder korrigiert."
           REGELN
 
