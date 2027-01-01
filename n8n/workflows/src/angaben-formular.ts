@@ -127,7 +127,7 @@ const bewerte = node({
     notes: 'Entscheidet, was der Link darf, baut die Fragen und prüft jede Antwort gegen die Abfrageliste.',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
+      jsCode: `const flat = (j) => Object.assign({}, j.fields || j, { id: j.id });
 const rows = (name) => $(name).all().map((i) => flat(i.json)).filter((r) => r.id);
 const v = $('Anfrage prüfen').first().json;
 const say = (status, extra) => [{ json: { speichern: false, response: Object.assign({ status: status }, extra) } }];
@@ -321,7 +321,7 @@ const ladeHoch = node({
   config: {
     name: 'Datei hochladen',
     onError: 'continueRegularOutput',
-    parameters: { method: 'POST', url: expr('{{ $json.url }}'), authentication: 'predefinedCredentialType', nodeCredentialType: 'airtableTokenApi', sendBody: true, specifyBody: 'json', jsonBody: expr('{{ JSON.stringify($json.body) }}'), options: {} },
+    parameters: { method: 'POST', url: expr('{{ $json.url }}'), authentication: 'predefinedCredentialType', nodeCredentialType: 'airtableTokenApi', sendBody: true, specifyBody: 'json', jsonBody: expr('{{ JSON.stringify($json.body) }}'), options: { response: { response: { fullResponse: true, neverError: true } } } },
     credentials: AT
   },
   output: [{ json: { id: 'recEINR0000000001' } }]
@@ -339,11 +339,14 @@ const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 // Gründe je fehlender Datei fürs Fehler-Log, nie mit Dateinamen (können Personendaten enthalten, #639).
 const lost = [];
 if ($('Datei hochladen').isExecuted) $('Datei hochladen').all().forEach((i) => {
-  if (i.json.id && i.json.error === undefined) return;
-  const e = i.json.error;
-  let why = String((e && e.message) || e || 'Antwort ohne Datensatz');
-  b.uploads.forEach((u) => { why = why.split(u.filename).join('…'); });
-  lost.push('Upload abgelehnt: ' + why.slice(0, 200));
+  const { statusCode, body, error, id } = i.json;
+  if (id && statusCode === undefined && error === undefined) return; // Antwortformat früherer Läufe
+  if (Number.isInteger(statusCode) && statusCode >= 200 && statusCode < 300 && error === undefined) {
+    if (!body || !body.id || body.error !== undefined) lost.push('Upload ohne gültigen Datensatz');
+    return;
+  }
+  const httpError = Number.isInteger(statusCode) && statusCode >= 400 && statusCode <= 599;
+  lost.push(httpError ? 'Upload abgelehnt (HTTP ' + statusCode + ')' : 'Upload abgelehnt');
 });
 const n = b.uploads.length;
 const files = n ? '\\n\\nDateien: ' + (n - lost.length) + ' (in Airtable)' + (lost.length ? ', ' + lost.length + ' nicht gespeichert (siehe Fehler-Log)' : '') : '';
@@ -396,6 +399,33 @@ const schreibeWarnung = node({
   output: [{ json: { id: 'recLOG00000000001' } }]
 });
 
+const stoerung = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Störung melden',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const now = DateTime.now().toUTC();
+return [{ json: {
+  'Kurztext': 'Formular-Störung · ' + now.toFormat('yyyy-LL-dd HH') + ' UTC',
+  'Zeit': now.toISO(), 'Quelle': 'n8n', 'Stufe': 'error',
+  'Workflow': 'StepSales – Angaben-Formular', 'Meldung': 'Airtable-Zugriff fehlgeschlagen (HTTP 500).'
+} }];`
+    }
+  }
+});
+
+const schreibeStoerung = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Störung schreiben', retryOnFail: true, maxTries: 3,
+    parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: BY_KURZ, options: { typecast: true } },
+    credentials: AT
+  }
+});
+
 const note = sticky('## StepSales – Angaben-Formular (#180, ADR-0049)\nEingang für das eigene Formular unter stepsales.net/angaben. Aufrufer: Worker der Website mit „StepSales Formular Secret“.\n\n**Aus**, solange Config.angaben_formular_neu nicht `true` ist. Der Link gilt 30 Tage ab der letzten Mail; verlängern: „Eingeladen am“ in der Einreichung auf heute setzen.\n\n**Einstellung von Hand:** Ausführungen nicht speichern (weder erfolgreiche noch fehlgeschlagene), sonst stehen die Angaben des Kunden in n8n.', [pruefeAnfrage, bewerte], { color: 4 });
 
 const nachSpeichern = aufgabe.to(sendeAufgabe.to(pruefeAufgabe.to(hatWarnung.onTrue(schreibeWarnung))));
@@ -420,4 +450,5 @@ export default workflow('stepsales-angaben-formular', 'StepSales – Angaben-For
     .onTrue(freigabe.to(gibFrei.to(antwort500)))
     .onFalse(antwort500))))
   .add(leseNachFehler.onError(antwort500))
+  .add(antwort500.to(stoerung.to(schreibeStoerung)))
   .add(note);

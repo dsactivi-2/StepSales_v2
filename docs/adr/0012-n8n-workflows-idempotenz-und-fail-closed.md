@@ -2,7 +2,7 @@
 
 - **Status:** Akzeptiert (Denis, Chat 2026-12-29, #904)
 - **Datum:** 2026-11-26
-- **Ergänzt durch:** [ADR-0050](0050-fehler-meldung-statt-fehler-stopp.md) (nur „Zahlung“: Meldung statt Fehler-Stopp)
+- **Ergänzt durch:** [ADR-0050](0050-fehler-meldung-statt-fehler-stopp.md) („Zahlung“, mit #1073 auch „Nach Zahlung“ und „Angaben-Formular“: Meldung statt Fehler-Stopp)
 
 ## Kontext
 
