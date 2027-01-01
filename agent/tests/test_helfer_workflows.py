@@ -112,7 +112,7 @@ def test_unbekannte_und_gestrichene_labels_werden_nur_genannt(tmp_path: Path) ->
     "grund", ["Nicht setzen: TEST", "Nicht nötig; TEST", "**Entfernen:** TEST", "Entfernen – TEST"]
 )
 def test_von_der_triage_abgelehnte_labels_werden_nicht_gesetzt(tmp_path: Path, grund: str) -> None:
-    triage = _triage("type:feat", f"`security` | {grund}", "blocked | Bestätigt, nicht entfernen")
+    triage = _triage("type:feat", f"`security` | {grund}", "blocked | Nicht entfernen: TEST")
     log, body = _labels(tmp_path, [triage])
     assert log[0] == "issue edit 7 --add-label blocked --add-label type:feat"
     assert "- security (laut Triage nicht setzen)\n" in body.split("Nicht übernommen")[1]
