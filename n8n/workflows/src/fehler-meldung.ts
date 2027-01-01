@@ -57,7 +57,7 @@ const writeLog = node({
   output: [{ json: { id: 'recLOG0000000001' } }]
 });
 
-const note = sticky('## Fehler-Meldung (#895)\nError-Workflow für Zahlung, Nach Zahlung und Angaben-Formular. Ein Eintrag je Lauf.\nSchreibt einen Eintrag der Stufe critical ins Fehler-Log; „Alert“ schickt ihn innerhalb von 10 Minuten per Mail und Telegram, Voice Control erinnert, bis er erledigt ist.\nHat keinen Zugriff auf Config und kann dial_enabled deshalb nicht ändern.', [onError, buildEntry, writeLog], { color: 4 });
+const note = sticky('## Fehler-Meldung (#895)\nError-Workflow für Zahlung, Nach Zahlung und Angaben-Formular. Ein Eintrag je Lauf.\nSchreibt einen Eintrag der Stufe critical ins Fehler-Log; „Alert“ schickt ihn innerhalb von 10 Minuten per Mail und Telegram, Voice Control erinnert, bis er erledigt ist. Abbrüche von Nach Zahlung und Angaben-Formular bündelt „Alert“ je Tag (#1090).\nHat keinen Zugriff auf Config und kann dial_enabled deshalb nicht ändern.', [onError, buildEntry, writeLog], { color: 4 });
 
 export default workflow('stepsales-fehler-meldung', 'StepSales – Fehler-Meldung')
   .add(onError)

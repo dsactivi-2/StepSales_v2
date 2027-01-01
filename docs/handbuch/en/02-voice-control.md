@@ -190,7 +190,7 @@ The page cannot show how much of its monthly cap a rule has used. When a cost ca
 | --- | --- |
 | Critical, Error | open, trigger an alert |
 | Warning, Info or other level | open, without an alert |
-| **Alert pending** | Error or Critical, not reported yet. The workflow “Alert” reports them on its next run (every 10 minutes) |
+| **Alert pending** | Error or Critical, not reported yet. The workflow “Alert” reports them on its next run (every 10 minutes); the exception is several aborts on the same day ([03](03-alerts-und-tagesbericht.md#alert)) |
 | Alert sent | open entries for which a message has already been sent |
 | Resolved | marked as resolved in Airtable in the last 7 days |
 

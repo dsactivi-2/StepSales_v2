@@ -9,13 +9,39 @@ Frühere Abschnitte aus [`README.md`](README.md), am 2026-12-25 im Wortlaut hier
 
 **Früherer Kopf der README (Stand 2026-12-24):** Stand: 2026-12-24 (Agent-Tools, Tagesbericht, Dispatcher, Inbound und drei inaktive Workflows auf `c960d6b`) · Stand je Workflow in der Übersicht (aktiv: Agent-Tools, Alert, Dispatcher, Inbound, Löschfrist Leads, Mail senden, Tagesbericht, TheirStack-Eingang, Zahlung; dazu Fehler-Stopp als Error-Workflow) · Kampagnen-Aufbau ([ADR-0028](../../docs/adr/0028-kampagnen-modell.md)): Abschnitte „Quelltext weiter als n8n“ vom 2026-12-10 und „Grundbestand geladen“, Übernahme in #281 · Entscheidungen: [ADR-0011](../../docs/adr/0011-anrufablauf-und-dispatch-vertrag.md), [ADR-0012](../../docs/adr/0012-n8n-workflows-idempotenz-und-fail-closed.md)
 
+## „Alert“ bündelt Abbrüche je Tag (2027-01-01, #1090, nur Quelltext)
+
+„Fehler-Meldung“ schreibt je Lauf eine Zeile. „Alert“ macht aus den Abbrüchen von „Nach Zahlung“ und „Angaben-Formular“ einen Alarm je Workflow und Berliner Kalendertag:
+
+- Der erste Abbruch meldet. Solange eine gemeldete Abbruchzeile dieses Tages offen ist, lösen weitere keinen Alarm aus und bleiben ohne „Alert gesendet“.
+- Sind alle gemeldeten Zeilen erledigt, meldet der nächste Lauf die übrigen und neuen zusammen in einer Zeile („… abgebrochen · 26.11.2026 · 3 Läufe im Fehler-Log“) und markiert genau diese.
+- Erkannt werden sie am Anfang des Kurztexts, nicht am Feld `Workflow`. „Angaben nicht gespeichert“, „Formular-Störung“, „Zahlung ohne Lead“, die Einträge des Wächters und „Zahlung abgebrochen“ kommen weiter einzeln.
+- Der Tag ist der, an dem die Zeile entstand (`createdTime` von Airtable, sonst `Zeit`): Eine Wiederholung desselben Laufs schreibt `Zeit` neu.
+- Zeilen mit `Testdaten` bilden eine eigene Gruppe. Sie halten keinen echten Abbruch zurück.
+- In der Nachricht steht `critical` vor `error`, für alle Einträge. Die Grenze `alert_max_items` verdrängt einen Abbruch damit nicht mehr durch einfache Fehler.
+- „Find recent log“ liest offene Abbruchzeilen dieser beiden Workflows jetzt auch nach drei Tagen ohne Änderung. Sonst fiele die gemeldete Zeile heraus, und die gebündelten kämen als neuer Alarm.
+
+**Was die Rennen aus #1090 absichert:** Jeder Lauf mit Lauf-ID hat eine eigene Zeile, und „Alert gesendet“ wird über die Datensatz-ID gesetzt, ebenso das Häkchen „Erledigt“. Ein Schreibvorgang für A erreicht die Zeile von B deshalb in keiner Reihenfolge.
+
+**Nicht garantiert:**
+
+- Der Alarm kommt mindestens einmal, nicht genau einmal: Geht die Nachricht raus und scheitert danach das Markieren, meldet der nächste Lauf erneut.
+- Mehr kritische Meldungen in einem Lauf, als `alert_max_items` oder die Telegram-Länge zulässt: Die letzten erscheinen nur als „… und N weitere“ oder fehlen in Telegram, werden aber markiert.
+- Ohne brauchbare Lauf-ID ist eine Wiederholung nicht erkennbar. Sie zählt als neuer Abbruch mit eigener Zeile.
+- Schreiben zwei Ausführungen gleichzeitig denselben Lauf, könnten zwei Zeilen entstehen. Ob Airtable das beim Upsert verhindert, ist nicht geprüft.
+- Scheitern alle drei Schreibversuche von „Fehler-Meldung“, fehlt die Zeile und damit dieser Alarm. Der Wächter sieht nur gespeicherte, fehlgeschlagene Läufe; bei „Angaben-Formular“ sollen Ausführungen nicht gespeichert werden.
+
+**Offline belegt** (`agent/tests/test_n8n_alert.py`, echter Code beider Workflows, synthetische Reihenfolgen): Dauerausfall, neuer Abbruch nach Erledigung, die drei Rennen, Wiederholung desselben Laufs, getrennte Workflows, Berliner Mitternacht, fehlende Lauf-ID, gescheiterter Versand und verlorene Markierung, Testzeilen getrennt, kritisch zuerst, „Zahlung“ je Lauf, andere Einträge einzeln.
+
+**In n8n noch nachzuweisen:** der neue Filter gegen Airtable, `createdTime` in der Ausgabe von „Find recent log“, zwei Abbrüche mit einem Alarm, Erledigen und neuer Alarm per Mail und Telegram, unveränderter Wählschalter. Übernahme nur in der [Reihenfolge der README](README.md#stand-in-n8n), je Schritt mit eigenem „bestätige“. **Rückweg:** zuerst die vorige Version von „Fehler-Meldung“, dann die von „Alert“ wieder veröffentlichen.
+
 ## Fehler nach der Zahlung (2026-12-31, #1073, nur Quelltext)
 
 Der Planer meldet fehlende Lead-Verknüpfungen bei Zahlungen ohne Einreichung und wiederholt neun Lese-, Update- und Upsert-Schritte bis zu dreimal. Einreichungen legt er je Versuch des Planers einmal an. Beide Formulare melden Speicherstörungen, der Stripe-Eingang meldet abgelehnte Zustellungen mit Vertragscode. Die neuen Einträge verwenden die Datensatz-ID oder die UTC-Stunde als Teil des Kurztexts. Ein Ausfall von Airtable kann auch das Fehler-Log treffen. Der Wächter erkennt nur gespeicherte, fehlgeschlagene Läufe.
 
 „Zahlung ohne Lead“ verwendet die Airtable-Datensatz-ID der Zahlung. „Angaben nicht gespeichert“ verwendet die Datensatz-ID der im alten Formular geladenen Einreichung und die Ausführungs-ID des Laufs (`$execution.id`). Beide Datensatz-IDs stammen aus den Datensatz-Metadaten. Eine gleichnamige Spalte kann sie beim Auslesen nicht überschreiben. Bei „Fehler-Meldung“ stammt die Ausführungs-ID vom n8n-Error-Trigger. Keiner der neuen Kurztexte verwendet eine Formularantwort, den Link-Token, die Zahlungsreferenz oder die fachliche Angebot-ID. Letztere ist ein Textfeld; eine Garantie für den Inhalt manuell gepflegter Altwerte ist aus dem Repository nicht ableitbar.
 
-**P1 im Quelltext behoben (#1087, 2027-01-01).** „Fehler-Meldung“ schreibt für alle Workflows einen Eintrag je Lauf, ohne brauchbare Lauf-ID mit dem Berliner Zeitpunkt samt Millisekunden. Vorher traf ein neuer Abbruch von „Nach Zahlung“ oder „Angaben-Formular“ am selben Tag die vorhandene Zeile; „Erledigt“ und „Alert gesendet“ blieben stehen, und der Alarm fiel aus. Das weicht von #1073 ab („ein Eintrag je Workflow und Tag“; Entscheidung Denis, Chat, 2027-01-01). Die Bündelung je Tag kommt in „Alert“ (#1090). Bis die dort geänderte „Alert“ in n8n läuft, kann ein anhaltender Ausfall von „Nach Zahlung“ alle 10 Minuten einen Alarm auslösen; deshalb kommt „Alert“ vor „Fehler-Meldung“ nach n8n ([Reihenfolge](README.md#stand-in-n8n)).
+**P1 im Quelltext behoben (#1087, 2027-01-01).** „Fehler-Meldung“ schreibt für alle Workflows einen Eintrag je Lauf, ohne brauchbare Lauf-ID mit dem Berliner Zeitpunkt samt Millisekunden. Vorher traf ein neuer Abbruch von „Nach Zahlung“ oder „Angaben-Formular“ am selben Tag die vorhandene Zeile; „Erledigt“ und „Alert gesendet“ blieben stehen, und der Alarm fiel aus. Das weicht von #1073 ab („ein Eintrag je Workflow und Tag“; Entscheidung Denis, Chat, 2027-01-01). Gebündelt wird je Tag in „Alert“ (#1090, Abschnitt oben). Bis die dort geänderte „Alert“ in n8n läuft, kann ein anhaltender Ausfall von „Nach Zahlung“ alle 10 Minuten einen Alarm auslösen; deshalb kommt „Alert“ vor „Fehler-Meldung“ nach n8n ([Reihenfolge](README.md#stand-in-n8n)).
 
 Dieselbe Lücke hatte „Angaben nicht gespeichert“ mit einem festen Kurztext je Einreichung. Der Eintrag heißt jetzt „Angaben nicht gespeichert · <ID der Einreichung> · Lauf <Ausführungs-ID>“. Das weicht von #1073 ab („Angaben nicht gespeichert · <ID der Einreichung>“; Entscheidung Denis, Chat, 2027-01-01). Mehrere gescheiterte Versuche eines Kunden ergeben mehrere Alarme.
 

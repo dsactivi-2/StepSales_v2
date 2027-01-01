@@ -7,6 +7,7 @@ import { workflow, node, trigger, ifElse, newCredential, expr, sticky } from '@n
 // #223: macht aus einem erreichten Kostendeckel des Lead-Abrufs eine eigene Meldung je Lead-Regel und Monat.
 // „Alert gesendet“ wird über die Datensatz-ID gesetzt, nicht über Kurztext: „Planung melden“ legt je Lauf eine neue Zeile mit
 // gleichem Kurztext an. Über Kurztext träfe n8n nur die erste (die neue käme alle 10 Min.) oder auch nie gemeldete Zeilen.
+// #1090: bündelt Abbrüche von „Nach Zahlung“ und „Angaben-Formular“ zu einem Alarm je Workflow und Berliner Tag.
 
 const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
 const T_CONFIG = { __rl: true, mode: 'id', value: 'tblF7wK3OESuyDoFJ', cachedResultName: 'Config' };
@@ -37,7 +38,7 @@ const findLog = node({
   version: 2.2,
   config: {
     name: 'Find recent log', retryOnFail: true, executeOnce: true, alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, returnAll: true, filterByFormula: "OR(AND(NOT({Alert gesendet}), NOT({Erledigt}), OR({Stufe}='error', {Stufe}='critical')), IS_AFTER(LAST_MODIFIED_TIME(), DATEADD(NOW(), -3, 'days')), AND(FIND('Kostendeckel ', {Kurztext}) = 1, IS_AFTER({Zeit}, DATEADD(NOW(), -32, 'days'))))", options: { fields: ['Kurztext', 'Zeit', 'Stufe', 'Quelle', 'Workflow', 'Meldung', 'Lead-ID', 'Call-ID', 'Alert gesendet', 'Erledigt', 'Testdaten'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, returnAll: true, filterByFormula: "OR(AND(NOT({Alert gesendet}), NOT({Erledigt}), OR({Stufe}='error', {Stufe}='critical')), IS_AFTER(LAST_MODIFIED_TIME(), DATEADD(NOW(), -3, 'days')), AND(FIND('Kostendeckel ', {Kurztext}) = 1, IS_AFTER({Zeit}, DATEADD(NOW(), -32, 'days'))), AND(NOT({Erledigt}), OR(FIND('Nach Zahlung abgebrochen · ', {Kurztext}) = 1, FIND('Angaben-Formular abgebrochen · ', {Kurztext}) = 1)))", options: { fields: ['Kurztext', 'Zeit', 'Stufe', 'Quelle', 'Workflow', 'Meldung', 'Lead-ID', 'Call-ID', 'Alert gesendet', 'Erledigt', 'Testdaten'] } },
     credentials: AT
   },
   output: [{ json: {} }]
@@ -72,7 +73,7 @@ const collect = node({
     name: 'Collect alerts',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
+      jsCode: `const flat = (j) => Object.assign({ id: j.id, createdTime: j.createdTime }, j.fields || j);
 const rows = (name) => { try { return $(name).all().map((i) => flat(i.json)).filter((r) => r.id); } catch (e) { return []; } };
 const now = DateTime.now().toUTC().toISO();
 const cfg = {};
@@ -153,11 +154,25 @@ log.filter((r) => r['Workflow'] === CAP_WORKFLOW && r['Erledigt'] !== true).forE
   r['Meldung'] = rest.join('\\n');
   if (!rest.some((line) => line.trim().indexOf('- ') === 0)) capOnly.add(r.id);
 });
-const open = log.filter((r) => ['error', 'critical'].includes(r['Stufe']) && r['Alert gesendet'] !== true && r['Erledigt'] !== true);
+// #1090: „Fehler-Meldung“ schreibt je Lauf eine Zeile. Solange eine gemeldete Abbruchzeile des Tages offen ist, lösen weitere
+// keinen Alarm aus und bleiben unmarkiert; danach kommen sie zusammen. Andere Einträge dieser Workflows (z. B. „Angaben nicht
+// gespeichert“) und „Zahlung“ bleiben einzeln. createdTime, weil eine Wiederholung desselben Laufs „Zeit“ neu schreibt.
+const abortDay = (r) => {
+  const m = /^(Nach Zahlung|Angaben-Formular) abgebrochen · /.exec(String(r['Kurztext'] || ''));
+  return m ? m[0] + DateTime.fromISO(String(r.createdTime || r['Zeit'] || '')).setZone('Europe/Berlin').toFormat('dd.MM.yyyy') : '';
+};
+// Testzeilen getrennt: Sie dürfen echte Abbrüche weder zurückhalten noch als [TEST] erscheinen lassen.
+const abortKey = (r) => { const day = abortDay(r); return day && day + '|' + (r['Testdaten'] === true); };
+const reported = new Set(log.filter((r) => r['Alert gesendet'] === true && r['Erledigt'] !== true).map(abortKey).filter(Boolean));
+const open = log.filter((r) => ['error', 'critical'].includes(r['Stufe']) && r['Alert gesendet'] !== true && r['Erledigt'] !== true && !reported.has(abortKey(r)));
 const pending = open.filter((r) => !capOnly.has(r.id));
 const seen = open.filter((r) => capOnly.has(r.id)).map((r) => r.id);
-const alerts = pending.map((r) => ({ 'Kurztext': r['Kurztext'], 'Stufe': r['Stufe'], 'Workflow': r['Workflow'] || '', 'Meldung': r['Meldung'] || '', 'Testdaten': r['Testdaten'] === true }))
-  .concat(derived.filter((d) => ['error', 'critical'].includes(d['Stufe'])));
+const groups = new Map();
+pending.forEach((r) => { const key = abortKey(r) || r.id; groups.set(key, (groups.get(key) || []).concat([r])); });
+// critical zuerst: Die Kürzung unten darf keinen Abbruch verschlucken, dessen Markierung die übrigen des Tages zurückhält.
+const alerts = [...groups.values()].map(([r, ...more]) => ({ 'Kurztext': more.length ? abortDay(r) + ' · ' + (more.length + 1) + ' Läufe im Fehler-Log' : r['Kurztext'], 'Stufe': r['Stufe'], 'Workflow': r['Workflow'] || '', 'Meldung': r['Meldung'] || '', 'Testdaten': r['Testdaten'] === true }))
+  .concat(derived.filter((d) => ['error', 'critical'].includes(d['Stufe'])))
+  .sort((a, b) => (b['Stufe'] === 'critical') - (a['Stufe'] === 'critical'));
 const max = Math.max(1, Math.min(50, Number((cfg.alert_max_items && cfg.alert_max_items['Wert']) || 20)));
 if (!alerts.length && !derived.length && !seen.length) return [];
 const critical = alerts.filter((a) => a['Stufe'] === 'critical').length;
@@ -292,7 +307,7 @@ const markSent = node({
   output: [{ json: { id: 'recLOG00000000001' } }]
 });
 
-const note = sticky('## StepSales – Alert (#64)\nAlle 10 Min.: neue Fehler sammeln (Fehler-Log error/critical ohne „Alert gesendet“, Kill-Switch-AUTO-STOP, Lebenszeichen des Dispatchers älter als 10 Min. in der Anrufzeit bei dial_enabled = true (#536), erreichter Kostendeckel des Lead-Abrufs einmal je Lead-Regel und Monat (#223), Gmail-Fehler und unklarer Versand (#891) aus Follow-ups, Anrufe ohne Ergebnis, eingehende Anrufe mit stummer Agentin (#669)), fehlende Einträge ins Fehler-Log schreiben, eine Nachricht per E-Mail (Config.alarm_email) und Telegram (Config.telegram_chat_id, Credential „StepSales Alerts (Telegram)“).\nErst nach erfolgreichem Versand „Alert gesendet“ = an; sonst nächster Lauf erneut.', [every10min, collect], { color: 3 });
+const note = sticky('## StepSales – Alert (#64)\nAlle 10 Min.: neue Fehler sammeln (Fehler-Log error/critical ohne „Alert gesendet“, Kill-Switch-AUTO-STOP, Lebenszeichen des Dispatchers älter als 10 Min. in der Anrufzeit bei dial_enabled = true (#536), erreichter Kostendeckel des Lead-Abrufs einmal je Lead-Regel und Monat (#223), Gmail-Fehler und unklarer Versand (#891) aus Follow-ups, Anrufe ohne Ergebnis, eingehende Anrufe mit stummer Agentin (#669)), fehlende Einträge ins Fehler-Log schreiben, eine Nachricht per E-Mail (Config.alarm_email) und Telegram (Config.telegram_chat_id, Credential „StepSales Alerts (Telegram)“).\nAbbrüche von „Nach Zahlung“ und „Angaben-Formular“: ein Alarm je Workflow und Berliner Tag, der nächste erst, wenn die gemeldeten Zeilen erledigt sind (#1090).\nErst nach erfolgreichem Versand „Alert gesendet“ = an; sonst nächster Lauf erneut.', [every10min, collect], { color: 3 });
 
 const sendBranch = needSend
   .onTrue(sendMail.to(hasTelegram
