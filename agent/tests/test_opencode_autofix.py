@@ -590,9 +590,11 @@ def test_conflict_patch_reaches_the_pr_branch_without_protected_files(
         ).stdout.strip()
 
     def commit(text: str, workflow: str, **weitere: str) -> None:
-        (repo / ".github").mkdir(exist_ok=True)
+        (repo / ".github" / "workflows").mkdir(parents=True, exist_ok=True)
+        (repo / ".claude" / "skills").mkdir(parents=True, exist_ok=True)
         (repo / "a.txt").write_bytes(f"{text}\n".encode())
-        (repo / ".github" / "w.yml").write_bytes(f"{workflow}\n".encode())
+        (repo / ".github" / "workflows" / "w.yml").write_bytes(f"{workflow}\n".encode())
+        (repo / ".claude" / "skills" / "s.md").write_bytes(b"basis\n")
         for name, inhalt in weitere.items():
             (repo / name).write_bytes(inhalt.encode())
         git("add", "--all")
@@ -616,9 +618,10 @@ def test_conflict_patch_reaches_the_pr_branch_without_protected_files(
         return subprocess.run(cmd, cwd=repo, env={**env, **extra}, check=False).returncode  # noqa: S603
 
     assert bash(_step("arbeiten", "Konflikte mit main bereitstellen")) == 0
-    # OpenCode löst den Konflikt und fasst dabei auch eine gesperrte Datei an.
+    # OpenCode löst den Konflikt und fasst dabei auch gesperrte Dateien an.
     (repo / "a.txt").write_bytes(b"beide\n")
-    (repo / ".github" / "w.yml").write_bytes(b"manipuliert\n")
+    (repo / ".github" / "workflows" / "w.yml").write_bytes(b"manipuliert\n")
+    (repo / ".claude" / "skills" / "s.md").write_bytes(b"manipuliert\n")
     git("add", "--all")
     basis = (temp / "merge_basis").read_text(encoding="utf-8").strip()
     patch = git("diff", "--cached", "--binary", basis) + "\n"
@@ -645,7 +648,8 @@ def test_conflict_patch_reaches_the_pr_branch_without_protected_files(
         return
     assert code == 0
     assert git("show", "origin/feat/x:a.txt") == "beide"
-    assert git("show", "origin/feat/x:.github/w.yml") == "basis"
+    assert git("show", "origin/feat/x:.github/workflows/w.yml") == "basis"
+    assert git("show", "origin/feat/x:.claude/skills/s.md") == "basis"
     assert git("show", "origin/feat/x:neu") == "aus main"
     assert len(git("rev-list", "--parents", "-n1", "origin/feat/x").split()) == 3
 
