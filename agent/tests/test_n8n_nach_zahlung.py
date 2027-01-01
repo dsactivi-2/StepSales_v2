@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import test_n8n_alert as alert
 from n8n_code import config_rows, extract_js, first_json, load_src, read_edges, run_node
 
 NOW = "2026-12-10T10:00:00+01:00"
@@ -333,6 +334,36 @@ def test_form_is_saved_only_while_the_submission_is_open(src: str, tmp_path: Pat
         code = f"const $json = $input.first().json; return [{{ json: {{ open: {match[1]} }} }}];"
         out = run_node(code, nodes={"Form: recheck submission": [row]}, input_json=row, now=NOW)
         assert first_json(out)["open"] is is_open, row
+
+
+def test_second_save_failure_after_done_entry_is_alerted(src: str) -> None:
+    """#1087: Ein neuer Speicherfehler darf nicht in der erledigten Zeile verschwinden."""
+    table: dict[str, dict[str, Any]] = {}
+
+    def fail(run_id: str) -> dict[str, Any]:
+        """Wie der Airtable-Upsert über Kurztext: Nicht gesendete Felder bleiben stehen."""
+        code = extract_js(src, "Form: save failure payload")
+        code = f"const $execution = {{ id: '{run_id}' }};\n{code}"
+        entry = first_json(run_node(code, nodes={"Build form": [{"sub_id": "recSUB"}]}, now=NOW))
+        row = table.setdefault(entry["Kurztext"], {"id": f"recLOG{len(table)}"})
+        row.update(entry)
+        return row
+
+    def alerts() -> list[Any]:
+        return alert._collect(load_src("alert.ts"), Find_recent_log=list(table.values()))
+
+    first = fail("41")
+    assert first_json(alerts())["mark_ids"] == [first["id"]]
+    first.update({"Erledigt": True, "Alert gesendet": True})
+
+    fail("41")  # derselbe Lauf: keine zweite Zeile, kein Alarm
+    assert len(table) == 1
+    assert alerts() == []
+
+    second = fail("42")
+    out = first_json(alerts())
+    assert out["mark_ids"] == [second["id"]]
+    assert out["alerted"] == ["Angaben nicht gespeichert · recSUB · Lauf 42"]
 
 
 def test_two_simultaneous_submissions_store_only_one(src: str) -> None:

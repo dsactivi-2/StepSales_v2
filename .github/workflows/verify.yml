@@ -1,0 +1,143 @@
+# Schnelle Grundprüfung bei jedem Push und jedem Pull Request.
+# Ergänzt die ausführliche CI (ci.yml, dashboard.yml, website.yml) um einen
+# schnellen Smoke-Check: Pflichtdateien da? Syntax okay? Smoke-Tests grün?
+# Läuft in unter 3 Minuten, damit man sofort sieht, ob etwas Offensichtliches kaputt ist.
+name: Verify
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dateien:
+    name: Pflichtdateien und JSON prüfen
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Pflichtdateien vorhanden
+        run: |
+          set -euo pipefail
+          fehlend=0
+          for f in \
+            AGENTS.md README.md SECURITY.md CHANGELOG.md .env.example \
+            agent/pyproject.toml agent/uv.lock \
+            agent/src/stepsales_agent/__init__.py \
+            agent/src/stepsales_agent/main.py \
+            agent/src/stepsales_agent/config.py \
+            dashboard/package.json dashboard/package-lock.json \
+            dashboard/tsconfig.json dashboard/wrangler.jsonc \
+            dashboard/src/index.ts \
+            n8n/workflows/package.json n8n/workflows/package-lock.json \
+            airtable/schema.json airtable/schema.md \
+            website/wrangler.jsonc website/public/index.html website/worker.js \
+            telephony/livekit/outbound-trunk.template.json \
+            telephony/livekit/inbound-trunk.template.json \
+            telephony/livekit/dispatch-rule.template.json \
+          ; do
+            if [ ! -s "$f" ]; then
+              echo "::error::Pflichtdatei fehlt oder ist leer: $f"
+              fehlend=1
+            fi
+          done
+          [ "$fehlend" -eq 0 ] || exit 1
+          echo "Alle Pflichtdateien vorhanden."
+      - name: JSON-Dateien valide
+        run: |
+          set -euo pipefail
+          for f in \
+            airtable/schema.json \
+            telephony/livekit/outbound-trunk.template.json \
+            telephony/livekit/inbound-trunk.template.json \
+            telephony/livekit/dispatch-rule.template.json \
+            dashboard/package.json dashboard/tsconfig.json \
+            dashboard/schema-generator.json \
+            n8n/workflows/package.json \
+            renovate.json .mcp.json \
+          ; do
+            python3 -c "import json,sys; json.load(open(sys.argv[1]))" "$f" \
+              || { echo "::error::JSON kaputt: $f"; exit 1; }
+          done
+          echo "Alle JSON-Dateien valide."
+      - name: Keine .env-Datei committet
+        run: |
+          set -euo pipefail
+          # Eigene Zuweisung: Scheitert git, bricht der Schritt ab, statt „keine .env“ zu melden.
+          gefunden=$(git ls-files -- ':(glob)**/.env' ':(glob)**/.env.*' ':(exclude,glob)**/.env.example')
+          if [ -n "$gefunden" ]; then
+            echo "::error::.env-Datei im Repo gefunden. Secrets gehören nicht ins Git."
+            echo "$gefunden"
+            exit 1
+          fi
+          echo "Keine .env-Datei im Repo."
+
+  python:
+    name: Python (Syntax, Import, Smoke-Tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Python-Umgebung aus uv.lock
+        working-directory: agent
+        run: uv sync --locked
+      - name: Syntax aller Python-Dateien prüfen
+        working-directory: agent
+        run: |
+          set -euo pipefail
+          uv run --locked python -m py_compile $(find src tests -name '*.py') \
+            && echo "Python-Syntax okay."
+      - name: ruff check
+        working-directory: agent
+        run: uv run --locked ruff check src tests
+      - name: ruff format --check
+        working-directory: agent
+        run: uv run --locked ruff format --check src tests
+      - name: Smoke-Tests
+        working-directory: agent
+        run: uv run --locked pytest tests/test_smoke.py -q
+
+  dashboard:
+    name: Dashboard (Typen)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: dashboard
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Abhängigkeiten installieren
+        run: npm ci --ignore-scripts
+      - name: TypeScript-Typen prüfen
+        run: npm run typecheck
+
+  website:
+    name: Website (Tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: JavaScript-Syntax prüfen
+        run: |
+          set -euo pipefail
+          for f in website/worker.js website/public/app.js website/public/angaben.js website/public/boot.js; do
+            node --check "$f" && echo "OK: $f"
+          done
+      - name: Website-Tests
+        run: node --test website/test/site.test.mjs website/test/angaben.test.mjs
