@@ -601,7 +601,7 @@ jobs:
           }
           if [ -s "$aus/aenderung.patch" ]; then
             # Path-Sanitizing: gefährliche Pfade im Patch erkennen, bevor etwas gepusht wird.
-            if grep -qE '^\+\+\+ [ab]/.*(\.\./|\.env|\.pem|\.key$|\.p12$|\.pfx$|node_modules/)' "$aus/aenderung.patch"; then
+            if grep -qE '^\+\+\+ "?[ab]/.*(\.\./|\.env|\.pem|\.key$|\.p12$|\.pfx$|node_modules/)' "$aus/aenderung.patch"; then
               echo "::error::Der Patch enthält Änderungen an gefährlichen Pfaden (.env, .pem, .key, .p12, .pfx, ../ oder node_modules)."
               {
                 echo ""
