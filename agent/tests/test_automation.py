@@ -1088,3 +1088,107 @@ def test_bot_review_needs_independent_ack_and_does_not_start_autofix():
     s[2].append({**check("pruefen", a.ACTIONS), "conclusion": "failure"})
     reasons, fix = a.review_status(*s)
     assert "Check ausstehend oder rot" in reasons and fix is None
+
+
+def test_check_names_follow_the_actual_workflows():
+    import yaml
+
+    def jobs(name):
+        path = ROOT / ".github/workflows" / f"{name}.yml"
+        return {k: v["name"] for k, v in yaml.safe_load(path.read_text())["jobs"].items()}
+
+    verify = jobs("verify")
+    security = jobs("security")
+    assert a.VERIFY == set(verify.values())
+    assert {k for k, app in a.REQUIRED.items() if app == a.ACTIONS} == {
+        jobs("ci")["test"],
+        security["secrets"],
+        security["dependencies"],
+        security["code"],
+    }
+    assert a.FIXABLE == {
+        jobs("ci")["test"],
+        security["code"],
+        jobs("dashboard")["check"],
+        jobs("website")["check"],
+        verify["dashboard"],
+        verify["website"],
+        verify["python"],
+    }
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "independent",
+        "declared",
+        "patch",
+        "rename",
+        "unknown",
+        "policy",
+        "foreign",
+        "stale",
+        "new-pr",
+    ],
+)
+def test_issue_publish_after_main_advances(tmp_path, monkeypatch, change):
+    import subprocess
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=repo).strip().decode()
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    monkeypatch.chdir(repo)
+    git("init", "-q", "-b", "main")
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.invalid")
+    for name in ["declared", "actual", "other"]:
+        (repo / name).write_text("original\n" + "context\n" * 10)
+    git("add", ".")
+    git("commit", "-qm", "initial")
+    start = git("rev-parse", "HEAD")
+    api = Fake()
+    api.issues = [ticket(1, "" if change == "unknown" else "Dateien: declared")]
+    a.assign(api, 1, "issue", start, "101")
+    monkeypatch.setenv("GITHUB_SHA", start)
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
+    monkeypatch.setattr(
+        api,
+        "call",
+        lambda path: {"sha": git("rev-parse", "main")} if path == "commits/main" else api.issues[0],
+    )
+    assert a.validate(api, 1, "issue", "101", start, "1")
+    patch = tmp_path / "aus" / "aenderung.patch"
+    patch.parent.mkdir()
+    original = (repo / "actual").read_text()
+    (repo / "actual").write_text("model\n" + original)
+    patch.write_text(git("diff", "--binary") + "\n")
+    git("restore", "actual")
+    if change == "rename":
+        git("mv", "actual", "moved")
+    else:
+        file = {"declared": "declared", "patch": "actual", "policy": "AGENTS.md"}.get(
+            change, "other"
+        )
+        (repo / file).write_text(original + "upstream\n")
+    git("add", ".")
+    git("commit", "-qm", "upstream")
+    git("switch", "-q", "--detach", start)
+    assert not a.validate(api, 1, "issue", "101", start, "1")
+    if change == "stale":
+        a.assign(api, 1, "issue", start, "102")
+    if change == "new-pr":
+        api.prs = [api.s[0]]
+        api.issues[0]["body"] = "Dateien: src/x"
+    lease = "999" if change == "foreign" else "101"
+    ok = a.validate(api, 1, "issue", lease, start, "1", publishing=True)
+    assert ok == (change == "independent")
+    assert git("status", "--porcelain") == ""
+    if ok:
+        assert git("rev-parse", "HEAD") == git("rev-parse", "main")
+        git("apply", "--index", str(patch))
+        assert (repo / "actual").read_text() == "model\n" + original
+        assert (repo / "other").read_text().endswith("upstream\n")
+    else:
+        assert git("rev-parse", "HEAD") == start
