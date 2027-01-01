@@ -35,7 +35,7 @@ function edges(file) {
 }
 
 // Schmale Uhr-Attrappe für feste Testzeiten. Die Tests prüfen weder Luxon noch n8n-Wartezeiten.
-function run(file, name, { nodes = {}, input = {}, store = {}, iso = '2026-12-30T12:00:00Z' } = {}) {
+function run(file, name, { nodes = {}, input = {}, store = {}, iso = '2026-12-30T12:00:00Z', id = '7' } = {}) {
   const literal = source(file).split("name: '" + name + "'")[1].match(/jsCode: (`[^]*?`)/)[1];
   const code = Function('return ' + literal)();
   const now = {
@@ -51,8 +51,8 @@ function run(file, name, { nodes = {}, input = {}, store = {}, iso = '2026-12-30
     },
   };
   const items = (values) => ({ isExecuted: values.length > 0, all: () => values.map(json => ({ json })), first: () => ({ json: values[0] }) });
-  return Function('$', '$input', 'DateTime', '$getWorkflowStaticData', code)(
-    key => items(nodes[key] || []), items([input]), { now: () => now }, () => store);
+  return Function('$', '$input', 'DateTime', '$getWorkflowStaticData', '$execution', code)(
+    key => items(nodes[key] || []), items([input]), { now: () => now }, () => store, { id });
 }
 
 const planner = 'nach-zahlung';
@@ -128,7 +128,7 @@ test('Altes Formular erreicht nach Speicherfehler genau einen Log-Upsert und den
   const rows = run(planner, 'Form: save failure payload', { nodes: {
     'Build form': [{ sub_id: 'recSUB', token: 'VERTRAULICH' }] }, input: { error: 'VERTRAULICH' } });
   assert.equal(rows.length, 1);
-  assert.equal(rows[0].json.Kurztext, 'Angaben nicht gespeichert · recSUB');
+  assert.equal(rows[0].json.Kurztext, 'Angaben nicht gespeichert · recSUB · Lauf 7');
   assert.equal(rows[0].json.Stufe, 'error');
   assert.doesNotMatch(JSON.stringify(rows), /VERTRAULICH/);
 });

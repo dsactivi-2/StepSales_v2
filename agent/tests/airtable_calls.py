@@ -893,10 +893,14 @@ PATHS: dict[str, dict[str, Route]] = {
             "Write late outcome log",
         ),
         "dnc_ok": _p(
-            "Merkmal dnc_pending, Sperre steht schon (#532)", "DNC: find call", "DNC: find leads"
+            "Merkmal dnc_pending, Sperre steht schon (#532; "
+            "ohne Zuordnung auch über Anrufer-Nummer)",
+            "DNC: find call",
+            "DNC: find leads",
         ),
         "dnc_repair": _p(
-            "Merkmal dnc_pending, Sperre fehlt: nachtragen und Fehler-Log (#532)",
+            "Merkmal dnc_pending, Sperre fehlt: nachtragen und Fehler-Log "
+            "(#532; ohne Zuordnung auch über Anrufer-Nummer)",
             "DNC: find call",
             "DNC: find leads",
             "DNC: lock lead",
