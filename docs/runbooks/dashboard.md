@@ -679,7 +679,7 @@ Den KV-Speicher `WATCH_STATE` legt `npx wrangler deploy` beim ersten Mal selbst 
 | 🔴 Alarm-Workflow, Airtable antwortet | Letzte Ausführungen von „StepSales – Alert“ in n8n ansehen |
 | 🔴 LiveKit, Stripe oder Apify „Zugriff abgelehnt“ | Schlüssel am Worker abgelaufen oder widerrufen, Abschnitt „Stufe 2“ |
 | 🔔 Erinnerung (#895, deployt am 2026-12-30; alle 4 Stunden, 8 bis 20 Uhr) | `#alerts` öffnen und jeden Punkt abarbeiten: Wächter-Einträge dort auf „Erledigt“, Einträge im Fehler-Log in Airtable (`Erledigt`). Danach verschwindet der rote Balken und die Erinnerung hört auf |
-| 🔴 Zahlung abgebrochen (kommt über „Alert“, #895) | Link öffnen, in Stripe prüfen, ob die Rechnung angelegt und verschickt ist, nachholen, `Erledigt` setzen. Die Anrufe laufen weiter |
+| 🔴 Zahlung abgebrochen (kommt über „Alert“, #895) | Lauf in n8n öffnen (Link oder Lauf-Nummer in der Meldung), in Stripe prüfen, ob die Rechnung angelegt und verschickt ist, nachholen, `Erledigt` setzen. Die Anrufe laufen weiter |
 | 🟠 Workflow abgestürzt (kommt über „Alert“) | Link in der Meldung öffnen, Ursache beheben, im Fehler-Log `Erledigt` setzen |
 
 **Abschalten:** `"crons": []` in `wrangler.jsonc` und neu deployen.
