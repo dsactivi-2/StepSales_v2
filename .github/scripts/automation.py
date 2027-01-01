@@ -318,6 +318,16 @@ def eligible(pr):
     )
 
 
+def trusted_thread(thread):
+    if thread["isResolved"] is not False:
+        return False
+    author = thread["comments"]["nodes"][0]["author"] or {}
+    return (author.get("__typename") == "User" and author.get("login") in OWNERS) or (
+        author.get("__typename") == "Bot"
+        and author.get("login") in {"graphify-labs", "graphify-labs[bot]"}
+    )
+
+
 def review_status(pr, rules, checks, statuses, threads, reviews, comments):
     """Only a current, independent full Graphify review can qualify. No approval mutation."""
     sha = pr["head"]["sha"]
@@ -409,11 +419,7 @@ def review_status(pr, rules, checks, statuses, threads, reviews, comments):
         reasons.append("Pflichtprüfung fehlt")
     if any(t["isResolved"] is not True for t in threads):
         reasons.append("offene Threads")
-    actionable = any(
-        t["isResolved"] is False
-        and t["comments"]["nodes"][0]["author"]["login"] in OWNERS | {"graphify-labs"}
-        for t in threads
-    )
+    actionable = any(trusted_thread(t) for t in threads)
     latest = {}
     for rev in reviews:
         if rev["state"] in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
@@ -528,7 +534,7 @@ class GitHub:
     def threads(self, n):
         query = """query($n:Int!,$cursor:String){repository(owner:"dsactivi-2",name:"StepSales_v2"){
            pullRequest(number:$n){reviewThreads(first:100,after:$cursor){
-             nodes{isResolved comments(first:1){nodes{databaseId author{login}}}} pageInfo{hasNextPage endCursor}}}}}"""
+             nodes{isResolved comments(first:1){nodes{databaseId author{login __typename}}}} pageInfo{hasNextPage endCursor}}}}}"""
         cursor = None
         result = []
         for _ in range(100):

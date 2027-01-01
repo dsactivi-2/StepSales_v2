@@ -894,3 +894,125 @@ def test_reserved_feedback_loads_guard_only_from_main(tmp_path):
     assert (
         'git show origin/main:.github/scripts/automation.py > "$RUNNER_TEMP/automation.py"' in setup
     )
+
+
+def review_steps():
+    return {s.get("name"): s for s in workflow_job("opencode-review", "pruefen")["steps"]}
+
+
+def test_review_diff_binds_both_commits_and_keeps_base_config():
+    steps = review_steps()
+    checkout = workflow_job("opencode-review", "pruefen")["steps"][0]
+    assert checkout["with"].get("ref") == "${{ github.event.pull_request.base.sha }}"
+    diff = steps["Diff gegen main erstellen"]
+    assert diff["env"] == {
+        "BASE_SHA": "${{ github.event.pull_request.base.sha }}",
+        "HEAD_SHA": "${{ github.event.pull_request.head.sha }}",
+    }
+    assert 'git diff "$BASE_SHA...$HEAD_SHA"' in diff["run"]
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "",
+        pytest.param("unvollständig " * 4000, id="aborted-repetition"),
+        "Schrittlimit erreicht",
+        "alles gut",
+        "{}",
+        '{"urteil":"OK","urteil":"BLOCKIERT","begruendung":"Test","befunde":["ein Befund"]}',
+        '{"urteil":"OK","begruendung":"Test","befunde":["ein Befund"]}',
+        '{"urteil":"OK","begruendung":"","befunde":[]}',
+        '{"urteil":"HINWEIS","begruendung":"Test","befunde":[]}',
+        '{"urteil":"BLOCKIERT","begruendung":"Test","befunde":[null]}',
+        '{"urteil":"UNVOLLSTAENDIG","begruendung":"Limit","befunde":[]}',
+        pytest.param(
+            '{"urteil":"OK","begruendung":"' + "x" * 13000 + '","befunde":[]}', id="too-long"
+        ),
+    ],
+)
+def test_review_without_one_complete_verdict_stops_before_post(tmp_path, bad):
+    (tmp_path / "review.md").write_text(bad)
+    script = review_steps()["Review validieren"]["run"]
+    result = run_script(tmp_path, script)
+    assert result.returncode != 0 and "::error::" in result.stdout + result.stderr
+    assert not (tmp_path / "kommentar.md").exists()
+
+
+@pytest.mark.parametrize(
+    ("verdict", "change"),
+    [
+        ("OK", ""),
+        ("HINWEIS", ""),
+        ("BLOCKIERT", ""),
+        ("OK", "head"),
+        ("OK", "base"),
+        ("OK", "closed"),
+        ("OK", "draft"),
+        ("OK", "fork"),
+        ("OK", "unavailable"),
+    ],
+)
+def test_review_publishes_only_for_current_open_pr(tmp_path, verdict, change):
+    import json
+
+    steps = review_steps()
+    body = {
+        "urteil": verdict,
+        "begruendung": "Dateien und Tests geprüft.",
+        "befunde": [] if verdict == "OK" else ["src/x.py:42 Beispiel"],
+    }
+    (tmp_path / "review.md").write_text("```json\n" + json.dumps(body) + "\n```")
+    result = run_script(tmp_path, steps["Review validieren"]["run"])
+    assert result.returncode == 0
+    pr = state()[0]
+    if change in ("head", "base"):
+        pr[change]["sha"] = "d" * 40
+    elif change == "closed":
+        pr["state"] = "closed"
+    elif change == "draft":
+        pr["draft"] = True
+    elif change == "fork":
+        pr["head"]["repo"]["full_name"] = "other/repo"
+    result = run_script(
+        tmp_path,
+        """gh() {
+      case "$1 $2" in
+        'api repos/'*) echo "$PR";;
+        'pr comment') cat "$RUNNER_TEMP/kommentar.md" > posted;;
+        *) return 1;;
+      esac
+    }
+    """
+        + steps["Review posten"]["run"],
+        PR="" if change == "unavailable" else json.dumps(pr),
+        LAUF="https://example.invalid/test",
+        PR_NR="7",
+        BASE_SHA=MAIN,
+        HEAD_SHA=HEAD,
+    )
+    assert (result.returncode != 0) == (bool(change) or verdict == "BLOCKIERT")
+    if change:
+        assert not (tmp_path / "posted").exists()
+    else:
+        text = (tmp_path / "posted").read_text()
+        assert HEAD in text and MAIN in text and "Dateien und Tests geprüft." in text
+        assert ("src/x.py:42" in text) == (verdict != "OK")
+
+
+@pytest.mark.parametrize(
+    ("login", "kind", "fix"),
+    [
+        ("graphify-labs", "Bot", "feedback"),
+        ("graphify-labs[bot]", "Bot", "feedback"),
+        ("graphify-labs", "User", None),
+        ("elsewhere", "Bot", None),
+        ("graphify-labs", None, None),
+    ],
+)
+def test_graphify_thread_uses_bot_identity(login, kind, fix):
+    s = state()
+    author = {"login": login, "__typename": kind}
+    s[4].append({"isResolved": False, "comments": {"nodes": [{"author": author}]}})
+    reasons, actual = a.review_status(*s)
+    assert reasons and actual == fix
