@@ -135,7 +135,7 @@ def test_workflow_startet_nach_ereignissen_ohne_modell_secret_oder_pr_code() -> 
     assert "secrets." not in text
     assert "actions: write" in text
     assert "contents: write" not in text
-    assert "Graphify" not in text.split("run: |\n")[1]
+    assert 'GRAPHIFY_CHECK=' in text.split("run: |\n")[1]
 
 
 def test_the_scan_queries_each_author_before_the_limit() -> None:
@@ -184,12 +184,30 @@ def test_conflict_and_relevant_check_failures_start_opencode(tmp_path: Path) -> 
                     }
                 ],
             ),
-            # Graphify, Secret-Scan, Audit und Erfolge lösen keinen Autofix aus.
+            # Graphify-Failure löst jetzt autofix=graphify aus; Secret-Scan und Audit nicht.
             _pr(
                 734,
                 sha="sha-graphify",
                 checks=[
                     {"name": "Graphify", "status": "COMPLETED", "conclusion": "FAILURE"},
+                    {
+                        "name": "Secret-Scan (gitleaks)",
+                        "status": "COMPLETED",
+                        "conclusion": "FAILURE",
+                    },
+                    {
+                        "name": "Tests und ruff (agent, n8n-Code-Nodes)",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS",
+                    },
+                ],
+            ),
+            # Nur Secret-Scan und Audit (ohne Graphify) lösen keinen Autofix aus.
+            _pr(
+                738,
+                sha="sha-secret-only",
+                checks=[
+                    {"name": "Graphify", "status": "COMPLETED", "conclusion": "SUCCESS"},
                     {
                         "name": "Secret-Scan (gitleaks)",
                         "status": "COMPLETED",
@@ -216,6 +234,8 @@ def test_conflict_and_relevant_check_failures_start_opencode(tmp_path: Path) -> 
         "-f pr=732 -f autofix=checks -f sha=sha-dashboard",
         "workflow run opencode.yml --repo dsactivi-2/StepSales_v2 --ref main "
         "-f pr=733 -f autofix=checks -f sha=sha-ruff-s",
+        "workflow run opencode.yml --repo dsactivi-2/StepSales_v2 --ref main "
+        "-f pr=734 -f autofix=graphify -f sha=sha-graphify",
     ]
 
 
