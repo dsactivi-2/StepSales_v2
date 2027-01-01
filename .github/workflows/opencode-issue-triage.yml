@@ -153,6 +153,8 @@ jobs:
             echo ""
             jq -Rrs '.[0:60000]' "$RUNNER_TEMP/triage.md"
             echo ""
+            echo "Übernehmen: genau mit „bestätige“ antworten."
+            echo ""
             echo "---"
             echo "[Lauf ansehen]($LAUF)"
           } > "$RUNNER_TEMP/kommentar.md"
