@@ -45,7 +45,13 @@ jobs:
           fi
 
           # Erste Spalte der Tabelle ohne Kopf, `…`, **…** und angehängtes ✓ oder +.
-          awk -F'|' 'NF >= 4 && !/^\|[ ]*(Label[ ]*\||:?-)/ {print $2}' "$RUNNER_TEMP/triage.md" \
+          # Lehnt die Begründung das Label ab, passt der Name durch den Zusatz auf kein vorhandenes Label.
+          awk -F'|' 'NF >= 4 && !/^\|[ ]*(Label[ ]*\||:?-)/ {
+              sub(/ +$/, "", $2)
+              grund = tolower($3); gsub(/[ *]+/, " ", grund)
+              abgelehnt = grund ~ /^ ?(entfern|nicht )/ && grund !~ /^ ?nicht entfern/
+              print $2 (abgelehnt ? " (laut Triage nicht setzen)" : "")
+            }' "$RUNNER_TEMP/triage.md" \
             | sed -E 's/`|\*\*//g; s/^[[:space:]]+//; s/[[:space:]]*(✓|\+)?[[:space:]]*$//' \
             | sort -u > "$RUNNER_TEMP/vorschlag.txt"
 
@@ -71,7 +77,7 @@ jobs:
             fi
             if [ -s "$RUNNER_TEMP/rest.txt" ]; then
               echo ""
-              echo "Nicht übernommen (kein eindeutiges oder vorhandenes Label):"
+              echo "Nicht übernommen (abgelehnt, nicht eindeutig oder nicht vorhanden):"
               echo ""
               sed 's/^/- /' "$RUNNER_TEMP/rest.txt"
             fi

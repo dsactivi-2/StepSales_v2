@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 import test_lead_quellen_theirstack as scraping
+import test_n8n_fehler_meldung as error_report
 import test_n8n_tagesbericht as report
 from n8n_code import config_rows, extract_js, first_json, load_src, run_node
 
@@ -29,7 +30,16 @@ def _collect(src: str, **nodes: list[dict[str, Any]]) -> list[Any]:
         "Find calls without result": [],
     }
     base.update({k.replace("_", " "): v for k, v in nodes.items()})
+    base["Find recent log"] = [_as_read(r) for r in base["Find recent log"]]
     return run_node(extract_js(src, "Collect alerts"), nodes=base)
+
+
+def _as_read(row: dict[str, Any]) -> dict[str, Any]:
+    """Zeilen mit createdTime in der Form des Airtable-Nodes: {id, createdTime, fields}."""
+    if "createdTime" not in row:
+        return row
+    meta = {k: row[k] for k in ("id", "createdTime")}
+    return {**meta, "fields": {k: v for k, v in row.items() if k not in meta}}
 
 
 def test_nothing_new_means_no_output(src: str) -> None:
@@ -735,3 +745,310 @@ def test_sent_flag_is_written_by_record_id(src: str) -> None:
     assert "operation: 'update'" in block and "columns: ID_MATCH" in block
     # Auch ohne Nachricht läuft der Weg zum Abhaken.
     assert src.count(".onFalse(markPayload)") == 2
+
+
+# ---- #1090: Abbrüche von „Nach Zahlung“ und „Angaben-Formular“ je Berliner Tag bündeln ----------
+# „Fehler-Meldung“ schreibt eine Zeile je Lauf. Die Zeilen kommen hier aus deren echtem Code, das
+# Fehler-Log ist eine Liste: Upsert über Kurztext, „Erledigt“ und „Alert gesendet“ über die ID.
+
+BUNDLED = pytest.mark.parametrize("name", ["Nach Zahlung", "Angaben-Formular"])
+MORNING = "2026-11-26T09:00:00+01:00"
+
+
+def _abort(log: list[dict[str, Any]], name: str, run_id: str, now: str = MORNING) -> str:
+    """Ein Fehlerlauf; gibt die ID seiner Zeile zurück. Nicht gesendete Felder bleiben stehen."""
+    event: dict[str, Any] = {"workflow": {"id": "x", "name": f"StepSales – {name}"}}
+    if run_id:
+        event["execution"] = {"id": run_id, "lastNodeExecuted": "Plan"}
+    entry = error_report._entry(event, now)
+    row = next((r for r in log if r["Kurztext"] == entry["Kurztext"]), None)
+    if row is None:
+        row = {"id": f"recABORT{len(log)}", "createdTime": entry["Zeit"]}
+        log.append(row)
+    row.update(entry)
+    return row["id"]
+
+
+def _done(log: list[dict[str, Any]], *ids: str) -> None:
+    for row in log:
+        if row["id"] in ids:
+            row["Erledigt"] = True
+
+
+def _unsent(log: list[dict[str, Any]]) -> list[str]:
+    return [r["id"] for r in log if not r.get("Alert gesendet")]
+
+
+@BUNDLED
+def test_long_outage_sends_one_alert(src: str, name: str) -> None:
+    log: list[dict[str, Any]] = []
+    messages = []
+    for i in range(6):
+        _abort(log, name, str(231 + i), f"2026-11-26T09:{i}0:00+01:00")
+        log, sent = _run(src, log)
+        messages += sent
+    assert messages == [f"{name} abgebrochen · Lauf 231"]
+    assert len(log) == 6 and len(_unsent(log)) == 5  # Die übrigen bleiben offen und unmarkiert.
+
+
+@BUNDLED
+def test_new_abort_after_done_is_alerted_and_marked(src: str, name: str) -> None:
+    log: list[dict[str, Any]] = []
+    a = _abort(log, name, "231")
+    log, _ = _run(src, log)
+    _done(log, a)
+    assert _run(src, log)[1] == []
+    _abort(log, name, "232")
+    log, sent = _run(src, log)
+    assert sent == [f"{name} abgebrochen · Lauf 232"] and _unsent(log) == []
+    assert _run(src, log)[1] == []
+
+
+@BUNDLED
+def test_bundled_aborts_are_alerted_together_once_the_first_is_done(src: str, name: str) -> None:
+    """Auch viele Läufe brauchen eine Zeile: Sie verdrängen keinen anderen Fehler (Grenze 20)."""
+    log: list[dict[str, Any]] = []
+    a = _abort(log, name, "231")
+    log, _ = _run(src, log)
+    for i in range(25):
+        _abort(log, name, str(300 + i))
+    assert _run(src, log)[1] == []
+    _done(log, a)
+    log.append({"id": "recOTHER", "Kurztext": "anderer Fehler", "Stufe": "error"})
+    out = first_json(_collect(src, Find_recent_log=log))
+    label = f"{name} abgebrochen · 26.11.2026 · 25 Läufe im Fehler-Log"
+    assert out["alerted"] == [label, "anderer Fehler"]
+    assert out["subject"] == "StepSales: 2 Fehler (1 kritisch)"
+    assert f"🔴 {label} – Abgebrochen bei" in out["text"] and "🟠 anderer Fehler" in out["text"]
+    assert out["mark_ids"] == [r["id"] for r in log if r["id"] != a]
+    log, _ = _run(src, log)
+    assert _unsent(log) == [] and _run(src, log)[1] == []
+
+
+@BUNDLED
+def test_race_two_error_runs_at_once_keep_both_rows(src: str, name: str) -> None:
+    """Beide Einträge sind gebaut, bevor einer geschrieben ist: Jeder trifft nur seine Zeile."""
+    for first, second in (("231", "232"), ("232", "231")):
+        log: list[dict[str, Any]] = []
+        ids = [_abort(log, name, first), _abort(log, name, second)]
+        out = first_json(_collect(src, Find_recent_log=log))
+        assert len(set(ids)) == 2 and out["mark_ids"] == ids
+        assert out["alerted"] == [f"{name} abgebrochen · 26.11.2026 · 2 Läufe im Fehler-Log"]
+
+
+@BUNDLED
+@pytest.mark.parametrize("done_first", [True, False])
+def test_race_late_send_confirmation_marks_only_what_was_sent(
+    src: str, name: str, done_first: bool
+) -> None:
+    log: list[dict[str, Any]] = []
+    a = _abort(log, name, "231")
+    sent_for_a = first_json(_collect(src, Find_recent_log=log))
+    if done_first:
+        _done(log, a)
+    b = _abort(log, name, "232")  # trifft ein, bevor die Bestätigung für A gespeichert ist
+    marks = _mark(src, {"id": "m"}, None, sent_for_a)
+    assert marks == [{"id": a, "Alert gesendet": True}]
+    log[0].update(marks[0])
+    _done(log, a)
+    log, sent = _run(src, log)
+    assert sent == [f"{name} abgebrochen · Lauf 232"]
+    assert b not in _unsent(log)
+
+
+@BUNDLED
+def test_race_late_done_tick_for_a_does_not_hide_b(src: str, name: str) -> None:
+    log: list[dict[str, Any]] = []
+    a = _abort(log, name, "231")
+    log, _ = _run(src, log)
+    b = _abort(log, name, "232")  # Die Person sieht noch A; B ist schon da, wenn sie abhakt.
+    _done(log, a)
+    assert [r["id"] for r in log if not r.get("Erledigt")] == [b]
+    assert _run(src, log)[1] == [f"{name} abgebrochen · Lauf 232"]
+
+
+@BUNDLED
+def test_same_run_reported_again_never_adds_an_alert(src: str, name: str) -> None:
+    log: list[dict[str, Any]] = []
+    a = _abort(log, name, "231")
+    log, _ = _run(src, log)
+    assert _abort(log, name, "231") == a and _run(src, log)[1] == []  # vor „Erledigt“
+    _done(log, a)
+    assert _abort(log, name, "231") == a and _run(src, log)[1] == []  # danach
+    b = _abort(log, name, "232")
+    log, sent = _run(src, log)
+    assert sent == [f"{name} abgebrochen · Lauf 232"]
+    for _ in range(2):  # verspätet nach B, solange B offen und nachdem B erledigt ist
+        assert _abort(log, name, "231") == a and _run(src, log)[1] == []
+        _done(log, b)
+    assert len(log) == 2
+
+
+@BUNDLED
+def test_repeat_after_midnight_keeps_the_day_of_the_abort(src: str, name: str) -> None:
+    """Der Upsert schreibt „Zeit“ neu. Es zählt der Tag, an dem die Zeile entstand."""
+    log: list[dict[str, Any]] = []
+    _abort(log, name, "231")
+    log, _ = _run(src, log)
+    _abort(log, name, "232")
+    _abort(log, name, "231", "2026-11-27T08:00:00+01:00")
+    assert _run(src, log)[1] == []  # Lauf 232 bleibt unter Lauf 231 gebündelt
+    _abort(log, name, "233", "2026-11-27T09:00:00+01:00")
+    assert _run(src, log)[1] == [f"{name} abgebrochen · Lauf 233"]
+
+
+def test_workflows_and_payment_do_not_share_an_incident(src: str) -> None:
+    log: list[dict[str, Any]] = []
+    for name, run_id in (("Nach Zahlung", "231"), ("Angaben-Formular", "232"), ("Zahlung", "233")):
+        _abort(log, name, run_id)
+        log, sent = _run(src, log)
+        assert sent == [f"{name} abgebrochen · Lauf {run_id}"]
+
+
+def test_payment_is_still_alerted_per_run(src: str) -> None:
+    log: list[dict[str, Any]] = []
+    _abort(log, "Zahlung", "231")
+    log, _ = _run(src, log)
+    _abort(log, "Zahlung", "232")
+    _abort(log, "Zahlung", "233")
+    log, sent = _run(src, log)
+    assert sent == ["Zahlung abgebrochen · Lauf 232", "Zahlung abgebrochen · Lauf 233"]
+
+
+@BUNDLED
+def test_day_changes_at_midnight_in_berlin(src: str, name: str) -> None:
+    log: list[dict[str, Any]] = []
+    # 22:50 und 22:59 UTC sind noch der 26., 23:10 UTC ist in Berlin schon der 27.
+    _abort(log, name, "231", "2026-11-26T22:50:00Z")
+    log, first = _run(src, log)
+    _abort(log, name, "232", "2026-11-26T22:59:00Z")
+    log, second = _run(src, log)
+    _abort(log, name, "233", "2026-11-26T23:10:00Z")
+    log, third = _run(src, log)
+    assert [first, second, third] == [
+        [f"{name} abgebrochen · Lauf 231"],
+        [],
+        [f"{name} abgebrochen · Lauf 233"],
+    ]
+
+
+@BUNDLED
+def test_aborts_without_run_id_are_bundled_like_others(src: str, name: str) -> None:
+    """Ohne Lauf-ID ist eine Wiederholung nicht erkennbar: Jede Meldung zählt als neuer Abbruch."""
+    log: list[dict[str, Any]] = []
+    a = _abort(log, name, "", "2026-11-26T09:00:00.001+01:00")
+    log, sent = _run(src, log)
+    assert sent == [f"{name} abgebrochen · 26.11.2026 09:00:00.001"]
+    _abort(log, name, "", "2026-11-26T09:00:00.002+01:00")
+    assert len(log) == 2 and _run(src, log)[1] == []
+    _done(log, a)
+    assert _run(src, log)[1] == [f"{name} abgebrochen · 26.11.2026 09:00:00.002"]
+
+
+@BUNDLED
+def test_abort_stays_alertable_after_failed_send_or_lost_mark(src: str, name: str) -> None:
+    log: list[dict[str, Any]] = []
+    _abort(log, name, "231")
+    expected = [f"{name} abgebrochen · Lauf 231"]
+    log, sent = _run(src, log, mail_ok=False)
+    assert sent == [] and len(_unsent(log)) == 1
+    lost, sent = _run(src, log)
+    assert sent == expected and _unsent(lost) == []
+    # „Mark alerts sent“ scheitert: Die Zeile steht wie vor dem Lauf da, der nächste meldet erneut.
+    log, sent = _run(src, log)
+    assert sent == expected and _unsent(log) == []
+
+
+@BUNDLED
+def test_open_test_row_does_not_hide_a_real_abort(src: str, name: str) -> None:
+    log: list[dict[str, Any]] = []
+    _abort(log, name, "231")
+    log[0]["Testdaten"] = True
+    log, _ = _run(src, log)
+    _abort(log, name, "232")
+    log, sent = _run(src, log)
+    assert sent == [f"{name} abgebrochen · Lauf 232"] and _unsent(log) == []
+
+
+@BUNDLED
+def test_test_rows_and_real_aborts_get_separate_lines(src: str, name: str) -> None:
+    log: list[dict[str, Any]] = []
+    for run_id in ("231", "232", "233", "234"):
+        _abort(log, name, run_id)
+    log[0]["Testdaten"] = log[1]["Testdaten"] = True
+    out = first_json(_collect(src, Find_recent_log=log))
+    label = f"{name} abgebrochen · 26.11.2026 · 2 Läufe im Fehler-Log"
+    assert out["alerted"] == [label, label]
+    lines = [line for line in out["text"].splitlines() if label in line]
+    assert [line.split(" – ")[0] for line in lines] == [f"🔴 [TEST] {label}", f"🔴 {label}"]
+
+
+@BUNDLED
+def test_abort_is_named_even_if_the_list_is_cut(src: str, name: str) -> None:
+    """Ein markierter Abbruch lässt die übrigen des Tages schweigen: Er muss in der Nachricht stehen
+    und darf nicht unter „… und N weitere“ fallen. Sonst bleibt die Reihenfolge, wie sie war."""
+    log = [{"id": f"recO{i}", "Kurztext": f"Fehler {i}", "Stufe": "error"} for i in range(25)]
+    _abort(log, name, "231")
+    out = first_json(_collect(src, Find_recent_log=log))
+    assert f"🔴 {name} abgebrochen · Lauf 231" in out["text"]
+    assert f"🔴 {name} abgebrochen · Lauf 231" in out["telegram_text"]
+    assert out["alerted"][1:] == [f"Fehler {i}" for i in range(25)]
+    assert "… und 6 weitere im Fehler-Log." in out["text"]
+
+
+OTHER_ENTRIES = [
+    ("nach-zahlung.ts", "Nach Zahlung", "Angaben nicht gespeichert · ", "recSUB · Lauf 42"),
+    ("nach-zahlung.ts", "Nach Zahlung", "Zahlung ohne Lead · ", "recPAY"),
+    ("angaben-formular.ts", "Angaben-Formular", "Formular-Störung · ", "2026-11-26 08 UTC"),
+]
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [(name, start + rest) for _, name, start, rest in OTHER_ENTRIES]
+    + [  # Wächter in Voice Control (dashboard/src/watch.ts)
+        (name, f"Workflow abgestürzt · StepSales – {name} · 26.11.2026")
+        for name in ("Nach Zahlung", "Angaben-Formular")
+    ],
+)
+def test_other_entries_of_the_same_workflow_are_alerted_one_by_one(
+    src: str, name: str, text: str
+) -> None:
+    """Gleicher Workflow, aber kein Abbruch: Ein offener Abbruch darf z. B. verlorene Angaben eines
+    Kunden nicht verdecken, und zwei solche Einträge werden nicht zusammengefasst."""
+    other = {
+        "Kurztext": text,
+        "Stufe": "error",
+        "Workflow": f"StepSales – {name}",
+        "Zeit": "2026-11-26T08:05:00.000Z",
+    }
+    log: list[dict[str, Any]] = []
+    _abort(log, name, "231")
+    log, _ = _run(src, log)
+    log += [dict(other, id="recO1"), dict(other, id="recO2", Kurztext=text + "x")]
+    log, sent = _run(src, log)
+    assert sent == [text, text + "x"] and _unsent(log) == []
+    # Umgekehrt hält so ein offener Eintrag keinen Abbruch zurück.
+    _done(log, log[0]["id"])
+    _abort(log, name, "232")
+    assert _run(src, log)[1] == [f"{name} abgebrochen · Lauf 232"]
+
+
+def test_other_entries_are_still_written_like_this() -> None:
+    for file, name, start, _ in OTHER_ENTRIES:
+        text = load_src(file)
+        assert f"'Kurztext': '{start}'" in text and f"'StepSales – {name}'" in text
+
+
+def test_open_aborts_stay_in_the_query_and_read_errors_mark_nothing(src: str) -> None:
+    """Nach drei Tagen ohne Änderung fiele die gemeldete Zeile sonst aus der Abfrage, und die
+    gebündelten kämen als neuer Alarm. Lesen und Markieren haben kein onError: Scheitern sie,
+    bricht der Lauf ab, und der nächste liest und meldet erneut."""
+    for node in ("Find recent log", "Mark alerts sent"):
+        block = src[src.index(f"name: '{node}'") :].split("\n});")[0]
+        assert "retryOnFail: true" in block and "onError" not in block
+    formula = src[src.index("name: 'Find recent log'") :].split("options:")[0]
+    assert (
+        "AND(NOT({Erledigt}), OR(FIND('Nach Zahlung abgebrochen · ', {Kurztext}) = 1,"
+        " FIND('Angaben-Formular abgebrochen · ', {Kurztext}) = 1))" in formula
+    )
