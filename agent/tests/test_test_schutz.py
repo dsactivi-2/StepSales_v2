@@ -118,6 +118,7 @@ def test_rot(repo, fn, teil):
         w(ALT + "\ndef test_c():\n    assert True\n"),
         lambda p: (p / "tests/test_neu.py").write_text(ALT),
         lambda p: (p / "tests/test_ä.py").rename(p / "tests/test_z.py"),
+        lambda p: (p / "src/summe.test.ts").rename(p / "src/test_summe.test.ts"),
         lambda p: None,
         lambda p: (p / "pyproject.toml").write_text(TOML.replace("'1'", "'2'")),
         lambda p: (p / "package.json").write_text(PAKET.replace('"1"', '"2"')),

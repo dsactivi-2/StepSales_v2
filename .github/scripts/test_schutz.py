@@ -53,7 +53,7 @@ def ist_test(rev: str, pfad: str) -> bool:
 def ablage(pfad: str) -> tuple[Path, list[str], bool]:
     """Ordner, Endung und Name: danach suchen pytest und node die Testdateien aus."""
     p = Path(pfad)
-    return p.parent, p.suffixes[-2:], bool(re.search(r"^test_|_test\.py$", p.name))
+    return p.parent, p.suffixes[-2:], bool(re.search(r"^test_.*\.py$|_test\.py$", p.name))
 
 
 def pruefregeln(rev: str, pfad: str) -> object:
