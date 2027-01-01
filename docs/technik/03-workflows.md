@@ -189,7 +189,7 @@ In n8n seit 2026-12-30 (#895).
 | **Zweck** | Meldet Abbrüche von „Zahlung“, „Nach Zahlung“ und „Angaben-Formular“ als starken Alarm, ohne das Wählen zu stoppen |
 | **Auslöser** | Error-Trigger, für alle drei Workflows ein Eintrag je Lauf. Die Zuordnungen von „Nach Zahlung“ und „Angaben-Formular“ sind in n8n offen (#1073) |
 | **Eingaben** | Name des Workflows, letzter Node und numerische Ausführungs-ID |
-| **Ausgaben** | Ein Eintrag im `Fehler-Log`, Stufe `critical`, ohne Fehlertext (er kann Kundendaten enthalten). Mail und Telegram schickt „Alert“. Bis #1090 fertig ist, kann ein anhaltender Ausfall von „Nach Zahlung“ alle 10 Minuten einen Alarm auslösen |
+| **Ausgaben** | Ein Eintrag im `Fehler-Log`, Stufe `critical`, ohne Fehlertext (er kann Kundendaten enthalten). Mail und Telegram schickt „Alert“. Bis die in #1090 geänderte „Alert“ in n8n läuft, kann ein anhaltender Ausfall von „Nach Zahlung“ alle 10 Minuten einen Alarm auslösen ([Reihenfolge der Übernahme](../../n8n/workflows/README.md#stand-in-n8n)) |
 | **Fehlerfall** | Drei Schreibversuche, danach endet der Lauf rot; der Wächter in Voice Control meldet abgestürzte Workflows unabhängig davon |
 | **Config** | keine |
 | **Credentials im Quelltext** | „StepSales Airtable“ |

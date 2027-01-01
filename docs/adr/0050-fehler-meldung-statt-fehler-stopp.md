@@ -15,7 +15,7 @@ Entscheidung von Denis (2026-12-29, #895): Eine fehlgeschlagene Rechnung stoppt 
 2. **Ein Eintrag statt Kill-Switch:** Der Error-Trigger schreibt einen Eintrag „Zahlung abgebrochen · Lauf <Ausführungs-ID>“ in den `Fehler-Log`, Stufe `critical`, mit Workflow und Node. Seit #1073 enthält die Meldung zur Diagnose nur die numerische Lauf-ID, ohne Ausführungs-URL und ohne Fehlertext (er kann Kundendaten enthalten). Der Workflow liest und ändert `Config` nicht und kann `dial_enabled` nicht setzen. Scheitert schon der Trigger, fehlt die Ausführungs-ID; dann steht der Berliner Zeitpunkt mit Millisekunden im Kurztext. Drei Schreibversuche, danach endet der Lauf rot.
 3. **Sofortiger Alarm:** „Alert“ liest offene `error`/`critical`-Einträge im 10-Minuten-Takt und schickt sie per Mail und Telegram. Ein Abbruch von „Zahlung“ erzeugt zusätzlich die Zeile „Rechnung fehlgeschlagen“ aus „Agent-Tools“; beides sind getrennte Meldungen.
 4. **Sichtbar und wiederholend in Voice Control:** Ein roter, bleibender Balken auf jeder Seite zählt offene `critical`/`error`-Einträge und nicht erledigte Wächter-Vorfälle und führt zur Alarmzentrale. Zusätzlich erinnert der Wächter alle 4 Stunden zwischen 8 und 20 Uhr Europe/Berlin per Telegram, bis der Eintrag auf `Erledigt` gesetzt ist; die Zeit wird erst nach erfolgreicher Zustellung gemerkt.
-5. **Reihenfolge der Einführung:** „Fehler-Meldung“ wird vor `payment_enabled = true` angelegt, veröffentlicht und bei „Zahlung“ als Error-Workflow eingetragen; erledigt am 2026-12-30, Alarmweg mit einem Wegwerf-Workflow geprüft ([Schritt 9](../../n8n/workflows/README.md#aktivierung-erst-nach-bestätige-stufe-4)). Der neue Stand aus #1073 kommt erst nach n8n, wenn #1090 gemergt ist.
+5. **Reihenfolge der Einführung:** „Fehler-Meldung“ wird vor `payment_enabled = true` angelegt, veröffentlicht und bei „Zahlung“ als Error-Workflow eingetragen; erledigt am 2026-12-30, Alarmweg mit einem Wegwerf-Workflow geprüft ([Schritt 9](../../n8n/workflows/README.md#aktivierung-erst-nach-bestätige-stufe-4)). Der neue Stand aus #1073 kommt erst nach n8n, wenn die in #1090 geänderte „Alert“ dort läuft ([Reihenfolge](../../n8n/workflows/README.md#stand-in-n8n)).
 
 ## Konsequenzen
 
@@ -23,7 +23,7 @@ Entscheidung von Denis (2026-12-29, #895): Eine fehlgeschlagene Rechnung stoppt 
 - Ein kritischer Eintrag bleibt offen, bis ein Mensch ihn erledigt; die Erinnerung hört dann auf. Scheitert Telegram, versucht der nächste Wächterlauf es erneut.
 - Der Fehlertext landet nicht in Airtable; die Diagnose bleibt im n8n-Lauf. Zur Diagnose dienen Workflow, Node und Ausführungs-ID. Eine mitgelieferte URL kann vertrauliche Bestandteile enthalten.
 - Pro Abbruch können mehrere Zeilen entstehen („Zahlung abgebrochen“, „Rechnung fehlgeschlagen“ aus „Agent-Tools“ und höchstens einmal je Tag „Workflow abgestürzt“ vom Wächter). Sie sind im Fehler-Log einzeln zu erledigen.
-- Bis #1090 fertig ist, kann ein anhaltender Ausfall von „Nach Zahlung“ alle 10 Minuten einen Alarm auslösen.
+- Bis die in #1090 geänderte „Alert“ in n8n läuft, kann ein anhaltender Ausfall von „Nach Zahlung“ alle 10 Minuten einen Alarm auslösen.
 
 ## Verworfene Alternativen
 
