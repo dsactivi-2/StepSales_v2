@@ -154,11 +154,20 @@ jobs:
             printf '\n%s\n' "$pr_fence"
             echo ""
             echo "# Diff"
-            # Länger als jede Backtick-Folge im Diff, ohne pauschal 200000 Zeichen im Auftrag.
-            fence=$(python3 -I -c 'import re, sys; print("`" * (1 + max([2] + [len(s) for s in re.findall(b"`+", sys.stdin.buffer.read())])))' < "$RUNNER_TEMP/diff.patch")
-            printf '%sdiff\n' "$fence"
-            iconv -f UTF-8 -t UTF-8 < "$RUNNER_TEMP/diff.patch"
-            printf '\n%s\n' "$fence"
+            python3 -I - "$RUNNER_TEMP/diff.patch" <<'PY'
+          import re, sys
+          from pathlib import Path
+
+          patch = Path(sys.argv[1]).read_bytes().decode("utf-8", "surrogateescape")
+          invalid = re.compile(r"[\udc80-\udcff]")
+          out = sys.stdout.buffer
+          if invalid.search(patch):
+              # Auch ein wörtliches \xFF im Quelltext muss vom ungültigen Byte unterscheidbar sein.
+              out.write("Ungültige UTF-8-Bytes erscheinen als \\xHH, echte Backslashes sind verdoppelt.\n".encode())
+              patch = invalid.sub(lambda m: f"\\x{ord(m[0]) - 0xDC00:02X}", patch.replace("\\", "\\\\"))
+          fence = "`" * (1 + max([2] + [len(s) for s in re.findall(r"`+", patch)]))
+          out.write(f"{fence}diff\n{patch}\n{fence}\n".encode())
+          PY
             echo 'Ende des Diffs. Gib jetzt nur das JSON mit urteil, begruendung und befunde aus.'
           } > "$RUNNER_TEMP/review-auftrag.md"
 
@@ -231,9 +240,22 @@ jobs:
                   raise ValueError
           except (ValueError, TypeError, RecursionError):
               sys.exit("::error::OpenCode hat kein vollständiges, eindeutiges Review geliefert. Kein Kommentar.")
-          # Nur validierte Felder als Klartext ausgeben, keine Modellbefehle oder Erwähnungen.
-          lines = [summary, *("- " + item for item in findings)]
-          text = "\n".join("    " + line.replace("@", "＠") for line in lines)
+          def literal(value):
+              value = value.strip().replace("@", "＠")
+              # Nur einfache Wörter und Satzzeichen frei rendern. Alles andere bleibt
+              # wörtlich im Text, auch Links, HTML, Befehle und eingebettete Backticks.
+              if re.fullmatch(r"[^\W_]+(?:[ ,;!?-]+[^\W_]+)*[.!?]?", value) and not re.search(
+                  r"\b[0-9a-fA-F]{7,40}\b", value
+              ):
+                  return value
+              ticks = "`" * (1 + max((len(t) for t in re.findall(r"`+", value)), default=0))
+              # Am Zeilenanfang würden drei oder mehr Backticks einen Codeblock eröffnen.
+              prefix = "› " if len(ticks) >= 3 else ""
+              return f"{prefix}{ticks} {value} {ticks}"
+
+          text = literal(summary)
+          if findings:
+              text += "\n\n" + "\n".join("- " + literal(item) for item in findings)
           (root / "bericht.md").write_text(f"**{labels[verdict]}**\n\n{text}\n", encoding="utf-8")
           (root / "urteil").write_text(verdict, encoding="utf-8")
           PY

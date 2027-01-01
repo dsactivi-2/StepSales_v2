@@ -1016,3 +1016,75 @@ def test_graphify_thread_uses_bot_identity(login, kind, fix):
     s[4].append({"isResolved": False, "comments": {"nodes": [{"author": author}]}})
     reasons, actual = a.review_status(*s)
     assert reasons and actual == fix
+
+
+def test_review_invalid_utf8_keeps_every_byte_in_git_diff(tmp_path):
+    before = "Anfang ä ".encode() + b"\xff\xc3\x28\\xFF\n"
+    after = "Ende ö ".encode() + b"\xf0\x9f\x99\n"
+    script = review_steps()["Auftrag zusammenstellen"]["run"]
+    (tmp_path / "before").write_bytes(before)
+    (tmp_path / "after").write_bytes(after)
+    diff = run_script(tmp_path, "git diff --no-index -- before after > diff.patch")
+    assert diff.returncode == 1
+    patch = (tmp_path / "diff.patch").read_bytes()
+    assert before in patch and after in patch
+    result = run_script(tmp_path, "gh() { echo Beispiel; }\n" + script, PR_NR="7")
+    assert result.returncode == 0
+    prompt = (tmp_path / "review-auftrag.md").read_text()
+    assert "Ungültige UTF-8-Bytes" in prompt
+    assert r"-Anfang ä \xFF\xC3(\\xFF" in prompt
+    assert r"+Ende ö \xF0\x9F\x99" in prompt
+    assert prompt.endswith(
+        "Ende des Diffs. Gib jetzt nur das JSON mit urteil, begruendung und befunde aus.\n"
+    )
+
+
+def test_review_missing_diff_still_stops(tmp_path):
+    result = run_script(
+        tmp_path,
+        "gh() { echo Beispiel; }\n" + review_steps()["Auftrag zusammenstellen"]["run"],
+        PR_NR="7",
+    )
+    assert result.returncode != 0
+
+
+def test_review_renders_list_without_model_markdown(tmp_path):
+    import json
+
+    from markdown_it import MarkdownIt
+
+    findings = [
+        "src/x.py:42 Beispiel",
+        "``` [Link](https://example.invalid) ` @user #71",
+        '   ![Bild](file.png) <a href="x">HTML</a>',
+        "    /oc run",
+        "### Überschrift",
+        "<!-- versteckt -->",
+        "www.example.invalid",
+        "``````",
+    ]
+    model = {"urteil": "HINWEIS", "begruendung": "  Kurze Zusammenfassung.", "befunde": findings}
+    (tmp_path / "review.md").write_text(json.dumps(model))
+    result = run_script(tmp_path, review_steps()["Review validieren"]["run"])
+    assert result.returncode == 0
+    text = (tmp_path / "bericht.md").read_text()
+    html = MarkdownIt().render(text)
+    assert "<pre>" not in html and "<ul>" in html and html.count("<li>") == len(findings)
+    assert "<p>Kurze Zusammenfassung.</p>" in html
+    assert not any(tag in html for tag in ("<a ", "<img ", "<!--", "<h3>", "@user"))
+    assert "src/x.py:42 Beispiel" in html and "＠user" in html
+    assert not any(line.startswith(("/oc", "    ")) for line in text.splitlines())
+
+
+def test_bot_review_needs_independent_ack_and_does_not_start_autofix():
+    s = state()
+    s[6].append(comment(1, "## OpenCode Review\n\n**Kein Befund**", a.BOT, 3))
+    reasons, fix = a.review_status(*s)
+    assert "offene Kommentare" in reasons and fix is None
+    s[6].append(comment(2, f"/addressed {HEAD} c1", OWNER, 2))
+    assert "offene Kommentare" in a.review_status(*s)[0]
+    s[6].append(comment(3, f"/addressed {HEAD} c1", "adelddev", 1))
+    assert a.review_status(*s) == ([], None)
+    s[2].append({**check("pruefen", a.ACTIONS), "conclusion": "failure"})
+    reasons, fix = a.review_status(*s)
+    assert "Check ausstehend oder rot" in reasons and fix is None
