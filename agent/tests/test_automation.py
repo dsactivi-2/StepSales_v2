@@ -1129,6 +1129,11 @@ def test_check_names_follow_the_actual_workflows():
         "foreign",
         "stale",
         "new-pr",
+        "patch-pr",
+        "foreign-base",
+        "missing-patch",
+        "moves-again",
+        "workflow",
     ],
 )
 def test_issue_publish_after_main_advances(tmp_path, monkeypatch, change):
@@ -1167,6 +1172,9 @@ def test_issue_publish_after_main_advances(tmp_path, monkeypatch, change):
     git("restore", "actual")
     if change == "rename":
         git("mv", "actual", "moved")
+    elif change == "workflow":
+        (repo / ".github").mkdir()
+        (repo / ".github" / "opencode.json").write_text("{}")
     else:
         file = {"declared": "declared", "patch": "actual", "policy": "AGENTS.md"}.get(
             change, "other"
@@ -1181,6 +1189,20 @@ def test_issue_publish_after_main_advances(tmp_path, monkeypatch, change):
     if change == "new-pr":
         api.prs = [api.s[0]]
         api.issues[0]["body"] = "Dateien: src/x"
+    if change == "patch-pr":
+        api.prs = [api.s[0]]
+        monkeypatch.setattr(a, "changed_paths", lambda api, n: {"actual"})
+    if change == "foreign-base":
+        monkeypatch.setenv("GITHUB_SHA", HEAD)
+    if change == "missing-patch":
+        patch.unlink()
+    if change == "moves-again":
+        commits = iter([git("rev-parse", "main"), HEAD])
+        monkeypatch.setattr(
+            api,
+            "call",
+            lambda path: {"sha": next(commits)} if path == "commits/main" else api.issues[0],
+        )
     lease = "999" if change == "foreign" else "101"
     ok = a.validate(api, 1, "issue", lease, start, "1", publishing=True)
     assert ok == (change == "independent")

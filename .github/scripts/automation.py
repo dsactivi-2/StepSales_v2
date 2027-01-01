@@ -6,7 +6,8 @@ import re
 import subprocess
 import sys
 from datetime import UTC, datetime
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
+from tempfile import TemporaryDirectory
 
 REPO = "dsactivi-2/StepSales_v2"
 OWNERS = {"dsactivi-2", "adelddev"}
@@ -987,6 +988,52 @@ def run_scan(api, live, run, slots=4):
     return selected, reasons
 
 
+def advance_issue_base(api, n, scope, start, current):
+    """Move the clean publisher checkout only across unrelated changes on main."""
+    if not scope or "*" in scope or not SHA.fullmatch(current):
+        return False
+    if os.environ.get("GITHUB_SHA") != start:
+        return False
+    patch = Path(os.environ["RUNNER_TEMP"]) / "aus" / "aenderung.patch"
+    if not patch.is_file() or patch.is_symlink():
+        return False
+
+    def git(*args, env=None):
+        return subprocess.check_output(
+            ["git", "-c", "core.hooksPath=/dev/null", *args], env=env, timeout=30
+        )
+
+    def paths(*refs, env=None):
+        data = git("diff", "--name-only", "--no-renames", "-z", *refs, env=env)
+        return set(data.decode().split("\0")) - {""}
+
+    if git("rev-parse", "HEAD").strip().decode() != start or git(
+        "status", "--porcelain"
+    ):
+        return False
+    git("merge-base", "--is-ancestor", start, current)
+    changed = paths(start, current)
+    if overlaps(changed, scope | {".github", ".claude"}) or any(
+        PurePosixPath(p).name
+        in {"AGENTS.md", "AGENTS_SECURITY.md", ".gitattributes", ".gitmodules"}
+        for p in changed
+    ):
+        return False
+    # Inspect both sides of renames and the actual patch, even outside declared paths.
+    # Nothing from the artifact is checked out. The worker still applies its path filters.
+    with TemporaryDirectory() as directory:
+        env = {**os.environ, "GIT_INDEX_FILE": str(Path(directory) / "index")}
+        git("read-tree", start, env=env)
+        git("apply", "--cached", str(patch), env=env)
+        touched = paths("--cached", start, env=env)
+    if not touched or overlaps(touched, changed | {".github", ".claude"}):
+        return False
+    if conflicts_now(api, n, touched) or api.call("commits/main")["sha"] != current:
+        return False
+    git("switch", "--quiet", "--detach", current)
+    return True
+
+
 def validate(api, n, kind, lease, sha, attempt, publishing=False):
     if (
         attempt != "1"
@@ -1000,8 +1047,6 @@ def validate(api, n, kind, lease, sha, attempt, publishing=False):
         if task["reason"] or not all(complete(api, d) for d in task["deps"]):
             return False
         if conflicts_now(api, n, task["paths"]):
-            return False
-        if sha != api.call("commits/main")["sha"]:
             return False
     else:
         pr, reasons, fix, comments = snapshot(api, n)
@@ -1020,11 +1065,19 @@ def validate(api, n, kind, lease, sha, attempt, publishing=False):
         ):
             return False
     leases = lease_entries(comments)
-    return bool(
+    if not (
         leases
         and leases[-1][:3] == (lease, kind, sha)
         and 0 <= seconds(leases[-1][3]) < (3600 if publishing else 1800)
-    )
+    ):
+        return False
+    if kind == "issue":
+        current = api.call("commits/main")["sha"]
+        if current != sha:
+            return publishing and advance_issue_base(
+                api, n, task["paths"], sha, current
+            )
+    return True
 
 
 def context(api, n, sha):
