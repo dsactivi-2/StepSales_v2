@@ -192,3 +192,11 @@ def test_airtable_abweichung_hat_hoechstens_ein_ticket(
     assert [line for line in log if not line.startswith("issue list")][0].startswith(expected)
     assert len(log) == 2
     assert "TEST Bericht" in body
+
+
+def test_airtable_abgleich_laeuft_nie_doppelt() -> None:
+    # Zwei Läufe zugleich fänden beide kein Issue und legten beide eins an.
+    assert _workflow("airtable-schema-drift.yml")["concurrency"] == {
+        "group": "airtable-schema-drift",
+        "cancel-in-progress": False,
+    }
