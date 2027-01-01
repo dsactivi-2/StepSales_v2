@@ -9,6 +9,26 @@ Frühere Abschnitte aus [`README.md`](README.md), am 2026-12-25 im Wortlaut hier
 
 **Früherer Kopf der README (Stand 2026-12-24):** Stand: 2026-12-24 (Agent-Tools, Tagesbericht, Dispatcher, Inbound und drei inaktive Workflows auf `c960d6b`) · Stand je Workflow in der Übersicht (aktiv: Agent-Tools, Alert, Dispatcher, Inbound, Löschfrist Leads, Mail senden, Tagesbericht, TheirStack-Eingang, Zahlung; dazu Fehler-Stopp als Error-Workflow) · Kampagnen-Aufbau ([ADR-0028](../../docs/adr/0028-kampagnen-modell.md)): Abschnitte „Quelltext weiter als n8n“ vom 2026-12-10 und „Grundbestand geladen“, Übernahme in #281 · Entscheidungen: [ADR-0011](../../docs/adr/0011-anrufablauf-und-dispatch-vertrag.md), [ADR-0012](../../docs/adr/0012-n8n-workflows-idempotenz-und-fail-closed.md)
 
+## Stand in n8n: „Fehler-Meldung“ auch für „Nach Zahlung“ vorbereitet (2027-01-01, #1073)
+
+Freigabe Denis im Chat, 2027-01-01 („bestätige Fehler-Meldung“). Quelle: `main` `95f9d0ef`.
+
+- **Übernommen und veröffentlicht:** „StepSales – Fehler-Meldung“ `sJ3WEDalrb7pDczu`, Version `01ac75c3-d624-4a7b-98b3-da36f8f655ad`, gegen 21:12 Uhr (Europe/Berlin). Vorher und nachher verglichen: Nur der Code-Node „Build entry“ und die Notiz sind anders.
+- **Wirkung:** Eine Zeile je Lauf gab es schon. Neu: Nur eine Lauf-ID aus Ziffern zählt, sonst steht der Zeitpunkt mit Millisekunden im Kurztext. Die Meldung nennt die Lauf-ID statt eines Links nach n8n, und ihr Text passt für alle drei Workflows.
+- **Zuordnung unverändert:** „Zahlung“ hat „Fehler-Meldung“ als Error-Workflow (gelesen). „Nach Zahlung“ ist inaktiv und hat keinen; das gehört zu Schritt 3.
+- **Rückweg:** Version `8050efed-f613-45db-9521-8ddd78cf5f58` wieder veröffentlichen.
+- **Geprüft:** `compare_export.mjs` gleich (1 von 1 Code-Nodes).
+- **Nicht geprüft:** ein echter Abbruch mit dieser Version bis Mail und Telegram. Der Alarmweg wurde zuletzt am 2026-12-30 mit der vorigen Version geprüft.
+
+## Stand in n8n: „Alert“ bündelt Abbrüche je Tag (2027-01-01, #1090)
+
+Freigabe Denis im Chat, 2027-01-01 („bestätige Alert in n8n“). Quelle: `main` `95f9d0ef` (#1091). Regeln und Grenzen: nächster Abschnitt.
+
+- **Übernommen und veröffentlicht:** „StepSales – Alert“ `0ClyhKXnoYzqQi3D`, Version `672da3f3-17f8-44d9-ba24-83675be959b7`, gegen 20:50 Uhr (Europe/Berlin). Vorher und nachher verglichen: Nur der Filter in „Find recent log“, der Code-Node „Collect alerts“ und die Notiz sind anders.
+- **Rückweg:** Version `da8bf74e-8cdc-44f5-b90f-80bd0f719307` wieder veröffentlichen. Läuft dann schon die neue „Fehler-Meldung“, diese zuerst zurücknehmen.
+- **Geprüft:** `compare_export.mjs` gleich (3 von 3 Code-Nodes). Der nächste planmäßige Lauf (262504, 21:00 Uhr) endete ohne Fehler: Airtable nimmt den neuen Filter an, `createdTime` steht in der Ausgabe von „Find recent log“. Es lag nichts zum Senden vor.
+- **Nicht geprüft:** zwei Abbrüche mit einem Alarm, Erledigen und neuer Alarm, eine echte Nachricht in Mail und Telegram. Das geht erst mit „Fehler-Meldung“ an „Nach Zahlung“ (#1073, Schritte 2 und 3).
+
 ## „Alert“ bündelt Abbrüche je Tag (2027-01-01, #1090, nur Quelltext)
 
 „Fehler-Meldung“ schreibt je Lauf eine Zeile. „Alert“ macht aus den Abbrüchen von „Nach Zahlung“ und „Angaben-Formular“ einen Alarm je Workflow und Berliner Kalendertag:
