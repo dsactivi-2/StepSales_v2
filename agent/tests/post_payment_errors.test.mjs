@@ -41,6 +41,7 @@ function run(file, name, { nodes = {}, input = {}, store = {}, iso = '2026-12-30
   const now = {
     toUTC: () => now, toISO: () => iso, setZone: () => now, toISODate: () => iso.slice(0, 10),
     toFormat: (fmt) => {
+      if (fmt === 'dd.MM.yyyy HH:mm:ss.SSS') return iso;
       assert.equal(fmt, 'yyyy-LL-dd HH');
       return iso.slice(0, 13).replace('T', ' ');
     },
@@ -54,21 +55,20 @@ const planner = 'nach-zahlung';
 const form = 'angaben-formular';
 const payment = 'zahlung';
 
-test('Fehler-Meldung bündelt pro Workflow und Tag, Zahlung je Lauf', () => {
+test('Fehler-Meldung schreibt für alle Workflows einen Eintrag je Lauf', () => {
   const entry = (workflow, id, iso) => run('fehler-meldung', 'Build entry', { iso, nodes: {
     'On workflow error': [{ workflow: { name: 'StepSales – ' + workflow },
       execution: { id, url: 'https://example.invalid/?token=VERTRAULICH', lastNodeExecuted: 'Plan', error: { message: 'VERTRAULICH' } } }],
   } })[0].json;
-  for (const wf of ['Nach Zahlung', 'Angaben-Formular']) {
+  for (const wf of ['Zahlung', 'Nach Zahlung', 'Angaben-Formular']) {
     const log = entry(wf, '1');
-    assert.equal(log.Kurztext, wf + ' abgebrochen · 2026-12-30');
-    assert.equal(log.Kurztext, entry(wf, '2').Kurztext);
-    assert.notEqual(log.Kurztext, entry(wf, '3', '2026-12-31T12:00:00Z').Kurztext);
+    assert.equal(log.Kurztext, wf + ' abgebrochen · Lauf 1');
+    assert.equal(log.Kurztext, entry(wf, '1', '2026-12-31T12:00:00Z').Kurztext);
+    assert.notEqual(log.Kurztext, entry(wf, '2').Kurztext);
     assert.equal(log.Stufe, 'critical');
     assert.doesNotMatch(JSON.stringify(log), /VERTRAULICH/);
   }
   assert.equal(entry('Nach Zahlung', 'VERTRAULICH')['Ausführungs-ID'], '');
-  assert.notEqual(entry('Zahlung', '1').Kurztext, entry('Zahlung', '2').Kurztext);
   assert.doesNotMatch(source('fehler-meldung'), /table: T_CONFIG/);
 });
 

@@ -25,10 +25,8 @@ const now = DateTime.now();
 const run = ev.execution || {};
 const wf = (ev.workflow && ev.workflow.name) || 'unbekannt';
 const id = /^[0-9]+$/.test(String(run.id || '')) ? String(run.id) : '';
-const berlin = now.setZone('Europe/Berlin');
-const key = wf === 'StepSales – Zahlung'
-  ? (id ? 'Lauf ' + id : berlin.toFormat('dd.MM.yyyy HH:mm:ss'))
-  : berlin.toISODate();
+// Je Lauf: Ein gemeinsamer Schlüssel träfe eine erledigte Zeile, der neue Abbruch bliebe ohne Alarm (#1087).
+const key = id ? 'Lauf ' + id : now.setZone('Europe/Berlin').toFormat('dd.MM.yyyy HH:mm:ss.SSS');
 // Der Fehlertext bleibt draußen: Er kann Kundendaten aus dem Lauf enthalten.
 return [{ json: {
   'Kurztext': wf.replace(/^StepSales – /, '') + ' abgebrochen · ' + key,
@@ -59,7 +57,7 @@ const writeLog = node({
   output: [{ json: { id: 'recLOG0000000001' } }]
 });
 
-const note = sticky('## Fehler-Meldung (#895)\nError-Workflow für Zahlung, Nach Zahlung und Angaben-Formular. Zahlung meldet je Lauf, andere Workflows je Tag.\nSchreibt einen Eintrag der Stufe critical ins Fehler-Log; „Alert“ schickt ihn innerhalb von 10 Minuten per Mail und Telegram, Voice Control erinnert, bis er erledigt ist.\nHat keinen Zugriff auf Config und kann dial_enabled deshalb nicht ändern.', [onError, buildEntry, writeLog], { color: 4 });
+const note = sticky('## Fehler-Meldung (#895)\nError-Workflow für Zahlung, Nach Zahlung und Angaben-Formular. Ein Eintrag je Lauf.\nSchreibt einen Eintrag der Stufe critical ins Fehler-Log; „Alert“ schickt ihn innerhalb von 10 Minuten per Mail und Telegram, Voice Control erinnert, bis er erledigt ist.\nHat keinen Zugriff auf Config und kann dial_enabled deshalb nicht ändern.', [onError, buildEntry, writeLog], { color: 4 });
 
 export default workflow('stepsales-fehler-meldung', 'StepSales – Fehler-Meldung')
   .add(onError)
