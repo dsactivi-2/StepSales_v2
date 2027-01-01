@@ -240,7 +240,7 @@ Die Echtheit des Webhooks prüft der Workflow zweifach: zuerst die Signatur von 
 
 ### Nach Zahlung
 
-Der Planer wiederholt fehlgeschlagene Lese-, Update- und Upsert-Aufrufe bis zu dreimal. „Create submissions“ erhält einen Versuch, weil ein erneutes Anlegen eine zweite Einreichung erzeugen könnte. Fehlen einer bezahlten Zahlung sowohl die Einreichung als auch der Lead, erhält sie eine Fehlermeldung je Zahlungs-ID. Bereits zugeordnete Einreichungen verarbeitet der Planer auf ihrem eigenen Pfad. Scheitert „Save answers“ endgültig, versucht das Formular einen Eintrag je Einreichung und zeigt auch bei einem Log-Fehler seinen Hinweis (#1073).
+Der Planer wiederholt fehlgeschlagene Lese-, Update- und Upsert-Aufrufe bis zu dreimal. „Create submissions“ erhält einen Versuch, weil ein erneutes Anlegen eine zweite Einreichung erzeugen könnte. Fehlen einer bezahlten Zahlung sowohl die Einreichung als auch der Lead, erhält sie eine Fehlermeldung je Zahlungs-ID. Bereits zugeordnete Einreichungen verarbeitet der Planer auf ihrem eigenen Pfad. Scheitert „Save answers“ endgültig, versucht das Formular einen Eintrag je Einreichung und Lauf (mehrere Versuche eines Kunden ergeben mehrere Alarme) und zeigt auch bei einem Log-Fehler seinen Hinweis (#1073).
 
 | | |
 | --- | --- |

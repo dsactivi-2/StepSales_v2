@@ -561,7 +561,7 @@ const saveFailure = node({
       mode: 'runOnceForAllItems',
       jsCode: `const b = $('Build form').first().json;
 return [{ json: {
-  'Kurztext': 'Angaben nicht gespeichert · ' + b.sub_id,
+  'Kurztext': 'Angaben nicht gespeichert · ' + b.sub_id + ' · Lauf ' + $execution.id,
   'Zeit': DateTime.now().toUTC().toISO(), 'Quelle': 'n8n', 'Stufe': 'error',
   'Workflow': 'StepSales – Nach Zahlung', 'Meldung': 'Save answers ist nach drei Versuchen gescheitert.',
   'Testdaten': b.test === true
