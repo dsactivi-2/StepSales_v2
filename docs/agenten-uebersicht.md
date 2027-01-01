@@ -16,7 +16,7 @@ Für alle drei Varianten gilt: Codebasis `agent/` in Python 3.12/3.13 mit dem Li
 
 ## Belegte Tests und Benotung
 
-Für #1073 bestanden auf `10aae96484fd` lokal alle 448 pytest-Fälle und alle 21 Node-Tests der Zahlungs- und Formularpfade. Nach der Umstellung der „Fehler-Meldung“ auf einen Eintrag je Lauf (2027-01-01) bestand lokal die ganze Testreihe (5525 bestanden, keine übersprungen; 12 Live-Tests mit echtem Modell nicht ausgeführt). Die Agenten wurden dafür nicht deployt oder neu benotet. Offene Betriebsnachweise stehen in der [Workflow-Chronik](../n8n/workflows/CHRONIK.md#fehler-nach-der-zahlung-2026-12-31-1073-nur-quelltext).
+Für #1073 bestanden auf `10aae96484fd` lokal alle 448 pytest-Fälle und alle 21 Node-Tests der Zahlungs- und Formularpfade. Nach der Umstellung von „Fehler-Meldung“ und „Angaben nicht gespeichert“ auf einen Eintrag je Lauf (2027-01-01) bestand lokal die ganze Testreihe (5526 bestanden, keine übersprungen; 12 Live-Tests mit echtem Modell nicht ausgeführt). Die Agenten wurden dafür nicht deployt oder neu benotet. Offene Betriebsnachweise stehen in der [Workflow-Chronik](../n8n/workflows/CHRONIK.md#fehler-nach-der-zahlung-2026-12-31-1073-nur-quelltext).
 
 | Variante | Erster belegter Test | Letzter belegter Test | Finale Benotung |
 | --- | --- | --- | --- |
