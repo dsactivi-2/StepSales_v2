@@ -48,7 +48,7 @@ Härter, falls Airtable nicht erreichbar ist: den Dispatcher in n8n deaktivieren
 
 ### Was von selbst stoppt
 
-- Jeder Fehler in einem Workflow, der den Fehler-Stopp als Error-Workflow hat, setzt `dial_enabled` auf `false` und schickt eine Alarm-Mail. Ausnahme „Zahlung“: Ein Rechnungsfehler wird nur gemeldet („Fehler-Meldung“, #895).
+- Jeder Fehler in einem Workflow, der den Fehler-Stopp als Error-Workflow hat, setzt `dial_enabled` auf `false` und schickt eine Alarm-Mail. Für „Nach Zahlung“ und „Angaben-Formular“ ist die Zuordnung zu „Fehler-Meldung“ freigegeben und in n8n noch offen (#1073). Bei „Zahlung“ gilt bereits: Ein Rechnungsfehler wird nur gemeldet („Fehler-Meldung“, #895).
 - Ein fehlgeschlagener Dispatch sperrt den Lead und löst den Fehler-Stopp aus.
 - Außerhalb der Anrufzeiten und an Sperrtagen wählt der Dispatcher nicht. Das ist eine Pause, kein Stopp.
 - Im Testbetrieb kommen nur Leads mit `Testdaten` in Frage.
