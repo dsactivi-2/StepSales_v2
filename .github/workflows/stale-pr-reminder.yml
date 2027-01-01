@@ -2,6 +2,7 @@ name: Stale-PR-Reminder
 
 # Täglich um 08:00 UTC: PRs, die >3 Tage ohne Aktivität offen sind,
 # bekommen einen Erinnerungskommentar. Kein OpenCode nötig.
+# Entwürfe nur mit Label „human-required“: Dort kommt die KI nicht weiter und wartet auf einen Menschen.
 
 'on':
   schedule:
@@ -26,16 +27,11 @@ jobs:
           grenze=$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null \
             || date -u -v-3d +%Y-%m-%dT%H:%M:%SZ)
 
-          gh pr list --state open --json number,title,updatedAt,isDraft \
-            --jq ".[] | select(.isDraft == false and .updatedAt < \"$grenze\") | .number" \
+          # Auch die Erinnerung selbst zählt als Aktivität: höchstens eine je 3 Tage.
+          gh pr list --state open --limit 200 --json number,updatedAt,isDraft,labels \
+            --jq ".[] | select((.isDraft | not) or any(.labels[]; .name == \"human-required\"))
+              | select(.updatedAt < \"$grenze\") | .number" \
             | while read -r nr; do
-
-            letzte=$(gh api "repos/$GH_REPO/issues/$nr/comments" \
-              --jq '[.[] | select(.body | contains("Stale-PR-Reminder")) | .createdAt] | max // ""')
-            if [ -n "$letzte" ] && [ "$letzte" \> "$grenze" ]; then
-              echo "PR #$nr: schon erinnert, ueberspringe."
-              continue
-            fi
 
             {
               echo "## Stale-PR-Reminder"

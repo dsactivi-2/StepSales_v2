@@ -38,42 +38,42 @@ const every10min = trigger({
 const loadConfig = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Load config', executeOnce: true, alwaysOutputData: true, parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_CONFIG, returnAll: true, options: { fields: ['Schlüssel', 'Wert'] } }, credentials: AT },
+  config: { name: 'Load config', retryOnFail: true, maxTries: 3, waitBetweenTries: 1000, executeOnce: true, alwaysOutputData: true, parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_CONFIG, returnAll: true, options: { fields: ['Schlüssel', 'Wert'] } }, credentials: AT },
   output: [{ json: { id: 'recCONFIG00000001', 'Schlüssel': 'onboarding_reminder_days', 'Wert': '3' } }]
 });
 
 const findPaid = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Find paid payments', executeOnce: true, alwaysOutputData: true, parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ZAHLUNGEN, returnAll: true, filterByFormula: "{Status}='paid'", options: { fields: ['Zahlungs-Ref', 'Lead', 'Testdaten', 'Bezahlt am'] } }, credentials: AT },
+  config: { name: 'Find paid payments', retryOnFail: true, maxTries: 3, waitBetweenTries: 1000, executeOnce: true, alwaysOutputData: true, parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ZAHLUNGEN, returnAll: true, filterByFormula: "{Status}='paid'", options: { fields: ['Zahlungs-Ref', 'Lead', 'Testdaten', 'Bezahlt am'] } }, credentials: AT },
   output: [{ json: {} }]
 });
 
 const findSubs = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Find submissions', executeOnce: true, alwaysOutputData: true, parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_EINR, returnAll: true, options: { fields: ['Token', 'Status', 'Lead', 'Zahlung', 'Eingeladen am', 'Erinnert am', 'Eingereicht am', 'Bestätigt am', 'Testdaten'] } }, credentials: AT },
+  config: { name: 'Find submissions', retryOnFail: true, maxTries: 3, waitBetweenTries: 1000, executeOnce: true, alwaysOutputData: true, parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_EINR, returnAll: true, options: { fields: ['Token', 'Status', 'Lead', 'Zahlung', 'Eingeladen am', 'Erinnert am', 'Eingereicht am', 'Bestätigt am', 'Testdaten'] } }, credentials: AT },
   output: [{ json: {} }]
 });
 
 const findLeads = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Find paid leads', executeOnce: true, alwaysOutputData: true, parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true, filterByFormula: "OR({Status}='paid', {Status}='onboarding_pending')", options: { fields: ['Firma', 'Ansprechpartner', 'E-Mail', 'Status', 'DNC', 'Testdaten'] } }, credentials: AT },
+  config: { name: 'Find paid leads', retryOnFail: true, maxTries: 3, waitBetweenTries: 1000, executeOnce: true, alwaysOutputData: true, parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true, filterByFormula: "OR({Status}='paid', {Status}='onboarding_pending')", options: { fields: ['E-Mail', 'Status'] } }, credentials: AT },
   output: [{ json: {} }]
 });
 
 const findPayMails = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Find payment mails', executeOnce: true, alwaysOutputData: true, parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FU, returnAll: true, filterByFormula: "AND({Stufe}='payment_link', {Status}='sent')", options: { fields: ['Empfänger', 'Lead', 'Gesendet am'] } }, credentials: AT },
+  config: { name: 'Find payment mails', retryOnFail: true, maxTries: 3, waitBetweenTries: 1000, executeOnce: true, alwaysOutputData: true, parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FU, returnAll: true, filterByFormula: "AND({Stufe}='payment_link', {Status}='sent')", options: { fields: ['Empfänger', 'Lead', 'Gesendet am'] } }, credentials: AT },
   output: [{ json: {} }]
 });
 
 const findQuestions = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Find questions', executeOnce: true, alwaysOutputData: true, parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FRAGEN, returnAll: true, filterByFormula: '{Aktiv}', options: { fields: ['Frage', 'Platzhalter'] } }, credentials: AT },
+  config: { name: 'Find questions', retryOnFail: true, maxTries: 3, waitBetweenTries: 1000, executeOnce: true, alwaysOutputData: true, parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FRAGEN, returnAll: true, filterByFormula: '{Aktiv}', options: { fields: ['Frage', 'Platzhalter'] } }, credentials: AT },
   output: [{ json: {} }]
 });
 
@@ -84,7 +84,7 @@ const plan = node({
     name: 'Plan',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
+      jsCode: `const flat = (j) => Object.assign({}, j.fields || j, { id: j.id });
 const rows = (name) => { try { return $(name).all().map((i) => flat(i.json)).filter((r) => r.id); } catch (e) { return []; } };
 const now = DateTime.now().toUTC();
 const cfg = {};
@@ -112,7 +112,10 @@ const leadSet = {};
 rows('Find paid payments').forEach((p) => {
   if (subByPay[p.id]) return;
   const leadId = (p['Lead'] || [])[0];
-  if (!leadId) return;
+  if (!leadId) {
+    logs.push({ 'Kurztext': 'Zahlung ohne Lead · ' + p.id, 'Stufe': 'error', 'Workflow': WF, 'Meldung': 'Dieser bezahlten Zahlung fehlt die Verknüpfung zum Lead. Bitte zuordnen.', 'Testdaten': p['Testdaten'] === true });
+    return;
+  }
   creates.push({ 'Status': 'offen', 'Lead': [leadId], 'Zahlung': [p.id], 'Testdaten': p['Testdaten'] === true });
   leadSet[leadId] = 'onboarding_pending';
 });
@@ -123,7 +126,7 @@ subs.forEach((s) => {
   const lead = leads[leadId];
   const test = s['Testdaten'] === true;
   const to = (lead && (payMail[leadId] || lead['E-Mail'])) || '';
-  const label = (lead && lead['Firma']) || leadId || s.id;
+  const label = leadId || s.id;
   const base = { sub_id: s.id, lead_id: leadId || '', empfaenger: to, angebot_id: '', _test: test };
   if (s['Status'] === 'offen') {
     if (!s['Eingeladen am']) {
@@ -268,7 +271,7 @@ const hasSubUpd = ifElse({ version: 2.2, config: { name: 'Submissions to update?
 const updSubs = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Update submissions', parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_EINR, columns: BY_ID, options: { typecast: true } }, credentials: AT },
+  config: { name: 'Update submissions', retryOnFail: true, maxTries: 3, waitBetweenTries: 1000, parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_EINR, columns: BY_ID, options: { typecast: true } }, credentials: AT },
   output: [{ json: { id: 'recEINR0000000001' } }]
 });
 
@@ -289,7 +292,7 @@ const hasLeadUpd = ifElse({ version: 2.2, config: { name: 'Leads to update?', pa
 const updLeads = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Update leads', parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, columns: BY_ID, options: { typecast: true } }, credentials: AT },
+  config: { name: 'Update leads', retryOnFail: true, maxTries: 3, waitBetweenTries: 1000, parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, columns: BY_ID, options: { typecast: true } }, credentials: AT },
   output: [{ json: { id: 'recTESTLEAD000001' } }]
 });
 
@@ -307,7 +310,7 @@ const hasLogs = ifElse({ version: 2.2, config: { name: 'Warnings?', parameters: 
 const writeLogs = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Write warnings', parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: BY_KURZ, options: { typecast: true } }, credentials: AT },
+  config: { name: 'Write warnings', retryOnFail: true, maxTries: 3, waitBetweenTries: 1000, parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: BY_KURZ, options: { typecast: true } }, credentials: AT },
   output: [{ json: { id: 'recLOG00000000001' } }]
 });
 
@@ -356,7 +359,7 @@ const buildForm = node({
     name: 'Build form',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
+      jsCode: `const flat = (j) => Object.assign({}, j.fields || j, { id: j.id });
 const rows = (name) => { try { return $(name).all().map((i) => flat(i.json)).filter((r) => r.id); } catch (e) { return []; } };
 const token = String($('Form start').first().json.token || '').replace(/[^a-f0-9]/g, '');
 const sub = rows('Form: find submission').find((s) => s['Token'] === token);
@@ -438,8 +441,8 @@ for (const k of files) {
     const buf = await this.helpers.getBinaryDataBuffer(0, k);
     if (buf.length > 5 * 1024 * 1024) { lost.push('größer als 5 MB'); continue; }
     uploads.push({ contentType: bin[k].mimeType || 'application/octet-stream', filename: bin[k].fileName || k, file: buf.toString('base64') });
-  } catch (e) {
-    lost.push('nicht lesbar: ' + String((e && e.message) || e).split(bin[k].fileName || k).join('…').slice(0, 200));
+  } catch {
+    lost.push('Datei nicht lesbar');
   }
 }
 const text = lines.join('\\n\\n');
@@ -526,7 +529,7 @@ const saveSub = node({
 const saveErrorRead = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Form: save error read', executeOnce: true, alwaysOutputData: true, parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_EINR, returnAll: true, filterByFormula: expr("{Token}='{{ String($('Form start').first().json.token || '').replace(/[^a-f0-9]/g, '').slice(0, 64) || 'none' }}'"), options: { fields: ['Status', 'Antworten'] } }, credentials: AT },
+  config: { name: 'Form: save error read', onError: 'continueErrorOutput', executeOnce: true, alwaysOutputData: true, parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_EINR, returnAll: true, filterByFormula: expr("{Token}='{{ String($('Form start').first().json.token || '').replace(/[^a-f0-9]/g, '').slice(0, 64) || 'none' }}'"), options: { fields: ['Status', 'Antworten'] } }, credentials: AT },
   output: [{ json: { id: 'recEINR0000000001', Status: 'offen' } }]
 });
 
@@ -545,8 +548,36 @@ const releaseClaimPayload = node({
 const releaseClaim = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Form: release claim', parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_EINR, columns: BY_ID, options: { typecast: true } }, credentials: AT },
+  config: { name: 'Form: release claim', onError: 'continueRegularOutput', parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_EINR, columns: BY_ID, options: { typecast: true } }, credentials: AT },
   output: [{ json: { id: 'recEINR0000000001' } }]
+});
+
+const saveFailure = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Form: save failure payload',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const b = $('Build form').first().json;
+return [{ json: {
+  'Kurztext': 'Angaben nicht gespeichert · ' + b.sub_id + ' · Lauf ' + $execution.id,
+  'Zeit': DateTime.now().toUTC().toISO(), 'Quelle': 'n8n', 'Stufe': 'error',
+  'Workflow': 'StepSales – Nach Zahlung', 'Meldung': 'Save answers ist nach drei Versuchen gescheitert.',
+  'Testdaten': b.test === true
+} }];`
+    }
+  }
+});
+
+const writeSaveFailure = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Form: log save failure', onError: 'continueRegularOutput', retryOnFail: true, maxTries: 3,
+    parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: BY_KURZ, options: { typecast: true } },
+    credentials: AT
+  }
 });
 
 const saveFailed = node({
@@ -580,7 +611,7 @@ const uploadFile = node({
   config: {
     name: 'Upload file',
     onError: 'continueRegularOutput',
-    parameters: { method: 'POST', url: expr('{{ $json.url }}'), authentication: 'predefinedCredentialType', nodeCredentialType: 'airtableTokenApi', sendBody: true, specifyBody: 'json', jsonBody: expr('{{ JSON.stringify($json.body) }}'), options: {} },
+    parameters: { method: 'POST', url: expr('{{ $json.url }}'), authentication: 'predefinedCredentialType', nodeCredentialType: 'airtableTokenApi', sendBody: true, specifyBody: 'json', jsonBody: expr('{{ JSON.stringify($json.body) }}'), options: { response: { response: { fullResponse: true, neverError: true } } } },
     credentials: AT
   },
   output: [{ json: { id: 'recEINR0000000001' } }]
@@ -593,20 +624,23 @@ const tgText = node({
     name: 'Task text',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
+      jsCode: `const flat = (j) => Object.assign({}, j.fields || j, { id: j.id });
 const cfg = {};
 $('Form: load config').all().map((i) => flat(i.json)).forEach((r) => { if (r['Schlüssel']) cfg[r['Schlüssel']] = String(r['Wert'] == null ? '' : r['Wert']).trim(); });
 const b = $('Build form').first().json;
 const c = $('Collect answers').first().json;
 const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const link = 'https://airtable.com/appLXW1HK6fe213yO/tblSsyBF6mAQkjGiY/' + b.sub_id;
-const lost = c.lost.slice();
+const lost = c.lost.map((reason) => reason === 'größer als 5 MB' ? reason : 'Datei nicht lesbar');
 if ($('Upload file').isExecuted) $('Upload file').all().forEach((i) => {
-  if (i.json.id && i.json.error === undefined) return;
-  const e = i.json.error;
-  let why = String((e && e.message) || e || 'Antwort ohne Datensatz');
-  c.uploads.forEach((u) => { why = why.split(u.filename).join('…'); });
-  lost.push('Upload abgelehnt: ' + why.slice(0, 200));
+  const { statusCode, body, error, id } = i.json;
+  if (id && statusCode === undefined && error === undefined) return; // Antwortformat früherer Läufe
+  if (Number.isInteger(statusCode) && statusCode >= 200 && statusCode < 300 && error === undefined) {
+    if (!body || !body.id || body.error !== undefined) lost.push('Upload ohne gültigen Datensatz');
+    return;
+  }
+  const httpError = Number.isInteger(statusCode) && statusCode >= 400 && statusCode <= 599;
+  lost.push(httpError ? 'Upload abgelehnt (HTTP ' + statusCode + ')' : 'Upload abgelehnt');
 });
 const head = (b.test ? '[TEST] ' : '') + '📝 Neue Anzeige zur Veröffentlichung';
 const body = head + '\\n\\n' + c.text.slice(0, 3400) + (c.files.length ? '\\n\\nDateien: ' + (c.files.length - lost.length) + ' (in Airtable)' + (lost.length ? ', ' + lost.length + ' nicht gespeichert (siehe Fehler-Log)' : '') : '') + '\\n\\nNach Veröffentlichung in Airtable Status auf „veröffentlicht“ setzen: ' + link;
@@ -699,7 +733,8 @@ export default workflow('stepsales-nach-zahlung', 'StepSales – Nach Zahlung')
         .onFalse(alreadySubmitted))))))
       .onFalse(alreadySubmitted)))))
     .onFalse(invalid))))))
-  .add(saveSub.onError(saveErrorRead.to(saveErrorOurs
+  .add(saveSub.onError(saveFailure.to(writeSaveFailure.to(saveErrorRead.to(saveErrorOurs
     .onTrue(releaseClaimPayload.to(releaseClaim.to(saveFailed)))
-    .onFalse(alreadySubmitted))))
+    .onFalse(alreadySubmitted))))))
+  .add(saveErrorRead.onError(saveFailed))
   .add(note);

@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import test_n8n_alert as alert
 from n8n_code import config_rows, extract_js, first_json, load_src, read_edges, run_node
 
 NOW = "2026-12-10T10:00:00+01:00"
@@ -302,7 +303,8 @@ def test_form_is_saved_only_while_the_submission_is_open(src: str, tmp_path: Pat
     assert edges["Claim ours?", 0] == "Save payload"
     assert edges["Claim ours?", 1] == "Form: already submitted"
     assert edges["Still open?", 1] == "Form: already submitted"
-    assert edges["Save answers", 1] == "Form: save error read"
+    assert edges["Save answers", 1] == "Form: save failure payload"
+    assert edges["Form: log save failure", 0] == "Form: save error read"
 
     def block(name: str) -> str:
         return src[src.index(f"name: '{name}'") :].split("\n});")[0]
@@ -332,6 +334,36 @@ def test_form_is_saved_only_while_the_submission_is_open(src: str, tmp_path: Pat
         code = f"const $json = $input.first().json; return [{{ json: {{ open: {match[1]} }} }}];"
         out = run_node(code, nodes={"Form: recheck submission": [row]}, input_json=row, now=NOW)
         assert first_json(out)["open"] is is_open, row
+
+
+def test_second_save_failure_after_done_entry_is_alerted(src: str) -> None:
+    """#1087: Ein neuer Speicherfehler darf nicht in der erledigten Zeile verschwinden."""
+    table: dict[str, dict[str, Any]] = {}
+
+    def fail(run_id: str) -> dict[str, Any]:
+        """Wie der Airtable-Upsert über Kurztext: Nicht gesendete Felder bleiben stehen."""
+        code = extract_js(src, "Form: save failure payload")
+        code = f"const $execution = {{ id: '{run_id}' }};\n{code}"
+        entry = first_json(run_node(code, nodes={"Build form": [{"sub_id": "recSUB"}]}, now=NOW))
+        row = table.setdefault(entry["Kurztext"], {"id": f"recLOG{len(table)}"})
+        row.update(entry)
+        return row
+
+    def alerts() -> list[Any]:
+        return alert._collect(load_src("alert.ts"), Find_recent_log=list(table.values()))
+
+    first = fail("41")
+    assert first_json(alerts())["mark_ids"] == [first["id"]]
+    first.update({"Erledigt": True, "Alert gesendet": True})
+
+    fail("41")  # derselbe Lauf: keine zweite Zeile, kein Alarm
+    assert len(table) == 1
+    assert alerts() == []
+
+    second = fail("42")
+    out = first_json(alerts())
+    assert out["mark_ids"] == [second["id"]]
+    assert out["alerted"] == ["Angaben nicht gespeichert · recSUB · Lauf 42"]
 
 
 def test_two_simultaneous_submissions_store_only_one(src: str) -> None:
@@ -367,7 +399,6 @@ def test_failed_save_releases_the_claim_for_an_immediate_retry(src: str) -> None
     """Scheitert „Save answers“, muss die Vormerkung weg sein (sofortiger neuer Versuch)."""
     save = src[src.index("name: 'Save answers'") :].split("\n});")[0]
     assert "onError: 'continueErrorOutput'" in save and "retryOnFail: true" in save
-    assert "saveSub.onError(saveErrorRead" in src
     block = src[src.index("name: 'Form: save error ours?'") :].split("\n});")[0]
     match = re.search(r'leftValue: expr\("\{\{ (.*?) \}\}"\)', block)
     assert match
@@ -423,7 +454,8 @@ def test_submitted_but_never_published_is_logged(src: str) -> None:
     out = _plan(src, Find_submissions=[old])
     hit = _log(out, "Veröffentlichung offen · ")
     assert hit["Stufe"] == "warn"
-    assert "3 Tagen" in hit["Meldung"] and "Muster GmbH" in hit["Meldung"]
+    assert "3 Tagen" in hit["Meldung"] and LEAD["id"] in hit["Meldung"]
+    assert "Muster GmbH" not in hit["Meldung"]
     assert out["mails"] == []
     # Schwelle aus Config.onboarding_publish_warn_days
     late = _plan(
@@ -605,7 +637,7 @@ def test_lost_files_keep_their_reason_and_the_answers(src: str) -> None:
     limit = 5 * 1024 * 1024
     out = _collect_files(src, {"q2_0": limit + 1, "q2_1": limit, "q2_2": -1})
     assert [u["filename"] for u in out["uploads"]] == ["Anna q2_1.png"]
-    assert out["lost"] == ["größer als 5 MB", "nicht lesbar: kein Binary q2_2"]
+    assert out["lost"] == ["größer als 5 MB", "Datei nicht lesbar"]
     assert out["sub"]["Status"] == "eingereicht"
 
 
@@ -616,11 +648,11 @@ def test_lost_files_keep_their_reason_and_the_answers(src: str) -> None:
         (
             [],
             [{"id": "recSUB"}, {"error": {"message": "413 Anna.png zu groß"}}],
-            "1× Upload abgelehnt: 413 … zu groß",
+            "1× Upload abgelehnt",
         ),
         (["größer als 5 MB"], [{"id": "recSUB"}], "1× größer als 5 MB"),
         # systematischer Fehler: ein Grund für alle Dateien, „Upload file“ lief nicht
-        (["nicht lesbar: x", "nicht lesbar: x"], None, "2× nicht lesbar: x"),
+        (["nicht lesbar: x", "nicht lesbar: x"], None, "2× Datei nicht lesbar"),
     ],
 )
 def test_lost_files_are_logged_with_reason_without_names(

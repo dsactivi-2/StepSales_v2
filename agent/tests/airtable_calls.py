@@ -740,6 +740,7 @@ PATHS: dict[str, dict[str, Route]] = {
             "Form: claim submission",
             "Form: read claim",
             "Save answers",
+            "Form: log save failure",
             "Form: save error read",
             "Form: release claim",
         ),
@@ -772,6 +773,7 @@ PATHS: dict[str, dict[str, Route]] = {
             "Angaben speichern",
             "Stand nach Fehler",
             "Vormerkung freigeben",
+            "Störung schreiben",
         ),
     },
     "zahlung.ts": {
@@ -783,6 +785,9 @@ PATHS: dict[str, dict[str, Route]] = {
         ),
         "invoice_aborted": _p("Rechnung anlegen, Stripe lehnt ab", *_INVOICE),
         "invoice_blocked": _p("Rechnung gesperrt", *_INVOICE, "Invoice: write block log"),
+        "webhook_rejected": _p(
+            "Stripe-Meldung abgelehnt, erste der Stunde", "Webhook: log rejection"
+        ),
         "webhook_paid": _p(
             "Stripe meldet bezahlt",
             "Webhook: find payment",
@@ -888,10 +893,14 @@ PATHS: dict[str, dict[str, Route]] = {
             "Write late outcome log",
         ),
         "dnc_ok": _p(
-            "Merkmal dnc_pending, Sperre steht schon (#532)", "DNC: find call", "DNC: find leads"
+            "Merkmal dnc_pending, Sperre steht schon (#532; "
+            "ohne Zuordnung auch über Anrufer-Nummer)",
+            "DNC: find call",
+            "DNC: find leads",
         ),
         "dnc_repair": _p(
-            "Merkmal dnc_pending, Sperre fehlt: nachtragen und Fehler-Log (#532)",
+            "Merkmal dnc_pending, Sperre fehlt: nachtragen und Fehler-Log "
+            "(#532; ohne Zuordnung auch über Anrufer-Nummer)",
             "DNC: find call",
             "DNC: find leads",
             "DNC: lock lead",
@@ -1079,7 +1088,7 @@ LONGEST: dict[str, str] = {
     "alert.ts": "alert",
     "ergebnisabgleich.ts": "all",
     "nach-zahlung.ts": "new_customer",
-    "angaben-formular.ts": "submit_task_failed",
+    "angaben-formular.ts": "submit_save_failed",
     "zahlung.ts": "invoice_send_failed",
     "follow-up-sequenz.ts": "one_due",
     "tagesbericht.ts": "report_notice",
