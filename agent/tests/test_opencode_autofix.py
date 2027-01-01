@@ -135,7 +135,7 @@ def test_workflow_startet_nach_ereignissen_ohne_modell_secret_oder_pr_code() -> 
     assert "secrets." not in text
     assert "actions: write" in text
     assert "contents: write" not in text
-    assert "Graphify" not in text.split("run: |\n")[1]
+    assert "GRAPHIFY_CHECK=" in text.split("run: |\n")[1]
 
 
 def test_the_scan_queries_each_author_before_the_limit() -> None:
@@ -184,7 +184,7 @@ def test_conflict_and_relevant_check_failures_start_opencode(tmp_path: Path) -> 
                     }
                 ],
             ),
-            # Graphify, Secret-Scan, Audit und Erfolge lösen keinen Autofix aus.
+            # Graphify-Failure löst jetzt autofix=graphify aus; Secret-Scan und Audit nicht.
             _pr(
                 734,
                 sha="sha-graphify",
@@ -202,6 +202,30 @@ def test_conflict_and_relevant_check_failures_start_opencode(tmp_path: Path) -> 
                     },
                 ],
             ),
+            # Nur Secret-Scan und Audit (ohne Graphify) lösen keinen Autofix aus.
+            _pr(
+                738,
+                sha="sha-secret-only",
+                checks=[
+                    {"name": "Graphify", "status": "COMPLETED", "conclusion": "SUCCESS"},
+                    {
+                        "name": "Secret-Scan (gitleaks)",
+                        "status": "COMPLETED",
+                        "conclusion": "FAILURE",
+                    },
+                    {
+                        "name": "Tests und ruff (agent, n8n-Code-Nodes)",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS",
+                    },
+                ],
+            ),
+            # Ohne fertigen Graphify-Review gibt es keine Befunde, die OpenCode beheben könnte.
+            _pr(
+                739,
+                sha="sha-graphify-timeout",
+                checks=[{"name": "Graphify", "status": "COMPLETED", "conclusion": "TIMED_OUT"}],
+            ),
             # Kein Autofix für Entwürfe oder main.
             _pr(735, draft=True, sha="sha-draft", mergeable="CONFLICTING", state="DIRTY"),
             _pr(736, ref="main", sha="sha-main", mergeable="CONFLICTING", state="DIRTY"),
@@ -216,6 +240,8 @@ def test_conflict_and_relevant_check_failures_start_opencode(tmp_path: Path) -> 
         "-f pr=732 -f autofix=checks -f sha=sha-dashboard",
         "workflow run opencode.yml --repo dsactivi-2/StepSales_v2 --ref main "
         "-f pr=733 -f autofix=checks -f sha=sha-ruff-s",
+        "workflow run opencode.yml --repo dsactivi-2/StepSales_v2 --ref main "
+        "-f pr=734 -f autofix=graphify -f sha=sha-graphify",
     ]
 
 
@@ -325,7 +351,7 @@ def test_opencode_accepts_dispatch_for_pr_autofix_and_keeps_guard() -> None:
     text = OPENCODE.read_text(encoding="utf-8")
     for part in (
         "pr:\n        description: Nummer des Pull Requests (nur Autofix)",
-        'autofix:\n        description: "Autofix-Grund: conflict oder checks"',
+        'autofix:\n        description: "Autofix-Grund: conflict, checks oder graphify"',
         "sha:\n        description: Erwarteter PR-Kopf-Commit für Autofix",
         "format('Autofix {0} {1}', inputs.autofix, inputs.sha)",
         "github.event_name == 'workflow_dispatch' && inputs.pr != ''",
@@ -564,9 +590,11 @@ def test_conflict_patch_reaches_the_pr_branch_without_protected_files(
         ).stdout.strip()
 
     def commit(text: str, workflow: str, **weitere: str) -> None:
-        (repo / ".github").mkdir(exist_ok=True)
+        (repo / ".github" / "workflows").mkdir(parents=True, exist_ok=True)
+        (repo / ".claude" / "skills").mkdir(parents=True, exist_ok=True)
         (repo / "a.txt").write_bytes(f"{text}\n".encode())
-        (repo / ".github" / "w.yml").write_bytes(f"{workflow}\n".encode())
+        (repo / ".github" / "workflows" / "w.yml").write_bytes(f"{workflow}\n".encode())
+        (repo / ".claude" / "skills" / "s.md").write_bytes(b"basis\n")
         for name, inhalt in weitere.items():
             (repo / name).write_bytes(inhalt.encode())
         git("add", "--all")
@@ -590,9 +618,10 @@ def test_conflict_patch_reaches_the_pr_branch_without_protected_files(
         return subprocess.run(cmd, cwd=repo, env={**env, **extra}, check=False).returncode  # noqa: S603
 
     assert bash(_step("arbeiten", "Konflikte mit main bereitstellen")) == 0
-    # OpenCode löst den Konflikt und fasst dabei auch eine gesperrte Datei an.
+    # OpenCode löst den Konflikt und fasst dabei auch gesperrte Dateien an.
     (repo / "a.txt").write_bytes(b"beide\n")
-    (repo / ".github" / "w.yml").write_bytes(b"manipuliert\n")
+    (repo / ".github" / "workflows" / "w.yml").write_bytes(b"manipuliert\n")
+    (repo / ".claude" / "skills" / "s.md").write_bytes(b"manipuliert\n")
     git("add", "--all")
     basis = (temp / "merge_basis").read_text(encoding="utf-8").strip()
     patch = git("diff", "--cached", "--binary", basis) + "\n"
@@ -619,7 +648,8 @@ def test_conflict_patch_reaches_the_pr_branch_without_protected_files(
         return
     assert code == 0
     assert git("show", "origin/feat/x:a.txt") == "beide"
-    assert git("show", "origin/feat/x:.github/w.yml") == "basis"
+    assert git("show", "origin/feat/x:.github/workflows/w.yml") == "basis"
+    assert git("show", "origin/feat/x:.claude/skills/s.md") == "basis"
     assert git("show", "origin/feat/x:neu") == "aus main"
     assert len(git("rev-list", "--parents", "-n1", "origin/feat/x").split()) == 3
 
@@ -630,3 +660,158 @@ def test_conflict_path_has_history_and_reuses_the_output_folder() -> None:
     assert "fetch-depth: 0" in publish
     # Den Ordner legt bei Konflikten schon der Schritt davor an.
     assert 'mkdir "$RUNNER_TEMP/aus"' not in work
+
+
+@pytest.mark.parametrize(
+    ("fall", "gesperrt"),
+    [
+        ("geloescht", True),
+        ("umbenannt", True),
+        ("sonderzeichen", True),
+        ("binaer", True),
+        ("gross", True),
+        ("kopie", True),
+        ("id_rsa", True),
+        ("credentials.json", True),
+        (".npmrc", True),
+        (".git-credentials", True),
+        (".env_prod", True),
+        (".env_secrets", True),
+        (".pem_private", True),
+        (".PEM_test", True),
+        (".pem", True),
+        (".PEM", True),
+        ("server.pem", True),
+        ("server.pem.bak", True),
+        (".pemfile", False),
+        ("config.pemfile.ts", False),
+        ("client.PEM_test", False),
+        (".env.local", True),
+        (".ENV.production", True),
+        ("backup.env.bak", True),
+        (".env.example.bak", True),
+        (".envrc", False),
+        (".environment.ts", False),
+        ("config.environment.ts", False),
+        ("config.env_test.ts", False),
+        ("beispiel_umbenannt", True),
+        ("beispiel", False),
+        ("harmlos", False),
+    ],
+)
+def test_patch_with_protected_path_is_reported_and_never_pushed(
+    tmp_path: Path, fall: str, gesperrt: bool
+) -> None:
+    """Echte Git-Patches: alter und neuer Name zählen, der Kommentar kommt trotzdem."""
+    fake, temp, repo = tmp_path / "bin", tmp_path / "temp", tmp_path / "repo"
+    for ordner in (fake, temp / "aus", repo):
+        ordner.mkdir(parents=True)
+    for name, body in (("jq", 'cat "${@: -1}"'), ("gh", "exit 0")):
+        (fake / name).write_text(f"#!/usr/bin/env bash\n{body}\n", encoding="utf-8")
+        (fake / name).chmod(0o755)
+    env = {
+        **os.environ,
+        "PATH": f"{fake}{os.pathsep}{os.environ['PATH']}",
+        "RUNNER_TEMP": temp.as_posix(),
+        "GIT_CONFIG_GLOBAL": os.devnull,
+    }
+
+    def git(*args: str) -> bytes:
+        cmd = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args]
+        return subprocess.run(  # noqa: S603
+            cmd, cwd=repo, env=env, check=True, capture_output=True
+        ).stdout
+
+    git("init", "--quiet", "--initial-branch=feat/x")
+    git("init", "--quiet", "--bare", "../origin.git")
+    git("remote", "add", "origin", "../origin.git")
+    (repo / ".env").write_text("SYNTHETISCH=1\n" * 5, encoding="utf-8")
+    (repo / ".env.example").write_text("NAME=\n" * 5, encoding="utf-8")
+    (repo / "a.txt").write_text("alt\n", encoding="utf-8")
+    git("add", "--all", "--force")
+    git("commit", "--quiet", "--message", "basis")
+    git("push", "--quiet", "origin", "feat/x")
+    head = git("rev-parse", "HEAD").decode().strip()
+
+    if fall == "geloescht":
+        (repo / ".env").unlink()
+    elif fall == "umbenannt":
+        (repo / ".env").rename(repo / "harmlos.txt")
+    elif fall == "sonderzeichen":
+        (repo / ".env für später").write_text("SYNTHETISCH=1\n", encoding="utf-8")
+    elif fall == "binaer":
+        (repo / "zertifikat.p12").write_bytes(bytes(range(256)))
+    elif fall == "gross":
+        (repo / "server.PEM").write_text("SYNTHETISCH\n", encoding="utf-8")
+    elif fall == "kopie":
+        (repo / "server.key.bak").write_text("SYNTHETISCH\n", encoding="utf-8")
+    elif fall in ("id_rsa", "credentials.json", ".npmrc", ".git-credentials") or any(
+        ext in fall.lower() for ext in (".env", ".pem")
+    ):
+        (repo / "ordner").mkdir()
+        (repo / "ordner" / fall).write_text("SYNTHETISCH\n", encoding="utf-8")
+    elif fall == "beispiel_umbenannt":
+        (repo / ".env.example").rename(repo / "prod.env")
+    elif fall == "beispiel":
+        (repo / ".env.example").write_text("NAME=\nNEU=\n", encoding="utf-8")
+    else:
+        # Der Inhalt darf gesperrte Namen nennen, nur Pfade zählen.
+        (repo / "a.txt").write_text("++ b/.env\n.env und node_modules/\n", encoding="utf-8")
+    git("add", "--all", "--force")
+    (temp / "aus" / "aenderung.patch").write_bytes(git("diff", "--cached", "--binary"))
+    (temp / "aus" / "antwort.md").write_text("fertig\n", encoding="utf-8")
+    git("reset", "--quiet", "--hard", head)
+
+    result = subprocess.run(  # noqa: S603
+        ["bash", "-c", _step("veroeffentlichen", "Branch, PR und Kommentar")],
+        cwd=repo,
+        env={
+            **env,
+            "GH_REPO": "x/y",
+            "NR": "730",
+            "LAUF": "lauf",
+            "BRANCH": "opencode/730-1",
+            "IST_PR": "true",
+            "HEAD_REF": "feat/x",
+            "HEAD_SHA": head,
+            "MODUS": "normal",
+        },
+        check=False,
+    )
+    git("fetch", "--quiet", "origin")
+    gepusht = git("rev-parse", "origin/feat/x").decode().strip() != head
+    kommentar = (temp / "kommentar.md").read_text(encoding="utf-8")
+    assert gepusht is not gesperrt
+    assert (result.returncode == 1) is gesperrt
+    assert ("gefährlichen Pfaden" in kommentar) is gesperrt
+
+
+@pytest.mark.parametrize("ausfall", ["reviews", "comments"])
+def test_graphify_order_fails_without_the_review_comments(tmp_path: Path, ausfall: str) -> None:
+    """Ohne die Befunde darf das Modell nicht starten."""
+    fake = tmp_path / "gh"
+    fake.write_text(
+        "#!/usr/bin/env bash\n"
+        'case "$*" in\n'
+        f'  *"/pulls/730/{ausfall}"*) exit 1 ;;\n'
+        "  *--slurp*) echo '[[]]' ;;\n"
+        "esac\n",
+        encoding="utf-8",
+    )
+    fake.chmod(0o755)
+    result = subprocess.run(  # noqa: S603
+        ["bash", "-c", _step("arbeiten", "Auftrag zusammenstellen")],
+        env={
+            "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+            "RUNNER_TEMP": str(tmp_path),
+            "GH_REPO": "x/y",
+            "NR": "730",
+            "IST_PR": "true",
+            "MODUS": "graphify",
+            "SPRACHE": "de",
+            "EREIGNIS": "issue_comment",
+            "KOMMENTAR": "/oc graphify",
+        },
+        check=False,
+    )
+    assert result.returncode != 0
