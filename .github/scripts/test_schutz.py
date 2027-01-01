@@ -38,7 +38,9 @@ def git(*args: str) -> str:
 
 
 def zahl(muster: re.Pattern[str], text: str) -> int:
-    return sum(bool(muster.search(z)) for z in text.splitlines())
+    """Zeilen mit Treffer; auskommentierte zählen nicht."""
+    zeilen = (z for z in text.splitlines() if not z.lstrip().startswith(("#", "//")))
+    return sum(bool(muster.search(z)) for z in zeilen)
 
 
 def ist_test(rev: str, pfad: str) -> bool:
@@ -46,6 +48,12 @@ def ist_test(rev: str, pfad: str) -> bool:
     if TESTS.search(pfad):
         return True
     return pfad.endswith("_test.py") and zahl(FALL, git("show", f"{rev}:{pfad}")) > 0
+
+
+def ablage(pfad: str) -> tuple[Path, list[str], bool]:
+    """Ordner, Endung und Name: danach suchen pytest und node die Testdateien aus."""
+    p = Path(pfad)
+    return p.parent, p.suffixes[-2:], bool(re.search(r"^test_|_test\.py$", p.name))
 
 
 def pruefregeln(rev: str, pfad: str) -> object:
@@ -72,7 +80,7 @@ def befunde(basis: str, kopf: str) -> list[str]:
                 gefunden.append(f"{alt}: Prüfregeln geändert")
         if status[0] in "AC" or not ist_test(basis, alt):
             continue
-        if status[0] == "D" or not ist_test(kopf, neu):
+        if status[0] == "D" or ablage(alt) != ablage(neu) or not ist_test(kopf, neu):
             gefunden.append(f"{alt}: Testdatei gelöscht, verschoben oder ohne Testfälle")
             continue
         vorher, nachher = git("show", f"{basis}:{alt}"), git("show", f"{kopf}:{neu}")

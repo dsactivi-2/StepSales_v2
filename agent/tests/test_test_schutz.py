@@ -72,6 +72,13 @@ def w(text):
         (lambda p: (p / "tests/test_ä.py").rename(p / "alt.py"), "gelöscht"),
         (w(ALT.replace("def test_b", "def b")), "Testfälle"),
         (w(ALT.replace("    assert 2 == 2\n", "")), "Prüfungen"),
+        (w(ALT.replace("    assert 2 == 2", "    # assert 2 == 2")), "Prüfungen"),
+        (
+            lambda p: (p / "src/summe.test.ts").write_text(
+                "test('a', () => {\n  // expect(1)\n})\n"
+            ),
+            "src/summe.test.ts: weniger Prüfungen",
+        ),
         (
             w("import pytest\n" + ALT.replace("def test_b", "@pytest.mark.skip\ndef test_b")),
             "übersprungene",
@@ -107,6 +114,7 @@ def test_rot(repo, fn, teil):
         lambda p: (p / "summe_test.py").rename(p / "betrag_test.py"),
         lambda p: (p / "neu_test.py").write_text(ALT),
         lambda p: (p / "src/api.spec.md").unlink(),  # Beschreibung, kein Test
+        w(ALT + "\n# hier kein unittest.skip verwenden\n"),
         w(ALT + "\ndef test_c():\n    assert True\n"),
         lambda p: (p / "tests/test_neu.py").write_text(ALT),
         lambda p: (p / "tests/test_ä.py").rename(p / "tests/test_z.py"),
@@ -131,6 +139,24 @@ def test_gruen(repo, fn):
 )
 def test_rot_bei_skips_aus_unittest(repo, zeile):
     assert repo(w(ALT + f"\n{zeile}\n")) == ["tests/test_ä.py: mehr übersprungene Tests (0 -> 1)"]
+
+
+@pytest.mark.parametrize(
+    "alt,neu",
+    [
+        ("tests/test_ä.py", "tests/test_ä.py.bak"),
+        ("tests/test_ä.py", "tests/hilfe.py"),
+        ("tests/test_ä.py", "anders/test_ä.py"),
+        ("src/summe.test.ts", "src/alt/summe.test.ts"),
+        ("src/summe.test.ts", "src/summe.spec.ts"),
+    ],
+)
+def test_rot_wenn_umbenannte_tests_nicht_mehr_laufen(repo, alt, neu):
+    def umbenennen(p):
+        (p / neu).parent.mkdir(exist_ok=True)
+        (p / alt).rename(p / neu)
+
+    assert repo(umbenennen) == [f"{alt}: Testdatei gelöscht, verschoben oder ohne Testfälle"]
 
 
 def test_jede_datei_eines_diffs_wird_geprueft(repo):
