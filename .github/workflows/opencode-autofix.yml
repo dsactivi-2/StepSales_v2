@@ -6,7 +6,8 @@ name: OpenCode – Autofix bei Konflikt oder CI-Fehler
 # - einen Merge-Konflikt mit main (mergeable CONFLICTING / mergeStateStatus DIRTY),
 # - einen fehlgeschlagenen relevanten CI-Check (Tests und ruff, Dashboard, Code-Prüfung).
 # Der Scanner selbst ruft kein Modell auf. Maximal 2 Autofix-Versuche je PR-Commit, insgesamt höchstens
-# 6 je PR, 30 Minuten Cooldown. Graphify, Secret-Scan und Abhängigkeits-Audit werden nicht automatisch behoben.
+# 6 je PR, 30 Minuten Cooldown. Graphify-Bugs werden automatisch behoben (autofix=graphify).
+# Secret-Scan und Abhängigkeits-Audit werden nicht automatisch behoben.
 # Der Zeitplan ist nur Reserve: GitHub verschiebt geplante Läufe, gemessen 3 bis 11 Stunden (#918).
 # workflow_run läuft mit den Rechten von main: hier nie Code aus einem PR auschecken oder ausführen.
 'on':
@@ -52,6 +53,7 @@ jobs:
             exit 0
           fi
           RELEVANT='["Tests und ruff (agent, n8n-Code-Nodes)","Dashboard (Typen, Tests, Probe-Build)","Code-Prüfung (ruff, Regelgruppe S)"]'
+          GRAPHIFY_CHECK='Graphify'
           FIELDS='number,author,isCrossRepository,isDraft,headRefName,headRefOid,mergeable,mergeStateStatus,statusCheckRollup'
           # Der Autor wird vor dem Limit gefiltert: Viele fremde PRs dürfen die eigenen nicht verdrängen.
           # Nach einem Push auf main rechnet GitHub die Konflikte erst aus (UNKNOWN): kurz warten, neu lesen.
@@ -81,7 +83,20 @@ jobs:
                  | select(($relevant | index($n)) != null)
                  | $n
                 ] | join(", ")' <<< "$pr")
-              if [ -n "$failed" ]; then grund="checks"; fi
+              if [ -n "$failed" ]; then
+                grund="checks"
+              else
+                # Nur FAILURE: Nach TIMED_OUT oder ACTION_REQUIRED gibt es keine Befunde, die OpenCode beheben könnte.
+                graphify_failed=$(jq -r --arg gcheck "$GRAPHIFY_CHECK" '
+                  [.statusCheckRollup[]?
+                   | select(((.status // "") | ascii_upcase) != "IN_PROGRESS" and ((.status // "") | ascii_upcase) != "QUEUED")
+                   | select(((.conclusion // "") | ascii_upcase) == "FAILURE")
+                   | (if has("name") then .name else (.context // "") end) as $n
+                   | select($n == $gcheck)
+                   | $n
+                  ] | join(", ")' <<< "$pr")
+                if [ -n "$graphify_failed" ]; then grund="graphify"; fi
+              fi
             fi
             [ -n "$grund" ] || continue
 
