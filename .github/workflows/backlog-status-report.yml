@@ -1,8 +1,7 @@
 name: Backlog-Status-Report
 
-# Jeden Montag um 07:00 UTC: Übersicht über alle Issues nach Backlog-Stufe,
-# Priorität und Owner. Ergebnis als Kommentar in einer konfigurierbaren
-# Discussion oder als Issue-Kommentar.
+# Jeden Montag um 07:00 UTC: Übersicht über alle offenen Issues nach Backlog-Stufe,
+# Priorität und Owner als Kommentar in Issue #875.
 
 'on':
   schedule:
@@ -16,78 +15,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read
       issues: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Status erheben und posten
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          # Issue-Nummer, in die der wöchentliche Bericht gepostet wird.
-          # Auf 0 setzen, um ein neues Issue zu erstellen.
-          REPORT_ISSUE: ${{ vars.BACKLOG_REPORT_ISSUE || '0' }}
-        run: |
-          set -euo pipefail
-
-          echo "## Backlog-Status-Report ($(date -u +%Y-%m-%d))" > "$RUNNER_TEMP/bericht.md"
-          echo "" >> "$RUNNER_TEMP/bericht.md"
-
-          # Zählung nach Stufe
-          echo "### Issues nach Stufe" >> "$RUNNER_TEMP/bericht.md"
-          echo "" >> "$RUNNER_TEMP/bericht.md"
-          echo "| Stufe | Offen | Geschlossen |" >> "$RUNNER_TEMP/bericht.md"
-          echo "|---|---|---|" >> "$RUNNER_TEMP/bericht.md"
-
-          for label in "Jetzt dran" "Backlog 1" "Backlog 2" "Backlog 3" "Backlog 4" "Backlog 5"; do
-            offen=$(gh issue list --state open --label "$label" --json number --jq 'length')
-            zu=$(gh issue list --state closed --label "$label" --json number --jq 'length')
-            echo "| $label | $offen | $zu |" >> "$RUNNER_TEMP/bericht.md"
-          done
-
-          ohne_stufe=$(gh issue list --state open --json labels,number \
-            --jq '[.[] | select((.labels | map(.name) | map(select(startswith("Backlog") or . == "Jetzt dran"))) | length) == 0)] | length')
-          echo "| *(ohne Stufe)* | $ohne_stufe | – |" >> "$RUNNER_TEMP/bericht.md"
-          echo "" >> "$RUNNER_TEMP/bericht.md"
-
-          # Zählung nach Priorität
-          echo "### Issues nach Priorität (offen)" >> "$RUNNER_TEMP/bericht.md"
-          echo "" >> "$RUNNER_TEMP/bericht.md"
-          echo "| Priorität | Anzahl |" >> "$RUNNER_TEMP/bericht.md"
-          echo "|---|---|" >> "$RUNNER_TEMP/bericht.md"
-          for prio in "prio:p0" "prio:p1" "prio:p2" "prio:p3"; do
-            n=$(gh issue list --state open --label "$prio" --json number --jq 'length')
-            echo "| $prio | $n |" >> "$RUNNER_TEMP/bericht.md"
-          done
-          echo "" >> "$RUNNER_TEMP/bericht.md"
-
-          # Zählung nach Owner
-          echo "### Issues nach Owner (offen)" >> "$RUNNER_TEMP/bericht.md"
-          echo "" >> "$RUNNER_TEMP/bericht.md"
-          echo "| Owner | Anzahl |" >> "$RUNNER_TEMP/bericht.md"
-          echo "|---|---|" >> "$RUNNER_TEMP/bericht.md"
-          for owner in "owner:denis" "owner:opencode" "owner:adel" "owner:haris"; do
-            n=$(gh issue list --state open --label "$owner" --json number --jq 'length')
-            [ "$n" -gt 0 ] && echo "| $owner | $n |" >> "$RUNNER_TEMP/bericht.md"
-          done
-          echo "" >> "$RUNNER_TEMP/bericht.md"
-
-          # Blockierte Issues
-          blockiert=$(gh issue list --state open --label "blocked" --json number,title \
-            --jq '.[] | "- #\(.number) \(.title)"')
-          if [ -n "$blockiert" ]; then
-            echo "### Blockierte Issues" >> "$RUNNER_TEMP/bericht.md"
-            echo "" >> "$RUNNER_TEMP/bericht.md"
-            echo "$blockiert" >> "$RUNNER_TEMP/bericht.md"
-            echo "" >> "$RUNNER_TEMP/bericht.md"
-          fi
-
-          echo "---" >> "$RUNNER_TEMP/bericht.md"
-          echo "*Automatischer wöchentlicher Bericht.*" >> "$RUNNER_TEMP/bericht.md"
-
-          # Posten
-          if [ "$REPORT_ISSUE" = "0" ] || [ -z "$REPORT_ISSUE" ]; then
-            gh issue create --title "Backlog-Status-Report $(date -u +%Y-%m-%d)" \
-              --body-file "$RUNNER_TEMP/bericht.md" \
-              --label "type:chore"
-          else
-            gh issue comment "$REPORT_ISSUE" --body-file "$RUNNER_TEMP/bericht.md"
-          fi
+          # Festes Issue: Für ein neues Issue je Woche würde der Auto-Scanner jedes Mal OpenCode starten.
+          REPORT_ISSUE: ${{ vars.BACKLOG_REPORT_ISSUE || '875' }}
+        run: bash dashboard/scripts/backlog-status-report.sh
