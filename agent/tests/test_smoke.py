@@ -283,8 +283,49 @@ def test_env_check_fails_when_git_fails(tmp_path: Path) -> None:
     assert "Keine .env-Datei" not in result.stdout
 
 
+# Vor --locked sind nur uv-Optionen erlaubt: Nach dem Befehl (``uv run pytest --locked``) bekäme
+# ihn pytest, nicht uv. Optionen mit Wert stehen einzeln da, sonst zählt der Befehl als Wert.
+UV_LOCKED = re.compile(
+    r"uv (?:run|sync)"
+    r"(?: --(?:project|directory|group|extra|with|python) [^\s-]\S*| -\S+)*? --locked\b"
+)
+
+
+def _unlocked_uv_calls(text: str) -> list[str]:
+    calls = re.findall(r"\buv (?:run|sync)\b[^\n;&|]*", text)
+    return [call for call in calls if not UV_LOCKED.match(call)]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "uv sync --locked",
+        "uv run --locked pytest -q",
+        "uv run --project agent --locked pytest",
+        "uv run --project=agent -q --locked pytest",
+    ],
+)
+def test_uv_lock_check_accepts_locked_calls(line: str) -> None:
+    assert _unlocked_uv_calls(line) == []
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "uv sync",
+        "uv run pytest -q",
+        "uv run pytest --locked",
+        "uv run -q pytest --locked",
+        "uv run --project agent pytest --locked",
+        "uv run --locked ruff check && uv run pytest",
+    ],
+)
+def test_uv_lock_check_finds_unlocked_calls(line: str) -> None:
+    assert len(_unlocked_uv_calls(line)) == 1
+
+
 def test_verify_never_rewrites_uv_lock() -> None:
     """Ohne --locked schreibt ``uv run`` eine veraltete uv.lock neu, und die Prüfung wird grün."""
-    calls = re.findall(r"\buv (?:run|sync)\b.*", VERIFY.read_text(encoding="utf-8"))
-    assert calls
-    assert [call for call in calls if not re.match(r"uv (?:run|sync) --locked\b", call)] == []
+    text = VERIFY.read_text(encoding="utf-8")
+    assert "uv sync" in text and "uv run" in text
+    assert _unlocked_uv_calls(text) == []
