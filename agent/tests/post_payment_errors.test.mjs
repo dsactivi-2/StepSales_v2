@@ -41,11 +41,7 @@ function run(file, name, { nodes = {}, input = {}, store = {}, iso = '2026-12-30
   const now = {
     toUTC: () => now, toISO: () => iso, setZone: () => now, toISODate: () => iso.slice(0, 10),
     toFormat: (fmt) => {
-      const date = iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4);
-      const time = iso.slice(11, 19) + '.000';
-      if (fmt === 'dd.MM.yyyy HH:mm:ss.SSS') return date + ' ' + time;
-      if (fmt === 'dd.MM.yyyy') return date;
-      if (fmt === 'HH:mm:ss.SSS') return time;
+      if (fmt === 'dd.MM.yyyy HH:mm:ss.SSS') return iso;
       assert.equal(fmt, 'yyyy-LL-dd HH');
       return iso.slice(0, 13).replace('T', ' ');
     },
@@ -66,10 +62,8 @@ test('Fehler-Meldung schreibt für alle Workflows einen Eintrag je Lauf', () => 
   } })[0].json;
   for (const wf of ['Zahlung', 'Nach Zahlung', 'Angaben-Formular']) {
     const log = entry(wf, '1');
-    const daily = wf !== 'Zahlung';
-    assert.equal(log.Kurztext, daily ? wf + ' abgebrochen · 30.12.2026 · Lauf 1' : wf + ' abgebrochen · Lauf 1');
-    assert.equal(log.Kurztext, entry(wf, '1', '2026-12-30T20:00:00Z').Kurztext);
-    if (daily) assert.notEqual(log.Kurztext, entry(wf, '1', '2026-12-31T12:00:00Z').Kurztext);
+    assert.equal(log.Kurztext, wf + ' abgebrochen · Lauf 1');
+    assert.equal(log.Kurztext, entry(wf, '1', '2026-12-31T12:00:00Z').Kurztext);
     assert.notEqual(log.Kurztext, entry(wf, '2').Kurztext);
     assert.equal(log.Stufe, 'critical');
     assert.doesNotMatch(JSON.stringify(log), /VERTRAULICH/);

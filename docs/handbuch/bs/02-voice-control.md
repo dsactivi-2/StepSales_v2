@@ -190,7 +190,7 @@ Koliko je pravilo potrošilo od svoje mjesečne granice, ne može se prikazati. 
 | --- | --- |
 | Kritično, Greška | otvoreno, pokreće alarm |
 | Upozorenje, Info ili drugi nivo | otvoreno, bez alarma |
-| **Alarm na čekanju** | Greška ili Kritično, još nije prijavljeno. Workflow „Alert“ ih prijavljuje pri sljedećem pokretanju (svakih 10 minuta) |
+| **Alarm na čekanju** | Greška ili Kritično, još nije prijavljeno. Workflow „Alert“ ih prijavljuje pri sljedećem pokretanju (svakih 10 minuta); izuzetak je više prekida istog dana ([03](03-alerts-und-tagesbericht.md#alarm)) |
 | Alarm poslan | otvoreni unosi za koje je poruka već stigla |
 | Riješeno | u posljednjih 7 dana u Airtableu označeno kao riješeno |
 
