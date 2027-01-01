@@ -48,7 +48,8 @@ jobs:
           # Lehnt die Begründung das Label ab, passt der Name durch den Zusatz auf kein vorhandenes Label.
           awk -F'|' 'NF >= 4 && !/^\|[ ]*(Label[ ]*\||:?-)/ {
               sub(/ +$/, "", $2)
-              abgelehnt = $3 ~ /^[ *]*([Ee]ntfern|[Nn]icht )/ && $3 !~ /^[ *]*[Nn]icht entfern/
+              grund = tolower($3); gsub(/[ *]+/, " ", grund)
+              abgelehnt = grund ~ /^ ?(entfern|nicht )/ && grund !~ /^ ?nicht entfern/
               print $2 (abgelehnt ? " (laut Triage nicht setzen)" : "")
             }' "$RUNNER_TEMP/triage.md" \
             | sed -E 's/`|\*\*//g; s/^[[:space:]]+//; s/[[:space:]]*(✓|\+)?[[:space:]]*$//' \
