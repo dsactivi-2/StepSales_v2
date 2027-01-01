@@ -17,6 +17,8 @@ Frühere Abschnitte aus [`README.md`](README.md), am 2026-12-25 im Wortlaut hier
 - Sind alle gemeldeten Zeilen erledigt, meldet der nächste Lauf die übrigen und neuen zusammen in einer Zeile („… abgebrochen · 26.11.2026 · 3 Läufe im Fehler-Log“) und markiert genau diese.
 - Erkannt werden sie am Anfang des Kurztexts, nicht am Feld `Workflow`. „Angaben nicht gespeichert“, „Formular-Störung“, „Zahlung ohne Lead“, die Einträge des Wächters und „Zahlung abgebrochen“ kommen weiter einzeln.
 - Der Tag ist der, an dem die Zeile entstand (`createdTime` von Airtable, sonst `Zeit`): Eine Wiederholung desselben Laufs schreibt `Zeit` neu.
+- Zeilen mit `Testdaten` bilden eine eigene Gruppe. Sie halten keinen echten Abbruch zurück.
+- In der Nachricht steht `critical` vor `error`, für alle Einträge. Die Grenze `alert_max_items` verdrängt einen Abbruch damit nicht mehr durch einfache Fehler.
 - „Find recent log“ liest offene Abbruchzeilen dieser beiden Workflows jetzt auch nach drei Tagen ohne Änderung. Sonst fiele die gemeldete Zeile heraus, und die gebündelten kämen als neuer Alarm.
 
 **Was die Rennen aus #1090 absichert:** Jeder Lauf mit Lauf-ID hat eine eigene Zeile, und „Alert gesendet“ wird über die Datensatz-ID gesetzt, ebenso das Häkchen „Erledigt“. Ein Schreibvorgang für A erreicht die Zeile von B deshalb in keiner Reihenfolge.
@@ -24,11 +26,12 @@ Frühere Abschnitte aus [`README.md`](README.md), am 2026-12-25 im Wortlaut hier
 **Nicht garantiert:**
 
 - Der Alarm kommt mindestens einmal, nicht genau einmal: Geht die Nachricht raus und scheitert danach das Markieren, meldet der nächste Lauf erneut.
+- Mehr kritische Meldungen in einem Lauf, als `alert_max_items` oder die Telegram-Länge zulässt: Die letzten erscheinen nur als „… und N weitere“ oder fehlen in Telegram, werden aber markiert.
 - Ohne brauchbare Lauf-ID ist eine Wiederholung nicht erkennbar. Sie zählt als neuer Abbruch mit eigener Zeile.
 - Schreiben zwei Ausführungen gleichzeitig denselben Lauf, könnten zwei Zeilen entstehen. Ob Airtable das beim Upsert verhindert, ist nicht geprüft.
 - Scheitern alle drei Schreibversuche von „Fehler-Meldung“, fehlt die Zeile und damit dieser Alarm. Der Wächter sieht nur gespeicherte, fehlgeschlagene Läufe; bei „Angaben-Formular“ sollen Ausführungen nicht gespeichert werden.
 
-**Offline belegt** (`agent/tests/test_n8n_alert.py`, echter Code beider Workflows, synthetische Reihenfolgen): Dauerausfall, neuer Abbruch nach Erledigung, die drei Rennen, Wiederholung desselben Laufs, getrennte Workflows, Berliner Mitternacht, fehlende Lauf-ID, gescheiterter Versand und verlorene Markierung, „Zahlung“ je Lauf, andere Einträge einzeln.
+**Offline belegt** (`agent/tests/test_n8n_alert.py`, echter Code beider Workflows, synthetische Reihenfolgen): Dauerausfall, neuer Abbruch nach Erledigung, die drei Rennen, Wiederholung desselben Laufs, getrennte Workflows, Berliner Mitternacht, fehlende Lauf-ID, gescheiterter Versand und verlorene Markierung, Testzeilen getrennt, kritisch zuerst, „Zahlung“ je Lauf, andere Einträge einzeln.
 
 **In n8n noch nachzuweisen:** der neue Filter gegen Airtable, `createdTime` in der Ausgabe von „Find recent log“, zwei Abbrüche mit einem Alarm, Erledigen und neuer Alarm per Mail und Telegram, unveränderter Wählschalter. Übernahme nur in der [Reihenfolge der README](README.md#stand-in-n8n), je Schritt mit eigenem „bestätige“. **Rückweg:** zuerst die vorige Version von „Fehler-Meldung“, dann die von „Alert“ wieder veröffentlichen.
 

@@ -73,7 +73,7 @@ const collect = node({
     name: 'Collect alerts',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
+      jsCode: `const flat = (j) => Object.assign({ id: j.id, createdTime: j.createdTime }, j.fields || j);
 const rows = (name) => { try { return $(name).all().map((i) => flat(i.json)).filter((r) => r.id); } catch (e) { return []; } };
 const now = DateTime.now().toUTC().toISO();
 const cfg = {};
@@ -161,14 +161,18 @@ const abortDay = (r) => {
   const m = /^(Nach Zahlung|Angaben-Formular) abgebrochen · /.exec(String(r['Kurztext'] || ''));
   return m ? m[0] + DateTime.fromISO(String(r.createdTime || r['Zeit'] || '')).setZone('Europe/Berlin').toFormat('dd.MM.yyyy') : '';
 };
-const reported = new Set(log.filter((r) => r['Alert gesendet'] === true && r['Erledigt'] !== true).map(abortDay).filter(Boolean));
-const open = log.filter((r) => ['error', 'critical'].includes(r['Stufe']) && r['Alert gesendet'] !== true && r['Erledigt'] !== true && !reported.has(abortDay(r)));
+// Testzeilen getrennt: Sie dürfen echte Abbrüche weder zurückhalten noch als [TEST] erscheinen lassen.
+const abortKey = (r) => { const day = abortDay(r); return day && day + '|' + (r['Testdaten'] === true); };
+const reported = new Set(log.filter((r) => r['Alert gesendet'] === true && r['Erledigt'] !== true).map(abortKey).filter(Boolean));
+const open = log.filter((r) => ['error', 'critical'].includes(r['Stufe']) && r['Alert gesendet'] !== true && r['Erledigt'] !== true && !reported.has(abortKey(r)));
 const pending = open.filter((r) => !capOnly.has(r.id));
 const seen = open.filter((r) => capOnly.has(r.id)).map((r) => r.id);
 const groups = new Map();
-pending.forEach((r) => { const key = abortDay(r) || r.id; groups.set(key, (groups.get(key) || []).concat([r])); });
-const alerts = [...groups].map(([key, [r, ...more]]) => ({ 'Kurztext': more.length ? key + ' · ' + (more.length + 1) + ' Läufe im Fehler-Log' : r['Kurztext'], 'Stufe': r['Stufe'], 'Workflow': r['Workflow'] || '', 'Meldung': r['Meldung'] || '', 'Testdaten': r['Testdaten'] === true }))
-  .concat(derived.filter((d) => ['error', 'critical'].includes(d['Stufe'])));
+pending.forEach((r) => { const key = abortKey(r) || r.id; groups.set(key, (groups.get(key) || []).concat([r])); });
+// critical zuerst: Die Kürzung unten darf keinen Abbruch verschlucken, dessen Markierung die übrigen des Tages zurückhält.
+const alerts = [...groups.values()].map(([r, ...more]) => ({ 'Kurztext': more.length ? abortDay(r) + ' · ' + (more.length + 1) + ' Läufe im Fehler-Log' : r['Kurztext'], 'Stufe': r['Stufe'], 'Workflow': r['Workflow'] || '', 'Meldung': r['Meldung'] || '', 'Testdaten': r['Testdaten'] === true }))
+  .concat(derived.filter((d) => ['error', 'critical'].includes(d['Stufe'])))
+  .sort((a, b) => (b['Stufe'] === 'critical') - (a['Stufe'] === 'critical'));
 const max = Math.max(1, Math.min(50, Number((cfg.alert_max_items && cfg.alert_max_items['Wert']) || 20)));
 if (!alerts.length && !derived.length && !seen.length) return [];
 const critical = alerts.filter((a) => a['Stufe'] === 'critical').length;

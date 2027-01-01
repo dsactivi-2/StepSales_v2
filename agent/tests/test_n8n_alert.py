@@ -30,7 +30,16 @@ def _collect(src: str, **nodes: list[dict[str, Any]]) -> list[Any]:
         "Find calls without result": [],
     }
     base.update({k.replace("_", " "): v for k, v in nodes.items()})
+    base["Find recent log"] = [_as_read(r) for r in base["Find recent log"]]
     return run_node(extract_js(src, "Collect alerts"), nodes=base)
+
+
+def _as_read(row: dict[str, Any]) -> dict[str, Any]:
+    """Zeilen mit createdTime in der Form des Airtable-Nodes: {id, createdTime, fields}."""
+    if "createdTime" not in row:
+        return row
+    meta = {k: row[k] for k in ("id", "createdTime")}
+    return {**meta, "fields": {k: v for k, v in row.items() if k not in meta}}
 
 
 def test_nothing_new_means_no_output(src: str) -> None:
@@ -948,6 +957,43 @@ def test_abort_stays_alertable_after_failed_send_or_lost_mark(src: str, name: st
     # „Mark alerts sent“ scheitert: Die Zeile steht wie vor dem Lauf da, der nächste meldet erneut.
     log, sent = _run(src, log)
     assert sent == expected and _unsent(log) == []
+
+
+@BUNDLED
+def test_open_test_row_does_not_hide_a_real_abort(src: str, name: str) -> None:
+    log: list[dict[str, Any]] = []
+    _abort(log, name, "231")
+    log[0]["Testdaten"] = True
+    log, _ = _run(src, log)
+    _abort(log, name, "232")
+    log, sent = _run(src, log)
+    assert sent == [f"{name} abgebrochen · Lauf 232"] and _unsent(log) == []
+
+
+@BUNDLED
+def test_test_rows_and_real_aborts_get_separate_lines(src: str, name: str) -> None:
+    log: list[dict[str, Any]] = []
+    for run_id in ("231", "232", "233", "234"):
+        _abort(log, name, run_id)
+    log[0]["Testdaten"] = log[1]["Testdaten"] = True
+    out = first_json(_collect(src, Find_recent_log=log))
+    label = f"{name} abgebrochen · 26.11.2026 · 2 Läufe im Fehler-Log"
+    assert out["alerted"] == [label, label]
+    lines = [line for line in out["text"].splitlines() if label in line]
+    assert [line.split(" – ")[0] for line in lines] == [f"🔴 [TEST] {label}", f"🔴 {label}"]
+
+
+@BUNDLED
+def test_abort_is_named_even_if_the_list_is_cut(src: str, name: str) -> None:
+    """Ein markierter Abbruch lässt die übrigen des Tages schweigen: Er muss in der Nachricht stehen
+    und darf nicht unter „… und N weitere“ fallen. Sonst bleibt die Reihenfolge, wie sie war."""
+    log = [{"id": f"recO{i}", "Kurztext": f"Fehler {i}", "Stufe": "error"} for i in range(25)]
+    _abort(log, name, "231")
+    out = first_json(_collect(src, Find_recent_log=log))
+    assert f"🔴 {name} abgebrochen · Lauf 231" in out["text"]
+    assert f"🔴 {name} abgebrochen · Lauf 231" in out["telegram_text"]
+    assert out["alerted"][1:] == [f"Fehler {i}" for i in range(25)]
+    assert "… und 6 weitere im Fehler-Log." in out["text"]
 
 
 OTHER_ENTRIES = [
