@@ -190,7 +190,7 @@ Wie weit eine Regel ihren Monatsdeckel ausgeschöpft hat, lässt sich nicht zeig
 | --- | --- |
 | Kritisch, Fehler | offen, lösen einen Alert aus |
 | Warnung, Info oder andere Stufe | offen, ohne Alert |
-| **Alert steht aus** | Fehler oder Kritisch, noch nicht gemeldet. Der Workflow „Alert“ meldet sie beim nächsten Lauf (alle 10 Minuten) |
+| **Alert steht aus** | Fehler oder Kritisch, noch nicht gemeldet. Der Workflow „Alert“ meldet sie beim nächsten Lauf (alle 10 Minuten); Ausnahme sind mehrere Abbrüche am selben Tag ([03](03-alerts-und-tagesbericht.md#alert)) |
 | Alert gesendet | offene Einträge, zu denen schon eine Nachricht kam |
 | Erledigt | in den letzten 7 Tagen in Airtable als erledigt markiert |
 
