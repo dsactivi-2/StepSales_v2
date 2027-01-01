@@ -135,7 +135,7 @@ def test_workflow_startet_nach_ereignissen_ohne_modell_secret_oder_pr_code() -> 
     assert "secrets." not in text
     assert "actions: write" in text
     assert "contents: write" not in text
-    assert 'GRAPHIFY_CHECK=' in text.split("run: |\n")[1]
+    assert "GRAPHIFY_CHECK=" in text.split("run: |\n")[1]
 
 
 def test_the_scan_queries_each_author_before_the_limit() -> None:
