@@ -14,6 +14,7 @@ permissions: {}
 jobs:
   triage:
     if: >-
+      vars.OPENCODE_DAG != 'observe' &&
       github.event.issue.user.login == 'dsactivi-2' &&
       github.event.issue.user.type == 'User' &&
       github.event.issue.author_association == 'OWNER' &&
@@ -59,6 +60,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           ISSUE_NR: ${{ github.event.issue.number }}
+          MODE: ${{ vars.OPENCODE_DAG }}
           MAX_BACKLOG: ${{ steps.kontext.outputs.max_backlog }}
         run: |
           set -euo pipefail
@@ -97,6 +99,9 @@ jobs:
           REGELN
 
             echo ""
+            if [ "${MODE:-}" = live ]; then
+              echo 'Gemeinsame Planung aktiv. Backlog-Stufen sind keine Startschranke. Nenne zusätzlich den Rang laut Runbook (unbekannt 4), echte Blocker und die betroffenen Dateien. Schlage dem Owner dafür getrennte Zeilen „Wartet auf: #N“ und „Dateien: pfad/a, pfad/b“ vor. Kennzeichne offene Entscheidungen und Freigaben. Du gibst selbst nichts frei.'
+            fi
             echo "# Issue #$ISSUE_NR"
             gh api "repos/$GH_REPO/issues/$ISSUE_NR" --jq '"\(.title)\n\n\(.body // "")"'
             echo ""

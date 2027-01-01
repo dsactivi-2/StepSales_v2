@@ -27,7 +27,9 @@ jobs:
   scannen:
     if: >-
       github.repository == 'dsactivi-2/StepSales_v2' &&
-      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'success')
+      (vars.OPENCODE_DAG == '' || vars.OPENCODE_DAG == 'live') &&
+      (vars.OPENCODE_DAG == '' || github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository) &&
+      (vars.OPENCODE_DAG == 'live' || github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -38,10 +40,15 @@ jobs:
     steps:
       - name: Offene PRs prüfen und Autofix starten
         env:
+          MODE: ${{ vars.OPENCODE_DAG }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          if [ "${MODE:-}" = live ]; then
+            gh workflow run opencode-auto-issues.yml --repo "$GH_REPO" --ref main
+            exit 0
+          fi
           RELEVANT='["Tests und ruff (agent, n8n-Code-Nodes)","Dashboard (Typen, Tests, Probe-Build)","Code-Prüfung (ruff, Regelgruppe S)"]'
           FIELDS='number,author,isCrossRepository,isDraft,headRefName,headRefOid,mergeable,mergeStateStatus,statusCheckRollup'
           # Der Autor wird vor dem Limit gefiltert: Viele fremde PRs dürfen die eigenen nicht verdrängen.
