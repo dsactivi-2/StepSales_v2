@@ -108,6 +108,17 @@ def test_unbekannte_und_gestrichene_labels_werden_nur_genannt(tmp_path: Path) ->
         assert f"- {cell}\n" in body.split("Nicht übernommen")[1]
 
 
+@pytest.mark.parametrize(
+    "grund",
+    ["Nicht setzen: TEST", "**NICHT** nötig; TEST", "**Entfernen:** TEST", "ENTFERNEN – TEST"],
+)
+def test_von_der_triage_abgelehnte_labels_werden_nicht_gesetzt(tmp_path: Path, grund: str) -> None:
+    triage = _triage("type:feat", f"`security` | {grund}", "blocked | Nicht **ENTFERNEN**: TEST")
+    log, body = _labels(tmp_path, [triage])
+    assert log[0] == "issue edit 7 --add-label blocked --add-label type:feat"
+    assert "- security (laut Triage nicht setzen)\n" in body.split("Nicht übernommen")[1]
+
+
 def test_ohne_gueltiges_label_wird_nichts_gesetzt(tmp_path: Path) -> None:
     log, body = _labels(tmp_path, [_triage("prio:p3")])
     assert [line.split()[1] for line in log] == ["comment"]
