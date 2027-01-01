@@ -541,7 +541,8 @@ if (sent) {
   followup['Gesendet am'] = now;
   return [{ json: { sent: true, followup: followup, response: { ok: true, data: Object.assign({}, rec.response.data, { sent: true, sent_to: p.email }) } } }];
 }
-const why = String((res.body && res.body.error && res.body.error.message) || ('HTTP ' + (res.statusCode || 'ohne Antwort'))).slice(0, 300);
+const why = Number.isInteger(res.statusCode) && res.statusCode >= 100 && res.statusCode <= 599
+  ? 'HTTP ' + res.statusCode : 'ohne HTTP-Status';
 followup['Fehler'] = 'Stripe-Versand fehlgeschlagen: ' + why;
 return [{ json: {
   sent: false,
@@ -767,6 +768,55 @@ const respond400 = node({
   type: 'n8n-nodes-base.respondToWebhook',
   version: 1.5,
   config: { name: 'Respond 400', parameters: { respondWith: 'json', responseBody: expr('{{ { ok: false, error: $json.reason } }}'), options: { responseCode: 400 } } }
+});
+
+const rejection = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Webhook: rejection payload',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const code = $input.first().json.reason;
+const reportable = ['signature_invalid', 'signature_expired', 'signature_unavailable', 'event_id_invalid', 'event_not_found', 'event_invalid'];
+if (!reportable.includes(code)) return [];
+const now = DateTime.now().toUTC();
+const hour = now.toFormat('yyyy-LL-dd HH') + ' UTC';
+const key = 'Stripe-Meldung abgelehnt · ' + hour;
+if ($getWorkflowStaticData('global').stripe_rejection_logged === key) return [];
+return [{ json: {
+  'Kurztext': key,
+  'Zeit': now.toISO(), 'Quelle': 'n8n', 'Stufe': 'error',
+  'Workflow': 'StepSales – Zahlung', 'Meldung': code
+} }];`
+    }
+  }
+});
+
+const writeRejection = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Webhook: log rejection', retryOnFail: true, maxTries: 3,
+    parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: LOG_MATCH, options: { typecast: true } },
+    credentials: AT
+  }
+});
+
+// Erst der erfolgreiche Airtable-Ausgang bestätigt den Schlüssel. Der Cache ist keine Sperre.
+const rememberRejection = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Webhook: remember logged rejection',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const key = $('Webhook: rejection payload').first().json.Kurztext;
+const store = $getWorkflowStaticData('global');
+if (!store.stripe_rejection_logged || store.stripe_rejection_logged < key) store.stripe_rejection_logged = key;
+return [];`
+    }
+  }
 });
 
 const isInvoicePaid = ifElse({
@@ -1078,6 +1128,7 @@ export default workflow('stepsales-zahlung', 'StepSales – Zahlung')
     .onFalse(respond400))))
     .onFalse(respond400)))
     .onFalse(respond400)))))
+  .add(respond400.to(rejection.to(writeRejection.to(rememberRejection))))
   .add(daily)
   .to(dailyOpen.to(dailyPending.to(dailyRefs.to(dailyHasRefs
     .onTrue(dailyInvoices.to(dailyBuild.to(dailyLog)))

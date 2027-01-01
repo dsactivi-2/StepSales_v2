@@ -362,7 +362,7 @@ def test_task_and_log_after_failed_upload_name_no_file(src: str) -> None:
         "Datei hochladen": [{"error": {"message": "413 Anna.png zu groß"}}, {"id": "recSUB"}],
     }
     task = first_json(run_node(extract_js(src, "Aufgabe"), nodes=nodes))
-    assert task["lost"] == ["Upload abgelehnt: 413 … zu groß"]
+    assert task["lost"] == ["Upload abgelehnt"]
     assert task["text"].startswith("[TEST]") and task["text"].endswith("/recSUB")
     assert "&lt;b&gt;" in task["text"] and len(task["text"]) <= 4096
     code = extract_js(src, "Aufgabe angekommen?")

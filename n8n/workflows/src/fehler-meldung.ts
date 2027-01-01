@@ -27,19 +27,21 @@ const run = ev.execution || {};
 const wf = (ev.workflow && ev.workflow.name) || 'unbekannt';
 const rawId = run.id === undefined || run.id === null ? '' : String(run.id).trim();
 // Nur eine brauchbare Lauf-ID identifiziert eine Ausführung; sonst gilt der Zeitpunkt.
-const id = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/.test(rawId) ? rawId : '';
+const id = /^[0-9]{1,100}$/.test(rawId) ? rawId : '';
 const short = wf.replace(/^StepSales – /, '');
 // „Zahlung“ bleibt je Lauf. „Nach Zahlung“ und „Angaben-Formular“ bilden je Workflow und
 // Berliner Kalendertag einen Tagesvorfall; jede Ausführung bekommt eine eigene Zeile, damit
 // zwei gleichzeitige Fehlerläufe einander nicht überschreiben. „Alert“ bündelt sie.
 const daily = ['StepSales – Nach Zahlung', 'StepSales – Angaben-Formular'].includes(wf);
 const day = local.toFormat('dd.MM.yyyy');
+// Keine Query und kein Fragment aus der URL übernehmen: Dort können Zugangsdaten stehen.
+const url = String(run.url || '').split(/[?#]/)[0];
 const kurz = daily
-  ? short + ' abgebrochen · ' + day + ' · ' + (id ? 'Lauf ' + id : local.toFormat('HH:mm:ss'))
-  : short + ' abgebrochen · ' + (id ? 'Lauf ' + id : local.toFormat('dd.MM.yyyy HH:mm:ss'));
+  ? short + ' abgebrochen · ' + day + ' · ' + (id ? 'Lauf ' + id : local.toFormat('HH:mm:ss.SSS'))
+  : short + ' abgebrochen · ' + (id ? 'Lauf ' + id : local.toFormat('dd.MM.yyyy HH:mm:ss.SSS'));
 const meldung = daily
-  ? 'Abgebrochen bei „' + (run.lastNodeExecuted || 'Start') + '“. Das Wählen läuft weiter. Bitte den Vorgang prüfen und nachholen, dann hier auf erledigt setzen. Ursache in n8n: ' + (run.url || 'Ausführungen des Workflows ansehen')
-  : 'Abgebrochen bei „' + (run.lastNodeExecuted || 'Start') + '“. Das Wählen läuft weiter. Bitte prüfen, ob eine Rechnung oder ein Zahlungseingang betroffen ist, nachholen und hier auf erledigt setzen. Ursache in n8n: ' + (run.url || 'Ausführungen des Workflows ansehen');
+  ? 'Abgebrochen bei „' + (run.lastNodeExecuted || 'Start') + '“. Das Wählen läuft weiter. Bitte den Vorgang prüfen und nachholen, dann hier auf erledigt setzen. Ursache in n8n: ' + (url || 'Ausführungen des Workflows ansehen')
+  : 'Abgebrochen bei „' + (run.lastNodeExecuted || 'Start') + '“. Das Wählen läuft weiter. Bitte prüfen, ob eine Rechnung oder ein Zahlungseingang betroffen ist, nachholen und hier auf erledigt setzen. Ursache in n8n: ' + (url || 'Ausführungen des Workflows ansehen');
 // Der Fehlertext bleibt draußen: Er kann Kundendaten aus dem Lauf enthalten.
 return [{ json: {
   'Kurztext': kurz,
