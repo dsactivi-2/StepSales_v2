@@ -1,8 +1,7 @@
 name: Label-Auto-Apply
 
-# Wenn der Owner auf einen Issue-Triage-Kommentar mit "bestätige" antwortet,
-# werden die vorgeschlagenen Labels automatisch gesetzt.
-# Sucht im letzten Triage-Kommentar nach der Label-Tabelle und setzt die Labels.
+# Antwortet der Owner auf einen Issue-Triage-Kommentar genau mit „bestätige“, setzt dieser Workflow
+# die vorgeschlagenen Labels. Andere Kommentare mit dem Wort „bestätige“ lösen nichts aus.
 
 'on':
   issue_comment:
@@ -15,7 +14,7 @@ jobs:
     if: >-
       !github.event.issue.pull_request &&
       github.event.comment.user.login == 'dsactivi-2' &&
-      contains(github.event.comment.body, 'bestätige')
+      startsWith(github.event.comment.body, 'bestätige')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -26,58 +25,55 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           ISSUE_NR: ${{ github.event.issue.number }}
+          KOMMENTAR: ${{ github.event.comment.body }}
         run: |
           set -euo pipefail
 
-          # Letzten Triage-Kommentar finden (enthält "## Issue-Triage")
-          triage_body=$(gh api "repos/$GH_REPO/issues/$ISSUE_NR/comments" \
-            --jq '[.[] | select(.body | contains("## Issue-Triage"))] | last | .body // ""')
-
-          if [ -z "$triage_body" ]; then
-            echo "Kein Triage-Kommentar gefunden."
-            gh issue comment "$ISSUE_NR" --body "Kein Triage-Kommentar gefunden, aus dem Labels übernommen werden könnten."
+          # „bestätige Empfehlung“ und Freigaben im Fließtext meinen nicht die Labels.
+          if ! [[ "$KOMMENTAR" =~ ^[Bb]estätige[[:space:].!]*$ ]]; then
+            echo "Keine reine Antwort „bestätige“, nichts zu tun."
             exit 0
           fi
 
-          # Labels aus der Tabelle extrahieren (Spalte 1: "| label |")
-          # Format: | type:feat | Begründung |
-          labels=$(echo "$triage_body" | \
-            grep -E '^\|[^|]*\|[^|]*\|' | \
-            grep -v '^\| *Label' | \
-            grep -v '^\|---' | \
-            sed 's/|//g' | \
-            awk '{print $1}' | \
-            grep -E '^(area:|type:|prio:|owner:|stage:|Backlog|blocked|security|ebene:)' | \
-            sort -u)
-
-          if [ -z "$labels" ]; then
-            echo "Keine Labels in der Tabelle gefunden."
-            gh issue comment "$ISSUE_NR" --body "Konnte keine Labels aus dem Triage-Kommentar extrahieren. Bitte manuell setzen."
+          # Gilt nur, wenn die Triage die letzte Frage des Bots war: „bestätige“ gibt hier auch anderes frei.
+          gh api --paginate "repos/$GH_REPO/issues/$ISSUE_NR/comments?per_page=100" > "$RUNNER_TEMP/kommentare.json"
+          jq -rs 'add | map(select(.user.login == "github-actions[bot]")) | last | .body // ""
+            | select(contains("## Issue-Triage"))' "$RUNNER_TEMP/kommentare.json" > "$RUNNER_TEMP/triage.md"
+          if [ ! -s "$RUNNER_TEMP/triage.md" ]; then
+            echo "Letzter Bot-Kommentar ist keine Issue-Triage, nichts zu tun."
             exit 0
           fi
 
-          echo "Gefundene Labels:"
-          echo "$labels"
+          # Erste Spalte der Tabelle ohne Kopf, `…`, **…** und angehängtes ✓ oder +.
+          awk -F'|' 'NF >= 4 && !/^\|[ ]*(Label[ ]*\||:?-)/ {print $2}' "$RUNNER_TEMP/triage.md" \
+            | sed -E 's/`|\*\*//g; s/^[[:space:]]+//; s/[[:space:]]*(✓|\+)?[[:space:]]*$//' \
+            | sort -u > "$RUNNER_TEMP/vorschlag.txt"
 
-          # Vorhandene Labels lesen
-          bestehend=$(gh api "repos/$GH_REPO/issues/$ISSUE_NR" --jq '[.labels[].name] | join(",")')
+          # Nur vorhandene Labels: Ein unbekanntes ließe „gh issue edit“ für alle scheitern.
+          gh label list --limit 1000 --json name --jq '.[].name' > "$RUNNER_TEMP/vorhanden.txt"
+          grep -Fxf "$RUNNER_TEMP/vorhanden.txt" "$RUNNER_TEMP/vorschlag.txt" > "$RUNNER_TEMP/labels.txt" || true
+          grep -vFxf "$RUNNER_TEMP/vorhanden.txt" "$RUNNER_TEMP/vorschlag.txt" > "$RUNNER_TEMP/rest.txt" || true
 
-          # Alle vorgeschlagenen Labels ohne eval setzen
-          mapfile -t label_list <<< "$labels"
-          label_args=()
-          for label in "${label_list[@]}"; do
-            label_args+=(--add-label "$label")
-          done
+          mapfile -t labels < "$RUNNER_TEMP/labels.txt"
+          if [ "${#labels[@]}" -gt 0 ]; then
+            args=()
+            for label in "${labels[@]}"; do args+=(--add-label "$label"); done
+            gh issue edit "$ISSUE_NR" "${args[@]}"
+          fi
 
-          gh issue edit "$ISSUE_NR" "${label_args[@]}"
-
-          # Bestätigung posten
-          anzahl=$(echo "$labels" | wc -l | tr -d ' ')
           {
-            echo "✅ **$anzahl Labels gesetzt:**"
-            echo ""
-            echo "$labels" | while read -r l; do echo "- \`$l\`"; done
-            echo ""
-            echo "Vorher: ${bestehend:-*(keine)*}"
+            if [ "${#labels[@]}" -gt 0 ]; then
+              echo "✅ **${#labels[@]} Labels gesetzt:**"
+              echo ""
+              sed 's/.*/- `&`/' "$RUNNER_TEMP/labels.txt"
+            else
+              echo "Kein Label gesetzt. Bitte von Hand setzen."
+            fi
+            if [ -s "$RUNNER_TEMP/rest.txt" ]; then
+              echo ""
+              echo "Nicht übernommen (kein eindeutiges oder vorhandenes Label):"
+              echo ""
+              sed 's/^/- /' "$RUNNER_TEMP/rest.txt"
+            fi
           } > "$RUNNER_TEMP/bestaetigung.md"
           gh issue comment "$ISSUE_NR" --body-file "$RUNNER_TEMP/bestaetigung.md"
