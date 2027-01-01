@@ -612,11 +612,12 @@ jobs:
             # „diff --git“ nennt immer alten und neuen Namen, auch beim Löschen, Umbenennen und bei Binärdateien.
             # .env.example enthält nur Namen und ist erlaubt (AGENTS.md §7).
             # Gemeinsame Endgrenze für Erweiterungen. So bleiben .envrc und .pemfile erlaubt.
+            # Nur am Namensanfang sperrt auch .env_ oder .pem_ (z. B. .env_prod, aber nicht config.env_test.ts).
             # shortcut: kennt nur übliche Dateinamen; Secrets im Inhalt findet gitleaks (security.yml).
             gefaehrlich=$(grep '^diff --git ' "$aus/aenderung.patch" | sed -E 's/\.env\.example("| |$)/\1/g' |
-              grep -Ei '(\.\./|\.(env|pem|key|p12|pfx|jks)([^[:alnum:]_]|$)|node_modules/|/(id_(rsa|dsa|ecdsa|ed25519)|credentials\.json|\.(npmrc|netrc|pypirc)))' || true)
+              grep -Ei '(\.\./|\.(env|pem|key|p12|pfx|jks)([^[:alnum:]_]|$)|node_modules/|/(id_(rsa|dsa|ecdsa|ed25519)|credentials\.json|\.(npmrc|netrc|pypirc|git-credentials([." ]|$)|(env|pem)_)))' || true)
             if [ -n "$gefaehrlich" ]; then
-              echo "::error::Der Patch enthält Änderungen an gefährlichen Pfaden (.env, .pem, .key, .p12, .pfx, .jks, id_rsa und ähnliche, credentials.json, .npmrc, .netrc, .pypirc, ../ oder node_modules)."
+              echo "::error::Der Patch enthält Änderungen an gefährlichen Pfaden (.env, .pem, .key, .p12, .pfx, .jks, id_rsa und ähnliche, credentials.json, .npmrc, .netrc, .git-credentials, .pypirc, ../ oder node_modules)."
               {
                 echo ""
                 echo "**Fehler:** Der Patch enthält Änderungen an gefährlichen Pfaden und wurde nicht angewendet:"

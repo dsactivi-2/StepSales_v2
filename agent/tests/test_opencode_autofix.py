@@ -674,6 +674,11 @@ def test_conflict_path_has_history_and_reuses_the_output_folder() -> None:
         ("id_rsa", True),
         ("credentials.json", True),
         (".npmrc", True),
+        (".git-credentials", True),
+        (".env_prod", True),
+        (".env_secrets", True),
+        (".pem_private", True),
+        (".PEM_test", True),
         (".pem", True),
         (".PEM", True),
         ("server.pem", True),
@@ -740,7 +745,7 @@ def test_patch_with_protected_path_is_reported_and_never_pushed(
         (repo / "server.PEM").write_text("SYNTHETISCH\n", encoding="utf-8")
     elif fall == "kopie":
         (repo / "server.key.bak").write_text("SYNTHETISCH\n", encoding="utf-8")
-    elif fall in ("id_rsa", "credentials.json", ".npmrc") or any(
+    elif fall in ("id_rsa", "credentials.json", ".npmrc", ".git-credentials") or any(
         ext in fall.lower() for ext in (".env", ".pem")
     ):
         (repo / "ordner").mkdir()
