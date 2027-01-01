@@ -202,6 +202,7 @@ jobs:
         env:
           EREIGNIS: ${{ github.event_name }}
           KOMMENTAR: ${{ github.event.comment.body }}
+          IST_PR: ${{ steps.pr.outputs.ist_pr }}
         run: |
           set -euo pipefail
           modus="normal"
@@ -236,6 +237,12 @@ jobs:
           fi
           echo "modus=$modus" >> "$GITHUB_OUTPUT"
           echo "sprache=$sprache" >> "$GITHUB_OUTPUT"
+          if [ "$modus" = "graphify" ] && [ "${IST_PR:-}" != "true" ]; then
+            mkdir -p "$RUNNER_TEMP/aus"
+            echo '**Fehler:** `/oc graphify` geht nur unter einem Pull Request.' > "$RUNNER_TEMP/aus/antwort.md"
+            echo "::error::/oc graphify geht nur unter einem Pull Request."
+            exit 1
+          fi
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -441,8 +448,9 @@ jobs:
                 --jq '[.[] | select(.user.login == "github-actions[bot]")] | .[-3:][] | "\n## Letzte Bot-Antwort \(.created_at)\n\n\(.body)"'
             fi
             if [ "$MODUS" = "graphify" ] || { [ -n "${AUTOFIX:-}" ] && [ "$AUTOFIX" = "graphify" ]; }; then
-              gh api --paginate "repos/$GH_REPO/issues/$NR/comments" \
-                --jq '[.[] | select(.user.login == "graphify-labs[bot]")] | .[-3:][] | "\n## Graphify-Review \(.created_at)\n\n\(.body)"'
+              # Erst alle Seiten zusammenführen: --jq liefe je Seite und behielte von jeder die letzten drei.
+              gh api --paginate --slurp "repos/$GH_REPO/issues/$NR/comments" |
+                jq -r '[.[][] | select(.user.login == "graphify-labs[bot]")] | .[-3:][] | "\n## Graphify-Review \(.created_at)\n\n\(.body)"'
               # Auch Review-Kommentare an einzelnen Dateien
               gh api --paginate "repos/$GH_REPO/pulls/$NR/reviews" \
                 --jq '.[] | select(.user.login == "graphify-labs[bot]") | "\n## Graphify-Review (Review) \(.submitted_at)\n\n\(.body)"' 2>/dev/null || true
@@ -459,7 +467,7 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.OPEN_ROUTER_API_KEY }}
           OPENCODE_CONFIG: ${{ runner.temp }}/opencode.json
           OPENCODE_EXPERIMENTAL_BASH_DEFAULT_TIMEOUT_MS: "600000" # pytest braucht rund 5 Minuten
-          MODELL: ${{ github.event_name == 'issue_comment' && (startsWith(github.event.comment.body, '/oc opus') || startsWith(github.event.comment.body, '/oc fix opus') || startsWith(github.event.comment.body, '/oc start opus') || startsWith(github.event.comment.body, '/oc go opus') || startsWith(github.event.comment.body, '/oc graphify opus') || startsWith(github.event.comment.body, '/ocb opus') || startsWith(github.event.comment.body, '/ocb fix opus') || startsWith(github.event.comment.body, '/oce opus') || startsWith(github.event.comment.body, '/oce fix opus') || startsWith(github.event.comment.body, '/oce graphify opus')) && 'anthropic/claude-opus-5.6' || 'deepseek/deepseek-v4.1-flash-1214' }}
+          MODELL: ${{ github.event_name == 'issue_comment' && (startsWith(github.event.comment.body, '/oc opus') || startsWith(github.event.comment.body, '/oc fix opus') || startsWith(github.event.comment.body, '/oc start opus') || startsWith(github.event.comment.body, '/oc go opus') || startsWith(github.event.comment.body, '/oc graphify opus') || startsWith(github.event.comment.body, '/ocb opus') || startsWith(github.event.comment.body, '/ocb fix opus') || startsWith(github.event.comment.body, '/ocb graphify opus') || startsWith(github.event.comment.body, '/oce opus') || startsWith(github.event.comment.body, '/oce fix opus') || startsWith(github.event.comment.body, '/oce graphify opus')) && 'anthropic/claude-opus-5.6' || 'deepseek/deepseek-v4.1-flash-1214' }}
           MODUS: ${{ steps.modus.outputs.modus }}
         run: |
           set -uo pipefail
@@ -601,12 +609,14 @@ jobs:
           }
           if [ -s "$aus/aenderung.patch" ]; then
             # Path-Sanitizing: gefährliche Pfade im Patch erkennen, bevor etwas gepusht wird.
-            if grep -qE '^\+\+\+ "?[ab]/.*(\.\./|\.env|\.pem|\.key$|\.p12$|\.pfx$|node_modules/)' "$aus/aenderung.patch"; then
+            # „diff --git“ nennt immer alten und neuen Namen, auch beim Löschen, Umbenennen und bei Binärdateien.
+            gefaehrlich=$(grep -E '^diff --git .*(\.\./|\.env|\.pem|\.(key|p12|pfx)("| |$)|node_modules/)' "$aus/aenderung.patch" || true)
+            if [ -n "$gefaehrlich" ]; then
               echo "::error::Der Patch enthält Änderungen an gefährlichen Pfaden (.env, .pem, .key, .p12, .pfx, ../ oder node_modules)."
               {
                 echo ""
                 echo "**Fehler:** Der Patch enthält Änderungen an gefährlichen Pfaden und wurde nicht angewendet:"
-                grep -E '^\+\+\+ [ab]/.*(\.\./|\.env|\.pem|\.key$|\.p12$|\.pfx$|node_modules/)' "$aus/aenderung.patch" | sed 's/^/- /'
+                sed 's/^diff --git /- /' <<< "$gefaehrlich"
               } >> "$aus/antwort.md"
               rm -f "$aus/aenderung.patch"
             fi

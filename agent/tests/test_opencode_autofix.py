@@ -220,6 +220,12 @@ def test_conflict_and_relevant_check_failures_start_opencode(tmp_path: Path) -> 
                     },
                 ],
             ),
+            # Ohne fertigen Graphify-Review gibt es keine Befunde, die OpenCode beheben könnte.
+            _pr(
+                739,
+                sha="sha-graphify-timeout",
+                checks=[{"name": "Graphify", "status": "COMPLETED", "conclusion": "TIMED_OUT"}],
+            ),
             # Kein Autofix für Entwürfe oder main.
             _pr(735, draft=True, sha="sha-draft", mergeable="CONFLICTING", state="DIRTY"),
             _pr(736, ref="main", sha="sha-main", mergeable="CONFLICTING", state="DIRTY"),
@@ -650,3 +656,85 @@ def test_conflict_path_has_history_and_reuses_the_output_folder() -> None:
     assert "fetch-depth: 0" in publish
     # Den Ordner legt bei Konflikten schon der Schritt davor an.
     assert 'mkdir "$RUNNER_TEMP/aus"' not in work
+
+
+@pytest.mark.parametrize(
+    ("fall", "gesperrt"),
+    [
+        ("geloescht", True),
+        ("umbenannt", True),
+        ("sonderzeichen", True),
+        ("binaer", True),
+        ("harmlos", False),
+    ],
+)
+def test_patch_with_protected_path_is_reported_and_never_pushed(
+    tmp_path: Path, fall: str, gesperrt: bool
+) -> None:
+    """Echte Git-Patches: alter und neuer Name zählen, der Kommentar kommt trotzdem."""
+    fake, temp, repo = tmp_path / "bin", tmp_path / "temp", tmp_path / "repo"
+    for ordner in (fake, temp / "aus", repo):
+        ordner.mkdir(parents=True)
+    for name, body in (("jq", 'cat "${@: -1}"'), ("gh", "exit 0")):
+        (fake / name).write_text(f"#!/usr/bin/env bash\n{body}\n", encoding="utf-8")
+        (fake / name).chmod(0o755)
+    env = {
+        **os.environ,
+        "PATH": f"{fake}{os.pathsep}{os.environ['PATH']}",
+        "RUNNER_TEMP": temp.as_posix(),
+        "GIT_CONFIG_GLOBAL": os.devnull,
+    }
+
+    def git(*args: str) -> bytes:
+        cmd = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args]
+        return subprocess.run(  # noqa: S603
+            cmd, cwd=repo, env=env, check=True, capture_output=True
+        ).stdout
+
+    git("init", "--quiet", "--initial-branch=feat/x")
+    git("init", "--quiet", "--bare", "../origin.git")
+    git("remote", "add", "origin", "../origin.git")
+    (repo / ".env").write_text("SYNTHETISCH=1\n" * 5, encoding="utf-8")
+    (repo / "a.txt").write_text("alt\n", encoding="utf-8")
+    git("add", "--all", "--force")
+    git("commit", "--quiet", "--message", "basis")
+    git("push", "--quiet", "origin", "feat/x")
+    head = git("rev-parse", "HEAD").decode().strip()
+
+    if fall == "geloescht":
+        (repo / ".env").unlink()
+    elif fall == "umbenannt":
+        (repo / ".env").rename(repo / "harmlos.txt")
+    elif fall == "sonderzeichen":
+        (repo / ".env für später").write_text("SYNTHETISCH=1\n", encoding="utf-8")
+    elif fall == "binaer":
+        (repo / "zertifikat.p12").write_bytes(bytes(range(256)))
+    else:
+        # Der Inhalt darf gesperrte Namen nennen, nur Pfade zählen.
+        (repo / "a.txt").write_text("++ b/.env\n.env und node_modules/\n", encoding="utf-8")
+    git("add", "--all", "--force")
+    (temp / "aus" / "aenderung.patch").write_bytes(git("diff", "--cached", "--binary"))
+    (temp / "aus" / "antwort.md").write_text("fertig\n", encoding="utf-8")
+    git("reset", "--quiet", "--hard", head)
+
+    subprocess.run(  # noqa: S603
+        ["bash", "-c", _step("veroeffentlichen", "Branch, PR und Kommentar")],
+        cwd=repo,
+        env={
+            **env,
+            "GH_REPO": "x/y",
+            "NR": "730",
+            "LAUF": "lauf",
+            "BRANCH": "opencode/730-1",
+            "IST_PR": "true",
+            "HEAD_REF": "feat/x",
+            "HEAD_SHA": head,
+            "MODUS": "normal",
+        },
+        check=False,
+    )
+    git("fetch", "--quiet", "origin")
+    gepusht = git("rev-parse", "origin/feat/x").decode().strip() != head
+    kommentar = (temp / "kommentar.md").read_text(encoding="utf-8")
+    assert gepusht is not gesperrt
+    assert ("gefährlichen Pfaden" in kommentar) is gesperrt

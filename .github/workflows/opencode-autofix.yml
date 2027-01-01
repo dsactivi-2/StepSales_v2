@@ -77,6 +77,7 @@ jobs:
               if [ -n "$failed" ]; then
                 grund="checks"
               else
+                # Nur FAILURE: Nach TIMED_OUT oder ACTION_REQUIRED gibt es keine Befunde, die OpenCode beheben könnte.
                 graphify_failed=$(jq -r --arg gcheck "$GRAPHIFY_CHECK" '
                   [.statusCheckRollup[]?
                    | select(((.status // "") | ascii_upcase) != "IN_PROGRESS" and ((.status // "") | ascii_upcase) != "QUEUED")
