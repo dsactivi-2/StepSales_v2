@@ -611,9 +611,10 @@ jobs:
             # Path-Sanitizing: gefährliche Pfade im Patch erkennen, bevor etwas gepusht wird.
             # „diff --git“ nennt immer alten und neuen Namen, auch beim Löschen, Umbenennen und bei Binärdateien.
             # .env.example enthält nur Namen und ist erlaubt (AGENTS.md §7).
+            # Nach .env eine Grenze verlangen, damit .envrc und config.environment.ts erlaubt bleiben.
             # shortcut: kennt nur übliche Dateinamen; Secrets im Inhalt findet gitleaks (security.yml).
             gefaehrlich=$(grep '^diff --git ' "$aus/aenderung.patch" | sed -E 's/\.env\.example("| |$)/\1/g' |
-              grep -Ei '(\.\./|\.env|\.pem|\.(key|p12|pfx|jks)([^[:alnum:]_]|$)|node_modules/|/(id_(rsa|dsa|ecdsa|ed25519)|credentials\.json|\.(npmrc|netrc|pypirc)))' || true)
+              grep -Ei '(\.\./|\.env([^[:alnum:]_]|$)|\.pem|\.(key|p12|pfx|jks)([^[:alnum:]_]|$)|node_modules/|/(id_(rsa|dsa|ecdsa|ed25519)|credentials\.json|\.(npmrc|netrc|pypirc)))' || true)
             if [ -n "$gefaehrlich" ]; then
               echo "::error::Der Patch enthält Änderungen an gefährlichen Pfaden (.env, .pem, .key, .p12, .pfx, .jks, id_rsa und ähnliche, credentials.json, .npmrc, .netrc, .pypirc, ../ oder node_modules)."
               {

@@ -674,6 +674,14 @@ def test_conflict_path_has_history_and_reuses_the_output_folder() -> None:
         ("id_rsa", True),
         ("credentials.json", True),
         (".npmrc", True),
+        (".env.local", True),
+        (".ENV.production", True),
+        ("backup.env.bak", True),
+        (".env.example.bak", True),
+        (".envrc", False),
+        (".environment.ts", False),
+        ("config.environment.ts", False),
+        ("config.env_test.ts", False),
         ("beispiel_umbenannt", True),
         ("beispiel", False),
         ("harmlos", False),
@@ -725,7 +733,7 @@ def test_patch_with_protected_path_is_reported_and_never_pushed(
         (repo / "server.PEM").write_text("SYNTHETISCH\n", encoding="utf-8")
     elif fall == "kopie":
         (repo / "server.key.bak").write_text("SYNTHETISCH\n", encoding="utf-8")
-    elif fall in ("id_rsa", "credentials.json", ".npmrc"):
+    elif fall in ("id_rsa", "credentials.json", ".npmrc") or ".env" in fall.lower():
         (repo / "ordner").mkdir()
         (repo / "ordner" / fall).write_text("SYNTHETISCH\n", encoding="utf-8")
     elif fall == "beispiel_umbenannt":
