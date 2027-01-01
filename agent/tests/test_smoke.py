@@ -9,11 +9,18 @@ from __future__ import annotations
 
 import importlib
 import json
+import os
+import re
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
+VERIFY = ROOT / ".github" / "workflows" / "verify.yml"
 AGENT_SRC = ROOT / "agent" / "src" / "stepsales_agent"
 
 # Alle Python-Module des Agents, die importierbar sein müssen.
@@ -152,22 +159,132 @@ def test_website_pages_exist() -> None:
         assert (public / page).is_file(), f"Webseite fehlt: {page}"
 
 
+def _lines_with_value(path: Path) -> list[int]:
+    """Nur Zeilennummern: Was der Test selbst in der Hand hat, kann pytest ausgeben."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return [
+        number
+        for number, line in enumerate(lines, 1)
+        if not line.strip().startswith("#") and line.partition("=")[2].strip()
+    ]
+
+
 def test_env_example_has_no_secrets() -> None:
     """In .env.example stehen nur Leerstellen, keine echten Secrets."""
-    env = (ROOT / ".env.example").read_text(encoding="utf-8")
-    for line in env.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        if "=" in line:
-            _, _, value = line.partition("=")
-            value = value.strip()
-            assert value == "", (
-                f".env.example enthält einen Wert (möglicherweise ein Secret): {line}"
-            )
+    numbers = _lines_with_value(ROOT / ".env.example")
+    if numbers:
+        # Kein assert: pytest schriebe die verglichenen Werte ins Job-Log.
+        pytest.fail(
+            f".env.example enthält Werte (möglicherweise Secrets), Zeilen: {numbers}",
+            pytrace=False,
+        )
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        ["-q"],  # verify.yml
+        ["-m", "not live"],  # ci.yml
+        ["-vv", "--showlocals", "--tb=long"],  # gesprächigste Ausgabe
+    ],
+    ids=["verify", "ci", "showlocals"],
+)
+def test_env_example_check_never_prints_the_value(tmp_path: Path, options: list[str]) -> None:
+    """Der Test oben läuft in einer Kopie mit synthetischem Wert; die echte Ausgabe zählt."""
+    sentinel = "NUR-SYNTHETISCH-4711"
+    tests = tmp_path / "agent" / "tests"
+    tests.mkdir(parents=True)
+    shutil.copy(__file__, tests / "test_smoke.py")
+    shutil.copy(ROOT / "agent" / "pyproject.toml", tmp_path / "agent")
+    (tmp_path / ".env.example").write_text(f"# Test\nLEER=\nFIKTIV={sentinel}\n", encoding="utf-8")
+    target = "tests/test_smoke.py::test_env_example_has_no_secrets"
+    result = subprocess.run(
+        [sys.executable, "-m", "pytest", target, *options],
+        cwd=tmp_path / "agent",
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    output = result.stdout + result.stderr
+    assert sentinel not in output
+    assert result.returncode == 1
+    assert "Zeilen: [3]" in output
+
+
+def _git_env() -> dict[str, str]:
+    """Ohne GIT_*: In einem Git-Hook träfe GIT_DIR sonst das echte Repo statt des Test-Repos."""
+    return {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+
+
+def _env_check(repo: Path) -> subprocess.CompletedProcess[str]:
+    """Führt den Schritt aus verify.yml in ``repo`` aus: eine Regel für Workflow und Test."""
+    steps = yaml.safe_load(VERIFY.read_text(encoding="utf-8"))["jobs"]["dateien"]["steps"]
+    script = next(s["run"] for s in steps if s.get("name") == "Keine .env-Datei committet")
+    return subprocess.run(
+        ["bash", "-c", script],
+        cwd=repo,
+        env=_git_env(),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def _repo(path: Path, tracked: list[str]) -> Path:
+    subprocess.run(["git", "init", "-q", str(path)], env=_git_env(), check=True)
+    for name in tracked:
+        file = path / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("FIKTIV=NUR-SYNTHETISCH-4711\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(path), "add", "-f", name], env=_git_env(), check=True)
+    return path
 
 
 def test_no_env_file_committed() -> None:
     """Keine .env-Datei im Repo (Secrets gehören nicht ins Git)."""
-    assert not (ROOT / ".env").exists(), ".env darf nicht committet werden"
-    assert not (ROOT / "agent" / ".env").exists(), "agent/.env darf nicht committet werden"
+    result = _env_check(ROOT)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        ".env",
+        ".env.local",
+        "agent/.env",
+        "dashboard/.env.production",
+        "a/b c/ü/.env",
+        "a/.env.example.bak",
+    ],
+)
+def test_env_check_finds_tracked_files_everywhere(tmp_path: Path, name: str) -> None:
+    result = _env_check(_repo(tmp_path, ["README.md", name]))
+    assert result.returncode == 1
+    assert "::error::" in result.stdout
+    assert "NUR-SYNTHETISCH-4711" not in result.stdout + result.stderr
+
+
+def test_env_check_allows_untracked_files_and_examples(tmp_path: Path) -> None:
+    """Eine lokale .env ist erlaubt, ob von .gitignore erfasst oder nicht."""
+    repo = _repo(tmp_path, [".env.example", "agent/.env.example", "src/env.py", "docs/x.env.md"])
+    for name in (".env", "agent/.env", "src/.env.local"):
+        (repo / name).write_text("FIKTIV=NUR-SYNTHETISCH-4711\n", encoding="utf-8")
+    result = _env_check(repo)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_env_check_fails_when_git_fails(tmp_path: Path) -> None:
+    """Ohne Antwort von git gibt es kein „Keine .env-Datei“."""
+    repo = _repo(tmp_path, ["README.md", "agent/.env"])
+    (repo / ".git" / "index").write_bytes(b"kaputt")
+    result = _env_check(repo)
+    assert result.returncode not in (0, 1)
+    assert "fatal:" in result.stderr
+    assert "Keine .env-Datei" not in result.stdout
+
+
+def test_verify_never_rewrites_uv_lock() -> None:
+    """Ohne --locked schreibt ``uv run`` eine veraltete uv.lock neu, und die Prüfung wird grün."""
+    calls = re.findall(r"\buv (?:run|sync)\b.*", VERIFY.read_text(encoding="utf-8"))
+    assert calls
+    assert [call for call in calls if not re.match(r"uv (?:run|sync) --locked\b", call)] == []

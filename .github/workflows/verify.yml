@@ -70,8 +70,11 @@ jobs:
       - name: Keine .env-Datei committet
         run: |
           set -euo pipefail
-          if [ -f .env ] || [ -f agent/.env ]; then
+          # Eigene Zuweisung: Scheitert git, bricht der Schritt ab, statt „keine .env“ zu melden.
+          gefunden=$(git ls-files -- ':(glob)**/.env' ':(glob)**/.env.*' ':(exclude,glob)**/.env.example')
+          if [ -n "$gefunden" ]; then
             echo "::error::.env-Datei im Repo gefunden. Secrets gehören nicht ins Git."
+            echo "$gefunden"
             exit 1
           fi
           echo "Keine .env-Datei im Repo."
@@ -83,24 +86,24 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Python-Umgebung aus uv.lock
+        working-directory: agent
+        run: uv sync --locked
       - name: Syntax aller Python-Dateien prüfen
         working-directory: agent
         run: |
           set -euo pipefail
-          uv run python -m py_compile $(find src tests -name '*.py') \
+          uv run --locked python -m py_compile $(find src tests -name '*.py') \
             && echo "Python-Syntax okay."
-      - name: Python-Umgebung aus uv.lock
-        working-directory: agent
-        run: uv sync --locked
       - name: ruff check
         working-directory: agent
-        run: uv run ruff check src tests
+        run: uv run --locked ruff check src tests
       - name: ruff format --check
         working-directory: agent
-        run: uv run ruff format --check src tests
+        run: uv run --locked ruff format --check src tests
       - name: Smoke-Tests
         working-directory: agent
-        run: uv run pytest tests/test_smoke.py -q
+        run: uv run --locked pytest tests/test_smoke.py -q
 
   dashboard:
     name: Dashboard (Typen)
