@@ -22,6 +22,7 @@ TESTS = re.compile(
 FALL = re.compile(r"^\s*(async\s+)?def test_|\b(test|it)\(")
 PRUEFUNG = re.compile(r"\bassert\b|\bassert\.|\bexpect\(|pytest\.raises|\.assert_")
 AUS = re.compile(
+    r"(unittest\.|@)(skip|expectedFailure)|skipTest\(|\bSkipTest\b|"
     r"mark\.(skip|xfail)|pytest\.(skip|xfail)\(|importorskip|\b(test|it|describe)\.(skip|todo|only)\b|skip:\s*true"
 )
 

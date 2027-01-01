@@ -119,6 +119,20 @@ def test_gruen(repo, fn):
     assert repo(fn) == []
 
 
+@pytest.mark.parametrize(
+    "zeile",
+    [
+        "@unittest.skipIf(True, 'x')",
+        "@skip('x')",
+        "@unittest.expectedFailure",
+        "raise unittest.SkipTest('x')",
+        "self.skipTest('x')",
+    ],
+)
+def test_rot_bei_skips_aus_unittest(repo, zeile):
+    assert repo(w(ALT + f"\n{zeile}\n")) == ["tests/test_ä.py: mehr übersprungene Tests (0 -> 1)"]
+
+
 def test_jede_datei_eines_diffs_wird_geprueft(repo):
     def aendern(p):
         (p / "app.py").rename(p / "app2.py")
