@@ -9,6 +9,17 @@ Frühere Abschnitte aus [`README.md`](README.md), am 2026-12-25 im Wortlaut hier
 
 **Früherer Kopf der README (Stand 2026-12-24):** Stand: 2026-12-24 (Agent-Tools, Tagesbericht, Dispatcher, Inbound und drei inaktive Workflows auf `c960d6b`) · Stand je Workflow in der Übersicht (aktiv: Agent-Tools, Alert, Dispatcher, Inbound, Löschfrist Leads, Mail senden, Tagesbericht, TheirStack-Eingang, Zahlung; dazu Fehler-Stopp als Error-Workflow) · Kampagnen-Aufbau ([ADR-0028](../../docs/adr/0028-kampagnen-modell.md)): Abschnitte „Quelltext weiter als n8n“ vom 2026-12-10 und „Grundbestand geladen“, Übernahme in #281 · Entscheidungen: [ADR-0011](../../docs/adr/0011-anrufablauf-und-dispatch-vertrag.md), [ADR-0012](../../docs/adr/0012-n8n-workflows-idempotenz-und-fail-closed.md)
 
+## Stand in n8n: „Fehler-Meldung“ auch für „Nach Zahlung“ vorbereitet (2027-01-01, #1073)
+
+Freigabe Denis im Chat, 2027-01-01 („bestätige Fehler-Meldung“). Quelle: `main` `95f9d0ef`.
+
+- **Übernommen und veröffentlicht:** „StepSales – Fehler-Meldung“ `sJ3WEDalrb7pDczu`, Version `01ac75c3-d624-4a7b-98b3-da36f8f655ad`, gegen 21:12 Uhr (Europe/Berlin). Vorher und nachher verglichen: Nur der Code-Node „Build entry“ und die Notiz sind anders.
+- **Wirkung:** Eine Zeile je Lauf gab es schon. Neu: Nur eine Lauf-ID aus Ziffern zählt, sonst steht der Zeitpunkt mit Millisekunden im Kurztext. Die Meldung nennt die Lauf-ID statt eines Links nach n8n, und ihr Text passt für alle drei Workflows.
+- **Zuordnung unverändert:** „Zahlung“ hat „Fehler-Meldung“ als Error-Workflow (gelesen). „Nach Zahlung“ ist inaktiv und hat keinen; das gehört zu Schritt 3.
+- **Rückweg:** Version `8050efed-f613-45db-9521-8ddd78cf5f58` wieder veröffentlichen.
+- **Geprüft:** `compare_export.mjs` gleich (1 von 1 Code-Nodes).
+- **Nicht geprüft:** ein echter Abbruch mit dieser Version bis Mail und Telegram. Der Alarmweg wurde zuletzt am 2026-12-30 mit der vorigen Version geprüft.
+
 ## Stand in n8n: „Alert“ bündelt Abbrüche je Tag (2027-01-01, #1090)
 
 Freigabe Denis im Chat, 2027-01-01 („bestätige Alert in n8n“). Quelle: `main` `95f9d0ef` (#1091). Regeln und Grenzen: nächster Abschnitt.

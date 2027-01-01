@@ -6,18 +6,18 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 
 ## Stand in n8n
 
-**Zur Übernahme offen (#1073, 2026-12-31).** Denis hat „Fehler-Meldung“ für „Nach Zahlung“ und „Angaben-Formular“ freigegeben. Sie schreibt für alle Workflows einen Eintrag je Lauf; das weicht von #1073 ab („ein Eintrag je Workflow und Tag“; Entscheidung Denis, Chat, 2027-01-01). Gebündelt wird je Tag in „Alert“ (#1090: [Regeln](CHRONIK.md#alert-bündelt-abbrüche-je-tag-2027-01-01-1090-nur-quelltext)). **Reihenfolge der Übernahme: 1. „Alert“ (erledigt am 2027-01-01), 2. „Fehler-Meldung“, 3. „Zahlung“ und „Nach Zahlung“.** Jeder Schritt braucht ein eigenes „bestätige“. „Angaben-Formular“ folgt mit #180. Die Zuordnungen setzen und zurücklesen. Danach Eintrag, Mail, Telegram und fortgesetztes Wählen prüfen. Der bisherige Timeout von „Nach Zahlung“ gilt weiter. Ein Nachweis für 300 Sekunden mit über fünf Minuten offenem Formular und gespeicherten Testangaben auf der installierten Version steht aus.
+**Zur Übernahme offen (#1073, 2026-12-31).** Denis hat „Fehler-Meldung“ für „Nach Zahlung“ und „Angaben-Formular“ freigegeben. Sie schreibt für alle Workflows einen Eintrag je Lauf; das weicht von #1073 ab („ein Eintrag je Workflow und Tag“; Entscheidung Denis, Chat, 2027-01-01). Gebündelt wird je Tag in „Alert“ (#1090: [Regeln](CHRONIK.md#alert-bündelt-abbrüche-je-tag-2027-01-01-1090-nur-quelltext)). **Reihenfolge der Übernahme: 1. „Alert“, 2. „Fehler-Meldung“ (beide erledigt am 2027-01-01), 3. „Zahlung“ und „Nach Zahlung“.** Jeder Schritt braucht ein eigenes „bestätige“. „Angaben-Formular“ folgt mit #180. Die Zuordnungen setzen und zurücklesen. Danach Eintrag, Mail, Telegram und fortgesetztes Wählen prüfen. Der bisherige Timeout von „Nach Zahlung“ gilt weiter. Ein Nachweis für 300 Sekunden mit über fünf Minuten offenem Formular und gespeicherten Testangaben auf der installierten Version steht aus.
 
 **Was gerade aktiv ist und mit welcher Version, steht im [Live-Status (#806)](https://github.com/dsactivi-2/StepSales_v2/issues/806)** (alle 8 Stunden neu gelesen). Die Tabelle hier ist der letzte Vergleich mit dem Quelltext; die Version sagt, wofür er gilt.
 
-**Gelesen am 2026-12-29 (Europe/Berlin), nach der Übernahme an diesem Tag.** Alle 21 Workflows verglichen mit `scripts/compare_export.mjs` gegen `main` `4106d0f` ([Runbook](../../docs/runbooks/n8n-abgleich.md)). Die Tabelle gilt vor jeder älteren Angabe, auch vor den Versionen in der Übersicht unten. Vor einer Aussage zum Live-Stand in n8n nachsehen. „Fehler-Meldung“ kam am 2026-12-30 dazu (#895), verglichen gegen `main` `16d980bb`; „Alert“ zuletzt am 2027-01-01 übernommen (#1090), verglichen gegen `main` `95f9d0ef`.
+**Gelesen am 2026-12-29 (Europe/Berlin), nach der Übernahme an diesem Tag.** Alle 21 Workflows verglichen mit `scripts/compare_export.mjs` gegen `main` `4106d0f` ([Runbook](../../docs/runbooks/n8n-abgleich.md)). Die Tabelle gilt vor jeder älteren Angabe, auch vor den Versionen in der Übersicht unten. Vor einer Aussage zum Live-Stand in n8n nachsehen. „Alert“ (#1090) und „Fehler-Meldung“ (#1073) zuletzt am 2027-01-01 übernommen, verglichen gegen `main` `95f9d0ef`.
 
 | Workflow | Version in n8n | Code-Nodes gleich `main` |
 | --- | --- | --- |
 | Agent-Tools | `dcc89461-dc38-4394-9264-a2b3a6e26bc9` | 24 von 31; in den übrigen 7 fehlt nur die dort ungenutzte Hilfsfunktion `holdsLead` |
 | Alert | `672da3f3-17f8-44d9-ba24-83675be959b7` | 3 von 3 |
 | Dispatcher | `9736964c-e5ae-4f18-be87-83ba20380f9a` | 10 von 10 |
-| Fehler-Meldung | `8050efed-f613-45db-9521-8ddd78cf5f58` | 1 von 1 |
+| Fehler-Meldung | `01ac75c3-d624-4a7b-98b3-da36f8f655ad` | 1 von 1 |
 | Fehler-Stopp | `c778afaa-32fd-4b40-9068-6e7abe2c1e91` | 2 von 2 |
 | Inbound | `375e42c1-0a30-40be-9072-c01792cdd2d4` | 12 von 12; seither geändert: „Validate inbound“ (#243, 2026-12-30) – **Quelltext ist weiter als n8n** |
 | Löschfrist Leads | `531dfbd3-d939-4c4b-8b09-90ad6f5bc808` | 5 von 5 |

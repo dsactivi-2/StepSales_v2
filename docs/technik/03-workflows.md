@@ -182,7 +182,7 @@ Der Code, der die Kampagne auswählt, ist eine wörtliche Kopie aus `dispatcher.
 
 ### Fehler-Meldung
 
-In n8n seit 2026-12-30 (#895).
+In n8n seit 2026-12-30 (#895), Stand aus #1073 seit 2027-01-01.
 
 | | |
 | --- | --- |
