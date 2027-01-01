@@ -74,25 +74,27 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || 'HEAD' }}
+          # Von GitHub beim Push festgehalten und bei einem Re-run gleich. Die Zeit im Commit ist fälschbar.
+          # Leer bei workflow_dispatch: Dann zählt keine Freigabe.
+          STAND: ${{ github.event.pull_request.updated_at }}
         run: |
           set -euo pipefail
           # Das Skript kommt von main, damit ein PR es nicht für sich ändern kann.
           git rev-parse --quiet --verify 'origin/main^{commit}' > /dev/null
           if ! git cat-file -e origin/main:.github/scripts/test_schutz.py 2> /dev/null; then
+            # Nur der PR, der das Skript einführt, darf ohne es durch.
+            git cat-file -e "$HEAD_SHA:.github/scripts/test_schutz.py" || { echo "::error::Test-Schutz fehlt auf main, Tests nicht geprüft"; exit 1; }
             echo "::notice::Test-Schutz übersprungen: Das Skript liegt noch nicht auf main."
             exit 0
           fi
           git show origin/main:.github/scripts/test_schutz.py > "$RUNNER_TEMP/test_schutz.py"
-          if [ -z "$PR" ]; then
-            PR=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f head="$GITHUB_REPOSITORY_OWNER:$GITHUB_REF_NAME" --jq '.[0].number // ""')
-          fi
           echo '[]' > "$RUNNER_TEMP/ereignisse.json"
           if [ -n "$PR" ]; then
             gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$PR/events?per_page=100" | jq 'add' > "$RUNNER_TEMP/ereignisse.json"
           fi
           # Ab dem gemeinsamen Stand vergleichen, sonst zählen neue Tests auf main als gelöscht.
           basis=$(git merge-base origin/main "$HEAD_SHA")
-          python3 -I "$RUNNER_TEMP/test_schutz.py" "$basis" "$HEAD_SHA" "$RUNNER_TEMP/ereignisse.json"
+          python3 -I "$RUNNER_TEMP/test_schutz.py" "$basis" "$HEAD_SHA" "$RUNNER_TEMP/ereignisse.json" "$STAND"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

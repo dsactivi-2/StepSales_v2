@@ -183,7 +183,6 @@ CI_JOB = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="
 SCHRITTE = [s.get("name", s.get("uses", "")) for s in CI_JOB["steps"]]
 FAKE_GH = """#!/usr/bin/env bash
 case "$*" in
-  *"/pulls "*) echo "$FAKE_PR" ;;
   *"/issues/7/events"*) [ -n "$FAKE_EVENTS" ] && printf '[%s]' "$FAKE_EVENTS" ;;
   *) echo "unerwartet: $*" >&2; exit 2 ;;
 esac
@@ -209,10 +208,11 @@ def ci(tmp_path, monkeypatch):
             cwd=repo,
         )
 
-    def lauf(aendern, *, skript=True, events="[]", pr="7", fund_pr="7", main=True):
+    def lauf(aendern, *, skript=True, events="[]", stand="2027-01-01T12:00:00Z", main=True):
         g("init", "-q")
         (repo / "tests").mkdir()
         (repo / "tests/test_a.py").write_text(ALT)
+        (repo / "pyproject.toml").write_text("[tool.pytest]\nx = 1\n")
         if skript:
             ziel = repo / ".github/scripts/test_schutz.py"
             ziel.parent.mkdir(parents=True)
@@ -240,11 +240,9 @@ def ci(tmp_path, monkeypatch):
                 "PATH": f"{bin_}:/usr/bin:/bin",
                 "RUNNER_TEMP": str(tmp_path),
                 "GITHUB_REPOSITORY": "o/r",
-                "GITHUB_REPOSITORY_OWNER": "o",
-                "GITHUB_REF_NAME": "pr",
-                "PR": pr,
+                "PR": "7" if stand else "",
+                "STAND": stand,
                 "HEAD_SHA": "HEAD",
-                "FAKE_PR": fund_pr,
                 "FAKE_EVENTS": events,
             },
             capture_output=True,
@@ -258,8 +256,8 @@ def loeschen(p):
     (p / "tests/test_a.py").unlink()
 
 
-def freigabe(jahr=2099):
-    return json.dumps([ereignis("dsactivi-2", 0) | {"created_at": f"{jahr}-01-01T00:00:00Z"}])
+def freigabe(minuten=5):
+    return json.dumps([ereignis("dsactivi-2", minuten)])
 
 
 def test_ci_geloeschter_test_ist_rot_und_nennt_datei_und_label(ci):
@@ -268,19 +266,30 @@ def test_ci_geloeschter_test_ist_rot_und_nennt_datei_und_label(ci):
     assert "tests/test_a.py" in r.stdout and "test-aenderung-ok" in r.stdout
 
 
-@pytest.mark.parametrize("pr", ["7", ""])  # leer: workflow_dispatch, PR über den Branch gesucht
-def test_ci_freigabe_macht_gruen(ci, pr):
-    r = ci(loeschen, events=freigabe(), pr=pr)
+def test_ci_freigabe_macht_gruen(ci):
+    r = ci(loeschen, events=freigabe())
     assert r.returncode == 0, r.stderr
     assert "tests/test_a.py" in r.stdout  # bleibt sichtbar
 
 
-def test_ci_alte_freigabe_zaehlt_nicht(ci):
-    assert ci(loeschen, events=freigabe(2001)).returncode == 1
+def test_ci_rueckdatierter_commit_nutzt_keine_alte_freigabe(ci, monkeypatch):
+    """Die Zeit im Commit ist fälschbar, deshalb zählt die von GitHub gemeldete."""
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2001-01-01T00:00:00Z")
+    assert ci(loeschen, events=freigabe(-5)).returncode == 1
 
 
-def test_ci_ohne_pr_gibt_es_keine_freigabe(ci):
-    assert ci(loeschen, events=freigabe(), pr="", fund_pr="").returncode == 1
+def test_ci_ohne_pr_ereignis_gibt_es_keine_freigabe(ci):
+    """workflow_dispatch kennt keine Push-Zeit."""
+    assert ci(loeschen, events=freigabe(), stand="").returncode == 1
+
+
+def test_ci_umbenannte_pruefregeln_sind_rot(ci):
+    def aendern(p):
+        (p / "pyproject.toml").rename(p / "alt.toml")
+
+    r = ci(aendern)
+    assert r.returncode == 1
+    assert "pyproject.toml: Prüfregeln geändert" in r.stdout
 
 
 def test_ci_harmlose_aenderung_ist_gruen(ci):
@@ -305,10 +314,20 @@ def test_ci_ohne_stand_von_main_ist_rot(ci):
     assert ci(lambda p: None, main=False).returncode != 0
 
 
-def test_ci_ohne_skript_auf_main_nur_hinweis(ci):
-    r = ci(loeschen, skript=False)
+def test_ci_einfuehrung_des_skripts_nur_hinweis(ci):
+    def aendern(p):
+        loeschen(p)
+        (p / ".github/scripts").mkdir(parents=True)
+        (p / ".github/scripts/test_schutz.py").write_text("print('neu')\n")
+
+    r = ci(aendern, skript=False)
     assert r.returncode == 0
     assert "::notice::" in r.stdout
+
+
+def test_ci_skript_fehlt_ueberall_ist_rot(ci):
+    """Nicht geprüft ist nie grün, auch wenn jemand das Skript von main löscht."""
+    assert ci(lambda p: None, skript=False).returncode == 1
 
 
 def test_ci_laeuft_vor_code_aus_dem_pr():
@@ -316,6 +335,11 @@ def test_ci_laeuft_vor_code_aus_dem_pr():
     nr = SCHRITTE.index("Test-Schutz")
     assert nr == 1 and "checkout" in SCHRITTE[0]
     assert "continue-on-error" not in CI_JOB["steps"][nr]
+
+
+def test_ci_stand_kommt_von_github():
+    env = CI_JOB["steps"][SCHRITTE.index("Test-Schutz")]["env"]
+    assert env["STAND"] == "${{ github.event.pull_request.updated_at }}"
 
 
 @pytest.mark.parametrize(
