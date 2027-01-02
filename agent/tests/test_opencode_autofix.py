@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+import yaml
 
 GITHUB = Path(__file__).resolve().parents[2] / ".github"
 WORKFLOW = GITHUB / "workflows" / "opencode-autofix.yml"
@@ -143,6 +144,7 @@ def test_the_scan_queries_each_author_before_the_limit() -> None:
     text = WORKFLOW.read_text(encoding="utf-8")
     assert "--author dsactivi-2 --limit 100" in text
     assert "--author app/github-actions --limit 100" in text
+    assert "--author app/activi-ki --limit 100" in text
     assert "--limit 1000" not in text
 
 
@@ -255,9 +257,12 @@ def test_unknown_conflict_state_after_a_merge_is_read_again(tmp_path: Path) -> N
     assert len(lines) == 1 and "autofix=conflict" in lines[0]
 
 
-def test_opencode_prs_of_the_bot_are_repaired_but_no_foreign_ones(tmp_path: Path) -> None:
+@pytest.mark.parametrize("login", ["app/github-actions", "app/activi-ki"])
+def test_opencode_prs_of_the_bot_are_repaired_but_no_foreign_ones(
+    tmp_path: Path, login: str
+) -> None:
     broken = {"mergeable": "CONFLICTING", "state": "DIRTY"}
-    bot = {"author": "app/github-actions", **broken}
+    bot = {"author": login, **broken}
     lines = _run(
         tmp_path,
         [
@@ -376,14 +381,13 @@ def test_opencode_accepts_dispatch_for_pr_autofix_and_keeps_guard() -> None:
     assert "npm run check --prefix dashboard" in text
 
 
-def test_publish_restarts_checks_without_push_token_and_uses_native_events_with_pat() -> None:
+def test_publish_restarts_checks_without_app_and_uses_native_events_with_app() -> None:
     publish = OPENCODE.read_text(encoding="utf-8").split("\n  veroeffentlichen:\n")[1]
     for part in (
-        "actions: write # ohne OPENCODE_PUSH_TOKEN CI/Dashboard/Security per "
-        "workflow_dispatch neu starten",
-        "token: ${{ secrets.OPENCODE_PUSH_TOKEN || github.token }}",
-        "GH_TOKEN: ${{ secrets.OPENCODE_PUSH_TOKEN || github.token }}",
-        "PUSH_TOKEN: ${{ secrets.OPENCODE_PUSH_TOKEN }}",
+        "actions: write # ohne App-Token CI/Dashboard/Security per workflow_dispatch neu starten",
+        "token: ${{ steps.app.outputs.token || github.token }}",
+        "GH_TOKEN: ${{ github.token }}",
+        "PUSH_TOKEN: ${{ steps.app.outputs.token }}",
         "checks_neu_starten() {",
         'gh workflow run "$wf" --repo "$GH_REPO" --ref "$1"',
         "for wf in ci.yml security.yml dashboard.yml; do",
@@ -397,8 +401,100 @@ def test_publish_restarts_checks_without_push_token_and_uses_native_events_with_
         .split("\n  arbeiten:\n")[1]
         .split("\n  veroeffentlichen:\n")[0]
     )
-    assert "OPENCODE_PUSH_TOKEN" not in work
+    assert "KI_APP" not in work and "create-github-app-token" not in work
     assert "contents: write" not in work
+
+
+def test_app_token_exists_only_in_the_publish_job_with_minimal_rights() -> None:
+    jobs = yaml.safe_load(OPENCODE.read_text(encoding="utf-8"))["jobs"]
+    mit_schluessel = [name for name, job in jobs.items() if "KI_APP" in json.dumps(job)]
+    assert mit_schluessel == ["veroeffentlichen"]
+    schritt = jobs["veroeffentlichen"]["steps"][0]
+    assert schritt["uses"].startswith(
+        "actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e"
+    )
+    assert schritt["if"] == "vars.KI_APP_CLIENT_ID != ''"  # ohne App wie bisher
+    assert schritt["continue-on-error"] is True  # das Ergebnis des Modells geht nicht verloren
+    assert schritt["with"] == {
+        "client-id": "${{ vars.KI_APP_CLIENT_ID }}",
+        "private-key": "${{ secrets.KI_APP_KEY }}",
+        "permission-contents": "write",
+        "permission-pull-requests": "write",
+    }
+
+
+@pytest.mark.parametrize(
+    ("client_id", "token", "slug", "starts", "hinweis"),
+    [
+        ("id", "app", "activi-ki", 0, False),
+        ("", "", "", 3, False),  # App nicht eingerichtet: wie bisher
+        ("id", "", "", 3, True),  # Schlüssel falsch oder App nicht installiert
+        ("id", "app", "andere-app", 0, True),  # der Scanner fände den PR nicht
+    ],
+)
+def test_new_pr_is_opened_by_the_app_and_commented_by_the_bot(
+    tmp_path: Path, client_id: str, token: str, slug: str, starts: int, hinweis: bool
+) -> None:
+    """PRs der App starten die Prüfungen selbst; Kommentare sucht label-auto-apply beim Bot."""
+    fake, temp, repo = tmp_path / "bin", tmp_path / "temp", tmp_path / "repo"
+    for ordner in (fake, temp / "aus", repo):
+        ordner.mkdir(parents=True)
+    for name, body in (
+        ("jq", 'cat "${@: -1}"'),
+        ("gh", 'echo "$GH_TOKEN $1 $2" >> "$RUNNER_TEMP/gh.log"'),
+    ):
+        (fake / name).write_text(f"#!/usr/bin/env bash\n{body}\n", encoding="utf-8")
+        (fake / name).chmod(0o755)
+    env = {
+        **os.environ,
+        "PATH": f"{fake}{os.pathsep}{os.environ['PATH']}",
+        "RUNNER_TEMP": temp.as_posix(),
+        "GIT_CONFIG_GLOBAL": os.devnull,
+    }
+
+    def git(*args: str) -> bytes:
+        cmd = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args]
+        return subprocess.run(  # noqa: S603
+            cmd, cwd=repo, env=env, check=True, capture_output=True
+        ).stdout
+
+    git("init", "--quiet", "--initial-branch=main")
+    git("init", "--quiet", "--bare", "../origin.git")
+    git("remote", "add", "origin", "../origin.git")
+    (repo / "a.txt").write_text("alt\n", encoding="utf-8")
+    git("add", "--all")
+    git("commit", "--quiet", "--message", "basis")
+    (repo / "a.txt").write_text("neu\n", encoding="utf-8")
+    (temp / "aus" / "aenderung.patch").write_bytes(git("diff", "--binary"))
+    (temp / "aus" / "antwort.md").write_text("fertig\n", encoding="utf-8")
+    git("reset", "--quiet", "--hard")
+
+    subprocess.run(  # noqa: S603
+        ["bash", "-c", _step("veroeffentlichen", "Branch, PR und Kommentar")],
+        cwd=repo,
+        env={
+            **env,
+            "GH_TOKEN": "bot",
+            "PUSH_TOKEN": token,
+            "APP_CLIENT_ID": client_id,
+            "APP_SLUG": slug,
+            "GH_REPO": "x/y",
+            "NR": "7",
+            "LAUF": "lauf",
+            "BRANCH": "opencode/7-1",
+            "IST_PR": "",
+            "MODUS": "normal",
+        },
+        check=True,
+    )
+    log = (temp / "gh.log").read_text(encoding="utf-8").splitlines()
+    assert log == [
+        f"{token or 'bot'} pr create",
+        *["bot workflow run"] * starts,
+        "bot issue comment",
+    ]
+    kommentar = (temp / "kommentar.md").read_text(encoding="utf-8")
+    assert ("KI-App" in kommentar) is hinweis
 
 
 @pytest.mark.parametrize(
@@ -511,6 +607,28 @@ def test_publish_restarts_checks_without_push_token_and_uses_native_events_with_
                 "user": {"login": "github-actions[bot]", "type": "Bot"},
                 "base": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}},
                 "head": {"repo": {"full_name": "fremd/StepSales_v2"}, "ref": "opencode/258-1"},
+            },
+            False,
+        ),
+        (
+            {
+                "state": "open",
+                "merged": False,
+                "draft": False,
+                "user": {"login": "activi-ki[bot]", "type": "Bot"},
+                "base": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}},
+                "head": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}, "ref": "opencode/258-1"},
+            },
+            True,
+        ),
+        (
+            {
+                "state": "open",
+                "merged": False,
+                "draft": False,
+                "user": {"login": "activi-ki[bot]", "type": "Bot"},
+                "base": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}},
+                "head": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}, "ref": "feat/x"},
             },
             False,
         ),

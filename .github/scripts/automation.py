@@ -313,7 +313,11 @@ def eligible(pr):
         and SHA.fullmatch(pr["head"]["sha"])
         and (
             login(pr) in OWNERS
-            or (login(pr) == BOT and pr["head"]["ref"].startswith("opencode/"))
+            or (
+                login(pr) in {BOT, "activi-ki[bot]"}
+                and pr["user"].get("type") == "Bot"
+                and pr["head"]["ref"].startswith("opencode/")
+            )
         )
         and "blocked" not in labels(pr)
     )

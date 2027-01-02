@@ -1234,3 +1234,26 @@ def test_issue_publish_after_main_advances(tmp_path, monkeypatch, change):
         assert (repo / "other").read_text().endswith("upstream\n")
     else:
         assert git("rev-parse", "HEAD") == start
+
+
+@pytest.mark.parametrize("bot", ["activi-ki[bot]", "github-actions[bot]"])
+def test_planner_accepts_opencode_pr_authors_without_expanding_lease_authority(bot):
+    api = Fake()
+    pr = api.s[0]
+    pr["user"] = {"login": bot, "type": "Bot"}
+    pr["head"]["ref"] = "opencode/1-123"
+    api.issues = [ticket(1, "Dateien: src/x")]
+    assert a.pr_safe(api, pr)
+    pr["head"]["repo"]["full_name"] = "another/repo"
+    assert not a.pr_safe(api, pr)
+    pr["head"]["repo"]["full_name"] = a.REPO
+    pr["head"]["ref"] = "feat/test"
+    assert not a.pr_safe(api, pr)
+    pr["head"]["ref"] = "opencode/1-123"
+    pr["user"]["type"] = "User"
+    assert not a.pr_safe(api, pr)
+    pr["user"] = {"login": "other[bot]", "type": "Bot"}
+    assert not a.pr_safe(api, pr)
+    assert not a.lease_entries(
+        [comment(1, f"<!-- stepsales:lease 101 issue {MAIN} -->\n", "activi-ki[bot]", 0)]
+    )
