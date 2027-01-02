@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 from conftest import ROOM, make_metadata
-from n8n_code import load_src, run_node
+from n8n_code import config_rows, load_src, run_node
 from test_main_lifecycle import FakeCtx, FakeSession, _settings, fakes  # noqa: F401
 from test_n8n_hormone import _build, _gate
 from test_n8n_inbound import LEAD, _lookup
@@ -72,6 +72,26 @@ def test_reconciliation_waits_longer_than_the_call(value: str | None, expected: 
     row = json.dumps({"fields": {"Wert": value}})
     out = run_node(f"const $json = {row}; return [{{ json: {{ m: {match[1]} }} }}];")
     assert out[0]["json"]["m"] == -(-expected // 60) + 15
+
+
+@pytest.mark.parametrize("name", ["Find calls without result", "Re-check calls"])
+@pytest.mark.parametrize(("value", "expected"), CONFIG_VALUES)
+def test_reconciliation_runs_without_the_config_row(
+    name: str, value: str | None, expected: int
+) -> None:
+    """#1117: Fehlt die Zeile (``None``), gilt 600; vorher endete der Zweig ohne Meldung."""
+    src = load_src("ergebnisabgleich.ts")
+    load = src[src.index("name: 'Load config'") :].split("\n});", 1)[0]
+    # Ohne Treffer gibt n8n nur mit alwaysOutputData ein (leeres) Item weiter.
+    rows = config_rows(**_cfg(value)) or [{}] * ("alwaysOutputData: true" in load)
+    query = src[src.index(f"name: '{name}'") :].split("\n});", 1)[0]
+    match = re.search(r"DATEADD\(NOW\(\), -\{\{(.+?)\}\}, 'minutes'\)", query)
+    assert match
+    # Der Node läuft einmal (executeOnce), aber nur, wenn „Load config“ etwas weitergibt.
+    code = f"return $input.all().map(({{ json: $json }}) => ({{ json: {{ m: {match[1]} }} }}));"
+    out = run_node(code, nodes={"Load config": rows})
+    assert [i["json"]["m"] for i in out] == [-(-expected // 60) + 15]
+    assert "onError" not in load  # Ein Lesefehler bricht ab, statt auf 600 zu fallen.
 
 
 @pytest.mark.parametrize(
