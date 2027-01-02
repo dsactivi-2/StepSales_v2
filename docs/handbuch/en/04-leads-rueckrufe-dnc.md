@@ -67,7 +67,7 @@ In Voice Control, card **Queue**:
 | Callbacks due, “N of them overdue by more than 60 minutes” | Check whether calls are being made: tile “Dialing”; is the campaign paused? |
 | **Callback agreed, lead blocked** | The customer is waiting, but the lead has `Wählbar` = off. Open the lead, clarify the reason in `Fehlernotiz`, release it or ask Denis |
 
-If a callback is more than 30 minutes overdue (`Config.callback_overdue_minutes`), the Ergebnisabgleich writes an entry to the error log (level `error`), which comes as an alert. The Ergebnisabgleich is **inactive** in n8n today (`n8n/workflows/README.md`, overview).
+If a callback is more than 30 minutes overdue (`Config.callback_overdue_minutes`), the Ergebnisabgleich writes an entry to the error log (level `error`), which comes as an alert.
 
 While a campaign is paused, its callbacks are **not** dialed ([01](01-kampagnen.md), step 5).
 

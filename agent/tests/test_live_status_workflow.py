@@ -137,7 +137,8 @@ DEPLOY = (ROOT / "docs/runbooks/deploy.md").read_text(encoding="utf-8")
 LETZTER = next(line for line in DEPLOY.splitlines() if line.startswith("- **Zuletzt deployt"))
 VERSIONEN = dict(re.findall(r"`(stepsales-\w+)` Version `(\w+)`", LETZTER))
 SYSTEME = (
-    "\n## n8n\nAktiv (1):\n- Alert — aaaaaaaa\n\nInaktiv (0):\n- keine\n"
+    "\n## n8n\nAktiv (2):\n- Alert — aaaaaaaa\n- Ergebnisabgleich — bbbbbbbb\n"
+    "\nInaktiv (0):\n- keine\n"
     "\n## Config\n- payment_enabled: false\n- test_mode: true\n\n## LiveKit\n"
     + "".join(f"- {name} — {version} — Running\n" for name, version in VERSIONEN.items())
     + "\n## Stripe\n- Modus: Test\n"
@@ -163,7 +164,8 @@ def test_workflow_hat_knoepfe_zeitplan_und_fester_issue_nummer() -> None:
 PRUEFUNG = (
     "\n## Prüfung\n"
     "- ✅ n8n: gelesen\n- ✅ Config: gelesen\n- ✅ LiveKit: gelesen\n- ✅ Stripe: gelesen\n"
-    "- ✅ n8n: 1 Workflows aktiv\n"
+    "- ✅ n8n: 2 Workflows aktiv\n"
+    "- ✅ n8n: Ergebnisabgleich aktiv\n"
     "- ✅ Airtable: test_mode = true, erwartet true\n"
     "- ✅ Airtable: payment_enabled = false, erwartet false\n"
     + "".join(
@@ -259,7 +261,13 @@ def test_kein_status_kein_schreibzugriff(tmp_path: Path) -> None:
         ("- Modus: Test", "nicht gelesen (auth)", "❌ Stripe: nicht gelesen (auth)"),
         ("- stepsales-gptlive —", "- anders —", "❌ LiveKit: stepsales-gptlive fehlt in LiveKit"),
         ("## LiveKit", "## Anderes", "❌ LiveKit: nicht gelesen (Abschnitt fehlt)"),
-        ("Aktiv (1)", "Aktiv (0)", "❌ n8n: 0 Workflows aktiv"),
+        ("Aktiv (2)", "Aktiv (0)", "❌ n8n: 0 Workflows aktiv"),
+        (
+            "- Ergebnisabgleich — bbbbbbbb\n\nInaktiv (0):\n- keine\n",
+            "\nInaktiv (1):\n- Ergebnisabgleich — bbbbbbbb\n",
+            "❌ n8n: Ergebnisabgleich nicht aktiv",
+        ),
+        ("- Ergebnisabgleich — bbbbbbbb\n", "", "❌ n8n: Ergebnisabgleich nicht aktiv"),
     ],
 )
 def test_pruefung_wird_rot_und_schreibt_trotzdem(

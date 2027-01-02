@@ -694,7 +694,7 @@ Inhalt aus Voice Control: Zeitstempel, n8n-Workflows aktiv/inaktiv mit Version, 
 
 | System | Geprüft |
 | --- | --- |
-| n8n | lesbar, mindestens ein Workflow aktiv; Versionen vergleicht `n8n-drift-check.yml` täglich |
+| n8n | lesbar, mindestens ein Workflow aktiv, „Ergebnisabgleich“ steht unter „Aktiv“ (#1070); Versionen vergleicht `n8n-drift-check.yml` täglich |
 | Airtable | lesbar, `test_mode` = `true`, `payment_enabled` = `false`; Felder vergleicht `airtable-schema-drift.yml` wöchentlich |
 | LiveKit | beide Agents laufen mit der Version aus „Zuletzt deployt“ in [`deploy.md`](deploy.md) |
 | Stripe | lesbar, Schlüssel im Testmodus |

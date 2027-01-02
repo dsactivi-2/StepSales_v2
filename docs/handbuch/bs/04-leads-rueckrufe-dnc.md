@@ -67,7 +67,7 @@ U Voice Controlu, kartica **Lista čekanja**:
 | Dospjeli povratni pozivi, „od toga kasni više od 60 minuta: N“ | Provjerite da li se zove: pločica „Pozivanje“; je li kampanja pauzirana? |
 | **Dogovoren povratni poziv, lead blokiran** | Kupac čeka, ali lead ima `Wählbar` = isključeno. Otvorite lead, razjasnite razlog u `Fehlernotiz`, oslobodite ga ili pitajte Denisa |
 
-Ako povratni poziv kasni više od 30 minuta (`Config.callback_overdue_minutes`), Ergebnisabgleich upisuje unos u dnevnik grešaka (nivo `error`), koji stiže kao alarm. Ergebnisabgleich je u n8n-u danas **neaktivan** (`n8n/workflows/README.md`, pregled).
+Ako povratni poziv kasni više od 30 minuta (`Config.callback_overdue_minutes`), Ergebnisabgleich upisuje unos u dnevnik grešaka (nivo `error`), koji stiže kao alarm.
 
 Dok je kampanja pauzirana, njeni povratni pozivi se **ne** zovu ([01](01-kampagnen.md), korak 5).
 

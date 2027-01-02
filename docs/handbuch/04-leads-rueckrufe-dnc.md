@@ -67,7 +67,7 @@ In Voice Control, Karte **Warteliste**:
 | Rückrufe fällig, „davon N länger als 60 Minuten überfällig“ | Prüfen, ob gewählt wird: Kachel „Wählbetrieb“; ist die Kampagne pausiert? |
 | **Rückruf vereinbart, Lead gesperrt** | Der Kunde wartet, aber der Lead hat `Wählbar` = aus. Lead öffnen, Grund in `Fehlernotiz` klären, freigeben oder Denis fragen |
 
-Ist ein Rückruf mehr als 30 Minuten überfällig (`Config.callback_overdue_minutes`), schreibt der Ergebnisabgleich einen Eintrag ins Fehler-Log (Stufe `error`), der als Alert kommt. Der Ergebnisabgleich ist in n8n heute **inaktiv** (`n8n/workflows/README.md`, Übersicht).
+Ist ein Rückruf mehr als 30 Minuten überfällig (`Config.callback_overdue_minutes`), schreibt der Ergebnisabgleich einen Eintrag ins Fehler-Log (Stufe `error`), der als Alert kommt.
 
 Während eine Kampagne pausiert ist, werden ihre Rückrufe **nicht** gewählt ([01](01-kampagnen.md), Schritt 5).
 

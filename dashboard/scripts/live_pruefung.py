@@ -29,6 +29,10 @@ def pruefe(status: str, deploy: str) -> list[tuple[bool, str]]:
     if punkte[0][0]:
         anzahl = int((re.search(r"^Aktiv \((\d+)\)", teile["n8n"], re.M) or [0, 0])[1])
         punkte.append((anzahl > 0, f"n8n: {anzahl} Workflows aktiv"))
+        # Auffangnetz für Anrufe ohne Ergebnis: Ein Ausschalten fiele sonst nicht auf (#1070).
+        aktiv = teile["n8n"].split("\nInaktiv (")[0]
+        ok = "\n- Ergebnisabgleich — " in aktiv
+        punkte.append((ok, f"n8n: Ergebnisabgleich {'aktiv' if ok else 'nicht aktiv'}"))
     if punkte[1][0]:
         for key, soll in SOLL_CONFIG.items():
             ist = (
