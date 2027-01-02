@@ -1134,6 +1134,11 @@ def test_check_names_follow_the_actual_workflows():
         "missing-patch",
         "moves-again",
         "workflow",
+        "remote-independent",
+        "remote-patch",
+        "remote-policy",
+        "remote-workflow",
+        "remote-race",
     ],
 )
 def test_issue_publish_after_main_advances(tmp_path, monkeypatch, change):
@@ -1170,6 +1175,11 @@ def test_issue_publish_after_main_advances(tmp_path, monkeypatch, change):
     (repo / "actual").write_text("model\n" + original)
     patch.write_text(git("diff", "--binary") + "\n")
     git("restore", "actual")
+    separate = change.startswith("remote-")
+    change = change.removeprefix("remote-")
+    if separate:
+        publisher = tmp_path / "publisher"
+        git("clone", "--no-local", "--quiet", str(repo), str(publisher))
     if change == "rename":
         git("mv", "actual", "moved")
     elif change == "workflow":
@@ -1182,6 +1192,16 @@ def test_issue_publish_after_main_advances(tmp_path, monkeypatch, change):
         (repo / file).write_text(original + "upstream\n")
     git("add", ".")
     git("commit", "-qm", "upstream")
+    current = git("rev-parse", "main")
+    if separate:
+        if change == "race":
+            git("commit", "--allow-empty", "-qm", "newer")
+        repo = publisher
+        monkeypatch.chdir(repo)
+        monkeypatch.setattr(
+            api, "call", lambda path: {"sha": current} if path == "commits/main" else api.issues[0]
+        )
+        assert subprocess.run(["git", "cat-file", "-e", current], cwd=repo).returncode != 0
     git("switch", "-q", "--detach", start)
     assert not a.validate(api, 1, "issue", "101", start, "1")
     if change == "stale":
@@ -1208,7 +1228,7 @@ def test_issue_publish_after_main_advances(tmp_path, monkeypatch, change):
     assert ok == (change == "independent")
     assert git("status", "--porcelain") == ""
     if ok:
-        assert git("rev-parse", "HEAD") == git("rev-parse", "main")
+        assert git("rev-parse", "HEAD") == current
         git("apply", "--index", str(patch))
         assert (repo / "actual").read_text() == "model\n" + original
         assert (repo / "other").read_text().endswith("upstream\n")
