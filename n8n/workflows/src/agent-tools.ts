@@ -559,7 +559,7 @@ const roleCount = Math.max(String(m['Offene Rollen'] || '').split('\\n').filter(
 score += Math.min(15, 5 * roleCount);
 if (['open', 'approved'].includes(m['Budget-Signal'])) score += 10;
 // Angaben über 2 Wochen zuerst entfernen: „12 weeks“ enthält „2 week“, „6 Wochen“ enthält „woche“.
-const tl = String(m['Zeitrahmen'] || '').toLowerCase().replace(/(\\d+(?:[.,]\\d+)?|drei|vier|fünf|fuenf|sechs|sieben|acht|neun|zehn|elf|zwölf|zwoelf|zig)[\\s-]*(?:week|woche)[ns]?/g, (t, n) => (Number(n.replace(',', '.')) <= 2 ? t : ''));
+const tl = String(m['Zeitrahmen'] || '').toLowerCase().replace(/(\\d+(?:[.,]\\d+)?|drei|vier|fünf|fuenf|sechs|sieben|acht|neun|zehn|elf|zwölf|zwoelf|zig|ßig|ssig)[\\s-]*(?:week|woche)[ns]?/g, (t, n) => (Number(n.replace(',', '.')) <= 2 ? t : ''));
 if (['sofort', 'immediate', '1 week', '2 week', 'this week', 'next week', 'woche', 'asap'].some((t) => tl.includes(t))) score += 10;
 else if (/month|monat|\\b30[\\s-]*(kalender|arbeits|werk)?(tag|day)/.test(tl)) score += 5;
 score = Math.max(0, Math.min(100, score));
