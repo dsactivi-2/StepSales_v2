@@ -127,6 +127,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 - #696 (2026-12-22, nur Quelltext, nicht deployt; Auftrag Denis, Sprachchat, 20:36 Uhr): Wächter im Dashboard-Worker (`dashboard/src/watch.ts`), alle 5 Minuten. Meldet Ausfälle von n8n, LiveKit, Stripe, Apify und „Alert“ direkt an Telegram, abgestürzte Workflows ins Fehler-Log. Neu: Zeitplan, KV-Speicher `WATCH_STATE`, Secrets `TELEGRAM_BOT_TOKEN` und `TELEGRAM_CHAT_ID`. Nebenbei: `dispatcher-compare.test.ts` kennt die zwei Abfragen aus #687; seit `5b70810` schlugen auf `main` 34 Dashboard-Tests fehl.
 
 ### Changed
+- docs: Agents öffnen PRs als echte PRs statt als Entwurf (#1137)
+- chore: Workflow-Dateien mit actionlint prüfen, ohne Pflichtprüfung (#1078) (#1134)
 - docs(airtable): DNC-Suche über Anrufer-Nummer im Verbrauch nachziehen (#1088) (#1089)
 - docs: Verfahren zum Einordnen offener Issues (#1092)
 - test: gleichzeitige Diagnosen ohne feste Reihenfolge prüfen (#1083)
