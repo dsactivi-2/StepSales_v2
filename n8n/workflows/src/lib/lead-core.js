@@ -692,10 +692,10 @@ function parseSize(hint) {
   const nums = (t.match(/\d+/g) || []).map(Number);
   if (!nums.length) return null;
   const range = { min: Math.min(...nums), max: Math.max(...nums) };
-  if (/\d\s*(?:-|–|bis)\s*(?:zu\s*)?\d/.test(t)) return range;
   // The word must stand right at its number: not "Über uns: 5 Mitarbeiter", not "Unternehmen mit 300 Mitarbeitern".
-  const over = t.match(/(?:über|ueber|mehr als|>|\+)\s*(?:(?:ca|circa|rund|etwa)\s*)?(\d+)|(\d+)\s*\+/);
-  const under = t.match(/(?:unter|weniger als|<|^\D*\bbis(?:\s+zu)?)\s*(?:(?:ca|circa|rund|etwa)\s*)?(\d+)/);
+  // A number that is one end of a range does not count: "über 50 bis 249" stays a range.
+  const over = t.match(/(?:über|ueber|mehr als|>|\+)\s*(?:(?:ca|circa|rund|etwa)\s*)?(\d+)(?!\d|\s*(?:-|–|bis)\s*(?:zu\s*)?\d)|(?<!\d|\d\s*(?:-|–|bis)\s*)(\d+)\s*\+/);
+  const under = t.match(/(?:unter|weniger als|<|^\D*\bbis(?:\s+zu)?)\s*(?:(?:ca|circa|rund|etwa)\s*)?(\d+)(?!\d|\s*(?:-|–|bis)\s*(?:zu\s*)?\d)/);
   if (over && !under) return { min: Number(over[1] || over[2]), max: Infinity };
   if (under && !over) return { min: 0, max: Number(under[1]) };
   return range;

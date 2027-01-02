@@ -374,6 +374,11 @@ def test_parse_size(hint: str, rng: Any) -> None:
         ("Über uns: 5 Mitarbeiter", 5, 5),
         ("Unternehmen mit 300 Mitarbeitern", 300, 300),
         ("über ca. 500", 500, None),
+        # Wort und Bereich zusammen: das Wort zählt, außer seine Zahl gehört selbst zum Bereich
+        ("über 50 Mitarbeiter, 10-49 in Teilzeit", 50, None),
+        ("unter 50 Mitarbeiter, davon 5-10 in Teilzeit", 0, 50),
+        ("über 50 bis 249 Mitarbeiter", 50, 249),
+        ("50-100+", 50, 100),
     ],
 )
 def test_parse_size_german_hints(hint: str, low: int, high: int | None) -> None:
