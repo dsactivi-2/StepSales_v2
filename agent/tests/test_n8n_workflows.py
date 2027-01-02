@@ -16,6 +16,7 @@ from n8n_code import (
     SRC_DIR,
     config_rows,
     extract_js,
+    extract_preamble,
     first_json,
     load_src,
     run_node,
@@ -564,6 +565,7 @@ def test_offer_validity_survives_unreadable_config(agent_tools_src: str) -> None
         return first_json(run_node(code, nodes=nodes))["Gültig bis"]
 
     assert valid_until("sieben") == valid_until("7")
+    assert valid_until("   ") == valid_until("7")
     assert valid_until("0") < valid_until("7")
 
 
@@ -782,6 +784,11 @@ def test_second_call_duration_survives_unreadable_config(agent_tools_src: str) -
     }
     out = first_json(run_node(extract_js(agent_tools_src, "Appointment: check slot"), nodes=nodes))
     assert out["_action"] == "create"
+    nodes["Load config"] = config_rows(termin_dauer_min="   ")
+    whitespace = first_json(
+        run_node(extract_js(agent_tools_src, "Appointment: check slot"), nodes=nodes)
+    )
+    assert whitespace["dauer"] == 20
 
 
 def test_second_call_requires_topic_and_stays_in_call_window(agent_tools_src: str) -> None:
@@ -1168,6 +1175,15 @@ def test_qualify_does_not_downgrade_and_ignores_current_channels(agent_tools_src
         ("next month", 5),
         ("in 30 Tagen", 5),
         ("30 days", 5),
+        ("30", 5),
+        ("in 30", 5),
+        ("in 3 Wochen", 0),
+        ("in 4 Wochen", 0),
+        ("in 3 bis 4 Wochen", 5),
+        ("3-4 Wochen", 5),
+        ("in drei bis vier Wochen", 5),
+        ("in 3 to 4 weeks", 5),
+        ("in hundert Wochen", 0),
     ],
 )
 def test_qualify_timeline_points(agent_tools_src: str, timeline: str, points: int) -> None:
@@ -1500,6 +1516,22 @@ def test_no_answer_zero_in_config_is_kept(agent_tools_src: str) -> None:
         agent_tools_src, attempts=5, start="2026-11-26T15:30:00.000Z", retry_min_gap_minutes="0"
     )
     assert late["_lead"]["Nächster Versuch"] == "2026-11-26T15:30:00.000Z"
+
+
+def test_num_or_treats_whitespace_as_missing(agent_tools_src: str) -> None:
+    code = (
+        extract_preamble(agent_tools_src)
+        + """
+return [{ json: {
+  whitespace: numOr('   ', 20),
+  zero: numOr('0', 20),
+  invalid: numOr('abc', 20),
+  empty: numOr('', 20)
+} }];
+"""
+    )
+    out = first_json(run_node(code, nodes={"Validate request": [dict(REQ)], "Load config": []}))
+    assert out == {"whitespace": 20, "zero": 0, "invalid": 20, "empty": 20}
 
 
 def test_validate_request_accepts_inbound_agent(agent_tools_src: str) -> None:

@@ -41,7 +41,7 @@ const ok = (data) => ({ ok: true, data: data });
 const fail = (code, message) => ({ ok: false, error: { code: code, message: message } });
 const tz = cfg.timezone || 'Europe/Berlin';
 // Config-Wert, der keine Zahl ist, zählt als leer (wie in „Leads aus Firmen“); sonst rechnet der Code mit NaN weiter.
-const numOr = (v, d) => { const n = Number(v || d); return Number.isFinite(n) ? n : d; };
+const numOr = (v, d) => { const n = Number(String(v ?? '').trim() || d); return Number.isFinite(n) ? n : d; };
 // ---- Rabatt Anfang (#460): wörtlich gleich in agent-tools.ts, dispatcher.ts und inbound.ts (test_n8n_rabatt) ----
 // #522 (M14): Rabattgrenze als Zahl zwischen 0 und 100. Werte außerhalb werden als 0 behandelt (fail-closed).
 const capPct = (v) => {
@@ -558,10 +558,20 @@ if (m['Telefon']) score += 5;
 const roleCount = Math.max(String(m['Offene Rollen'] || '').split('\\n').filter((x) => x.trim()).length, Number(m['Anzahl Rollen']) || 0);
 score += Math.min(15, 5 * roleCount);
 if (['open', 'approved'].includes(m['Budget-Signal'])) score += 10;
-// Angaben über 2 Wochen zuerst entfernen: „12 weeks“ enthält „2 week“, „6 Wochen“ enthält „woche“.
-const tl = String(m['Zeitrahmen'] || '').toLowerCase().replace(/(\\d+(?:[.,]\\d+)?|drei|vier|fünf|fuenf|sechs|sieben|acht|neun|zehn|elf|zwölf|zwoelf|zig|ßig|ssig)[\\s-]*(?:week|woche)[ns]?/g, (t, n) => (Number(n.replace(',', '.')) <= 2 ? t : ''));
-if (['sofort', 'immediate', '1 week', '2 week', 'this week', 'next week', 'woche', 'asap'].some((t) => tl.includes(t))) score += 10;
-else if (/month|monat|\\b30[\\s-]*(kalender|arbeits|werk)?(tag|day)/.test(tl)) score += 5;
+// Wochen zahlenbasiert lesen: „12 weeks“ darf nicht als „2 week“ und „hundert Wochen“ nicht als dringend zählen.
+const tl = String(m['Zeitrahmen'] || '').toLowerCase();
+const wordNumbers = { ein: 1, eine: 1, einer: 1, einem: 1, eines: 1, zwei: 2, zwo: 2, drei: 3, vier: 4, fünf: 5, fuenf: 5, sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10, elf: 11, zwölf: 12, zwoelf: 12, zwanzig: 20, dreißig: 30, dreissig: 30, hundert: 100, tausend: 1000 };
+const weekValues = Array.from(tl.matchAll(/\\b(\\d+(?:[.,]\\d+)?|dreißig|dreissig|zwanzig|zwölf|zwoelf|hundert|tausend|ein(?:e|er|em|es)?|zwei|zwo|drei|vier|fünf|fuenf|sechs|sieben|acht|neun|zehn|elf)\\s*(wochen?|weeks?)\\b/g), (match) => {
+  const token = match[1].replace(',', '.');
+  return /^\\d/.test(token) ? Number(token) : wordNumbers[token];
+});
+const longWeek = weekValues.some((value) => value > 2);
+const shortWeek = weekValues.some((value) => value <= 2);
+const monthRange = /\\b(?:3|drei)\\b\\s*(?:bis|to|[-–—])\\s*\\b(?:4|vier)\\b\\s*(?:wochen?|weeks?)\\b/.test(tl);
+const urgentText = ['sofort', 'immediate', 'this week', 'next week', 'asap', 'wochenende'].some((t) => tl.includes(t));
+const germanWeek = /\\bwochen?\\b/.test(tl);
+if (urgentText || shortWeek || (germanWeek && !longWeek)) score += 10;
+else if (monthRange || /month|monat/.test(tl) || /(?:^|\\D)30(?:\\D|$)/.test(tl)) score += 5;
 score = Math.max(0, Math.min(100, score));
 u['Score'] = score;
 const fromScore = score >= 70 ? 'qualified' : 'reached';
