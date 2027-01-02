@@ -704,10 +704,14 @@ function detectExclusions(companyName, titles, blocklist) {
 // Counts of something else in a size hint ("an 3 Standorten", "über 1.000 Kunden").
 const NOT_HEAD_COUNT = /\\d+\\s*\\+?\\s*(?:standort(?:en?)?|filialen?|niederlassung(?:en)?|kunden|jahr(?:en?)?)(?![a-zäöüß])/g;
 
+// Dates and years ("Stand 01.01.2024", "seit 1990", "80 Mitarbeiter (2024)", "1990-2020") are no head count.
+const DATE_OR_YEAR = /\\d{1,2}\\.\\s?\\d{1,2}\\.\\s?(?:19|20)\\d\\d(?!\\d)|(?:seit|gegründet|gegruendet|gründung|stand|jahr)\\D{0,12}(?:19|20)\\d\\d(?!\\d)|(?<=\\d\\D*)\\(\\s*(?:19|20)\\d\\d\\s*\\)|(?<!\\d)(?:19|20)\\d\\d\\s*(?:-|–|bis)\\s*(?:19|20)\\d\\d(?!\\d)(?!\\s*mitarbeiter)/g;
+
 // Parses size hints like "50-249 Mitarbeiter", "10 bis 49", "über 1.000", "250+", "1,5 Tsd", "bis 49" → {min, max} or null.
 function parseSize(hint) {
   const thousand = (n) => String(Math.round(Number(n.replace(',', '.')) * 1000));
   const t = cleanText(hint).slice(0, 200).toLowerCase() // foreign text: keep the patterns below fast
+    .replace(DATE_OR_YEAR, ' ')
     .replace(/(\\d)[.,](?=\\d{3}(?!\\d))/g, '$1')
     // "1-2 Tsd": the unit counts for both ends, but not in "500 bis 1 Tsd"
     .replace(/(?:(\\d+(?:[.,]\\d+)?)(\\s*(?:-|–|bis)\\s*))?(\\d+(?:[.,]\\d+)?)\\s*(?:tsd|tausend)/g, (m, a, sep, b) => (
@@ -717,12 +721,11 @@ function parseSize(hint) {
   if (!nums.length) return null;
   const range = { min: Math.min(...nums), max: Math.max(...nums) };
   if (/\\d\\s*(?:-|–|bis)\\s*(?:zu\\s*)?\\d/.test(t)) return range;
-  // With more than one number the word must stand right at its number ("Über uns: seit 1990, 50 Mitarbeiter").
-  const one = nums.length === 1;
-  const over = t.match(one ? /(?:über|ueber|mehr als|>|\\+)/ : /(?:über|ueber|mehr als|>)\\s*(\\d+)|(\\d+)\\s*\\+/);
-  const under = t.match(one ? /(?:unter|weniger als|<|^\\D*\\bbis\\s+(?:zu\\s+)?\\d)/ : /(?:unter|weniger als|<|^\\D*\\bbis(?:\\s+zu)?)\\s*(\\d+)/);
-  if (over && (one || !under)) return { min: one ? nums[0] : Number(over[1] || over[2]), max: Infinity };
-  if (under && (one || !over)) return { min: 0, max: one ? nums[0] : Number(under[1]) };
+  // The word must stand right at its number: not "Über uns: 5 Mitarbeiter", not "Unternehmen mit 300 Mitarbeitern".
+  const over = t.match(/(?:über|ueber|mehr als|>|\\+)\\s*(?:(?:ca|circa|rund|etwa)\\s*)?(\\d+)|(\\d+)\\s*\\+/);
+  const under = t.match(/(?:unter|weniger als|<|^\\D*\\bbis(?:\\s+zu)?)\\s*(?:(?:ca|circa|rund|etwa)\\s*)?(\\d+)/);
+  if (over && !under) return { min: Number(over[1] || over[2]), max: Infinity };
+  if (under && !over) return { min: 0, max: Number(under[1]) };
   return range;
 }
 
@@ -1038,7 +1041,7 @@ function dropHiddenBlocks(html) {
 // and "&amp;#64;" stays "&#64;". Invalid numbers are left as they are.
 function decodeCharRefs(text) {
   return text.replace(/&(?:(nbsp|amp)|#(x[0-9a-f]{1,6}|[0-9]{1,7}));/gi, (m, named, num) => {
-    if (named) return named === 'nbsp' ? ' ' : (named === 'amp' ? '&' : m);
+    if (named) return named.toLowerCase() === 'nbsp' ? ' ' : '&';
     const n = /^x/i.test(num) ? parseInt(num.slice(1), 16) : parseInt(num, 10);
     return n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : m;
   });
@@ -1810,7 +1813,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
   const restarted = new Map();
   const pendingAds = new Map();
   const restartPhones = new Map();
-  const createdPhones = new Set();
+  const createdPhones = new Map(); // phone → company key
   // One update row per lead: a later company's fields go into the row the lead already has
   // (same result as writing both rows one after the other).
   const updates = new Map();
@@ -2076,11 +2079,13 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     if (elig.status === 'blocked') { out.skipped.push({ firma_id: f.id, name: company.name, reasons: elig.reasons }); continue; }
     // #501/#518: the number was given to a lead of another company in this run
     if (phone && (restartPhones.has(phone) || createdPhones.has(phone))) {
-      elig.reasons = ['phone_of_other_company', ...(elig.status === 'needs_review' ? elig.reasons.filter((x) => x !== 'phone_of_other_company') : [])];
+      // Two records of the same company: also one call only, but the number is no other company's.
+      const reason = key && createdPhones.get(phone) === key ? 'multiple_existing_leads' : 'phone_of_other_company';
+      elig.reasons = [reason, ...(elig.status === 'needs_review' ? elig.reasons.filter((x) => x !== reason) : [])];
       elig.status = 'needs_review'; elig.legal_basis = '';
       Object.assign(common, { 'Eligibility Status': elig.status, 'Eligibility Gründe': elig.reasons.join('\\n'), 'Rechtsgrundlage': null });
     }
-    if (phone) createdPhones.add(phone);
+    if (phone) createdPhones.set(phone, key);
     const contact = newest.find((p) => p.contact_name) || {};
     const titles = liveTitles;
     // #645: the call is about the newest ad that is online

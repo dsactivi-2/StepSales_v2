@@ -359,14 +359,21 @@ def test_parse_size(hint: str, rng: Any) -> None:
         ("50 Mitarbeiter bis heute", 50, 50),
         # Zahlen, die keine Mitarbeiter zählen
         ("500 Mitarbeiter an 3 Standorten", 500, 500),
-        ("über 1.000 Kunden, 50 Mitarbeiter", 50, None),
+        ("über 1.000 Kunden, 50 Mitarbeiter", 50, 50),
         ("50 Kundenberater", 50, 50),
-        # Jahreszahlen wie bisher: lieber weiter Bereich als falsche Sperre
-        ("80 Mitarbeiter (2024)", 80, 2024),
-        ("1990-2020 gewachsen auf 80 Mitarbeiter", 80, 2020),
-        ("Über uns: gegründet 1990, 50 Mitarbeiter", 50, 1990),
+        # Jahre und Daten zählen nicht als Mitarbeiter
+        ("80 Mitarbeiter (2024)", 80, 80),
+        ("1990-2020 gewachsen auf 80 Mitarbeiter", 80, 80),
+        ("Über uns: gegründet 1990, 50 Mitarbeiter", 50, 50),
+        ("seit 1990, 5-9 Mitarbeiter", 5, 9),
         ("seit 1990, über 50 Mitarbeiter", 50, None),
-        ("300 Mitarbeiter, Stand 01.01.2024", 300, 1012024),
+        ("300 Mitarbeiter, Stand 01.01.2024", 300, 300),
+        ("2000 Mitarbeiter", 2000, 2000),
+        ("Mitarbeiter (2000)", 2000, 2000),
+        # „über“ und „unter“ gelten nur direkt vor der Zahl
+        ("Über uns: 5 Mitarbeiter", 5, 5),
+        ("Unternehmen mit 300 Mitarbeitern", 300, 300),
+        ("über ca. 500", 500, None),
     ],
 )
 def test_parse_size_german_hints(hint: str, low: int, high: int | None) -> None:
@@ -2576,6 +2583,20 @@ def test_two_new_companies_do_not_both_get_the_same_number_released(order: Any) 
     assert second["Eligibility Status"] == "needs_review"
     assert second["Eligibility Gründe"] == "phone_of_other_company"
     assert second["Rechtsgrundlage"] is None
+
+
+def test_two_new_records_of_one_company_get_one_released_lead() -> None:
+    ads = [_ad("recA1", "Lagerist (m/w/d)"), _ad("recA2", "Fahrer (m/w/d)", Firma=["recF2"])]
+    first, second = _build([_firma(), _firma(id="recF2")], ads, [])["create"]
+    assert first["Firmen-Schlüssel"] == second["Firmen-Schlüssel"]
+    assert first["Eligibility Status"] == "eligible"
+    assert second["Eligibility Status"] == "needs_review"
+    assert second["Eligibility Gründe"] == "multiple_existing_leads"
+
+
+@pytest.mark.parametrize("ref", ["&amp;", "&AMP;", "&Amp;"])
+def test_strip_html_decodes_named_references_in_any_case(ref: str) -> None:
+    assert call(f"stripHtml({js(f'A {ref} B&NBSP;C')})") == "A & B C"
 
 
 def test_new_company_keeps_a_number_only_a_skipped_company_had() -> None:
