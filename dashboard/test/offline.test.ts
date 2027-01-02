@@ -75,7 +75,7 @@ test('lokale Adressen gehen mit jedem Port durch, ohne Weiterleitungen zu folgen
 
 test('fremde und nur lokal aussehende Adressen werden abgelehnt; im Log steht nur der Hostname', async () => {
   lockToLocalhost({ DEV_NO_AUTH: 'true' });
-  const hosts = ['api.example.invalid', 'localhost.example.invalid', '127.0.0.1.example.invalid', '0.0.0.0', '[::2]'];
+  const hosts = ['api.example.invalid', 'a.localhost', 'localhost.evil.example', 'localhost.example.invalid', '127.0.0.1.example.invalid', '0.0.0.0', '[::2]'];
   for (const host of hosts) {
     const url = `https://${host}/bot${SECRET}/x?key=${SECRET}`;
     for (const input of [url, new URL(url), new Request(url)]) await assert.rejects(fetch(input), { message: 'offline_blocked' });
