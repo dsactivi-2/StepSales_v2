@@ -1,5 +1,7 @@
 name: OpenCode – Auto-Scanner für Issues
 
+# OPENCODE_DAG=live nutzt den gemeinsamen Planer. observe rechnet ohne Vergabe.
+# Ohne Variable gilt weiterhin der alte Scanner.
 # Scannt alle 15 Minuten offene Issues und startet OpenCode für lösbare.
 #
 # Regeln:
@@ -28,16 +30,83 @@ name: OpenCode – Auto-Scanner für Issues
   schedule:
     - cron: '*/15 * * * *'
   workflow_dispatch:
+    inputs:
+      watch:
+        description: Optionaler Kopf-Commit eines vom Bot gestarteten Prüflaufs
+        type: string
+        required: false
 
 permissions: {}
 
 concurrency:
-  group: opencode-auto-issues-scan
+  group: ${{ inputs.watch && format('opencode-watch-{0}', inputs.watch) || 'opencode-auto-issues-scan' }}
   cancel-in-progress: false
 
 jobs:
+  beobachten:
+    if: >-
+      github.repository == 'dsactivi-2/StepSales_v2' && github.ref == 'refs/heads/main' &&
+      vars.OPENCODE_DAG == 'live' && github.event_name == 'workflow_dispatch' &&
+      github.actor == 'github-actions[bot]' && inputs.watch != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    permissions:
+      checks: read
+      actions: write
+    steps:
+      - name: Bot-Prüfungen auf genau diesem Commit beobachten
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ inputs.watch }}
+        run: |
+          set -euo pipefail
+          [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          for attempt in {1..60}; do
+            sleep 20
+            runs=$(gh api --paginate --slurp "repos/$GH_REPO/commits/$HEAD_SHA/check-runs?per_page=100")
+            if jq -e 'any(.[].check_runs[]; .app.id == 15368 and (.conclusion == "failure" or .conclusion == "timed_out"))' <<< "$runs" >/dev/null; then
+              gh workflow run opencode-auto-issues.yml --ref main
+              exit 0
+            fi
+            if jq -e '[.[].check_runs[] | select(.app.id == 15368)] | length >= 5 and all(.status == "completed")' <<< "$runs" >/dev/null; then
+              break
+            fi
+          done
+          gh workflow run opencode-auto-issues.yml --ref main
+
+  planen:
+    if: >-
+      github.repository == 'dsactivi-2/StepSales_v2' && github.ref == 'refs/heads/main' &&
+      contains(fromJSON('["live","observe"]'), vars.OPENCODE_DAG) && !inputs.watch &&
+      (github.event_name == 'schedule' ||
+       contains(fromJSON('["dsactivi-2","adelddev","github-actions[bot]"]'), github.actor))
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    permissions:
+      actions: write
+      contents: read
+      checks: read
+      statuses: read
+      issues: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Abhängigkeiten und aktuellen PR-Stand prüfen
+        env:
+          MODE: ${{ vars.OPENCODE_DAG }}
+          SLOTS: ${{ vars.OPENCODE_SLOTS }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I .github/scripts/automation.py scan
+
   scannen:
-    if: github.repository == 'dsactivi-2/StepSales_v2'
+    if: >-
+      github.repository == 'dsactivi-2/StepSales_v2' && !vars.OPENCODE_DAG &&
+      (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.watch))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
