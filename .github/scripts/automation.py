@@ -1011,6 +1011,20 @@ def advance_issue_base(api, n, scope, start, current):
         "status", "--porcelain"
     ):
         return False
+    # A full checkout can still predate the API snapshot. Never switch to a moving ref.
+    try:
+        git("cat-file", "-e", current)
+    except subprocess.CalledProcessError:
+        git(
+            "fetch",
+            "--quiet",
+            "--no-tags",
+            "--no-recurse-submodules",
+            "origin",
+            "refs/heads/main",
+        )
+        if git("rev-parse", "FETCH_HEAD").strip().decode() != current:
+            return False
     git("merge-base", "--is-ancestor", start, current)
     changed = paths(start, current)
     if overlaps(changed, scope | {".github", ".claude"}) or any(
