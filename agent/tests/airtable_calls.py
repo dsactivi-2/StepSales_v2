@@ -673,6 +673,13 @@ PATHS: dict[str, dict[str, Route]] = {
             "Create: lead record",
             "Create: store call",
         ),
+        "create_existing": _p(
+            "create_inbound_lead, bestehender Lead",
+            *_INBOUND,
+            "Create: find by phone",
+            "Create: store call",
+            "Create: block dispatcher",
+        ),
     },
     "alert.ts": {
         "quiet": _p("nichts zu melden", *_ALERT),

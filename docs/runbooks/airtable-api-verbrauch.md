@@ -86,7 +86,7 @@ Die Tabellen A bis G erzeugt `agent/tests/airtable_calls.py` aus dem Quelltext. 
 | Fehler-Meldung | Fehler | nach Bedarf | 1 (0 / 1) | 0 | – | 1 (Fehler melden) | 1 (Fehler melden) |
 | Fehler-Stopp | Fehler | nach Bedarf | 2 (1 / 1) | 0 | – | 2 (Wählen abschalten) | 2 (Wählen abschalten) |
 | Follow-up-Sequenz | Zeitplan `0 10 * * 1-5` | 1 / 0 | 6 (6 / 0) | 0 | Mail senden | 6 (Angebote da, kein Follow-up fällig) | 15 (ein Follow-up fällig) |
-| Inbound | Webhook | nach Bedarf | 18 (12 / 6) | 0 | – | 11 (lookup_caller, Anrufer bekannt) | 11 (lookup_caller, Anrufer bekannt) |
+| Inbound | Webhook | nach Bedarf | 19 (12 / 7) | 0 | – | 11 (lookup_caller, Anrufer bekannt) | 11 (lookup_caller, Anrufer bekannt) |
 | Kampagnen-Import | Webhook | nach Bedarf | 11 (4 / 7) | 1 | – | 4 (nur prüfen, oder die Kampagne gibt es schon und es wurde nichts gewählt) | 59 (neue Kampagne anlegen) |
 | Lead-Quellen (TheirStack) | manuell, Webhook, Zeitplan `5 * * * *` | 24 / 24, sonst nach Bedarf | 19 (8 / 11) | 1 | – | 1 (Zeitplan, nicht fällig oder Scraping aus) | 1.089 (Import aus TheirStack) |
 | Lead-Quellen (Apify) | manuell | nach Bedarf | 6 (2 / 4) | 0 | – | 305 (Import aus Apify) | 305 (Import aus Apify) |
@@ -149,6 +149,7 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Inbound | lookup_caller, Anrufer bekannt (`lookup_known`) | 11 | Load config (1) + Find call (1) + Find campaigns (1) + Find guides (1) + Find actions (1) + Find channels (1) + Lookup: find caller (1) + Lookup: find leads (1) + Lookup: find postings (1) + Lookup: store call (1) + Lookup: block dispatcher (1) |
 | Inbound | link_inbound_call (`link`) | 10 | Load config (1) + Find call (1) + Find campaigns (1) + Find guides (1) + Find actions (1) + Find channels (1) + Link: get lead (1) + Link: find posting (1) + Link: store call (1) + Link: block dispatcher (1) |
 | Inbound | create_inbound_lead, neuer Lead (`create`) | 9 | Load config (1) + Find call (1) + Find campaigns (1) + Find guides (1) + Find actions (1) + Find channels (1) + Create: find by phone (1) + Create: lead record (1) + Create: store call (1) |
+| Inbound | create_inbound_lead, bestehender Lead (`create_existing`) | 9 | Load config (1) + Find call (1) + Find campaigns (1) + Find guides (1) + Find actions (1) + Find channels (1) + Create: find by phone (1) + Create: store call (1) + Create: block dispatcher (1) |
 | Kampagnen-Import | nur prüfen, oder die Kampagne gibt es schon und es wurde nichts gewählt (`check`) | 4 | Kampagne suchen (1) + Leitfäden lesen (1) + Lead-Regeln lesen (1) + Aktionen lesen (1) |
 | Kampagnen-Import | neue Kampagne anlegen (`create`) | 59 | Kampagne suchen (1) + Leitfäden lesen (1) + Lead-Regeln lesen (1) + Aktionen lesen (1) + Kampagne anlegen (1) + Aufnahme-Datei anhängen (1, HTTP) + Leitfäden anlegen (20, je lf) + Lead-Regel anlegen (1) + Aktionen anlegen (30, je ak) + Kampagne abschließen (1) + Import protokollieren (1) |
 | Kampagnen-Import | vorhandenen Entwurf ergänzen (`add`) | 59 | Kampagne suchen (1) + Leitfäden lesen (1) + Lead-Regeln lesen (1) + Aktionen lesen (1) + Kampagne ergänzen (1) + Aufnahme-Datei anhängen (1, HTTP) + Leitfäden anlegen (20, je lf) + Lead-Regel anlegen (1) + Aktionen anlegen (30, je ak) + Kampagne abschließen (1) + Import protokollieren (1) |
