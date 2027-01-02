@@ -1,5 +1,9 @@
 # Sicherheit
 
+## Optionaler OpenCode-Planer
+
+Der [Entwurf des gemeinsamen Planers](docs/runbooks/opencode-planung.md) setzt keine neuen Secrets voraus. Die automatische Vergabe nutzt ausschließlich geprüfte Aufträge und `main` als Quelle der Steuerlogik. Der Planer liest Regeln, Checks, Commitstatus und Reviews. Er benötigt Schreibrechte für Reservierungen, Benachrichtigungen und Workflow-Dispatches. Er führt keinen PR-Code aus. Der Modellprozess für reservierte Aufträge darf keine Shellbefehle starten. Publikation und Prüfungen bleiben getrennt. Die manuelle Bedienung des vorhandenen Workers hat weiterhin das unten dokumentierte Risikoprofil. Ein unabhängiger aktueller Graphify-Bericht ist Pflicht. Ein Mensch muss offene Gespräche abschließen und selbst mergen.
+
 ## Secrets
 
 - Nur in `.env` (ignoriert), LiveKit-Cloud-Secrets, n8n-Credentials oder, für das Dashboard, Cloudflare-Worker-Secrets. Nie in Code, Issues, PRs, Chats. Wo welches liegt: Abschnitt „Sicherheits- und Zugriffsprüfung“.

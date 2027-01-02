@@ -27,7 +27,7 @@ concurrency:
 
 jobs:
   check:
-    name: Website (Regeln aus #761)
+    name: "Website (Regeln aus #761)"
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
