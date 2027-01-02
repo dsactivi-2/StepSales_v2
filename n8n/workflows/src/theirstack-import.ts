@@ -40,7 +40,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-22.12';
+const LEAD_CORE_VERSION = '2027-01-02.1';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -51,7 +51,7 @@ const LEGAL_FORM_PATTERNS = [
 ];
 const LEGAL_WORDS = /\\b(gmbh|mbh|ag|kg|kgaa|ohg|ug|gbr|se|ek|ev|partg|co|und|gruppe|group|holding|deutschland|germany)\\b/g;
 const LEGAL_FORM_DETECT = [
-  ['GmbH & Co. KG', /gmbh\\s*&\\s*co\\.?\\s*kg/i], ['KGaA', /\\bkgaa\\b/i], ['UG', /\\bug\\b/i], ['GmbH', /\\bgmbh\\b/i],
+  ['GmbH & Co. KG', /gmbh\\s*&\\s*co\\.?\\s*kg\\b/i], ['KGaA', /\\bkgaa\\b/i], ['UG', /\\bug\\b/i], ['GmbH', /\\bgmbh\\b/i],
   ['AG', /\\bag\\b/i], ['SE', /\\bse\\b/i], ['OHG', /\\bohg\\b/i], ['KG', /\\bkg\\b/i], ['e.K.', /\\be\\.\\s?k\\./i], ['e.V.', /\\be\\.\\s?v\\./i], ['GbR', /\\bgbr\\b/i],
 ];
 // D6: only German-language postings. Cheap stop-word heuristic on title + text.
@@ -710,15 +710,32 @@ function detectExclusions(companyName, titles, blocklist) {
   return [...new Set(out)];
 }
 
-// Parses size hints like "50-249 Mitarbeiter", "10 bis 49", "über 1.000", "250+" → {min, max} or null.
+// Counts of something else in a size hint ("an 3 Standorten", "über 1.000 Kunden").
+const NOT_HEAD_COUNT = /\\d+\\s*\\+?\\s*(?:standort(?:en?)?|filialen?|niederlassung(?:en)?|kunden|jahr(?:en?)?)(?![a-zäöüß])/g;
+
+// Dates and years ("Stand 01.01.2024", "seit 1990", "80 Mitarbeiter (2024)", "1990-2020") are no head count.
+const DATE_OR_YEAR = /\\d{1,2}\\.\\s?\\d{1,2}\\.\\s?(?:19|20)\\d\\d(?!\\d)|(?:seit|gegründet|gegruendet|gründung|stand|jahr)\\D{0,12}(?:19|20)\\d\\d(?!\\d)|(?<=\\d\\D*)\\(\\s*(?:19|20)\\d\\d\\s*\\)|(?<!\\d)(?:19|20)\\d\\d\\s*(?:-|–|bis)\\s*(?:19|20)\\d\\d(?!\\d)(?!\\s*mitarbeiter)/g;
+
+// Parses size hints like "50-249 Mitarbeiter", "10 bis 49", "über 1.000", "250+", "1,5 Tsd", "bis 49" → {min, max} or null.
 function parseSize(hint) {
-  const t = cleanText(hint).toLowerCase().replace(/\\./g, '');
-  if (!t) return null;
+  const thousand = (n) => String(Math.round(Number(n.replace(',', '.')) * 1000));
+  const t = cleanText(hint).slice(0, 200).toLowerCase() // foreign text: keep the patterns below fast
+    .replace(DATE_OR_YEAR, ' ')
+    .replace(/(\\d)[.,](?=\\d{3}(?!\\d))/g, '$1')
+    // "1-2 Tsd": the unit counts for both ends, but not in "500 bis 1 Tsd"
+    .replace(/(?:(\\d+(?:[.,]\\d+)?)(\\s*(?:-|–|bis)\\s*))?(\\d+(?:[.,]\\d+)?)\\s*(?:tsd|tausend)/g, (m, a, sep, b) => (
+      (a ? (Number(a.replace(',', '.')) < Number(b.replace(',', '.')) ? thousand(a) : a) + sep : '') + thousand(b)))
+    .replace(/\\./g, '').replace(NOT_HEAD_COUNT, ' ');
   const nums = (t.match(/\\d+/g) || []).map(Number);
   if (!nums.length) return null;
-  if (/(über|ueber|mehr als|>|\\+)/.test(t) && nums.length === 1) return { min: nums[0], max: Infinity };
-  if (/(unter|weniger als|<)/.test(t) && nums.length === 1) return { min: 0, max: nums[0] };
-  return { min: Math.min(...nums), max: Math.max(...nums) };
+  const range = { min: Math.min(...nums), max: Math.max(...nums) };
+  // The word must stand right at its number: not "Über uns: 5 Mitarbeiter", not "Unternehmen mit 300 Mitarbeitern".
+  // A number that is one end of a range does not count: "über 50 bis 249" stays a range.
+  const over = t.match(/(?:über|ueber|mehr als|>|\\+)\\s*(?:(?:ca|circa|rund|etwa)\\s*)?(\\d+)(?!\\d|\\s*(?:-|–|bis)\\s*(?:zu\\s*)?\\d)|(?<!\\d|\\d\\s*(?:-|–|bis)\\s*)(\\d+)\\s*\\+/);
+  const under = t.match(/(?:unter|weniger als|<|^\\D*\\bbis(?:\\s+zu)?)\\s*(?:(?:ca|circa|rund|etwa)\\s*)?(\\d+)(?!\\d|\\s*(?:-|–|bis)\\s*(?:zu\\s*)?\\d)/);
+  if (over && !under) return { min: Number(over[1] || over[2]), max: Infinity };
+  if (under && !over) return { min: 0, max: Number(under[1]) };
+  return range;
 }
 
 // Mandatory gate, independent of score. Every failed rule is listed; any error → blocked (fail-closed).
@@ -1014,7 +1031,7 @@ function dropHiddenBlocks(html) {
     out += s.slice(from, m.index);
     let end;
     if (!m[1]) {
-      const close = s.indexOf('-->', open.lastIndex);
+      const close = s.indexOf('-->', m.index + 2); // "<!-->" is a whole, empty comment
       end = close < 0 ? -1 : close + 2;
     } else {
       const closer = closers[m[1].toLowerCase()];
@@ -1033,7 +1050,7 @@ function dropHiddenBlocks(html) {
 // and "&amp;#64;" stays "&#64;". Invalid numbers are left as they are.
 function decodeCharRefs(text) {
   return text.replace(/&(?:(nbsp|amp)|#(x[0-9a-f]{1,6}|[0-9]{1,7}));/gi, (m, named, num) => {
-    if (named) return named === 'nbsp' ? ' ' : (named === 'amp' ? '&' : m);
+    if (named) return named.toLowerCase() === 'nbsp' ? ' ' : '&';
     const n = /^x/i.test(num) ? parseInt(num.slice(1), 16) : parseInt(num, 10);
     return n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : m;
   });
@@ -1805,7 +1822,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
   const restarted = new Map();
   const pendingAds = new Map();
   const restartPhones = new Map();
-  const createdPhones = new Set();
+  const createdPhones = new Map(); // phone → company key
   // One update row per lead: a later company's fields go into the row the lead already has
   // (same result as writing both rows one after the other).
   const updates = new Map();
@@ -2069,13 +2086,15 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
       continue;
     }
     if (elig.status === 'blocked') { out.skipped.push({ firma_id: f.id, name: company.name, reasons: elig.reasons }); continue; }
-    // #501/#518: the number was given to a restarted lead of another company in this run
-    if (phone && restartPhones.has(phone)) {
-      elig.reasons = ['phone_of_other_company', ...(elig.status === 'needs_review' ? elig.reasons.filter((x) => x !== 'phone_of_other_company') : [])];
+    // #501/#518: the number was given to a lead of another company in this run
+    if (phone && (restartPhones.has(phone) || createdPhones.has(phone))) {
+      // Two records of the same company: also one call only, but the number is no other company's.
+      const reason = key && createdPhones.get(phone) === key ? 'multiple_existing_leads' : 'phone_of_other_company';
+      elig.reasons = [reason, ...(elig.status === 'needs_review' ? elig.reasons.filter((x) => x !== reason) : [])];
       elig.status = 'needs_review'; elig.legal_basis = '';
       Object.assign(common, { 'Eligibility Status': elig.status, 'Eligibility Gründe': elig.reasons.join('\\n'), 'Rechtsgrundlage': null });
     }
-    if (phone) createdPhones.add(phone);
+    if (phone) createdPhones.set(phone, key);
     const contact = newest.find((p) => p.contact_name) || {};
     const titles = liveTitles;
     // #645: the call is about the newest ad that is online
@@ -2867,7 +2886,7 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-22.12';
+      jsCode: `const LEAD_CORE_VERSION = '2027-01-02.1';
 const THEIRSTACK_CORE_VERSION = '2026-12-22.2';
 const b = $('Aufbereiten').first().json;
 // One run per Fundort and import, like one run per pot in "Lead-Quellen (TheirStack)".

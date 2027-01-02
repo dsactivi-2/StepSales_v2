@@ -1,6 +1,6 @@
 name: OpenCode – Autofix bei Konflikt oder CI-Fehler
 
-# Prüft nach jedem roten Lauf von CI, Dashboard oder Security und nach jedem Push auf main (neue Konflikte) offene PRs von dsactivi-2 und von OpenCode selbst (github-actions, Branch opencode/…) und startet opencode.yml für:
+# Prüft nach jedem roten Lauf von CI, Dashboard oder Security und nach jedem Push auf main (neue Konflikte) offene PRs von dsactivi-2 und von OpenCode selbst (GitHub App activi-ki oder github-actions, Branch opencode/…) und startet opencode.yml für:
 # - einen Merge-Konflikt mit main (mergeable CONFLICTING / mergeStateStatus DIRTY),
 # - einen fehlgeschlagenen relevanten CI-Check (Tests und ruff, Dashboard, Code-Prüfung).
 # Der Scanner selbst ruft kein Modell auf. Maximal 2 Autofix-Versuche je PR-Commit, insgesamt höchstens
@@ -51,7 +51,8 @@ jobs:
           for versuch in 1 2 3 4 5 6; do
             if ! own=$(gh pr list --repo "$GH_REPO" --state open --base main --author dsactivi-2 --limit 100 --json "$FIELDS") ||
                ! bot=$(gh pr list --repo "$GH_REPO" --state open --base main --author app/github-actions --limit 100 --json "$FIELDS") ||
-               ! prs=$(jq -s 'add | unique_by(.number)' <<< "$own $bot"); then
+               ! app=$(gh pr list --repo "$GH_REPO" --state open --base main --author app/activi-ki --limit 100 --json "$FIELDS") ||
+               ! prs=$(jq -s 'add | unique_by(.number)' <<< "$own $bot $app"); then
               echo "::error::PR-Liste konnte nicht gelesen werden." >&2
               exit 1
             fi
@@ -125,4 +126,4 @@ jobs:
               echo "::warning::Autofix für PR #$nr konnte nicht gestartet werden."
             fi
           done < <(jq -c '.[] | select(.isDraft != true and .isCrossRepository != true and .headRefName != "main" and .headRefName != "master")
-            | select(.author.login == "dsactivi-2" or (.author.login == "app/github-actions" and (.headRefName | startswith("opencode/"))))' <<< "$prs")
+            | select(.author.login == "dsactivi-2" or ((.author.login == "app/github-actions" or .author.login == "app/activi-ki") and (.headRefName | startswith("opencode/"))))' <<< "$prs")

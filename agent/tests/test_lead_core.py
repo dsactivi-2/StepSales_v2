@@ -321,6 +321,89 @@ def test_parse_size(hint: str, rng: Any) -> None:
     assert call(f"parseSize({js(hint)})") == rng  # Infinity → null in JSON
 
 
+@pytest.mark.parametrize(
+    ("hint", "low", "high"),  # high None = nach oben offen
+    [
+        # Bereiche
+        ("50-100", 50, 100),
+        ("50 – 100 Mitarbeiter", 50, 100),
+        ("50 bis 100", 50, 100),
+        ("50 Mitarbeiter bis 100 Mitarbeiter", 50, 100),
+        ("von 10 bis zu 49", 10, 49),
+        ("zwischen 50 und 100", 50, 100),
+        ("1.000 - 5.000", 1000, 5000),
+        ("1,001-5,000", 1001, 5000),
+        ("über 50, unter 250", 50, 250),
+        # Tausender als Wort
+        ("1,5 Tsd", 1500, 1500),
+        ("1.5 Tsd.", 1500, 1500),
+        ("2 Tausend", 2000, 2000),
+        ("ÜBER 1,5 TSD. Mitarbeiter", 1500, None),
+        ("1-2 Tsd", 1000, 2000),
+        ("500 bis 1 Tsd", 500, 1000),
+        ("1 Tsd - 2 Tsd", 1000, 2000),
+        # nach oben offen, auch mit weiteren Zahlen oder Bindestrich im Text
+        ("über 500 an 3 Standorten", 500, None),
+        ("über 500 Mitarbeiter in 3 Werken", 500, None),
+        ("ueber 500 in 3 Werken", 500, None),
+        ("mehr als 100 (Vollzeit-Stellen)", 100, None),
+        ("mehr als 100 (Vollzeit-Stellen) in 3 Werken", 100, None),
+        ("500+", 500, None),
+        ("500+ Mitarbeiter in 3 Werken", 500, None),
+        (">250", 250, None),
+        # nach unten offen
+        ("bis 49", 0, 49),
+        ("bis zu 249 Mitarbeiter an 3 Standorten", 0, 249),
+        ("unter 50 in 3 Werken", 0, 50),
+        ("<10", 0, 10),
+        ("50 Mitarbeiter bis heute", 50, 50),
+        # Zahlen, die keine Mitarbeiter zählen
+        ("500 Mitarbeiter an 3 Standorten", 500, 500),
+        ("über 1.000 Kunden, 50 Mitarbeiter", 50, 50),
+        ("50 Kundenberater", 50, 50),
+        # Jahre und Daten zählen nicht als Mitarbeiter
+        ("80 Mitarbeiter (2024)", 80, 80),
+        ("1990-2020 gewachsen auf 80 Mitarbeiter", 80, 80),
+        ("Über uns: gegründet 1990, 50 Mitarbeiter", 50, 50),
+        ("seit 1990, 5-9 Mitarbeiter", 5, 9),
+        ("seit 1990, über 50 Mitarbeiter", 50, None),
+        ("300 Mitarbeiter, Stand 01.01.2024", 300, 300),
+        ("2000 Mitarbeiter", 2000, 2000),
+        ("Mitarbeiter (2000)", 2000, 2000),
+        # „über“ und „unter“ gelten nur direkt vor der Zahl
+        ("Über uns: 5 Mitarbeiter", 5, 5),
+        ("Unternehmen mit 300 Mitarbeitern", 300, 300),
+        ("über ca. 500", 500, None),
+        # Wort und Bereich zusammen: das Wort zählt, außer seine Zahl gehört selbst zum Bereich
+        ("über 50 Mitarbeiter, 10-49 in Teilzeit", 50, None),
+        ("unter 50 Mitarbeiter, davon 5-10 in Teilzeit", 0, 50),
+        ("über 50 bis 249 Mitarbeiter", 50, 249),
+        ("50-100+", 50, 100),
+    ],
+)
+def test_parse_size_german_hints(hint: str, low: int, high: int | None) -> None:
+    assert call(f"parseSize({js(hint)})") == {"min": low, "max": high}
+
+
+@pytest.mark.parametrize("hint", [None, "", "  ", "k.A.", "an 3 Standorten"])
+def test_parse_size_without_head_count_is_unknown(hint: Any) -> None:
+    assert call(f"parseSize({js(hint)})") is None
+
+
+@pytest.mark.parametrize(
+    ("name", "form"),
+    [
+        ("TEST Muster GmbH & Co. KGaA", "KGaA"),
+        ("TEST Muster GMBH & CO KGAA", "KGaA"),
+        ("TEST Muster SE & Co. KGaA", "KGaA"),
+        ("TEST Muster GmbH & Co. KG", "GmbH & Co. KG"),
+        ("TEST Muster GmbH & Co.KG, Köln", "GmbH & Co. KG"),
+    ],
+)
+def test_legal_form_kgaa_is_not_kg(name: str, form: str) -> None:
+    assert call(f"legalForm({js(name)})") == form
+
+
 def elig(lead=None, company=None, postings=None, sigs=None, now=NOW) -> dict[str, Any]:
     lead = {"phone_from_ad": "+492210000001", "status": "new"} | (lead or {})
     company = {"name": "TEST Muster GmbH", "size_hint": "", "match_status": "ok"} | (company or {})
@@ -1018,6 +1101,12 @@ def test_strip_html_drops_comments_and_reads_no_blocks_in_them(html: str) -> Non
     text = call(f"stripHtml({js(html)})")
     assert "Hallo" in text and "Welt" in text
     assert "versteckt" not in text and "script" not in text and "-->" not in text
+
+
+@pytest.mark.parametrize("comment", ["<!-->", "<!--->", "<!---->"])
+def test_strip_html_empty_comment_hides_nothing(comment: str) -> None:
+    html = f"a {comment}Tel 030 123<p>b</p><!-- versteckt -->"
+    assert call(f"stripHtml({js(html)})").split() == ["a", "Tel", "030", "123", "b"]
 
 
 def test_strip_html_hides_the_rest_after_a_comment_that_is_never_closed() -> None:
@@ -2487,6 +2576,40 @@ def test_restart_and_new_lead_do_not_get_the_same_number(order: Any) -> None:
     assert len(flagged) == 1 and flagged[0]["Eligibility Status"] == "needs_review"
     # die Nummer steht nur an einem der beiden, oder der andere wartet auf die Prüfung
     assert "Telefon" not in upd or new["Eligibility Status"] == "needs_review"
+
+
+@pytest.mark.parametrize("order", _TWIN_ORDERS)
+def test_two_new_companies_do_not_both_get_the_same_number_released(order: Any) -> None:
+    # #518: die Nummer gehört schon zum Lead, den dieser Lauf für die andere Firma anlegt
+    other = _firma(id="recF2", Name="TEST Andere GmbH") | {"Firmen-Schlüssel": "testandere"}
+    ads = [_ad("recA1", "Lagerist (m/w/d)"), _ad("recA2", "Fahrer (m/w/d)", Firma=["recF2"])]
+    first, second = _build(order(_firma(), other), ads, [])["create"]
+    assert first["Eligibility Status"] == "eligible"
+    assert second["Eligibility Status"] == "needs_review"
+    assert second["Eligibility Gründe"] == "phone_of_other_company"
+    assert second["Rechtsgrundlage"] is None
+
+
+def test_two_new_records_of_one_company_get_one_released_lead() -> None:
+    ads = [_ad("recA1", "Lagerist (m/w/d)"), _ad("recA2", "Fahrer (m/w/d)", Firma=["recF2"])]
+    first, second = _build([_firma(), _firma(id="recF2")], ads, [])["create"]
+    assert first["Firmen-Schlüssel"] == second["Firmen-Schlüssel"]
+    assert first["Eligibility Status"] == "eligible"
+    assert second["Eligibility Status"] == "needs_review"
+    assert second["Eligibility Gründe"] == "multiple_existing_leads"
+
+
+@pytest.mark.parametrize("ref", ["&amp;", "&AMP;", "&Amp;"])
+def test_strip_html_decodes_named_references_in_any_case(ref: str) -> None:
+    assert call(f"stripHtml({js(f'A {ref} B&NBSP;C')})") == "A & B C"
+
+
+def test_new_company_keeps_a_number_only_a_skipped_company_had() -> None:
+    other = _firma(id="recF2", Name="TEST Andere GmbH") | {"Firmen-Schlüssel": "testandere"}
+    ads = [_ad("recA1", "Lagerist (m/w/d)"), _ad("recA2", "Fahrer (m/w/d)", Firma=["recF2"])]
+    r = _build([_firma() | {"Größe": "250-499"}, other], ads, [])
+    assert len(r["skipped"]) == 1
+    assert [x["Eligibility Status"] for x in r["create"]] == ["eligible"]
 
 
 @pytest.mark.parametrize("order", _TWIN_ORDERS)
