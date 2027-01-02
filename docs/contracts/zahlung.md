@@ -4,7 +4,7 @@ Workflow „StepSales – Zahlung“, Quelle [`n8n/workflows/src/zahlung.ts`](..
 
 Dieser Vertrag beschreibt den Quelltext auf `main`. Ob der Workflow (`w3giwJuK4l2xNV4D`) in n8n aktiv ist und welche Version dort läuft, steht im [Live-Status (#806)](https://github.com/dsactivi-2/StepSales_v2/issues/806); den Vergleich mit dem Quelltext führt die Tabelle „Stand in n8n“ in [`n8n/workflows/README.md`](../../n8n/workflows/README.md).
 
-In n8n seit 2026-12-29, Version `f5ca1249`, gleich mit `main` `4106d0f` bis auf Hinweise (`notes`): Versand durch Stripe, Sperren und Rechnungsanschrift (#144) sowie #887, #888 und #889 sind übernommen, „Agent-Tools“ ist als Aufrufer zugelassen. Enthalten ist auch die letzte Änderung an „Invoice: prepare“ (nur das neueste Angebot, `offer_superseded`). Test-Ablauf: [Runbook](../runbooks/stripe-test.md).
+In n8n seit 2027-01-02, Version `0729b8f3`, gleich mit `main` `cf3f8969` bis auf Hinweise (`notes`): neu sind die Einträge zu abgelehnten Stripe-Meldungen (#1073). Schon seit 2026-12-29 dort: Versand durch Stripe, Sperren und Rechnungsanschrift (#144) sowie #887, #888 und #889 sind übernommen, „Agent-Tools“ ist als Aufrufer zugelassen. Enthalten ist auch die letzte Änderung an „Invoice: prepare“ (nur das neueste Angebot, `offer_superseded`). Test-Ablauf: [Runbook](../runbooks/stripe-test.md).
 
 ## Ein Baustein für beide Wünsche
 
@@ -100,7 +100,7 @@ Codes der Antwort 400 (`{"ok": false, "error": "<Code>"}`):
 | `signature_expired` | Signatur passt, ist aber mehr als 5 Minuten alt; oder die Uhr des Servers geht falsch |
 | `event_id_invalid`, `event_not_found`, `event_invalid` | zweite Prüfung gescheitert |
 
-Nach HTTP 400 verwendet der Quelltext aus #1073 für alle meldepflichtigen Ablehnungen derselben UTC-Stunde denselben Upsert-Schlüssel. Der Workflow schreibt „Stripe-Meldung abgelehnt“ mit dem Vertragscode ins Fehler-Log (Stufe `error`). `signature_missing` verbraucht keinen Stundeneintrag. Die Meldung enthält weder den signierten Text noch Header. Auch beim Rechnungsversand wird nur der HTTP-Status aus der Fehlerantwort übernommen.
+Nach HTTP 400 verwendet der Workflow (#1073, in n8n seit 2027-01-02) für alle meldepflichtigen Ablehnungen derselben UTC-Stunde denselben Upsert-Schlüssel. Der Workflow schreibt „Stripe-Meldung abgelehnt“ mit dem Vertragscode ins Fehler-Log (Stufe `error`). `signature_missing` verbraucht keinen Stundeneintrag. Die Meldung enthält weder den signierten Text noch Header. Auch beim Rechnungsversand wird nur der HTTP-Status aus der Fehlerantwort übernommen.
 
 Erst nach erfolgreichem Upsert merkt sich der Workflow den Stundenschlüssel. n8n persistiert Workflow Static Data bei erfolgreichem Lauf. Scheitern alle drei Schreibversuche, kann eine weitere Zustellung derselben Stunde erneut schreiben. Ohne weitere Zustellung gibt es keinen automatischen Nachholversuch. Überlappende Läufe oder ein Abbruch zwischen Upsert und dauerhafter Speicherung können mehrere Schreibversuche mit demselben Kurztext verursachen. Der Cache bietet keine atomare Sperre. Ob Airtable konkurrierende Upserts zuverlässig in einer Zeile zusammenführt, ist offline nicht belegt.
 

@@ -9,6 +9,16 @@ Frühere Abschnitte aus [`README.md`](README.md), am 2026-12-25 im Wortlaut hier
 
 **Früherer Kopf der README (Stand 2026-12-24):** Stand: 2026-12-24 (Agent-Tools, Tagesbericht, Dispatcher, Inbound und drei inaktive Workflows auf `c960d6b`) · Stand je Workflow in der Übersicht (aktiv: Agent-Tools, Alert, Dispatcher, Inbound, Löschfrist Leads, Mail senden, Tagesbericht, TheirStack-Eingang, Zahlung; dazu Fehler-Stopp als Error-Workflow) · Kampagnen-Aufbau ([ADR-0028](../../docs/adr/0028-kampagnen-modell.md)): Abschnitte „Quelltext weiter als n8n“ vom 2026-12-10 und „Grundbestand geladen“, Übernahme in #281 · Entscheidungen: [ADR-0011](../../docs/adr/0011-anrufablauf-und-dispatch-vertrag.md), [ADR-0012](../../docs/adr/0012-n8n-workflows-idempotenz-und-fail-closed.md)
 
+## Stand in n8n: „Zahlung“ meldet abgelehnte Stripe-Meldungen (2027-01-02, #1073)
+
+Freigabe Denis im Chat, 2027-01-02 („bestätige Zahlung“). Quelle: `main` `cf3f8969`.
+
+- **Übernommen und veröffentlicht:** „StepSales – Zahlung“ `w3giwJuK4l2xNV4D`, Version `0729b8f3-89c3-4eba-a6cc-2ed4d438e9b3`, gegen 01:50 Uhr (Europe/Berlin). Vorher und nachher verglichen: drei neue Nodes nach „Respond 400“ („Webhook: rejection payload“, „Webhook: log rejection“, „Webhook: remember logged rejection“) und der Code in „Invoice: after send“, sonst nichts. Einstellungen unverändert (Error-Workflow „Fehler-Meldung“, Timeout 300 s).
+- **Wirkung:** Lehnt der Workflow eine Meldung von Stripe ab, steht das höchstens einmal je Stunde im `Fehler-Log`. Scheitert der Rechnungsversand, steht dort nur noch der HTTP-Status, kein Text von Stripe. Buchung auf `paid` und Preise sind unverändert.
+- **Rückweg:** Version `f5ca1249-22f1-4a82-b8c4-e006878b8290` wieder veröffentlichen.
+- **Geprüft:** `compare_export.mjs`: 29 von 29 Code-Nodes und 92 von 92 Verbindungen gleich. Drei Hinweistexte (`notes`) an „Stripe event“, „Parse event“ und „Stripe: fetch event“ weichen weiter ab, ohne Wirkung auf den Ablauf. Nach dem Veröffentlichen sind alle drei Auslöser aktiv.
+- **Nicht geprüft:** ein Lauf mit dieser Version und eine abgelehnte Stripe-Meldung bis Mail und Telegram. Der nächste planmäßige Lauf ist der Abgleich am Montag, 2027-01-04, 08:30 Uhr.
+
 ## Stand in n8n: „Fehler-Meldung“ auch für „Nach Zahlung“ vorbereitet (2027-01-01, #1073)
 
 Freigabe Denis im Chat, 2027-01-01 („bestätige Fehler-Meldung“). Quelle: `main` `95f9d0ef`.
