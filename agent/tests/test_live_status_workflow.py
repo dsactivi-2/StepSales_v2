@@ -269,7 +269,8 @@ def test_kein_status_kein_schreibzugriff(tmp_path: Path) -> None:
         ),
         # Die Blockreihenfolge darf einen deaktivierten Abgleich nicht als aktiv melden.
         (
-            "Aktiv (2):\n- Alert — aaaaaaaa\n- Ergebnisabgleich — bbbbbbbb\n\nInaktiv (0):\n- keine",
+            "Aktiv (2):\n- Alert — aaaaaaaa\n- Ergebnisabgleich — bbbbbbbb\n"
+            "\nInaktiv (0):\n- keine",
             "Inaktiv (1):\n- Ergebnisabgleich — bbbbbbbb\n\nAktiv (1):\n- Alert — aaaaaaaa",
             "❌ n8n: Ergebnisabgleich nicht aktiv",
         ),
