@@ -556,6 +556,17 @@ def test_offer_from_channels_prices_server_side(agent_tools_src: str) -> None:
         assert secret not in text
 
 
+def test_offer_validity_survives_unreadable_config(agent_tools_src: str) -> None:
+    code = extract_js(agent_tools_src, "Offer: calculate")
+
+    def valid_until(days: str) -> str:
+        nodes = _channel_offer({"kanal_ids": ["recK1"]}, angebot_gueltig_tage=days)
+        return first_json(run_node(code, nodes=nodes))["Gültig bis"]
+
+    assert valid_until("sieben") == valid_until("7")
+    assert valid_until("0") < valid_until("7")
+
+
 def test_offer_from_channels_keeps_cents(agent_tools_src: str) -> None:
     """#460: Der Verkaufspreis aus Airtable gilt genau, auch mit Cent; n8n rundet nicht auf."""
     code = extract_js(agent_tools_src, "Offer: calculate")
@@ -758,6 +769,19 @@ def test_second_call_not_on_blocked_day(
     else:
         assert out["_response"]["error"]["code"] == "outside_call_hours"
         assert "27.11.2026 ist gesperrt" in out["_response"]["error"]["message"]
+
+
+def test_second_call_duration_survives_unreadable_config(agent_tools_src: str) -> None:
+    args = {"start_iso": "2026-11-27T10:30:00+01:00", "topic": "Stand"}
+    nodes = {
+        "Validate request": [dict(REQ, tool="schedule_second_call", args=args)],
+        "Load config": config_rows(termin_dauer_min="zwanzig"),
+        "Get lead": [dict(LEAD)],
+        "Find call": [dict(CALL)],
+        "Appointment: find existing": [],
+    }
+    out = first_json(run_node(extract_js(agent_tools_src, "Appointment: check slot"), nodes=nodes))
+    assert out["_action"] == "create"
 
 
 def test_second_call_requires_topic_and_stays_in_call_window(agent_tools_src: str) -> None:
@@ -1101,6 +1125,63 @@ def test_qualify_does_not_downgrade_and_ignores_current_channels(agent_tools_src
     assert out["_response"]["data"]["ignored"] == ["current_channels"]
 
 
+@pytest.mark.parametrize(
+    ("timeline", "points"),
+    [
+        ("sofort", 10),
+        ("Immediately", 10),
+        ("ASAP", 10),
+        ("diese Woche", 10),
+        ("noch diese Woche", 10),
+        ("in dieser Woche", 10),
+        ("Nächste Woche", 10),
+        ("NÄCHSTE WOCHE", 10),
+        ("naechste Woche", 10),
+        ("in der nächsten Woche", 10),
+        ("kommende Woche", 10),
+        ("in der kommenden Woche", 10),
+        ("Ende der Woche", 10),
+        ("bis zum Wochenende", 10),
+        ("this week", 10),
+        ("next week", 10),
+        ("in 1 week", 10),
+        ("in 2 weeks", 10),
+        ("in einer Woche", 10),
+        ("in zwei Wochen", 10),
+        ("1-2 Wochen", 10),
+        ("1,5 Wochen", 10),
+        ("in 6 Wochen, lieber sofort", 10),
+        ("in 11 weeks", 0),
+        ("in 12 weeks", 0),
+        ("21 weeks", 0),
+        ("in 6 Wochen", 0),
+        ("in 12 Wochen", 0),
+        ("in sechs Wochen", 0),
+        ("in zwölf Wochen", 0),
+        ("Q1 2030", 0),
+        ("in 130 Tagen", 0),
+        ("", 0),
+        ("nächsten Monat", 5),
+        ("next month", 5),
+        ("in 30 Tagen", 5),
+        ("30 days", 5),
+    ],
+)
+def test_qualify_timeline_points(agent_tools_src: str, timeline: str, points: int) -> None:
+    """Nur 1-2 Wochen sind dringend: „12 weeks“ enthält „2 week“, „2030“ enthält „30“."""
+    out = first_json(
+        run_node(
+            extract_js(agent_tools_src, "Qualify: compute"),
+            nodes={
+                "Validate request": [dict(REQ, tool="qualify_lead", args={"timeline": timeline})],
+                "Load config": config_rows(),
+                "Get lead": [dict(LEAD)],
+            },
+        )
+    )
+    assert out["Score"] == 15 + points  # 15 = E-Mail und Telefon des Test-Leads
+
+
 def test_dnc_outcome_locks_lead(agent_tools_src: str) -> None:
     code = extract_js(agent_tools_src, "Outcome: decide")
     req = dict(REQ)
@@ -1377,6 +1458,45 @@ def test_no_answer_makes_lead_inactive_after_three_cycles(agent_tools_src: str) 
     offer = _no_answer(agent_tools_src, attempts=12, status="proposal_pending")["_lead"]
     assert offer["Wählbar"] is False
     assert "Status" not in offer
+
+
+@pytest.mark.parametrize(
+    "config",
+    [{"max_attempts": "zwölf"}, {"retry_cycles": "drei"}, {"max_attempts": ""}],
+)
+def test_no_answer_limit_survives_unreadable_config(
+    agent_tools_src: str, config: dict[str, str]
+) -> None:
+    """Ein Wert, der keine Zahl ist, zählt als leer; sonst wird der Lead endlos gewählt."""
+    assert "Wählbar" not in _no_answer(agent_tools_src, attempts=11, **config)["_lead"]
+    lead = _no_answer(agent_tools_src, attempts=12, **config)["_lead"]
+    assert lead["Wählbar"] is False and lead["Status"] == "inactive"
+
+
+@pytest.mark.parametrize(
+    ("key", "attempts", "day"),
+    [
+        ("retry_min_gap_minutes", 1, "2026-11-26"),
+        ("retry_day_gap_workdays", 2, "2026-11-30"),
+        ("retry_cycle_days", 4, "2026-12-01"),
+    ],
+)
+def test_no_answer_plan_survives_unreadable_config(
+    agent_tools_src: str, key: str, attempts: int, day: str
+) -> None:
+    lead = _no_answer(agent_tools_src, attempts=attempts, **{key: "abc"})["_lead"]
+    assert lead["Nächster Versuch"].startswith(day)
+
+
+def test_no_answer_zero_in_config_is_kept(agent_tools_src: str) -> None:
+    # „0“ ist eine Zahl und wird wie bisher auf den kleinsten erlaubten Wert gehoben
+    assert _no_answer(agent_tools_src, attempts=1, max_attempts="0")["_lead"]["Wählbar"] is False
+    assert "Wählbar" not in _no_answer(agent_tools_src, attempts=3, retry_cycles="0")["_lead"]
+    assert _no_answer(agent_tools_src, attempts=4, retry_cycles="0")["_lead"]["Wählbar"] is False
+    late = _no_answer(
+        agent_tools_src, attempts=5, start="2026-11-26T15:30:00.000Z", retry_min_gap_minutes="0"
+    )
+    assert late["_lead"]["Nächster Versuch"] == "2026-11-26T15:30:00.000Z"
 
 
 def test_validate_request_accepts_inbound_agent(agent_tools_src: str) -> None:

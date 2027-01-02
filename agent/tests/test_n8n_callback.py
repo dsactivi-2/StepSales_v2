@@ -80,6 +80,11 @@ def test_missing_time_uses_default_and_flags(agent_tools_src: str) -> None:
     assert shorter["Rückruf am"] == "2026-11-30T09:00:00.000Z"  # So 29.11. -> Mo
 
 
+def test_unreadable_default_days_count_as_missing(agent_tools_src: str) -> None:
+    lead = _callback(agent_tools_src, None, callback_default_days="sieben")
+    assert lead["Rückruf am"] == "2026-12-03T09:00:00.000Z"
+
+
 @pytest.mark.parametrize(
     ("value", "reason"),
     [
