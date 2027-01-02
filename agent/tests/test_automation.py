@@ -930,12 +930,13 @@ def test_review_diff_binds_both_commits_and_keeps_base_config():
         ),
     ],
 )
-def test_review_without_one_complete_verdict_stops_before_post(tmp_path, bad):
+def test_review_without_one_complete_verdict_falls_back_to_unvollstaendig(tmp_path, bad):
     (tmp_path / "review.md").write_text(bad)
     script = review_steps()["Review validieren"]["run"]
     result = run_script(tmp_path, script)
-    assert result.returncode != 0 and "::error::" in result.stdout + result.stderr
-    assert not (tmp_path / "kommentar.md").exists()
+    assert result.returncode == 0
+    assert (tmp_path / "urteil").read_text() == "UNVOLLSTAENDIG"
+    assert "Unvollständig" in (tmp_path / "bericht.md").read_text()
 
 
 @pytest.mark.parametrize(

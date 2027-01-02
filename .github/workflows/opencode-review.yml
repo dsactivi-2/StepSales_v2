@@ -244,11 +244,16 @@ jobs:
                   raise ValueError
           except (ValueError, TypeError, RecursionError):
               try:
-                  preview = repr(raw[:500])
+                  preview = raw[:400]
               except NameError:
                   preview = "(review.md nicht lesbar)"
-              print(f"::warning::Review-Inhalt (erste 500 Zeichen): {preview}", file=sys.stderr)
-              sys.exit("::error::OpenCode hat kein vollständiges, eindeutiges Review geliefert. Kein Kommentar.")
+              print(f"::warning::Review-Inhalt (erste 400 Zeichen): {preview!r}", file=sys.stderr)
+              (root / "bericht.md").write_text(
+                  f"**Unvollständig**\n\nOpenCode hat kein gültiges Review geliefert (Modell-Ausgabe war leer oder kein JSON).\n",
+                  encoding="utf-8",
+              )
+              (root / "urteil").write_text("UNVOLLSTAENDIG", encoding="utf-8")
+              raise SystemExit(0)
           def literal(value):
               value = value.strip().replace("@", "＠")
               # Nur einfache Wörter und Satzzeichen frei rendern. Alles andere bleibt
