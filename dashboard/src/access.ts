@@ -43,7 +43,8 @@ export interface AuthenticateOptions {
 }
 
 const TEAM_DOMAIN_PATTERN = /^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/;
-const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+/** Der eigene Rechner; gilt auch für die Offline-Sperre (offline.ts). */
+export const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 /**
  * ALLOWED_EMAILS: kommagetrennte Adressen, je Adresse optional mit voreingestellter

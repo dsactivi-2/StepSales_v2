@@ -525,6 +525,7 @@ src/pages.ts      Auswertung der Seiten Kampagnen, Leads, Scraping, Fehler und A
 src/page-routes.ts  Antworten der Seiten: /api/campaigns, /api/leads, /api/lead, /api/scraping, /api/alerts, /api/evaluation und weitere; Zwischenspeicher der Zusatztabellen
 src/mcp.ts        MCP-Zugang für Agenten unter /mcp: vier lesende Werkzeuge, feste Feldliste, Protokoll (#835)
 src/inflight.ts   Laufende Abrufe teilen: gleichzeitige Anfragen lesen dieselben Tabellen nur einmal
+src/offline.ts    Nur lokal mit DEV_NO_AUTH=true: sperrt jeden Aufruf, der nicht an den eigenen Rechner geht (#1080)
 public/           Oberfläche ohne Framework und ohne Build-Schritt (i18n.js: Texte, boot.js: Design und Sprache vor dem ersten Zeichnen,
                   app.js: Übersicht, pages.js: Navigation und die übrigen Seiten)
 test/             Tests mit fiktiven Daten (node --test)
@@ -551,7 +552,7 @@ npm run dev         # Terminal 2: http://localhost:8787
 
 Der lokale Airtable-Ersatz (`dev/mock-airtable.mjs`) kennt zwei Umgebungsvariablen (nicht in Worker-Secrets): `MOCK_PORT` wählt den Port (Standard `8799`), `MOCK_FAIL` lässt jede Anfrage mit diesem HTTP-Status antworten (Standard `0` = aus, zum Beispiel `MOCK_FAIL=429`).
 
-`.dev.vars` ist git-ignoriert und wird nie deployt. `DEV_NO_AUTH=true` wirkt nur auf `localhost`. `npm run dev` startet deshalb mit `--local-upstream localhost`: Ohne das meldet Wrangler dem Worker die Adresse aus `routes`, und die lokale Ausnahme greift nicht.
+`.dev.vars` ist git-ignoriert und wird nie deployt. `DEV_NO_AUTH=true` wirkt nur auf `localhost`. `npm run dev` startet deshalb mit `--local-upstream localhost`: Ohne das meldet Wrangler dem Worker die Adresse aus `routes`, und die lokale Ausnahme greift nicht. Mit `DEV_NO_AUTH=true` erreicht der Worker nur Adressen auf dem eigenen Rechner (`src/offline.ts`). Jeder andere Aufruf wird gesperrt und im Terminal als `offline_blocked` mit dem Hostnamen gemeldet, auch wenn ein echter Schlüssel eingetragen ist.
 
 Schalter und Knöpfe lokal ausprobieren: `npm run dev -- --var AIRTABLE_WRITE_TOKEN:lokal`. In `.dev.vars` wirkt der Name nicht, weil Wrangler von dort nur die Pflicht-Secrets aus `wrangler.jsonc` lädt. Der Ersatz ändert nur seinen Speicher und kennt die Knöpfe der Karte „Leads in Prüfung“, nicht alle Schalter.
 

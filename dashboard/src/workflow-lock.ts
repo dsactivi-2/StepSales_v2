@@ -4,6 +4,7 @@
 
 import { RELEASED_WORKFLOWS, runWorkflowActionDirect, type LockStorage, type ReleasedWorkflow, type WorkflowEnv, type WorkflowRequest } from './workflows.ts';
 import { fail, type ControlResult } from './control.ts';
+import { lockToLocalhost } from './offline.ts';
 import { runAgentRollbackDirect, type AgentRollbackRequest } from './agent-rollback.ts';
 
 export class WorkflowLock {
@@ -13,6 +14,7 @@ export class WorkflowLock {
   private readonly list: readonly ReleasedWorkflow[];
 
   constructor(state: { storage: LockStorage }, env: WorkflowEnv, list: readonly ReleasedWorkflow[] = RELEASED_WORKFLOWS) {
+    lockToLocalhost(env);
     this.storage = state.storage;
     this.env = env;
     // Cloudflare übergibt nur state und env; eine andere Liste gibt es nur im Test.

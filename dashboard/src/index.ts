@@ -23,6 +23,7 @@ import { parseTextAction, runTextAction, type TextEnv } from './texts.ts';
 import { parseSettingsAction, runSettingsAction, settingsInOrder } from './settings.ts';
 import { INFLIGHT_WAIT_MS, shareInflight } from './inflight.ts';
 import { handleLogin, loginConfig, type LoginDeps } from './login.ts';
+import { lockToLocalhost } from './offline.ts';
 import { handleMcp, resetMcpCache, type McpEnv } from './mcp.ts';
 import { handleEngineer, type EngineerEnv } from './engineer.ts';
 import { loadSetup, resetSetupForTests, type SetupEnv } from './setup.ts';
@@ -593,6 +594,7 @@ async function route(request: Request, env: Env, deps: Deps, path: string, auth:
 export default {
   async fetch(request, env): Promise<Response> {
     try {
+      lockToLocalhost(env);
       return await handle(request, env);
     } catch (error) {
       log('error', { message: 'unhandled', error: error instanceof Error ? error.message : String(error) });
@@ -600,6 +602,7 @@ export default {
     }
   },
   async scheduled(_event, env): Promise<void> {
+    lockToLocalhost(env);
     await runWatch(env as unknown as WatchEnv, fetch, new Date());
   },
 } satisfies ExportedHandler<Env>;
