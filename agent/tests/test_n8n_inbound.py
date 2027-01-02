@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from n8n_code import config_rows, extract_js, first_json, load_src, run_node
+from n8n_code import config_rows, extract_js, first_json, load_src, read_edges, run_node
 
 SCHEMA_PATH = Path(__file__).resolve().parents[2] / "airtable" / "schema.json"
 INBOUND_TOOLS = ["lookup_caller", "link_inbound_call", "create_inbound_lead"]
@@ -356,3 +356,91 @@ def test_lookup_never_relinks_call_bound_to_other_lead(inbound_src: str) -> None
     )
     assert out["response"]["data"]["identified"] is False
     assert "Lead" not in out["callRec"] and out["hold"] is None
+
+
+# --- #1115: Sperre für den Dispatcher auch im Anlege-Zweig, Standard bei ungültiger Dauer ---
+
+
+def test_create_holds_existing_lead_after_storing_the_call(tmp_path: Path) -> None:
+    """Gleiche Reihenfolge wie im Link-Zweig; nur ein bestehender Lead wird gesperrt."""
+    edges = read_edges("inbound.ts", tmp_path)
+    assert edges[("Create: route", 0)] == "Create: lead record"
+    assert edges[("Create: lead record", 0)] == "Create: call payload"
+    assert edges[("Create: route", 1)] == "Create: call payload"
+    assert edges[("Create: call payload", 0)] == "Create: store call"
+    assert edges[("Create: store call", 0)] == "Create: existing lead?"
+    assert edges[("Create: existing lead?", 0)] == "Create: hold payload"
+    assert edges[("Create: existing lead?", 1)] == "Create result"
+    assert edges[("Create: hold payload", 0)] == "Create: block dispatcher"
+    assert edges[("Create: block dispatcher", 0)] == "Create result"
+    assert edges[("Create result", 0)] == "Respond"
+
+
+def test_create_block_writes_like_the_link_path(inbound_src: str) -> None:
+    def config(name: str) -> str:
+        return inbound_src.split(f"name: '{name}', ")[1].split("\n")[0]
+
+    assert config("Create: block dispatcher") == config("Link: block dispatcher")
+
+
+@pytest.mark.parametrize("dnc", [False, True])
+def test_create_hold_matches_the_link_path(inbound_src: str, dnc: bool) -> None:
+    """Auch bei DNC gesperrt, wie in lookup_caller und link_inbound_call."""
+    cfg = config_rows(inbound_hold_minutes="30")
+    lead = dict(LEAD, DNC=dnc)
+    args = {"firma": "TEST", "caller_number": "+4930123456789"}
+    create = {
+        "Validate inbound": [_validate(inbound_src, _body("create_inbound_lead", **args))],
+        "Load config": cfg,
+        "Create: find by phone": [lead],
+    }
+    create["Create: decide"] = [
+        first_json(run_node(extract_js(inbound_src, "Create: decide"), nodes=create))
+    ]
+    hold = first_json(run_node(extract_js(inbound_src, "Create: hold payload"), nodes=create))
+    link = {
+        "Validate inbound": [
+            _validate(inbound_src, _body("link_inbound_call", lead_id=LEAD["id"]))
+        ],
+        "Load config": cfg,
+        "Link: get lead": [lead],
+    }
+    assert hold == {"id": LEAD["id"], "Reserviert bis": "2026-11-26T09:30:00.000Z"}
+    assert hold == first_json(run_node(extract_js(inbound_src, "Link: build"), nodes=link))["hold"]
+
+
+@pytest.mark.parametrize(
+    ("decide", "held"),
+    [
+        ({"_action": "existing", "lead_id": LEAD["id"], "existing": True}, True),
+        ({"_action": "create", "Firma": "TEST Neu GmbH"}, False),
+    ],
+)
+def test_create_holds_only_existing_leads(
+    inbound_src: str, decide: dict[str, Any], held: bool
+) -> None:
+    block = inbound_src.split("name: 'Create: existing lead?'")[1]
+    condition = re.search(r'leftValue: expr\("\{\{ (.+?) \}\}"\)', block)
+    assert condition
+    code = f"return [{{ json: {{ held: {condition.group(1)} }} }}];"
+    assert first_json(run_node(code, nodes={"Create: decide": [decide]})) == {"held": held}
+
+
+@pytest.mark.parametrize(
+    ("minutes", "until"),
+    [
+        ("abc", "10:00"),
+        ("1h", "10:00"),
+        ("1,5", "10:00"),
+        ("Infinity", "10:00"),
+        ("", "10:00"),
+        (None, "10:00"),
+        ("0", "09:05"),
+        ("-5", "09:05"),
+        ("90", "10:30"),
+    ],
+)
+def test_hold_minutes_fall_back_to_sixty(inbound_src: str, minutes: str | None, until: str) -> None:
+    cfg = {} if minutes is None else {"inbound_hold_minutes": minutes}
+    hold = _lookup(inbound_src, [LEAD], **cfg)["hold"]
+    assert hold["Reserviert bis"] == f"2026-11-26T{until}:00.000Z"

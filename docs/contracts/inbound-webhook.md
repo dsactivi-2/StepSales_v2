@@ -88,7 +88,7 @@ Die Call-ID eines eingehenden Anrufs enthält keine Anrufernummer (#521, M24): R
 | Tabelle | Was |
 | --- | --- |
 | `Anrufe` | Upsert per `Call-ID`: `Typ = inbound`, `Agent = stepsales-inbound`, `Modell = inbound`, `Anrufer-Nummer`, `Start` (nur beim ersten Mal), `Lead` sobald bekannt, `Testdaten` |
-| `Leads` | `Reserviert bis` = jetzt + `Config.inbound_hold_minutes` (Standard 60, min. 5) – sperrt den Lead für den Dispatcher |
+| `Leads` | `Reserviert bis` = jetzt + `Config.inbound_hold_minutes` (Standard 60, auch bei einem nicht-numerischen Wert; min. 5) – sperrt den Lead für den Dispatcher, auch wenn `create_inbound_lead` einen bestehenden Lead findet (`existing: true`; seit 2027-01-02 im Quelltext, noch nicht in n8n). `log_call_outcome` und der „Ergebnisabgleich“ heben die Sperre wieder auf |
 | `Leads` | nur bei `create_inbound_lead` ohne Dublette: neuer Datensatz |
 
 Config-Schlüssel: `anzeigenummer` (#243), `timezone`, `inbound_hold_minutes`, `test_mode`, `agent_persona`, `firma_name`, `hormones_enabled`, `max_call_seconds`.

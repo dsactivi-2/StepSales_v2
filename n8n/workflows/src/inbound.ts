@@ -195,7 +195,8 @@ const callLabels = (k, lead) => (k && lead['DNC'] !== true && (k.inbound_bezug |
 const ok = (data) => ({ ok: true, data: data });
 const fail = (code, message) => ({ ok: false, error: { code: code, message: message } });
 const lines = (s, n) => String(s || '').split('\\n').map((x) => x.trim()).filter(Boolean).slice(0, n);
-const holdUntil = now.plus({ minutes: Math.max(5, Number(cfg.inbound_hold_minutes || 60)) }).toUTC().toISO();
+const holdMinutes = Number(cfg.inbound_hold_minutes || 60);
+const holdUntil = now.plus({ minutes: Math.max(5, Number.isFinite(holdMinutes) ? holdMinutes : 60) }).toUTC().toISO();
 // #152: Text und Link der Anzeige, mit der der Lead verknüpft ist (Leads.Anzeige). Der Agent bereinigt den Text selbst.
 const AD_TEXT_MAX = 7000;
 const ads = {};
@@ -614,6 +615,25 @@ const createStoreCall = node({
   config: { name: 'Create: store call', parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'upsert', table: T_ANRUFE, columns: CALL_MATCH, options: { typecast: true, ignoreFields: '_lead_id,_existing,_status,_dnc,_kampagne' } }, credentials: AT }
 });
 
+// Wie im Link-Zweig: erst den Anruf speichern, dann den bestehenden Lead sperren. Ein neuer Lead ist ohnehin nicht wählbar.
+const createExisting = ifElse({
+  version: 2.2,
+  config: {
+    name: 'Create: existing lead?',
+    parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr("{{ !!$('Create: decide').first().json.existing }}"), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }
+  }
+});
+const createHoldPayload = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: { name: 'Create: hold payload', parameters: { mode: 'runOnceForAllItems', jsCode: PRE + `return [{ json: { id: $('Create: decide').first().json.lead_id, 'Reserviert bis': holdUntil } }];` } }
+});
+const createBlock = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: { name: 'Create: block dispatcher', parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'update', table: T_LEADS, columns: ID_MATCH, options: { typecast: true } }, credentials: AT }
+});
+
 const createResult = node({
   type: 'n8n-nodes-base.code',
   version: 2,
@@ -621,7 +641,7 @@ const createResult = node({
 return [{ json: { ok: true, data: { lead_id: p._lead_id, created: !p._existing, existing: p._existing, status: p._existing ? p._status : 'reached', dnc: p._existing && p._dnc === true, kampagne: p._kampagne || null, hint: p._existing && p._dnc === true ? 'Anrufernummer gehört zu einem bestehenden Lead, der nicht mehr angerufen werden möchte (DNC): Anliegen freundlich aufnehmen, nicht verkaufen.' : p._existing ? 'Nummer gehört zu einem bestehenden Lead – Anruf wurde diesem Lead zugeordnet.' : 'Neuer Lead angelegt (nicht wählbar, zur Prüfung). Jetzt normal weiterverkaufen und am Ende log_call_outcome mit dieser lead_id.' } } }];` } }
 });
 
-const note = sticky('## StepSales – Inbound\nEigener Webhook für den Inbound-Agenten (agent = stepsales-inbound), Header-Auth wie Agent-Tools.\n1. lookup_caller sofort zu Gesprächsbeginn mit caller_number (SIP Caller-ID). Bei Bedarf erneut mit genannter Nummer, Firma, Name.\n2. link_inbound_call, wenn der Kunde einen Treffer bestätigt hat.\n3. create_inbound_lead, wenn es keinen Treffer gibt.\nJeder Aufruf legt bzw. aktualisiert den Anruf in Airtable Anrufe (Typ inbound) und sperrt den Lead für den Dispatcher (Config.inbound_hold_minutes).\nVerkauf, Angebot, Termin und Ergebnis laufen danach über StepSales – Agent-Tools mit derselben call_id.', [inboundCall, validate], { color: 4 });
+const note = sticky('## StepSales – Inbound\nEigener Webhook für den Inbound-Agenten (agent = stepsales-inbound), Header-Auth wie Agent-Tools.\n1. lookup_caller sofort zu Gesprächsbeginn mit caller_number (SIP Caller-ID). Bei Bedarf erneut mit genannter Nummer, Firma, Name.\n2. link_inbound_call, wenn der Kunde einen Treffer bestätigt hat.\n3. create_inbound_lead, wenn es keinen Treffer gibt.\nJeder Aufruf legt bzw. aktualisiert den Anruf in Airtable Anrufe (Typ inbound) und sperrt einen bestehenden Lead für den Dispatcher (Config.inbound_hold_minutes).\nVerkauf, Angebot, Termin und Ergebnis laufen danach über StepSales – Agent-Tools mit derselben call_id.', [inboundCall, validate], { color: 4 });
 
 export default workflow('stepsales-inbound', 'StepSales – Inbound')
   .add(inboundCall)
@@ -636,6 +656,8 @@ export default workflow('stepsales-inbound', 'StepSales – Inbound')
         .onFalse(linkResult)))))
       .onCase(2, createFind.to(createDecide.to(createRoute
         .onCase(0, createLead.to(createCallPayload))
-        .onCase(1, createCallPayload.to(createStoreCall.to(createResult.to(respond))))))))))))))
+        .onCase(1, createCallPayload.to(createStoreCall.to(createExisting
+          .onTrue(createHoldPayload.to(createBlock.to(createResult.to(respond))))
+          .onFalse(createResult))))))))))))))
     .onFalse(respond400))
   .add(note);
