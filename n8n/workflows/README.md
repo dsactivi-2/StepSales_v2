@@ -139,9 +139,13 @@ Erneut gelesen am 2026-12-14, 14:44 Uhr (#335, `main` `450a081`): `list_credenti
 4. Fehler-Stopp als Error-Workflow bei Agent-Tools, Dispatcher und Ergebnisabgleich setzen.
 5. Mail senden und Agent-Tools veröffentlichen. Webhook-URL `https://n8n.activi.io/webhook/stepsales-tools` als `N8N_TOOLS_WEBHOOK_URL` beim Agent setzen.
 6. Tools mit echtem Aufruf prüfen (Testdaten-Lead).
-7. Ergebnisabgleich und Follow-up-Sequenz veröffentlichen.
+7. Ergebnisabgleich veröffentlichen (#1070), **bevor** der Inbound-Agent auf Telefonie umgestellt wird ([`sip.md`](../../docs/runbooks/sip.md), Abschnitt 3). `dial_enabled` bleibt `false`.
+   - **Vorher, nur lesen:** in n8n Zeitzone Europe/Berlin, Timeout 120 s, Error-Workflow „Fehler-Stopp“ (Schritt 4) und die Credential „StepSales Airtable“ an jedem Airtable-Node. In Airtable zählen, was der erste Lauf ändern würde: Anrufe ohne Ergebnis, offene Zweittermine in der Vergangenheit, überfällige Rückrufe. Die ersten beiden haben keine Altersgrenze; bei allen drei zählen auch Testdaten mit. Datensatz-IDs und bisherige Werte von `Wählbar`, `Fehlernotiz`, `Reserviert bis` und Terminstatus außerhalb des Repos sichern. Sind echte Leads dabei, entscheidet Denis vor dem Veröffentlichen.
+   - **Nach dem ersten Lauf:** Lauf grün, geändert sind nur die gezählten Datensätze, `dial_enabled` ist weiter `false`, kein `AUTO-STOP` in `Config`. Jeder auf `failed` gesetzte Anruf und jeder überfällige Rückruf kommt einmal über „Alert“ per Mail und Telegram; diese erste Nachricht ist keine Störung. Nach einer Stunde: sechs grüne Läufe, keine neuen Fälle. Er läuft nur Mo–Fr, 8 bis 20 Uhr.
+   - **Rückweg:** Workflow zurückziehen. Schon gesetzte Werte gehen dadurch nicht zurück; sie werden mit der gesicherten Liste von Hand gesetzt. Der Live-Status ist rot, solange der Workflow aus ist.
 8. Dispatcher veröffentlichen – `dial_enabled` bleibt `false`, bis der erste Testanruf freigegeben ist ([Kill-Switch-Runbook](../../docs/runbooks/kill-switch.md)).
 9. „Fehler-Meldung“ (#895): erledigt am 2026-12-30, Protokoll in [`CHRONIK.md`](CHRONIK.md). Sie ist der Error-Workflow von „Zahlung“, die Erweiterung auf zwei weitere Workflows ist unter #1073 offen. Der Alarmweg ist am selben Tag mit einem Wegwerf-Workflow geprüft (Eintrag, Mail, Telegram); ein Abbruch in „Zahlung“ selbst wurde nicht ausgelöst.
+10. Erst zum Pilotstart, mit eigenem „bestätige“: Follow-up-Sequenz veröffentlichen (T12 in [`go-live.md`](../../docs/abnahme/go-live.md)). Sie verschickt Mails an Kunden; `dial_enabled` hält sie nicht an.
 
 ## Wo steht was in der Chronik
 

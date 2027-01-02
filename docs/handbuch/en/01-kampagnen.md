@@ -108,7 +108,7 @@ What **keeps running** when you pause or finish ([`kampagnen-betrieb.md`](../../
 
 With `Pausiert` and `Beendet`, TheirStack does not fetch ads for the campaign's lead rules (#217, in n8n since 2026-12-24; fetching itself is still off).
 
-Agreed callbacks and second appointments of the campaign are **not** dialed during the pause. If “Ergebnisabgleich” (outcome check) is turned on, it sets a second appointment to `rescheduled` 45 minutes after it was due to begin and blocks the lead (`Wählbar` = off, error note). Today it is off, so a missed appointment simply stays as it is (#180). So look at open callbacks and second appointments before you pause; after resuming, check the blocked leads ([04](04-leads-rueckrufe-dnc.md)).
+Agreed callbacks and second appointments of the campaign are **not** dialed during the pause. The “Ergebnisabgleich” (outcome check) sets a second appointment to `rescheduled` 45 minutes after it was due to begin and blocks the lead (`Wählbar` = off, error note). So look at open callbacks and second appointments before you pause; after resuming, check the blocked leads ([04](04-leads-rueckrufe-dnc.md)).
 
 When you **finish** a campaign, also do this by hand, because no workflow does it:
 

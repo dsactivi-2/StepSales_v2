@@ -108,7 +108,7 @@ Zatim prevucite karticu u kolonu **„Aktiv“**.
 
 Za pravila kampanje u statusu `Pausiert` ili `Beendet` TheirStack ne preuzima oglase (#217, u n8n-u od 2026-12-24; samo preuzimanje je još isključeno).
 
-Dogovoreni povratni pozivi i drugi termini kampanje tokom pauze se **ne** zovu. Ako je uključen „Ergebnisabgleich“ (usklađivanje ishoda), on drugi termin 45 minuta nakon početka postavlja na `rescheduled` i blokira lead (`Wählbar` = isključeno, napomena o grešci). Danas je isključen, pa propušteni termin jednostavno ostaje kakav jeste (#180). Zato prije pauze pogledajte otvorene povratne pozive i druge termine; nakon nastavka provjerite blokirane leadove ([04](04-leads-rueckrufe-dnc.md)).
+Dogovoreni povratni pozivi i drugi termini kampanje tokom pauze se **ne** zovu. „Ergebnisabgleich“ (usklađivanje ishoda) drugi termin 45 minuta nakon početka postavlja na `rescheduled` i blokira lead (`Wählbar` = isključeno, napomena o grešci). Zato prije pauze pogledajte otvorene povratne pozive i druge termine; nakon nastavka provjerite blokirane leadove ([04](04-leads-rueckrufe-dnc.md)).
 
 Pri **završetku** dodatno ručno uradite sljedeće, jer to ne radi nijedan workflow:
 

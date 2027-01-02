@@ -108,7 +108,7 @@ Was beim Pausieren und Beenden **weiterläuft** ([`kampagnen-betrieb.md`](../run
 
 Anzeigen für ihre Lead-Regeln ruft der TheirStack-Abruf bei `Pausiert` und `Beendet` nicht ab (#217, in n8n seit dem 2026-12-24; der Abruf selbst ist noch aus).
 
-Vereinbarte Rückrufe und Zweittermine der Kampagne werden während der Pause **nicht** gewählt. Ist der „Ergebnisabgleich“ eingeschaltet, setzt er einen Zweittermin 45 Minuten nach Beginn auf `rescheduled` und sperrt den Lead (`Wählbar` = aus, Fehlernotiz). Heute ist er aus, dann bleibt ein verpasster Termin einfach liegen (#180). Vor dem Pausieren deshalb offene Rückrufe und Zweittermine ansehen; nach dem Fortsetzen gesperrte Leads prüfen ([04](04-leads-rueckrufe-dnc.md)).
+Vereinbarte Rückrufe und Zweittermine der Kampagne werden während der Pause **nicht** gewählt. Der „Ergebnisabgleich“ setzt einen Zweittermin 45 Minuten nach Beginn auf `rescheduled` und sperrt den Lead (`Wählbar` = aus, Fehlernotiz). Vor dem Pausieren deshalb offene Rückrufe und Zweittermine ansehen; nach dem Fortsetzen gesperrte Leads prüfen ([04](04-leads-rueckrufe-dnc.md)).
 
 Beim **Beenden** zusätzlich von Hand, weil es kein Workflow tut:
 
