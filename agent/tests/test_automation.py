@@ -925,7 +925,6 @@ def test_review_diff_binds_both_commits_and_keeps_base_config():
         '{"urteil":"OK","begruendung":"","befunde":[]}',
         '{"urteil":"HINWEIS","begruendung":"Test","befunde":[]}',
         '{"urteil":"BLOCKIERT","begruendung":"Test","befunde":[null]}',
-        '{"urteil":"UNVOLLSTAENDIG","begruendung":"Limit","befunde":[]}',
         pytest.param(
             '{"urteil":"OK","begruendung":"' + "x" * 13000 + '","befunde":[]}', id="too-long"
         ),
@@ -945,6 +944,7 @@ def test_review_without_one_complete_verdict_stops_before_post(tmp_path, bad):
         ("OK", ""),
         ("HINWEIS", ""),
         ("BLOCKIERT", ""),
+        ("UNVOLLSTAENDIG", ""),
         ("OK", "head"),
         ("OK", "base"),
         ("OK", "closed"),

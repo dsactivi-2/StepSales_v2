@@ -225,18 +225,22 @@ jobs:
           def valid_text(text):
               return isinstance(text, str) and text.strip() and text.isprintable() and len(text) <= 1500
 
-          labels = {"OK": "Kein Befund", "HINWEIS": "Hinweise", "BLOCKIERT": "Blockiert"}
+          labels = {"OK": "Kein Befund", "HINWEIS": "Hinweise", "BLOCKIERT": "Blockiert", "UNVOLLSTAENDIG": "Unvollständig"}
           try:
               raw = (root / "review.md").read_text(encoding="utf-8").strip()
               if len(raw) > 12000:
                   raise ValueError
-              fenced = re.fullmatch(r"```(?:json)?\s*\n(.*)\n```", raw, re.DOTALL)
+              fenced = re.search(r"```(?:json)?\s*\n(.*?)\n```", raw, re.DOTALL)
               review = json.loads(fenced[1] if fenced else raw, object_pairs_hook=unique)
               if not isinstance(review, dict) or set(review) != {"urteil", "begruendung", "befunde"}:
                   raise ValueError
               verdict, summary, findings = review["urteil"], review["begruendung"], review["befunde"]
               if (verdict not in labels or not valid_text(summary) or not isinstance(findings, list)
-                      or not all(map(valid_text, findings)) or bool(findings) != (verdict != "OK")):
+                      or not all(map(valid_text, findings))):
+                  raise ValueError
+              if verdict in ("HINWEIS", "BLOCKIERT") and not findings:
+                  raise ValueError
+              if verdict == "OK" and findings:
                   raise ValueError
           except (ValueError, TypeError, RecursionError):
               sys.exit("::error::OpenCode hat kein vollständiges, eindeutiges Review geliefert. Kein Kommentar.")
