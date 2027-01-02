@@ -1,0 +1,36 @@
+# Prüft die Workflow-Dateien mit actionlint. Keine Pflichtprüfung: Rot ist ein Hinweis und blockiert keinen Merge.
+name: Workflow-Lint
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workflow-lint-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  actionlint:
+    name: Workflow-Dateien (actionlint)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: actionlint laden, Prüfsumme prüfen, ausführen
+        run: |
+          set -euo pipefail
+          archiv="$RUNNER_TEMP/actionlint.tar.gz"
+          curl --fail --silent --show-error --location --retry 2 --max-time 90 --output "$archiv" \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $archiv" | sha256sum --check
+          tar -xzf "$archiv" -C "$RUNNER_TEMP" actionlint
+          # GitHub kennt „queue“, actionlint 1.7.12 nicht. Ausnahme entfernen, sobald eine neue Version es kann.
+          "$RUNNER_TEMP/actionlint" -color -shellcheck= -pyflakes= \
+            -ignore 'unexpected key "queue" for "concurrency" section'
