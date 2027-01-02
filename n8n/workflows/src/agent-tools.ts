@@ -40,6 +40,8 @@ const raise = (cur, target) => {
 const ok = (data) => ({ ok: true, data: data });
 const fail = (code, message) => ({ ok: false, error: { code: code, message: message } });
 const tz = cfg.timezone || 'Europe/Berlin';
+// Config-Wert, der keine Zahl ist, zählt als leer (wie in „Leads aus Firmen“); sonst rechnet der Code mit NaN weiter.
+const numOr = (v, d) => { const n = Number(String(v ?? '').trim() || d); return Number.isFinite(n) ? n : d; };
 // ---- Rabatt Anfang (#460): wörtlich gleich in agent-tools.ts, dispatcher.ts und inbound.ts (test_n8n_rabatt) ----
 // #522 (M14): Rabattgrenze als Zahl zwischen 0 und 100. Werte außerhalb werden als 0 behandelt (fail-closed).
 const capPct = (v) => {
@@ -556,9 +558,20 @@ if (m['Telefon']) score += 5;
 const roleCount = Math.max(String(m['Offene Rollen'] || '').split('\\n').filter((x) => x.trim()).length, Number(m['Anzahl Rollen']) || 0);
 score += Math.min(15, 5 * roleCount);
 if (['open', 'approved'].includes(m['Budget-Signal'])) score += 10;
+// Wochen zahlenbasiert lesen: „12 weeks“ darf nicht als „2 week“ und „hundert Wochen“ nicht als dringend zählen.
 const tl = String(m['Zeitrahmen'] || '').toLowerCase();
-if (['sofort', 'immediate', '1 week', '2 week', 'woche', 'asap'].some((t) => tl.includes(t))) score += 10;
-else if (['month', 'monat', '30'].some((t) => tl.includes(t))) score += 5;
+const wordNumbers = { ein: 1, eine: 1, einer: 1, einem: 1, eines: 1, zwei: 2, zwo: 2, drei: 3, vier: 4, fünf: 5, fuenf: 5, sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10, elf: 11, zwölf: 12, zwoelf: 12, zwanzig: 20, dreißig: 30, dreissig: 30, hundert: 100, tausend: 1000 };
+const weekValues = Array.from(tl.matchAll(/\\b(\\d+(?:[.,]\\d+)?|dreißig|dreissig|zwanzig|zwölf|zwoelf|hundert|tausend|ein(?:e|er|em|es)?|zwei|zwo|drei|vier|fünf|fuenf|sechs|sieben|acht|neun|zehn|elf)\\s*(wochen?|weeks?)\\b/g), (match) => {
+  const token = match[1].replace(',', '.');
+  return /^\\d/.test(token) ? Number(token) : wordNumbers[token];
+});
+const longWeek = weekValues.some((value) => value > 2);
+const shortWeek = weekValues.some((value) => value <= 2);
+const monthRange = /\\b(?:3|drei)\\b\\s*(?:bis|to|[-–—])\\s*\\b(?:4|vier)\\b\\s*(?:wochen?|weeks?)\\b/.test(tl);
+const urgentText = ['sofort', 'immediate', 'this week', 'next week', 'asap', 'wochenende'].some((t) => tl.includes(t));
+const germanWeek = /\\bwochen?\\b/.test(tl);
+if (urgentText || shortWeek || (germanWeek && !longWeek)) score += 10;
+else if (monthRange || /month|monat/.test(tl) || /(?:^|\\D)30(?:\\D|$)/.test(tl)) score += 5;
 score = Math.max(0, Math.min(100, score));
 u['Score'] = score;
 const fromScore = score >= 70 ? 'qualified' : 'reached';
@@ -684,7 +697,7 @@ const reason = String(a.discount_reason || '').trim();
 if (d > 0 && !reason) return reject('discount_reason_missing', 'Begründung für Rabatt fehlt');
 const final = Math.round(list * (100 - d)) / 100;
 if (!(final > 0)) return reject('price_invalid', 'Endpreis muss über 0 liegen');
-const days = Number(cfg.angebot_gueltig_tage || 7);
+const days = numOr(cfg.angebot_gueltig_tage, 7);
 // Mit Rabatt gilt das Angebot höchstens bis zum letzten Tag der Aktion.
 const validUntil = [DateTime.now().setZone(tz).plus({ days: days }).toISODate()].concat(d > 0 ? aktionEnden.filter(Boolean) : []).sort()[0];
 const campaign = [].concat(lead['Kampagne'] || [])[0] || '';
@@ -965,7 +978,7 @@ if (start < now.plus({ minutes: 30 })) return reject('start_too_soon', 'Termin m
 if (start > now.plus({ days: 60 })) return reject('start_too_far', 'Termin höchstens 60 Tage im Voraus');
 const topic = String(a.topic || '').trim();
 if (!topic) return reject('topic_missing', 'Thema des Zweittermins fehlt (topic): Anliegen und Stand des Gesprächs angeben');
-const dur = Number(cfg.termin_dauer_min || 20);
+const dur = numOr(cfg.termin_dauer_min, 20);
 const end = start.plus({ minutes: dur });
 // #508: Wochenende fest gesperrt, auch wenn call_days 6 oder 7 enthält.
 const days = String(cfg.call_days || '1,2,3,4,5').split(',').map((x) => Number(x.trim())).filter((x) => x >= 1 && x <= 5);
@@ -1554,11 +1567,11 @@ const blocked = String(cfg.sperrtage || '').split(/[\\s,;]+/).map((x) => x.trim(
 const isCallDay = (d) => callDays.includes(d.weekday) && !blocked.includes(d.toISODate());
 const at = (d, hm) => { const p = String(hm).split(':'); return d.set({ hour: Number(p[0]), minute: Number(p[1] || 0), second: 0, millisecond: 0 }); };
 const stepDays = (d, n, dir) => { let x = d; let c = 0; let g = 0; while (c < n && g < 90) { x = x.plus({ days: dir }); if (isCallDay(x)) c += 1; g += 1; } return x; };
-const cycles = Math.max(1, Number(cfg.retry_cycles || 3));
-const cycleDays = Math.max(1, Number(cfg.retry_cycle_days || 7));
-const dayGap = Math.max(1, Number(cfg.retry_day_gap_workdays || 2));
-const minGap = Math.max(0, Number(cfg.retry_min_gap_minutes || 90));
-const maxAttempts = Math.max(1, Math.min(Number(cfg.max_attempts || 12), cycles * 4));
+const cycles = Math.max(1, numOr(cfg.retry_cycles, 3));
+const cycleDays = Math.max(1, numOr(cfg.retry_cycle_days, 7));
+const dayGap = Math.max(1, numOr(cfg.retry_day_gap_workdays, 2));
+const minGap = Math.max(0, numOr(cfg.retry_min_gap_minutes, 90));
+const maxAttempts = Math.max(1, Math.min(numOr(cfg.max_attempts, 12), cycles * 4));
 const PAIRS = String(cfg.retry_cycle_windows || '0+1,1+2,0+2').split(',').map((s) => s.split('+').map((x) => Number(x.trim()))).filter((p) => p.length === 2 && p.every((x) => Number.isInteger(x) && x >= 0 && x < SLOTS.length));
 const pairFor = (c) => (PAIRS.length ? PAIRS[c % PAIRS.length] : [0, SLOTS.length - 1]);
 const planRetry = () => {
@@ -1589,7 +1602,7 @@ const planRetry = () => {
 const winA = cfg.call_window_start || '09:00';
 const winB = cfg.call_window_end || '17:00';
 const cbTime = /^[0-9]{1,2}:[0-9]{2}$/.test(cfg.callback_default_time || '') ? cfg.callback_default_time : '10:00';
-const cbDays = Math.max(1, Number(cfg.callback_default_days || 7));
+const cbDays = Math.max(1, numOr(cfg.callback_default_days, 7));
 const intoWindow = (t) => {
   let x = t.setZone(tz);
   for (let g = 0; g < 90; g += 1) {
