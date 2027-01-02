@@ -6,6 +6,7 @@
 import { runLeadActionDirect, type LeadAction, type LeadResult } from './lead-edit.ts';
 import { runCampaignActionDirect, type CampaignRequest } from './campaign-edit.ts';
 import type { ControlResult } from './control.ts';
+import { lockToLocalhost } from './offline.ts';
 import { runPricingUpdateDirect, type PricingActionRequest, type PricingActionResult, type PricingEnv } from './pricing.ts';
 
 export const PRICE_LOCK_FETCH_TIMEOUT_MS = 10_000;
@@ -19,6 +20,7 @@ export class PriceLock {
   private readonly fetchTimeoutMs: number;
 
   constructor(_state: unknown, env: PricingEnv, fetchTimeoutMs = PRICE_LOCK_FETCH_TIMEOUT_MS) {
+    lockToLocalhost(env);
     this.env = env;
     this.fetchTimeoutMs = fetchTimeoutMs;
   }

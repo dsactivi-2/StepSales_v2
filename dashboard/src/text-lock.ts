@@ -3,6 +3,7 @@
 // Die Warteschlange im Objekt serialisiert die Aktionen; scheitert eine oder läuft sie in ein Zeitlimit, läuft
 // die nächste weiter. Den Rumpf liest das Objekt vor der Warteschlange, damit ein stockender Client sie nicht hält.
 
+import { lockToLocalhost } from './offline.ts';
 import { runTextActionDirect, type TextActionRequest, type TextActionResult, type TextEnv } from './texts.ts';
 
 /** Obergrenze für eine Airtable-Anfrage aus dem Objekt; wie im Schreibweg der Steuerung. */
@@ -30,6 +31,7 @@ export class TextLock {
   private nextOrder = 0;
 
   constructor(state: unknown, env: TextEnv, fetchTimeoutMs = TEXT_LOCK_FETCH_TIMEOUT_MS) {
+    lockToLocalhost(env);
     this.env = env;
     this.fetchTimeoutMs = fetchTimeoutMs;
     this.state = (state ?? {}) as LockState;
