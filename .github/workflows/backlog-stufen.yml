@@ -16,8 +16,25 @@ concurrency:
   group: backlog-stufen
 
 jobs:
+  abhaengigkeiten:
+    if: >-
+      vars.OPENCODE_DAG == 'live' && github.repository == 'dsactivi-2/StepSales_v2' &&
+      github.ref == 'refs/heads/main' &&
+      contains(fromJSON('["dsactivi-2","adelddev","github-actions[bot]"]'), github.actor)
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: write
+    steps:
+      - name: Nach Abschluss alle Abhängigkeiten neu lesen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run opencode-auto-issues.yml --ref main
+
   nachruecken:
     if: >-
+      vars.OPENCODE_DAG == '' &&
       github.repository == 'dsactivi-2/StepSales_v2' &&
       ((github.event_name == 'workflow_dispatch' &&
         contains(fromJSON('["github-actions[bot]","dsactivi-2"]'), github.actor)) ||
