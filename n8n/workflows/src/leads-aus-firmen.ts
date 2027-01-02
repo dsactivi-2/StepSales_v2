@@ -25,7 +25,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-22.12';
+const LEAD_CORE_VERSION = '2027-01-02.1';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -36,7 +36,7 @@ const LEGAL_FORM_PATTERNS = [
 ];
 const LEGAL_WORDS = /\\b(gmbh|mbh|ag|kg|kgaa|ohg|ug|gbr|se|ek|ev|partg|co|und|gruppe|group|holding|deutschland|germany)\\b/g;
 const LEGAL_FORM_DETECT = [
-  ['GmbH & Co. KG', /gmbh\\s*&\\s*co\\.?\\s*kg/i], ['KGaA', /\\bkgaa\\b/i], ['UG', /\\bug\\b/i], ['GmbH', /\\bgmbh\\b/i],
+  ['GmbH & Co. KG', /gmbh\\s*&\\s*co\\.?\\s*kg\\b/i], ['KGaA', /\\bkgaa\\b/i], ['UG', /\\bug\\b/i], ['GmbH', /\\bgmbh\\b/i],
   ['AG', /\\bag\\b/i], ['SE', /\\bse\\b/i], ['OHG', /\\bohg\\b/i], ['KG', /\\bkg\\b/i], ['e.K.', /\\be\\.\\s?k\\./i], ['e.V.', /\\be\\.\\s?v\\./i], ['GbR', /\\bgbr\\b/i],
 ];
 // D6: only German-language postings. Cheap stop-word heuristic on title + text.
@@ -695,15 +695,29 @@ function detectExclusions(companyName, titles, blocklist) {
   return [...new Set(out)];
 }
 
-// Parses size hints like "50-249 Mitarbeiter", "10 bis 49", "über 1.000", "250+" → {min, max} or null.
+// Counts of something else in a size hint ("an 3 Standorten", "über 1.000 Kunden").
+const NOT_HEAD_COUNT = /\\d+\\s*\\+?\\s*(?:standort(?:en?)?|filialen?|niederlassung(?:en)?|kunden|jahr(?:en?)?)(?![a-zäöüß])/g;
+
+// Parses size hints like "50-249 Mitarbeiter", "10 bis 49", "über 1.000", "250+", "1,5 Tsd", "bis 49" → {min, max} or null.
 function parseSize(hint) {
-  const t = cleanText(hint).toLowerCase().replace(/\\./g, '');
-  if (!t) return null;
+  const thousand = (n) => String(Math.round(Number(n.replace(',', '.')) * 1000));
+  const t = cleanText(hint).slice(0, 200).toLowerCase() // foreign text: keep the patterns below fast
+    .replace(/(\\d)[.,](?=\\d{3}(?!\\d))/g, '$1')
+    // "1-2 Tsd": the unit counts for both ends, but not in "500 bis 1 Tsd"
+    .replace(/(?:(\\d+(?:[.,]\\d+)?)(\\s*(?:-|–|bis)\\s*))?(\\d+(?:[.,]\\d+)?)\\s*(?:tsd|tausend)/g, (m, a, sep, b) => (
+      (a ? (Number(a.replace(',', '.')) < Number(b.replace(',', '.')) ? thousand(a) : a) + sep : '') + thousand(b)))
+    .replace(/\\./g, '').replace(NOT_HEAD_COUNT, ' ');
   const nums = (t.match(/\\d+/g) || []).map(Number);
   if (!nums.length) return null;
-  if (/(über|ueber|mehr als|>|\\+)/.test(t) && nums.length === 1) return { min: nums[0], max: Infinity };
-  if (/(unter|weniger als|<)/.test(t) && nums.length === 1) return { min: 0, max: nums[0] };
-  return { min: Math.min(...nums), max: Math.max(...nums) };
+  const range = { min: Math.min(...nums), max: Math.max(...nums) };
+  if (/\\d\\s*(?:-|–|bis)\\s*(?:zu\\s*)?\\d/.test(t)) return range;
+  // With more than one number the word must stand right at its number ("Über uns: seit 1990, 50 Mitarbeiter").
+  const one = nums.length === 1;
+  const over = t.match(one ? /(?:über|ueber|mehr als|>|\\+)/ : /(?:über|ueber|mehr als|>)\\s*(\\d+)|(\\d+)\\s*\\+/);
+  const under = t.match(one ? /(?:unter|weniger als|<|^\\D*\\bbis\\s+(?:zu\\s+)?\\d)/ : /(?:unter|weniger als|<|^\\D*\\bbis(?:\\s+zu)?)\\s*(\\d+)/);
+  if (over && (one || !under)) return { min: one ? nums[0] : Number(over[1] || over[2]), max: Infinity };
+  if (under && (one || !over)) return { min: 0, max: one ? nums[0] : Number(under[1]) };
+  return range;
 }
 
 // Mandatory gate, independent of score. Every failed rule is listed; any error → blocked (fail-closed).
@@ -999,7 +1013,7 @@ function dropHiddenBlocks(html) {
     out += s.slice(from, m.index);
     let end;
     if (!m[1]) {
-      const close = s.indexOf('-->', open.lastIndex);
+      const close = s.indexOf('-->', m.index + 2); // "<!-->" is a whole, empty comment
       end = close < 0 ? -1 : close + 2;
     } else {
       const closer = closers[m[1].toLowerCase()];
@@ -2054,8 +2068,8 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
       continue;
     }
     if (elig.status === 'blocked') { out.skipped.push({ firma_id: f.id, name: company.name, reasons: elig.reasons }); continue; }
-    // #501/#518: the number was given to a restarted lead of another company in this run
-    if (phone && restartPhones.has(phone)) {
+    // #501/#518: the number was given to a lead of another company in this run
+    if (phone && (restartPhones.has(phone) || createdPhones.has(phone))) {
       elig.reasons = ['phone_of_other_company', ...(elig.status === 'needs_review' ? elig.reasons.filter((x) => x !== 'phone_of_other_company') : [])];
       elig.status = 'needs_review'; elig.legal_basis = '';
       Object.assign(common, { 'Eligibility Status': elig.status, 'Eligibility Gründe': elig.reasons.join('\\n'), 'Rechtsgrundlage': null });
