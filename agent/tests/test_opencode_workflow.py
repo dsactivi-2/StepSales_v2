@@ -65,14 +65,16 @@ def test_owner_and_adel_issues_and_oc_comments_start_a_run() -> None:
         'contains(fromJSON(\'["OWNER","COLLABORATOR"]\'), '
         "github.event.issue.author_association) ||",
         "(github.event.issue.pull_request && "
-        "github.event.issue.user.login == 'github-actions[bot]')) &&",
+        'contains(fromJSON(\'["github-actions[bot]","activi-ki[bot]"]\'), '
+        "github.event.issue.user.login))) &&",
         # PR-Kommentare nur bei eigenen PRs des Owners/Adels, nicht bei fremden PRs.
         "(!github.event.issue.pull_request ||",
         "github.event.issue.user.login == github.actor &&",
         'contains(fromJSON(\'["OWNER","COLLABORATOR"]\'), '
         "github.event.issue.author_association)) ||",
         # PRs, die OpenCode selbst geöffnet hat
-        "(github.event.issue.user.login == 'github-actions[bot]' &&",
+        '(contains(fromJSON(\'["github-actions[bot]","activi-ki[bot]"]\'), '
+        "github.event.issue.user.login) &&",
         "github.event.issue.user.type == 'Bot')))",
     ):
         assert part in CONDITION
