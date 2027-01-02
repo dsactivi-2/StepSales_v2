@@ -23,6 +23,7 @@ const loadConfig = node({
     name: 'Load config',
     retryOnFail: true,
     executeOnce: true,
+    alwaysOutputData: true, // #1117: ohne Config-Zeile gilt der Standard 600
     parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_CONFIG, returnAll: true, filterByFormula: "{Schlüssel}='max_call_seconds'", options: { fields: ['Schlüssel', 'Wert'] } },
     credentials: AT
   },
