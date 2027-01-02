@@ -243,6 +243,11 @@ jobs:
               if verdict == "OK" and findings:
                   raise ValueError
           except (ValueError, TypeError, RecursionError):
+              try:
+                  preview = repr(raw[:500])
+              except NameError:
+                  preview = "(review.md nicht lesbar)"
+              print(f"::warning::Review-Inhalt (erste 500 Zeichen): {preview}", file=sys.stderr)
               sys.exit("::error::OpenCode hat kein vollständiges, eindeutiges Review geliefert. Kein Kommentar.")
           def literal(value):
               value = value.strip().replace("@", "＠")
