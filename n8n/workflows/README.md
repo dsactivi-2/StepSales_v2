@@ -25,7 +25,7 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 | Tagesbericht | `6eedcf91-c464-4791-85eb-2c515a068cdf` | 5 von 5 |
 | TheirStack-Eingang | `2720ba1f-5c09-4e9d-b252-27e4cd43c9c8` | 3 von 3 |
 | Zahlung | `0729b8f3-89c3-4eba-a6cc-2ed4d438e9b3` | 29 von 29 |
-| Ergebnisabgleich | `bed3c565-e2ff-4e75-a6fd-b94fe6925e44` | 5 von 5 |
+| Ergebnisabgleich | `bed3c565-e2ff-4e75-a6fd-b94fe6925e44` | 5 von 5; seither geändert: Einstellung am Node „Load config“ (#1117, 2027-01-02) – **Quelltext ist weiter als n8n**, vor dem Einschalten übernehmen |
 | Follow-up-Sequenz | `ebd78746-5e86-4aa6-811b-b1005e6f6a8d` | 1 von 1 |
 | Kampagnen-Import | `f19e952b-e35c-4450-8a2b-b01fa7b6da14` | 10 von 10 |
 | Lead-Quellen (Apify) | `7133c0db-8b61-4d07-ac4a-ebd69af589a6` | 2 von 5 – **Quelltext ist weiter als n8n** |
